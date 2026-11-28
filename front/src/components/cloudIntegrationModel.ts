@@ -1,4 +1,4 @@
-import type { CloudIntegration, CloudIntegrationPut } from "@/api/resources";
+import type { CloudIntegration, CloudIntegrationPut, IamPolicy } from "@/api/resources";
 
 // The cloud integration form (DESIGN §5.8, SPECS §10): its editable shape, the payload of the
 // whole-object PUT, and a client-side validation that mirrors the API's (app/oidc/profiles.py) so
@@ -133,4 +133,42 @@ export function validateCloudForm(
       "The environment's backend config already sets `profile`: remove it there, or use no state backend identity.",
     );
   return errors;
+}
+
+/** The apply roles a test never assumes (SPECS §10.2): it would take an apply-phase token outside an apply job. */
+export function untestedApplyRoles(
+  ci: CloudIntegration,
+): { target: string; role_arn: string; state_backend: boolean }[] {
+  return [
+    { target: "default", role_arn: ci.apply_role_arn, state_backend: false },
+    ...Object.entries(ci.profiles)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, p]) => ({
+        target: name,
+        role_arn: p.apply_role_arn,
+        state_backend: name === ci.state_profile,
+      })),
+  ];
+}
+
+/** The placeholders of the state role templates (SPECS §10.3) the panel lets you fill, in display order. */
+export const STATE_PLACEHOLDERS = [
+  { placeholder: "<STATE_BUCKET>", label: "State bucket", example: "my-tfstates" },
+  { placeholder: "<KEY_PREFIX>", label: "Key prefix", example: "network/" },
+  { placeholder: "<KMS_KEY_ARN>", label: "KMS key ARN (SSE-KMS only)", example: "arn:aws:kms:…" },
+  {
+    placeholder: "<LOCK_TABLE_ARN>",
+    label: "Lock table ARN (legacy DynamoDB only)",
+    example: "arn:aws:dynamodb:…",
+  },
+] as const;
+
+/** A policy as the panel shows and copies it: indented JSON, each filled placeholder replaced (JSON-escaped). */
+export function policyText(policy: IamPolicy, values: Record<string, string> = {}): string {
+  let text = JSON.stringify(policy, null, 2);
+  for (const [placeholder, value] of Object.entries(values)) {
+    const v = value.trim();
+    if (v) text = text.replaceAll(placeholder, JSON.stringify(v).slice(1, -1));
+  }
+  return text;
 }

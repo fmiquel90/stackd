@@ -1651,11 +1651,79 @@ provider for Stackd's issuer, and their trust policies carry the same `aud`/`sub
 the tier and the phase pinned. The **plan** state role reads the state — `s3:GetObject` on the
 state key, `s3:ListBucket` on the bucket — and takes the lock: `s3:PutObject` / `s3:DeleteObject`
 on `<key>.tflock` (`use_lockfile = true`), or `dynamodb:GetItem` / `PutItem` / `DeleteItem` on the
-lock table; nothing writable on the state object. The **apply** state role (an apply, a mutating
-command) also writes the state: `s3:PutObject` on the state key. With SSE-KMS on the bucket, both
-need `kms:Decrypt` on its key, and the apply role `kms:GenerateDataKey` / `kms:Encrypt` too.
+lock table (`dynamodb:DescribeTable` / `GetItem` / `PutItem` / `DeleteItem`, the legacy
+`dynamodb_table`); nothing writable on the state object. The **apply** state role (an apply, a
+mutating command) also writes the state: `s3:PutObject` on the state key. With SSE-KMS on the
+bucket, both need `kms:Decrypt` and `kms:GenerateDataKey` on its key — a plan writes the
+`.tflock` object, an encrypted write too — and the apply role `kms:Encrypt` as well.
 
 **The wildcard only covers the `stack` segment** (`run:prod:*:apply` = "any stack, but prod tier AND apply phase"). `tier` and `phase` are always fixed in the condition: they are what materializes the double lock (§2.4). A role whose trust policy left the tier or the phase as a wildcard (`run:*:*:*`) would cancel the guard — to be banned (see §13).
+
+A role shared by environments of several tiers needs the union of their `sub` values
+(`run:dev:*:plan`, `run:staging:*:plan`). Acceptable for a read-only plan role; an **apply** role
+shared across tiers weakens the tier lock (a lower tier's apply token assumes it) — one apply role
+per tier.
+
+**Generated documents** — `GET /api/v1/environments/{id}/cloud-integration/aws-setup` (same read
+permission as `GET …/cloud-integration`; 404 without an integration) generates, from the saved
+integration, what the AWS side needs. Server-side, because the issuer and the `sub` format are the
+API's:
+
+```json
+{
+  "issuer": "https://stackd.example.com",            // STACKD_PUBLIC_URL
+  "audience": "sts.amazonaws.com",
+  "tier": "prod",
+  "subjects": {"plan": "run:prod:*:plan", "apply": "run:prod:*:apply"},
+  "providers": [{"partition": "aws", "account_id": "111111111111",
+                 "arn": "arn:aws:iam::111111111111:oidc-provider/stackd.example.com"}],
+  "roles": [{"role_arn": "...", "partition": "aws", "account_id": "111111111111",
+             "phases": ["plan"], "state_backend": false,
+             "used_by": [{"target": "default" | "<profile>", "phase": "plan", "state_backend": false}],
+             "trust_policy": { ... }}],
+  "state_backend": null | {"profile": "tfstates", "placeholders": ["<STATE_BUCKET>", "<KEY_PREFIX>",
+             "<KMS_KEY_ARN>", "<LOCK_TABLE_ARN>"],
+             "roles": [{"phase": "plan" | "apply", "role_arn": "...", "policy": { ... },
+                        "optional": [{"id": "dynamodb_lock_table" | "sse_kms", "title": "...",
+                                      "statement": { ... }}]}]},
+  "warnings": [{"code": "...", "detail": "...", "role_arn"?: "..."}],
+  "notes": ["..."]
+}
+```
+
+- **Providers**: one IAM OIDC identity provider per (partition, account) parsed from every role
+  ARN — the default roles and each profile's — named
+  `arn:<partition>:iam::<account>:oidc-provider/<issuer host + path>`. The partition comes from the
+  ARN (`aws`, `aws-us-gov`, `aws-cn`).
+- **Trust policies**: one per distinct role ARN: `Federated` = the provider of the role's account,
+  `sts:AssumeRoleWithWebIdentity`, `StringEquals <issuer host+path>:aud = sts.amazonaws.com`,
+  `StringLike <issuer host+path>:sub = run:<env tier>:*:<phase>` — the env's tier and the role's
+  phase pinned, never a wildcard. A role used as both a plan and an apply role (by one target or
+  two) lists both values and raises a warning.
+- **State role templates** (only with a `state_profile`): permission policies for its plan and
+  apply roles, with placeholders — the bucket and key are in the repo's backend configuration,
+  which the API does not read. Plan: `s3:ListBucket` on the bucket conditioned on
+  `s3:prefix = <KEY_PREFIX>*`, `s3:GetObject` on `<KEY_PREFIX>*`, `s3:PutObject` /
+  `s3:DeleteObject` on `<KEY_PREFIX>*.tflock`. Apply: the same `s3:ListBucket`, `s3:GetObject` /
+  `s3:PutObject` on `<KEY_PREFIX>*` (state and lock objects), `s3:DeleteObject` on
+  `<KEY_PREFIX>*.tflock`. Two optional statements each: the legacy DynamoDB lock table on
+  `<LOCK_TABLE_ARN>`, and SSE-KMS on `<KMS_KEY_ARN>` (the actions above).
+- **Warnings**: `role_shared_by_plan_and_apply` (plan tokens could assume a write role),
+  `issuer_not_https` (AWS only trusts an HTTPS issuer), `state_profile_unused` (managed state:
+  `init` does not use it), `invalid_role_arn` (a default role that is not an IAM role ARN — no
+  trust policy for it). **Notes**: the multi-tier rule above, and that apply roles cannot be tested.
+
+**Test** — `POST /api/v1/environments/{id}/cloud-integration/test` (admin) signs one plan-phase
+workload token for the env (§10.2) and tries `AssumeRoleWithWebIdentity` with it on **every plan
+role**: the default one, then each named profile's (§10.6) in name order, the state profile
+included and flagged — each through the STS endpoint of its region (the profile's, else the
+integration's, else its partition's default), at most 8 at a time, with the API's AWS client
+timeouts. Always **200** when the integration exists, whatever the outcomes — `{ok, results:
+[{target: "default" | <profile>, state_backend, role_arn, region, ok, assumed_role | error}]}`,
+`ok` = every target assumed, `error` the STS error text verbatim; one refusal never stops the
+others. **Apply roles are never tested**: that would take signing an apply-phase token outside an
+apply job, which is exactly what the double lock forbids (§2.4, §10.2) — a real apply is their
+first test.
 
 ### 10.4 Worker side
 
@@ -1761,6 +1829,10 @@ so that code runs unchanged — and the same code keeps working by hand, on the 
     state itself.
   - Copied by an environment clone (§21.2) and carried by the configuration document (§22) with
     the integration; `cloud_integration.created/updated` audit `state_profile` in their context.
+- **AWS side** (§10.3): `GET …/cloud-integration/aws-setup` generates each profile's trust
+  policies (one OIDC provider per account involved), and for the state profile its permission
+  policy templates; `POST …/cloud-integration/test` tries each profile's **plan** role with the
+  default one — the state profile's flagged — and never an apply role.
 - **Out of scope**: `source_profile` chains, `credential_process`, SSO sections — the generated file
   holds web identity sections only. A role chained from a profile is the provider's own
   `assume_role` block, with the profile's role allowed to assume it.
@@ -1910,7 +1982,10 @@ DELETE /api/v1/notifications/{nid} ; DELETE /api/v1/notifications     # the latt
 
 # Cloud integrations (OIDC)
 GET|PUT|DELETE /api/v1/environments/{id}/cloud-integration   # PUT/DELETE: admin
-POST /api/v1/environments/{id}/cloud-integration/test    # admin; verification AssumeRole
+POST /api/v1/environments/{id}/cloud-integration/test    # admin; AssumeRole of every plan role
+                                                         #   (default + profiles), 200 {ok, results[]}
+GET  /api/v1/environments/{id}/cloud-integration/aws-setup  # IAM documents (§10.3): providers,
+                                                         #   trust policies, state role templates
 
 # Runs
 POST /api/v1/environments/{id}/runs      { type?, with_downstream?, commit_sha?, secret_overrides?,

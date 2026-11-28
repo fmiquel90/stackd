@@ -1,0 +1,270 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { cloudApi, type AwsSetup, type CloudIntegration, type CloudTestReport } from "@/api/resources";
+import { Badge, Banner, CopyButton, Field, Input, Skeleton, Table, Td, Th } from "@/ui/primitives";
+import { ProblemBanner } from "@/ui/ProblemBanner";
+import { STATE_PLACEHOLDERS, policyText, untestedApplyRoles } from "./cloudIntegrationModel";
+
+// The AWS side of a cloud integration (DESIGN §5.8, SPECS §10.3): the plan role test results, and
+// the IAM documents the API generates — OIDC providers, trust policies, state role templates.
+
+export const awsSetupKey = (envId: string) => ["cloud-integration", envId, "aws-setup"];
+
+const WARNING_TITLES: Record<string, string> = {
+  role_shared_by_plan_and_apply: "A role is both a plan and an apply role",
+  issuer_not_https: "The issuer is not served over HTTPS",
+  state_profile_unused: "The state backend identity is unused",
+  invalid_role_arn: "Not an IAM role ARN",
+};
+
+const UNTESTABLE = "Not testable from the UI (requires an apply-phase token)";
+
+/** Every plan role's outcome, then the apply roles, which a test never assumes. */
+export function PlanRoleTestResults({ ci, report }: { ci: CloudIntegration; report: CloudTestReport }) {
+  const refused = report.results.filter((r) => !r.ok).length;
+  return (
+    <div className="flex flex-col gap-2">
+      {refused === 0 ? (
+        <Banner tone="info" role="status" title="Every plan role was assumed" inline>
+          {report.results.length} of {report.results.length}.
+        </Banner>
+      ) : (
+        <Banner tone="failed" role="status" title="AssumeRole refused" inline>
+          {refused} of {report.results.length} plan roles: the STS error is in its row.
+        </Banner>
+      )}
+      <div className="overflow-x-auto">
+        <Table className="text-[12px]">
+          <caption className="sr-only">Plan role test results</caption>
+          <thead>
+            <tr>
+              <Th>Profile</Th>
+              <Th>Phase</Th>
+              <Th>Role</Th>
+              <Th>Result</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {report.results.map((r) => (
+              <tr key={`plan:${r.target}`} className="align-top">
+                <Td className="font-data">
+                  {r.target}
+                  {r.state_backend && <Badge className="ml-2">state backend</Badge>}
+                </Td>
+                <Td>plan</Td>
+                <Td className="font-data break-all">
+                  {r.role_arn}
+                  <span className="block text-muted">{r.region}</span>
+                </Td>
+                <Td>
+                  {r.ok ? (
+                    <div className="flex flex-col gap-1">
+                      <Badge tone="finished" glyph="✓" className="self-start">
+                        assumed
+                      </Badge>
+                      <span className="font-data break-all">{r.assumed_role}</span>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-1">
+                      <Badge tone="failed" glyph="✗" className="self-start">
+                        refused
+                      </Badge>
+                      <span className="font-data break-all">{r.error}</span>
+                    </div>
+                  )}
+                </Td>
+              </tr>
+            ))}
+            {untestedApplyRoles(ci).map((r) => (
+              <tr key={`apply:${r.target}`} className="align-top text-muted">
+                <Td className="font-data">
+                  {r.target}
+                  {r.state_backend && <Badge className="ml-2">state backend</Badge>}
+                </Td>
+                <Td>apply</Td>
+                <Td className="font-data break-all">{r.role_arn}</Td>
+                <Td>{UNTESTABLE}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </div>
+    </div>
+  );
+}
+
+function PolicyBlock({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-1">
+        <span className="text-[12px] font-semibold">{title}</span>
+        <CopyButton value={text} label={`Copy ${title}`} />
+      </div>
+      <pre className="overflow-x-auto rounded-base bg-sunken px-3 py-2 font-data text-[12px] leading-[18px]">
+        {text}
+      </pre>
+    </div>
+  );
+}
+
+function Copyable({ value, label }: { value: string; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-0.5">
+      <span className="font-data break-all">{value}</span>
+      <CopyButton value={value} label={`Copy ${label}`} />
+    </span>
+  );
+}
+
+const usedBy = (role: AwsSetup["roles"][number]) =>
+  role.used_by
+    .map((u) => `${u.target === "default" ? "default" : `profile ${u.target}`} ${u.phase}`)
+    .join(", ");
+
+function StateTemplates({ state }: { state: NonNullable<AwsSetup["state_backend"]> }) {
+  // Only ever substituted into the displayed text: never sent, never stored.
+  const [values, setValues] = useState<Record<string, string>>({});
+  return (
+    <section className="flex flex-col gap-3">
+      <h4 className="eyebrow text-muted">State backend permissions — profile {state.profile}</h4>
+      <p className="text-[12px] text-muted">
+        Templates: Stackd does not know the bucket nor the key, they are in the repo&apos;s backend
+        configuration. Fill them here to substitute the placeholders below — nothing you type is saved.
+      </p>
+      <div className="grid gap-3 md:grid-cols-2">
+        {STATE_PLACEHOLDERS.map((p) => (
+          <Field key={p.placeholder} label={p.label}>
+            <Input
+              value={values[p.placeholder] ?? ""}
+              placeholder={p.example}
+              spellCheck={false}
+              autoComplete="off"
+              onChange={(e) => setValues((v) => ({ ...v, [p.placeholder]: e.target.value }))}
+              className="w-full"
+            />
+          </Field>
+        ))}
+      </div>
+      {state.roles.map((r) => (
+        <div key={r.phase} className="flex flex-col gap-2 rounded-base border border-line p-3">
+          <div className="text-[12px]">
+            <span className="font-semibold">State {r.phase} role</span>{" "}
+            <span className="font-data break-all text-muted">{r.role_arn}</span>
+          </div>
+          <PolicyBlock
+            title={`state ${r.phase} role permission policy`}
+            text={policyText(r.policy, values)}
+          />
+          {r.optional.map((o) => (
+            <PolicyBlock key={o.id} title={`Optional — ${o.title}`} text={policyText(o.statement, values)} />
+          ))}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function AwsSetupBody({ setup }: { setup: AwsSetup }) {
+  return (
+    <div className="flex flex-col gap-4">
+      {setup.warnings.map((w) => (
+        <Banner
+          key={`${w.code}:${w.role_arn ?? ""}`}
+          tone="decision"
+          role="status"
+          title={WARNING_TITLES[w.code] ?? w.code}
+        >
+          {w.role_arn && <span className="font-data break-all">{w.role_arn} — </span>}
+          {w.detail}
+        </Banner>
+      ))}
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[12px]">
+        <dt className="text-muted">Issuer (provider URL)</dt>
+        <dd>
+          <Copyable value={setup.issuer} label="issuer" />
+        </dd>
+        <dt className="text-muted">Audience (client ID)</dt>
+        <dd>
+          <Copyable value={setup.audience} label="audience" />
+        </dd>
+        <dt className="text-muted">Plan subject</dt>
+        <dd className="font-data">{setup.subjects.plan}</dd>
+        <dt className="text-muted">Apply subject</dt>
+        <dd className="font-data">{setup.subjects.apply}</dd>
+      </dl>
+
+      <section className="flex flex-col gap-2">
+        <h4 className="eyebrow text-muted">OIDC identity providers</h4>
+        <p className="text-[12px] text-muted">
+          One per AWS account holding a role: an IAM OIDC identity provider with the issuer above as its URL
+          and <span className="font-data">{setup.audience}</span> as its audience.
+        </p>
+        <ul className="flex flex-col gap-1 text-[12px]">
+          {setup.providers.map((p) => (
+            <li key={p.arn}>
+              <Copyable value={p.arn} label={`provider ARN of ${p.account_id}`} />
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h4 className="eyebrow text-muted">Trust policies</h4>
+        <p className="text-[12px] text-muted">
+          The tier (<span className="font-data">{setup.tier}</span>) and the phase are pinned in each: only
+          the stack segment of the subject is a wildcard.
+        </p>
+        {setup.roles.map((r) => (
+          <div key={r.role_arn} className="flex flex-col gap-2 rounded-base border border-line p-3">
+            <div className="flex flex-wrap items-center gap-2 text-[12px]">
+              <span className="font-data break-all">{r.role_arn}</span>
+              {r.phases.map((p) => (
+                <Badge key={p} tone={r.phases.length > 1 ? "decision" : "neutral"}>
+                  {p}
+                </Badge>
+              ))}
+              {r.state_backend && <Badge>state backend</Badge>}
+            </div>
+            <span className="text-[12px] text-muted">Used as: {usedBy(r)}</span>
+            <PolicyBlock title={`trust policy of ${r.role_arn}`} text={policyText(r.trust_policy)} />
+          </div>
+        ))}
+      </section>
+
+      {setup.state_backend && <StateTemplates state={setup.state_backend} />}
+
+      <ul className="flex list-disc flex-col gap-1 pl-5 text-[12px] text-muted">
+        {setup.notes.map((n) => (
+          <li key={n}>{n}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Collapsed by default; the documents are fetched on first open. */
+export function AwsSetupSection({ envId }: { envId: string }) {
+  const [open, setOpen] = useState(false);
+  const query = useQuery({
+    queryKey: awsSetupKey(envId),
+    queryFn: () => cloudApi.awsSetup(envId),
+    enabled: open,
+  });
+  return (
+    <details
+      className="rounded-base border border-line px-3 py-2"
+      onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}
+    >
+      <summary className="min-h-6 cursor-pointer py-1 eyebrow text-muted">AWS setup</summary>
+      <div className="mt-2 flex flex-col gap-3">
+        <p className="text-[12px] text-muted">
+          What AWS needs for these roles, generated from the saved integration: the OIDC identity provider of
+          each account, and a trust policy per role.
+        </p>
+        {query.isLoading && <Skeleton className="h-24 w-full" />}
+        {query.isError && <ProblemBanner error={query.error} title="Could not generate the AWS setup" />}
+        {query.data && <AwsSetupBody setup={query.data} />}
+      </div>
+    </details>
+  );
+}

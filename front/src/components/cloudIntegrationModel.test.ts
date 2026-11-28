@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { CloudIntegration } from "@/api/resources";
-import { formFrom, newRow, toPayload, validateCloudForm, type CloudForm } from "./cloudIntegrationModel";
+import {
+  formFrom,
+  newRow,
+  policyText,
+  toPayload,
+  untestedApplyRoles,
+  validateCloudForm,
+  type CloudForm,
+} from "./cloudIntegrationModel";
 
 const PLAN = "arn:aws:iam::123456789012:role/plan";
 const APPLY = "arn:aws:iam::123456789012:role/apply";
@@ -112,5 +120,26 @@ describe("cloud integration form (SPECS §10, §10.6)", () => {
   it("refuses a state profile when the env's backend config already names a profile", () => {
     expect(validateCloudForm(valid(), { backendProfile: true }).state).toMatch(/backend config/);
     expect(validateCloudForm({ ...valid(), stateRow: null }, { backendProfile: true })).toEqual({});
+  });
+});
+
+describe("AWS setup helpers (SPECS §10.3)", () => {
+  it("lists every apply role as untested, the state one flagged", () => {
+    expect(untestedApplyRoles(CI)).toEqual([
+      { target: "default", role_arn: APPLY, state_backend: false },
+      { target: "a-admin", role_arn: STATE_APPLY, state_backend: false },
+      { target: "x-tfstates", role_arn: STATE_APPLY, state_backend: true },
+    ]);
+  });
+
+  it("fills the filled placeholders only, JSON-escaped", () => {
+    const policy = { Resource: ["arn:aws:s3:::<STATE_BUCKET>/<KEY_PREFIX>*", "<KMS_KEY_ARN>"] };
+    expect(JSON.parse(policyText(policy))).toEqual(policy);
+    const text = policyText(policy, {
+      "<STATE_BUCKET>": " states ",
+      "<KEY_PREFIX>": 'a"b/',
+      "<KMS_KEY_ARN>": "  ",
+    });
+    expect(JSON.parse(text)).toEqual({ Resource: ['arn:aws:s3:::states/a"b/*', "<KMS_KEY_ARN>"] });
   });
 });
