@@ -490,6 +490,7 @@ async def test_admin_copies_the_cloud_integration(client: httpx.AsyncClient) -> 
             "apply_role_arn": PLAN_ROLE,
             "region": "eu-west-1",
             "profiles": {"tfstates": {"plan_role_arn": PLAN_ROLE, "apply_role_arn": PLAN_ROLE}},
+            "state_profile": "tfstates",
         },
     )
     assert r.status_code == 200, r.text
@@ -503,9 +504,11 @@ async def test_admin_copies_the_cloud_integration(client: httpx.AsyncClient) -> 
     assert ci.json()["profiles"] == {
         "tfstates": {"plan_role_arn": PLAN_ROLE, "apply_role_arn": PLAN_ROLE, "region": None}
     }
+    assert ci.json()["state_profile"] == "tfstates"
     audits = await _audits(action="cloud_integration.created", target_id=uuid.UUID(new_app))
     assert len(audits) == 1 and audits[0].context["cloned_from"] == ids["app_prod"]
     assert audits[0].context["profiles"] == ["tfstates"]
+    assert audits[0].context["state_profile"] == "tfstates"
 
 
 async def test_per_item_copies_and_their_audit(client: httpx.AsyncClient) -> None:

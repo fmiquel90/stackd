@@ -54,5 +54,8 @@ class CloudIntegration(Base):
     profiles: Mapped[dict[str, dict[str, str | None]]] = mapped_column(
         JSONB, default=dict, server_default=text("'{}'::jsonb")
     )
+    # The state backend identity (§10.6): the name of one of `profiles`, used by an unmanaged
+    # backend's `init`. Not a FK — `profiles` is JSONB; app.oidc.profiles checks membership.
+    state_profile: Mapped[str | None] = mapped_column(String, default=None)
     created_at: Mapped[datetime] = created_at_col()
     updated_at: Mapped[datetime] = updated_at_col()

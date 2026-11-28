@@ -38,6 +38,7 @@ from app.models.variable import Variable
 from app.models.variable_set import VariableSet, VariableSetAttachment
 from app.models.worker import WorkerPool
 from app.notifications.dispatcher import ensure_url_safe
+from app.oidc.profiles import backend_profile_conflict
 from app.oidc.profiles import stored as stored_profiles
 from app.portability.schemas import (
     AttachmentDoc,
@@ -486,6 +487,7 @@ class Importer:
             )
             if env_doc.cloud_integration is not None:
                 await self._cloud(env, env_doc.cloud_integration, env_path)
+            await self._check_backend_profile(env, env_path)
 
     # -- variables & sets ------------------------------------------------------------------------
 
@@ -836,6 +838,7 @@ class Importer:
             "environment",
             env.id,
             profiles=sorted(doc.profiles),
+            state_profile=doc.state_profile,
         )
         self.report.change(
             "created" if created else "updated",
@@ -843,6 +846,22 @@ class Importer:
             path,
             None if created else changed,
         )
+
+    async def _check_backend_profile(self, env: Environment, path: str) -> None:
+        """The env as imported against the integration it ends up with (§10.6) — the document's,
+        or the target's own when the document carries none or it was skipped."""
+        if "profile" not in (env.backend_config or {}):
+            return
+        state_profile = (
+            await self.s.execute(
+                select(CloudIntegration.state_profile).where(
+                    CloudIntegration.environment_id == env.id
+                )
+            )
+        ).scalar_one_or_none()
+        conflict = backend_profile_conflict(env.backend_config, state_profile)
+        if conflict:
+            raise ProblemException(422, "Conflicting backend profile", f"{path}: {conflict}")
 
     # -- dependencies ----------------------------------------------------------------------------
 

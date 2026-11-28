@@ -34,11 +34,13 @@ from app.errors import ProblemException
 from app.models.environment import Environment
 from app.models.hook import Hook
 from app.models.notification import NotificationTarget
+from app.models.oidc import CloudIntegration
 from app.models.run import Run
 from app.models.stack import Stack
 from app.models.tier import Tier
 from app.models.user import User
 from app.models.variable_set import VariableSetAttachment
+from app.oidc.profiles import backend_profile_conflict
 from app.permissions import can_apply
 from app.ratelimit import rate_limit
 from app.spaces import get_membership, guard_env_id, guard_stack_id
@@ -363,6 +365,17 @@ async def update_environment(
         stack = await session.get(Stack, env.stack_id)
         assert stack is not None
         require_inside_checkout(stack.project_root, changes["var_files"])
+    if "backend_config" in changes:
+        state_profile = (
+            await session.execute(
+                select(CloudIntegration.state_profile).where(
+                    CloudIntegration.environment_id == env.id
+                )
+            )
+        ).scalar_one_or_none()
+        conflict = backend_profile_conflict(changes["backend_config"], state_profile)
+        if conflict:
+            raise ProblemException(422, "Conflicting backend profile", conflict)
     if "branch" in changes and changes["branch"] != env.branch:
         # Staleness (§9.6): the recorded head is the old branch's, so `stale` must not compare
         # against it. No head_updated_at makes the env due at the next head poll.

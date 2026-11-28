@@ -170,8 +170,8 @@ job's one token.
 Rules (a `422` otherwise): at most 50 profiles; a name of letters, digits, `.`, `_` and `-`
 (64 characters at most, starting with a letter or digit); `default` is reserved (it is the
 integration's own roles); both role ARNs are IAM role ARNs; `region` is optional. A `PUT` replaces
-the whole set. In the UI, the environment's **Settings → Cloud integration** panel edits them as
-rows.
+the whole set. In the UI, the environment's **Settings → Cloud integration (OIDC)** panel edits
+them as rows.
 
 **IAM side.** A profile's role is a role like the others: in **its** account, create the IAM OIDC
 identity provider for Stackd's issuer, and give the role a trust policy with the **same** `aud` and
@@ -182,6 +182,50 @@ identity provider for Stackd's issuer, and give the role a trust policy with the
     With unmanaged state on an S3 backend using `use_lockfile = true`, a plan takes the state lock:
     the plan role of the backend's profile needs `s3:PutObject` and `s3:DeleteObject` on the
     `<key>.tflock` objects (and only read access to the state object itself).
+
+### The state backend identity
+
+With **unmanaged state** (`managed_state: false`, the repo keeps its own S3 backend), the state
+bucket often lives in a shared account and needs an identity of its own — not the environment's
+plan and apply roles. Designate one of the named profiles as that identity with `state_profile`:
+
+```bash
+curl -s -X PUT localhost:8000/api/v1/environments/$PROD/cloud-integration -H "$AUTH" \
+  -H 'content-type: application/json' -d '{
+  "plan_role_arn":  "arn:aws:iam::111111111111:role/stackd-prod-plan",
+  "apply_role_arn": "arn:aws:iam::111111111111:role/stackd-prod-apply",
+  "profiles": {
+    "tfstates": {
+      "plan_role_arn":  "arn:aws:iam::222222222222:role/stackd-tfstates-plan",
+      "apply_role_arn": "arn:aws:iam::222222222222:role/stackd-tfstates-apply"
+    }
+  },
+  "state_profile": "tfstates"
+}'
+```
+
+Every `init` of the environment then ends with `-backend-config=profile=tfstates`, after the
+environment's backend config file and inline values: it wins over a `profile` written in the repo's
+backend configuration, and an `assume_role` there still applies, chained from the profile's role.
+A plan reads the state and takes the lock with the profile's **plan** role; an apply (or a mutating
+command) writes it with its **apply** role.
+
+- `state_profile` must be one of `profiles` (a `422` otherwise).
+- It cannot be combined with a `profile` key in the environment's inline backend config: Stackd
+  refuses either change (`422`) rather than ignore one of them. Drop `profile` from the backend
+  config — the state profile replaces it.
+- It is ignored while the environment uses managed state: Stackd's own HTTP backend needs no AWS
+  identity.
+- A `terraform_remote_state` block naming that profile reads with it too (it is a named profile);
+  a block naming **no** profile runs as the default role, which then needs read access to that
+  state.
+
+**IAM side**, in the bucket's account: an IAM OIDC identity provider for Stackd's issuer, and the
+two roles with the usual trust conditions (`tier` and `phase` pinned). The plan role gets
+`s3:ListBucket` on the bucket, `s3:GetObject` on the state key, and `s3:PutObject` /
+`s3:DeleteObject` on `<key>.tflock` (or read/write on the DynamoDB lock table); the apply role also
+`s3:PutObject` on the state key. With SSE-KMS, add `kms:Decrypt` (and, for the apply role,
+`kms:GenerateDataKey`) on the bucket's key.
 
 ## 3. Test it
 

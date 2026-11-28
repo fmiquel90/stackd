@@ -624,6 +624,7 @@ def _init_cmd(
     backend: dict | None,
     backend_config_file: str | None = None,
     backend_config: dict | None = None,
+    state_profile: str | None = None,
 ) -> list[str]:
     cmd = [tool, "init", "-input=false"]
     if backend:  # managed state: the platform's HTTP backend, configured via TF_HTTP_* (_tofu_env)
@@ -633,6 +634,10 @@ def _init_cmd(
         cmd.append(f"-backend-config={backend_config_file}")
     for k, v in (backend_config or {}).items():
         cmd.append(f"-backend-config={k}={v}")
+    if state_profile:
+        # The state backend identity (§10.6), last: a later -backend-config wins, so it overrides
+        # a `profile` in the repo's backend block or file; an `assume_role` there chains from it.
+        cmd.append(f"-backend-config=profile={state_profile}")
     return cmd
 
 
@@ -685,7 +690,13 @@ def _init(
         env.pop("TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE", None)
     with _plugin_cache_lock(cache), _tofu_files(ws, cwd, job), creds as git_env:
         return run_command(
-            _init_cmd(tool, backend, job.get("backend_config_file"), job.get("backend_config")),
+            _init_cmd(
+                tool,
+                backend,
+                job.get("backend_config_file"),
+                job.get("backend_config"),
+                (job.get("cloud_credentials") or {}).get("state_profile"),
+            ),
             cwd,
             {**env, **git_env},
             phase=phase,

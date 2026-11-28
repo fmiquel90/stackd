@@ -331,8 +331,13 @@ export function EnvPage() {
             <HooksPanel scope="environments" id={env.id} />
             <h2 className="text-section font-semibold">Notifications</h2>
             <NotificationsPanel scope="environments" id={env.id} />
-            <h2 className="text-section font-semibold">Cloud credentials</h2>
-            <CloudPanel envId={env.id} />
+            <h2 className="text-section font-semibold">Cloud integration (OIDC)</h2>
+            <CloudPanel
+              envId={env.id}
+              envName={env.name}
+              managedState={env.managed_state}
+              backendConfig={env.backend_config}
+            />
           </section>
         </TabsContent>
       </Tabs>

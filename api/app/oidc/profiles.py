@@ -8,11 +8,18 @@ the route and the configuration document (§22): the same rules everywhere.
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
-from app.enums import JobPhase
+from app.enums import CloudProvider, JobPhase
 
 MAX_PROFILES = 50
 # Every value below lands in an INI file the worker generates: no character that could end a line
@@ -46,6 +53,42 @@ class CloudProfile(BaseModel):
 
 
 CloudProfiles = Annotated[dict[ProfileName, CloudProfile], Field(max_length=MAX_PROFILES)]
+
+
+class CloudIntegrationSpec(BaseModel):
+    """A cloud integration as written (`PUT …/cloud-integration`, the configuration document §22):
+    one model, so the route and an import refuse the same values."""
+
+    provider: CloudProvider = CloudProvider.aws
+    plan_role_arn: str = Field(min_length=1)
+    apply_role_arn: str = Field(min_length=1)
+    region: str | None = None
+    session_duration: int = 3600
+    profiles: CloudProfiles = {}
+    # The state backend identity (§10.6): one of `profiles`, appended last to an unmanaged
+    # backend's `init` as `-backend-config=profile=<name>`.
+    state_profile: str | None = None
+
+    @model_validator(mode="after")
+    def _state_profile_is_a_profile(self) -> CloudIntegrationSpec:
+        if self.state_profile is not None and self.state_profile not in self.profiles:
+            raise ValueError(
+                f"state_profile `{self.state_profile}` is not one of the integration's profiles"
+            )
+        return self
+
+
+def backend_profile_conflict(
+    backend_config: dict[str, Any] | None, state_profile: str | None
+) -> str | None:
+    """Why an env's inline backend config and its integration's state profile cannot coexist
+    (§10.6): both would name the backend's `profile`, and the state profile silently wins."""
+    if state_profile is None or "profile" not in (backend_config or {}):
+        return None
+    return (
+        f"The cloud integration designates `{state_profile}` as the state backend identity: "
+        "remove `profile` from the environment's backend config, or clear `state_profile`."
+    )
 
 
 def stored(profiles: dict[str, CloudProfile]) -> dict[str, dict[str, str | None]]:

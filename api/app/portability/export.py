@@ -250,6 +250,7 @@ async def export_space(session: AsyncSession, space: Space) -> ConfigDocument:
                                 name: CloudProfile(**p)
                                 for name, p in sorted((ci.profiles or {}).items())
                             },
+                            state_profile=ci.state_profile,
                         )
                         if ci is not None
                         else None

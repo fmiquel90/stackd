@@ -1,4 +1,4 @@
-import { api, apiBlob, apiFile } from "./client";
+import { api, apiBlob, apiFile, ApiError } from "./client";
 import type {
   ApiToken,
   ApiTokenCreated,
@@ -535,6 +535,8 @@ export interface CloudIntegration {
   session_duration: number;
   /** Named AWS profiles (SPECS §10.6): the profile name the Terraform code uses → its roles. */
   profiles: Record<string, CloudProfile>;
+  /** The state backend identity (SPECS §10.6): one of `profiles`, used by an unmanaged backend. */
+  state_profile: string | null;
   /** Configuration warnings (SPECS §10.5) — e.g. static AWS credentials the roles replace. */
   warnings: { code: string; variables: string[]; detail: string }[];
 }
@@ -545,17 +547,26 @@ export interface CloudProfile {
   region: string | null;
 }
 
+/** The whole object a PUT replaces (SPECS §10). */
+export interface CloudIntegrationPut {
+  provider: "aws";
+  plan_role_arn: string;
+  apply_role_arn: string;
+  region: string | null;
+  session_duration: number;
+  profiles: Record<string, CloudProfile>;
+  state_profile: string | null;
+}
+
 export const cloudApi = {
-  get: (envId: string) => api<CloudIntegration>(`/environments/${envId}/cloud-integration`),
-  put: (
-    envId: string,
-    body: {
-      plan_role_arn: string;
-      apply_role_arn: string;
-      region?: string | null;
-      profiles?: Record<string, CloudProfile>;
-    },
-  ) => api<CloudIntegration>(`/environments/${envId}/cloud-integration`, { method: "PUT", body }),
+  /** `null` when the environment has no cloud integration (the API's 404). */
+  get: (envId: string) =>
+    api<CloudIntegration>(`/environments/${envId}/cloud-integration`).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }),
+  put: (envId: string, body: CloudIntegrationPut) =>
+    api<CloudIntegration>(`/environments/${envId}/cloud-integration`, { method: "PUT", body }),
   remove: (envId: string) => api<void>(`/environments/${envId}/cloud-integration`, { method: "DELETE" }),
   test: (envId: string) =>
     api<{ assumed_role: string }>(`/environments/${envId}/cloud-integration/test`, { method: "POST" }),

@@ -503,4 +503,7 @@ async def _cloud_credentials(  # type: ignore[no-untyped-def]
         "role_arn": role_arn,
         "region": ci.region,
         "profiles": profiles_for_phase(ci.profiles or {}, phase),
+        # §10.6: the backend's identity — only for a backend the repo configures; managed state
+        # goes through Stackd's HTTP backend with a state token, no AWS identity.
+        "state_profile": None if env.managed_state else ci.state_profile,
     }
