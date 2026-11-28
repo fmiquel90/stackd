@@ -18,7 +18,7 @@ import { PromotePanel } from "@/components/PromotePanel";
 import { NewEnvironmentDialog, useCloneEntries } from "@/features/rollouts/NewEnvironmentDialog";
 import { EnvCell } from "@/identity/EnvCell";
 import { ModifierChips } from "@/identity/StateBadge";
-import { summarizeEnv } from "@/lib/envSummary";
+import { driftCheckText, summarizeEnv } from "@/lib/envSummary";
 import { applyReasonsOn, needsYouOn } from "@/lib/permissions";
 import { Button } from "@/ui/Button";
 import { Dialog, DialogContent, Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/overlays";
@@ -134,6 +134,7 @@ export function EnvPage() {
     setParams(next, { replace: true });
   };
   const summary = summarizeEnv(env, runList.data ?? []);
+  const drift = driftCheckText(env);
   const tier = catalog.data?.find((t) => t.name === env.tier);
   const canWrite = !!me && !me.disabled && me.role !== "reader";
   const isAdmin = me?.role === "admin";
@@ -235,11 +236,11 @@ export function EnvPage() {
               </span>
             ) : (
               <span className="text-muted">
-                {env.drift_check_enabled ? "No drift detected" : "Drift detection off"}
-                {env.last_drift_checked_at && (
+                {drift.text}
+                {drift.checkedAt && (
                   <>
                     {" "}
-                    · checked <RelativeTime value={env.last_drift_checked_at} />
+                    · checked <RelativeTime value={drift.checkedAt} />
                   </>
                 )}
               </span>

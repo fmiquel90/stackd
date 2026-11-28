@@ -67,9 +67,11 @@ export function PhaseRail({ segments, variant = "vertical", onSelect, label, cla
                 s.status === "not_run" && "line-through",
               )}
             >
-              <span aria-hidden className={cn("font-data", s.status === "active" && "rail-pulse")}>
-                {look.glyph}
-              </span>
+              {horizontal && (
+                <span aria-hidden className={cn("font-data", s.status === "active" && "rail-pulse")}>
+                  {look.glyph}
+                </span>
+              )}
               <span
                 className={
                   s.status === "pending" || s.status.startsWith("not") ? "text-muted" : "text-primary"
@@ -79,7 +81,17 @@ export function PhaseRail({ segments, variant = "vertical", onSelect, label, cla
               </span>
             </span>
             <span className="sr-only">: {look.word}</span>
-            {s.meta && <span className="block font-data text-[12px] text-muted">{s.meta}</span>}
+            {s.meta && (
+              // Breaks only between the parts ("<1s · +1 ~0 −0"), never inside the counts.
+              <span className="block font-data text-[12px] text-muted">
+                {s.meta.split(" · ").map((part, j) => (
+                  <span key={j} className="whitespace-nowrap">
+                    {j > 0 && " · "}
+                    {part}
+                  </span>
+                ))}
+              </span>
+            )}
           </>
         );
         return (
@@ -87,13 +99,22 @@ export function PhaseRail({ segments, variant = "vertical", onSelect, label, cla
             key={s.key}
             className={cn(
               "relative",
-              horizontal ? "min-w-[96px] flex-1 border-t-2 pt-1.5" : "flex gap-3 pb-4 last:pb-0",
+              horizontal ? "min-w-20 flex-1 border-t-2 pt-1.5" : "flex gap-3 pb-4 last:pb-0",
               horizontal && segmentBorder(s.status),
             )}
           >
             {!horizontal && (
+              // The glyph is the rail's node: one mark per segment, coloured and shaped by its status.
               <span aria-hidden className="relative flex w-3.5 shrink-0 justify-center">
-                <span className={cn("mt-1.5 h-2.5 w-2.5 rounded-full", LOOK[s.status].mini)} />
+                <span
+                  className={cn(
+                    "font-data text-ui leading-5",
+                    look.text,
+                    s.status === "active" && "rail-pulse",
+                  )}
+                >
+                  {look.glyph}
+                </span>
                 {!last && <span className="absolute top-5 bottom-[-12px] w-px bg-line" />}
               </span>
             )}

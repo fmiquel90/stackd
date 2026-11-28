@@ -237,7 +237,10 @@ export function RunActionBar(props: RunActionBarProps) {
           {!rights.fourEyes.required && (triggerer || run.confirmed_by_user_id) && (
             <div className="text-[12px] text-muted">
               Triggered by {triggerer ?? run.triggered_by}
-              {run.confirmed_by_user_id ? ` · confirmed by ${confirmer ?? "a user"}` : ""}
+              {/* The state sentence already names the confirmer of an applied or destroyed run. */}
+              {run.confirmed_by_user_id && outcomeOf(run) !== "applied" && outcomeOf(run) !== "destroyed"
+                ? ` · confirmed by ${confirmer ?? "a user"}`
+                : ""}
             </div>
           )}
           {pendingRun && (

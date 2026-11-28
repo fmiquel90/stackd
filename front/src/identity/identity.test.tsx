@@ -8,6 +8,8 @@ import { addressBreaks } from "./PlanDiff";
 import { RunStateBadge } from "./StateBadge";
 import { TypeToConfirm } from "./TypeToConfirm";
 import { EnvCell } from "./EnvCell";
+import { PhaseRail } from "./PhaseRail";
+import type { Segment } from "@/lib/phases";
 import { summarizeEnv } from "@/lib/envSummary";
 import { TooltipProvider } from "@/ui/overlays";
 
@@ -206,5 +208,27 @@ describe("PlanDiff — resource addresses", () => {
   it("leaves a single-segment name untouched", () => {
     const { container } = render(<>{addressBreaks("nat_gateway")}</>);
     expect(container.querySelectorAll("wbr")).toHaveLength(0);
+  });
+});
+
+describe("PhaseRail", () => {
+  const segments = [
+    { key: "prepare", label: "Prepare", status: "done" },
+    { key: "plan", label: "Plan", status: "done", meta: "<1s · +1 ~0 −0" },
+    { key: "decision", label: "Decision", status: "waiting" },
+  ] as Segment[];
+
+  it("draws one glyph per vertical segment, not a dot beside it", () => {
+    const { container } = render(<PhaseRail segments={segments} />);
+    const rail = container.querySelector("ol")!;
+    expect(rail.textContent!.match(/●/g)).toHaveLength(2);
+    expect(rail.textContent!.match(/⏸/g)).toHaveLength(1);
+    expect(rail.querySelector(".rounded-full")).toBeNull();
+  });
+
+  it("keeps the plan counts on one line", () => {
+    render(<PhaseRail segments={segments} variant="horizontal" />);
+    const counts = screen.getByText("+1 ~0 −0", { exact: false });
+    expect(counts.className).toContain("whitespace-nowrap");
   });
 });

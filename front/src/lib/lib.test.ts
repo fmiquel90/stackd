@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { LogChunk } from "@/api/types";
 import { ADMIN, ALICE, BOB, TIERS, makeEnv, makeRun } from "./__fixtures__/factories";
 import { downstreamOf } from "./cascade";
-import { severity, summarizeEnv } from "./envSummary";
+import { driftCheckText, severity, summarizeEnv } from "./envSummary";
 import { buildLogModel } from "./logModel";
 import { fourEyesOf, runRights, whoMayConfirm } from "./permissions";
 import { buildSegments } from "./phases";
@@ -165,6 +165,19 @@ describe("envSummary (DESIGN §2.3)", () => {
     const fine = summarizeEnv(env, [makeRun({ state: "finished", confirmed_at: "x" })]);
     const never = summarizeEnv(env, []);
     expect([never, fine, waiting].sort((a, b) => severity(a) - severity(b))).toEqual([waiting, fine, never]);
+  });
+  it("never reads an unchecked env as free of drift", () => {
+    // The scheduler stamps the check time on an env with nothing applied yet, status left unknown.
+    const at = "2026-01-01T00:00:00Z";
+    expect(driftCheckText(makeEnv({ drift_status: "unknown", last_drift_checked_at: at }))).toEqual({
+      text: "Drift not checked yet",
+      checkedAt: null,
+    });
+    expect(driftCheckText(makeEnv({ drift_status: "in_sync", last_drift_checked_at: at }))).toEqual({
+      text: "No drift detected",
+      checkedAt: at,
+    });
+    expect(driftCheckText(makeEnv({ drift_check_enabled: false })).text).toBe("Drift detection off");
   });
 });
 
