@@ -1602,7 +1602,8 @@ the <code>one_active_run_per_env</code> unique index). What's worth knowing:</p>
   time budget and its own error handling: one failing or hanging task is logged and counted, never
   skips the others. The outbound work runs outside the tick — the notification and VCS outboxes and
   the on-demand launches (their wake-ups sent outside the task's lock; each launch change signalled
-  on its pool's <code>LISTEN/NOTIFY</code> channel, which the Workers and queue pages follow) in loops of their own, the
+  on its pool's <code>LISTEN/NOTIFY</code> channel, which the Workers and queue pages follow; one pool per run,
+  and a pool whose launches keep failing backs off exponentially, SPECS §7.6) in loops of their own, the
   git head poll (at most 8 <code>ls-remote</code> at a time) and the daily retention
   purge as separate tasks — so slow receivers or repos never delay worker-loss detection.</li>
 <li>📊 <strong>No built-in autoscaler</strong>, but <code>/api/v1/health</code> and <code>/api/v1/queue</code> expose the signals an
