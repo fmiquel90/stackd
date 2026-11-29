@@ -80,7 +80,9 @@ audited (`oidc_key.rotated`, `oidc_key.retired`).
 
 On the AWS account, create an **IAM OIDC identity provider** trusting the Stackd issuer — its URL
 is `STACKD_PUBLIC_URL` (the token's `iss`), its audience (client ID) `sts.amazonaws.com` — then the
-roles each run will assume. No Terraform module for this ships with Stackd yet.
+roles each run will assume. No Terraform module for this ships with Stackd yet, but once the
+integration is attached (step 2) Stackd **generates** the provider ARNs and every trust policy for
+you (step 3).
 
 Use a separate role per phase:
 
@@ -109,6 +111,12 @@ condition {
     double lock. The AWS-side `tier` filter is the second half of the apply guard: even
     if the API were bypassed, STS refuses to mint prod-write credentials for a non-prod
     token. Keep `tier` and `phase` fixed in every condition.
+
+!!! warning "One apply role per tier"
+    A role shared by environments of several tiers needs one `sub` value per tier
+    (`run:dev:*:plan`, `run:staging:*:plan`). That is fine for a read-only plan role. An
+    **apply** role shared across tiers lets a lower tier's apply token assume it — the tier
+    lock is gone for that role. Give each tier its own apply role.
 
 ## 2. Attach a cloud integration to the environment
 
@@ -224,10 +232,51 @@ command) writes it with its **apply** role.
 two roles with the usual trust conditions (`tier` and `phase` pinned). The plan role gets
 `s3:ListBucket` on the bucket, `s3:GetObject` on the state key, and `s3:PutObject` /
 `s3:DeleteObject` on `<key>.tflock` (or read/write on the DynamoDB lock table); the apply role also
-`s3:PutObject` on the state key. With SSE-KMS, add `kms:Decrypt` (and, for the apply role,
-`kms:GenerateDataKey`) on the bucket's key.
+`s3:PutObject` on the state key. With SSE-KMS, add `kms:Decrypt` and `kms:GenerateDataKey` (a plan
+writes the lock object, encrypted too) on the bucket's key, and `kms:Encrypt` for the apply role.
+Stackd generates these policies as templates — see the next step.
 
-## 3. Test it
+## 3. Generate the AWS side
+
+Stackd knows the issuer, the `sub` format and every role of the integration, so it generates the
+IAM documents rather than leave you to write them:
+
+```bash
+curl -s localhost:8000/api/v1/environments/$PROD/cloud-integration/aws-setup -H "$AUTH"
+```
+
+In the UI: the environment's **Settings → Cloud integration (OIDC) → AWS setup** section, readable
+by every member once an integration is saved. It holds:
+
+- the **issuer** and the **audience** to give the IAM OIDC identity provider;
+- one **provider ARN per AWS account** that holds a role — the default roles' account, each named
+  profile's, the state bucket's — `arn:aws:iam::<account>:oidc-provider/<issuer host and path>`
+  (`arn:aws-us-gov:` or `arn:aws-cn:` when the role ARN says so);
+- one **trust policy per role**, ready to paste: the provider of the role's account as
+  `Federated` principal, `aud = sts.amazonaws.com`, and `sub = run:<the env's tier>:*:plan` or
+  `:apply` — the tier and the phase pinned, only the stack a wildcard;
+- with a state backend identity, the **permission policy templates** of its plan and apply roles,
+  with `<STATE_BUCKET>`, `<KEY_PREFIX>`, `<KMS_KEY_ARN>` and `<LOCK_TABLE_ARN>` placeholders —
+  Stackd does not know the bucket nor the key (they are in your repo's backend file). In the UI,
+  type them in the fields above the templates to fill the placeholders; nothing you type is sent
+  or saved. The DynamoDB lock table (legacy `dynamodb_table`) and SSE-KMS statements are
+  optional: add them only if your backend uses them;
+- **warnings**: a role used both as a plan and an apply role (plan tokens, a pull request's
+  included, could then assume a write role), an issuer that is not HTTPS, a state backend identity
+  on an environment whose state Stackd manages.
+
+The walkthrough, per environment:
+
+1. **Configure the integration** (step 2): default plan and apply roles, the named profiles, the
+   state backend identity. Save.
+2. **Create the OIDC identity providers**: open **AWS setup**, and in **each account listed**
+   create an IAM OIDC identity provider with the issuer as its URL and `sts.amazonaws.com` as its
+   audience. Its ARN must be the one listed.
+3. **Create or update the roles**: paste each role's trust policy as its trust relationship, and
+   give it its permissions — for the state roles, the filled-in templates.
+4. **Test the plan roles** (step 4). Fix what STS refuses, test again.
+
+## 4. Test the plan roles
 
 A built-in **AssumeRole test** verifies the trust chain without launching a run:
 
@@ -235,11 +284,34 @@ A built-in **AssumeRole test** verifies the trust chain without launching a run:
 curl -s -X POST localhost:8000/api/v1/environments/$PROD/cloud-integration/test -H "$AUTH"
 ```
 
-It (admin-only) signs a probe `plan` token and attempts the `AssumeRoleWithWebIdentity` on the
-**plan role** end to end — a fast way to catch a missing identity provider, a too-narrow `sub`
-condition, or an unreachable issuer. It returns the assumed role's ARN, or a `422` with the STS
-error. The apply role is not exercised: its trust policy is only tested by a real apply. Nor are
-the named profiles' roles: a plan job is their first test.
+It (admin-only) signs one probe `plan` token and attempts the `AssumeRoleWithWebIdentity` on
+**every plan role**: the default one, then each named profile's — the state backend identity's
+included, flagged — each through the STS endpoint of its own region (else the integration's). A
+fast way to catch a missing identity provider in one account, a too-narrow `sub` condition, or an
+unreachable issuer. The answer is always a `200` with one result per role:
+
+```json
+{
+  "ok": false,
+  "results": [
+    {"target": "default", "state_backend": false,
+     "role_arn": "arn:aws:iam::111111111111:role/stackd-prod-plan", "region": "eu-west-1",
+     "ok": true, "assumed_role": "arn:aws:sts::111111111111:assumed-role/stackd-prod-plan/stackd-test-…"},
+    {"target": "tfstates", "state_backend": true,
+     "role_arn": "arn:aws:iam::222222222222:role/stackd-tfstates-plan", "region": "eu-west-1",
+     "ok": false, "error": "An error occurred (AccessDenied) when calling the AssumeRoleWithWebIdentity operation: …"}
+  ]
+}
+```
+
+`ok` is true only when every plan role was assumed; one refusal never stops the others, and its
+`error` is the STS message as is. The **Test plan roles** button shows the same table.
+
+!!! note "Apply roles are never tested"
+    Testing an apply role would take signing an **apply**-phase token outside an apply job —
+    precisely what the double lock forbids. The UI lists them as "not testable from the UI
+    (requires an apply-phase token)": a real apply is their first test, so check their trust
+    policies against the generated ones.
 
 ## What the agent injects
 

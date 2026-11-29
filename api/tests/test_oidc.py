@@ -90,7 +90,8 @@ async def test_assume_role_against_moto(client: httpx.AsyncClient) -> None:
             f"/api/v1/environments/{env_id}/cloud-integration/test", headers=admin
         )
         assert resp.status_code == 200
-        assert "assumed_role" in resp.json()
+        (result,) = resp.json()["results"]
+        assert result["ok"] and result["role_arn"] == PLAN_ROLE and "assumed_role" in result
 
 
 async def _env_var(client, admin, env_id, name, value, *, sensitive=False) -> None:

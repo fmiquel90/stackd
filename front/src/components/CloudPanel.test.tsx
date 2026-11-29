@@ -1,12 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
-import type { CloudIntegration } from "@/api/resources";
+import type { AwsSetup, CloudIntegration } from "@/api/resources";
 import type { Role, User } from "@/api/types";
 import { TooltipProvider } from "@/ui/overlays";
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), remove: vi.fn(), test: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  get: vi.fn(),
+  put: vi.fn(),
+  remove: vi.fn(),
+  test: vi.fn(),
+  awsSetup: vi.fn(),
+}));
 vi.mock("@/api/resources", () => ({ cloudApi: mocks }));
 
 // Imported after the mock.
@@ -144,14 +150,50 @@ describe("cloud integration panel (DESIGN §5.8)", () => {
     expect(await screen.findByText(/remove `profile` from the backend config/)).toBeInTheDocument();
   });
 
-  it("shows the assumed role, or the STS error verbatim", async () => {
-    mocks.test.mockResolvedValueOnce({ assumed_role: "arn:aws:sts::123456789012:assumed-role/plan/s" });
+  it("tests every plan role and lists the apply roles as untestable", async () => {
+    mocks.test.mockResolvedValueOnce({
+      ok: false,
+      results: [
+        {
+          target: "default",
+          state_backend: false,
+          role_arn: INTEGRATION.plan_role_arn,
+          region: "eu-west-1",
+          ok: true,
+          assumed_role: "arn:aws:sts::123456789012:assumed-role/plan/s",
+        },
+        {
+          target: "tfstates",
+          state_backend: true,
+          role_arn: STATE,
+          region: "eu-west-1",
+          ok: false,
+          error: "An error occurred (AccessDenied): Not authorized to perform sts:AssumeRoleWithWebIdentity",
+        },
+      ],
+    });
     renderAs("admin", INTEGRATION);
-    fireEvent.click(screen.getByRole("button", { name: "Test plan role" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test plan roles" }));
     expect(await screen.findByText("arn:aws:sts::123456789012:assumed-role/plan/s")).toBeInTheDocument();
-    mocks.test.mockRejectedValueOnce(new ApiError(422, "AssumeRole failed", "AccessDenied: not authorized"));
-    fireEvent.click(screen.getByRole("button", { name: "Test plan role" }));
-    expect(await screen.findByText("AccessDenied: not authorized")).toBeInTheDocument();
+    expect(screen.getByText(/Not authorized to perform sts:AssumeRoleWithWebIdentity/)).toBeInTheDocument();
+    expect(screen.getByText("AssumeRole refused")).toBeInTheDocument();
+    const results = screen.getByRole("table", { name: "Plan role test results" });
+    const stateRow = within(results)
+      .getAllByRole("row")
+      .find((r) => r.textContent?.includes("refused"))!;
+    expect(stateRow).toHaveTextContent("tfstates");
+    expect(stateRow).toHaveTextContent("state backend");
+    // Default + two profiles: three apply roles, never assumed.
+    expect(
+      within(results).getAllByText(/Not testable from the UI \(requires an apply-phase token\)/),
+    ).toHaveLength(3);
+  });
+
+  it("shows why the test could not run", async () => {
+    mocks.test.mockRejectedValueOnce(new ApiError(404, "No cloud integration", "gone"));
+    renderAs("admin", INTEGRATION);
+    fireEvent.click(screen.getByRole("button", { name: "Test plan roles" }));
+    expect(await screen.findByText("The test could not run")).toBeInTheDocument();
   });
 
   it("removes the integration only once the env name is typed", async () => {
@@ -164,5 +206,87 @@ describe("cloud integration panel (DESIGN §5.8)", () => {
     fireEvent.click(confirm);
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith("e1"));
     expect(await screen.findByText("No cloud integration")).toBeInTheDocument();
+  });
+
+  describe("AWS setup", () => {
+    const SETUP: AwsSetup = {
+      issuer: "https://stackd.example.com",
+      audience: "sts.amazonaws.com",
+      tier: "prod",
+      subjects: { plan: "run:prod:*:plan", apply: "run:prod:*:apply" },
+      providers: [
+        {
+          partition: "aws",
+          account_id: "123456789012",
+          arn: "arn:aws:iam::123456789012:oidc-provider/stackd.example.com",
+        },
+      ],
+      roles: [
+        {
+          role_arn: STATE,
+          partition: "aws",
+          account_id: "210987654321",
+          phases: ["plan"],
+          state_backend: true,
+          used_by: [{ target: "tfstates", phase: "plan", state_backend: true }],
+          trust_policy: {
+            Statement: [{ Condition: { StringLike: { "stackd.example.com:sub": "run:prod:*:plan" } } }],
+          },
+        },
+      ],
+      state_backend: {
+        profile: "tfstates",
+        placeholders: ["<STATE_BUCKET>", "<KEY_PREFIX>", "<KMS_KEY_ARN>", "<LOCK_TABLE_ARN>"],
+        roles: [
+          {
+            phase: "plan",
+            role_arn: STATE,
+            policy: { Statement: [{ Resource: "arn:aws:s3:::<STATE_BUCKET>/<KEY_PREFIX>*" }] },
+            optional: [
+              {
+                id: "sse_kms",
+                title: "SSE-KMS on the state bucket",
+                statement: { Resource: "<KMS_KEY_ARN>" },
+              },
+            ],
+          },
+        ],
+      },
+      warnings: [
+        { code: "role_shared_by_plan_and_apply", role_arn: STATE, detail: "Plan tokens can assume it." },
+      ],
+      notes: ["Never share an apply role across tiers."],
+    };
+
+    it("is fetched on open and shows providers, trust policies and warnings, for any reader", async () => {
+      mocks.awsSetup.mockResolvedValueOnce(SETUP);
+      renderAs("writer", INTEGRATION);
+      expect(mocks.awsSetup).not.toHaveBeenCalled();
+      const details = screen.getByText("AWS setup").closest("details")!;
+      details.open = true;
+      fireEvent(details, new Event("toggle"));
+      expect(
+        await screen.findByText("arn:aws:iam::123456789012:oidc-provider/stackd.example.com"),
+      ).toBeInTheDocument();
+      expect(mocks.awsSetup).toHaveBeenCalledWith("e1");
+      expect(screen.getByText(/"run:prod:\*:plan"/)).toBeInTheDocument();
+      expect(screen.getByText("A role is both a plan and an apply role")).toBeInTheDocument();
+      expect(screen.getByText("Never share an apply role across tiers.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: `Copy trust policy of ${STATE}` })).toBeInTheDocument();
+    });
+
+    it("fills the state templates from inputs it never sends", async () => {
+      mocks.awsSetup.mockResolvedValueOnce(SETUP);
+      renderAs("admin", INTEGRATION);
+      const details = screen.getByText("AWS setup").closest("details")!;
+      details.open = true;
+      fireEvent(details, new Event("toggle"));
+      expect(await screen.findByText(/arn:aws:s3:::<STATE_BUCKET>\/<KEY_PREFIX>\*/)).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("State bucket"), { target: { value: "my-states" } });
+      fireEvent.change(screen.getByLabelText("Key prefix"), { target: { value: "net/" } });
+      expect(screen.getByText(/arn:aws:s3:::my-states\/net\/\*/)).toBeInTheDocument();
+      expect(screen.getByText(/<KMS_KEY_ARN>/)).toBeInTheDocument(); // left as is until filled
+      expect(mocks.put).not.toHaveBeenCalled();
+    });
   });
 });

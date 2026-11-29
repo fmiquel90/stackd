@@ -520,7 +520,7 @@ curl -s -X PUT localhost:8000/api/v1/environments/$PROD/cloud-integration -H "$A
   "apply_role_arn":"arn:aws:iam::123:role/stackd-prod-apply","region":"eu-west-1",
   "profiles":{"tfstates":{"plan_role_arn":"arn:aws:iam::456789012345:role/tfstates-plan",
                           "apply_role_arn":"arn:aws:iam::456789012345:role/tfstates-apply"}}}'
-curl -s -X POST localhost:8000/api/v1/environments/$PROD/cloud-integration/test -H "$AUTH"  # verify AssumeRole
+curl -s -X POST localhost:8000/api/v1/environments/$PROD/cloud-integration/test -H "$AUTH"  # assume every plan role
 ```
 
 ---

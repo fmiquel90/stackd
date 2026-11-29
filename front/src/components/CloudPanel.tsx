@@ -18,6 +18,7 @@ import {
 } from "@/ui/primitives";
 import { ProblemBanner } from "@/ui/ProblemBanner";
 import { TypeNameDialog } from "@/ui/TypeNameDialog";
+import { AwsSetupSection, PlanRoleTestResults, awsSetupKey } from "./CloudAwsSetup";
 import {
   MAX_PROFILES,
   formFrom,
@@ -96,6 +97,7 @@ export function CloudPanel({
       ) : (
         <CloudReadOnly ci={ci!} managedState={managedState} />
       )}
+      {ci && <AwsSetupSection envId={envId} />}
     </div>
   );
 }
@@ -262,7 +264,10 @@ function CloudEditor({
 
   const save = useMutation({
     mutationFn: () => cloudApi.put(envId, toPayload(form)),
-    onSuccess: (saved) => qc.setQueryData(key, saved),
+    onSuccess: (saved) => {
+      qc.setQueryData(key, saved);
+      void qc.invalidateQueries({ queryKey: awsSetupKey(envId) });
+    },
   });
   const test = useMutation({ mutationFn: () => cloudApi.test(envId) });
   const remove = useMutation({
@@ -500,7 +505,7 @@ function CloudEditor({
         {ci ? (
           <>
             <Button loading={test.isPending} disabled={dirty} onClick={() => test.mutate()}>
-              Test plan role
+              Test plan roles
             </Button>
             <TypeNameDialog
               trigger={<Button variant="ghost">Remove integration</Button>}
@@ -530,16 +535,12 @@ function CloudEditor({
       )}
       {invalid === 0 && ci && dirty && (
         <p className="text-[12px] text-muted">
-          Unsaved changes. The test assumes the saved plan role: save first.
+          Unsaved changes. The test assumes the saved plan roles: save first.
         </p>
       )}
       {save.error && <ProblemBanner error={save.error} title="The API refused the cloud integration" />}
-      {test.data && (
-        <Banner tone="info" role="status" title="Plan role assumed">
-          <span className="font-data break-all">{test.data.assumed_role}</span>
-        </Banner>
-      )}
-      {test.error && <ProblemBanner error={test.error} title="AssumeRole failed" />}
+      {test.data && ci && <PlanRoleTestResults ci={ci} report={test.data} />}
+      {test.error && <ProblemBanner error={test.error} title="The test could not run" />}
     </form>
   );
 }
