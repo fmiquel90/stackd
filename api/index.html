@@ -1410,15 +1410,15 @@ exhaustive list):</p>
 </tr>
 <tr>
 <td>Workers</td>
-<td><code>GET/POST /worker-pools</code>, <code>PATCH/DELETE /worker-pools/{id}</code>, <code>POST /worker-pools/{id}/wakeup-probe</code>, <code>GET /worker-pools/{id}/launches</code> (recent on-demand launches, <code>limit</code> ≤ 200) (admin), <code>GET /workers</code> (<code>launch_id</code> set on a one-shot worker), <code>GET /queue</code> (blocking reasons, incl. <code>launching</code> / <code>launch_failed</code> with <code>launch_error</code> for on-demand pools), <code>GET/POST /workers/{id}/diagnostics</code> (admin)</td>
+<td><code>GET/POST /worker-pools</code>, <code>PATCH/DELETE /worker-pools/{id}</code> (an incomplete on-demand config is a 422 with one <code>errors[]</code> entry per missing field), <code>POST /worker-pools/{id}/wakeup-probe</code>, <code>GET /worker-pools/{id}/launches</code> (recent on-demand launches, <code>limit</code> ≤ 200; <code>error</code> the failure reason, <code>last_wakeup_error</code> the last wake-up's failure) (admin), <code>GET /workers</code> (<code>launch_id</code> set on a one-shot worker), <code>GET /queue</code> (blocking reasons, incl. <code>launching</code> / <code>launch_failed</code> with <code>launch_error</code> for on-demand pools), <code>GET/POST /workers/{id}/diagnostics</code> (admin)</td>
 </tr>
 <tr>
 <td>Observability</td>
-<td><code>GET /health</code>, <code>GET /logs</code> (admin); outside <code>/api/v1</code>: <code>GET /healthz</code>, <code>GET /metrics</code></td>
+<td><code>GET /health</code> (<code>env</code> — <code>production</code> on a production API —, workers with their <code>pool_id</code> and, on a one-shot worker, <code>launch_id</code>), <code>GET /logs</code> (admin); outside <code>/api/v1</code>: <code>GET /healthz</code>, <code>GET /metrics</code></td>
 </tr>
 <tr>
 <td>WebSocket</td>
-<td><code>GET /api/v1/ws</code> — live run/environment updates and your own notification feed</td>
+<td><code>GET /api/v1/ws</code> — live run/environment/rollout updates, your own notification feed, and (admin) a pool's on-demand launches (<code>pool:&lt;id&gt;</code> → <code>launch_event</code>)</td>
 </tr>
 </tbody>
 </table>

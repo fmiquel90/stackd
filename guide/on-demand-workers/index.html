@@ -1506,8 +1506,10 @@ worker the image <code>deploy/images/worker-fargate.Dockerfile</code>.</p>
    the pool — deregisters and exits. With no job within 120 s it exits anyway.</li>
 </ol>
 <p>Stackd fails a launch still <code>pending</code> after 5 minutes (<code>wakeup_unanswered</code>) or <code>launched</code> but never
-registered after 10 minutes (<code>worker_never_registered</code>). The pool's recent launches and their
-errors are listed in Stackd (<code>GET /api/v1/worker-pools/{id}/launches</code>).</p>
+registered after 10 minutes (<code>worker_never_registered</code>). The pool's recent launches are listed in
+Stackd (<code>GET /api/v1/worker-pools/{id}/launches</code>, the pool's <strong>Launches</strong> on the Workers page, kept
+live over the WebSocket): <code>error</code> is why a launch failed, <code>last_wakeup_error</code> what the last wake-up
+got back (<code>HTTP 403</code>, <code>timeout</code>…) — the cause a <code>wakeup_unanswered</code> failure reports.</p>
 <h2 id="set-it-up">Set it up<a class="headerlink" href="#set-it-up" title="Permanent link">&para;</a></h2>
 <h3 id="1-create-the-pool">1. Create the pool<a class="headerlink" href="#1-create-the-pool" title="Permanent link">&para;</a></h3>
 <p>Create the pool as <code>manual</code> first: the module needs its token, and the pool needs the module's URL
@@ -1564,6 +1566,9 @@ from (ECR in the same account needs nothing more), and note its <strong>digest</
   does not have would get a worker that cannot run it.</li>
 <li><code>max_launches</code> caps the workers of the pool starting or running at once.</li>
 <li>The key is write-only: Stackd stores it encrypted and never returns it.</li>
+<li>A production Stackd (<code>STACKD_ENV=production</code>) takes an https <code>wakeup_url</code> on a public host only.</li>
+<li>An on-demand pool needs the URL, the key and <code>tools</code>: a request that leaves one out is refused
+  (422) with one <code>errors[]</code> entry per missing field (<code>"loc": ["body", "tools"]</code>…).</li>
 </ul>
 <h3 id="5-probe-the-launcher">5. Probe the launcher<a class="headerlink" href="#5-probe-the-launcher" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>https://stackd.example.com/api/v1/worker-pools/<span class="nv">$POOL_ID</span>/wakeup-probe<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span>
