@@ -105,6 +105,11 @@ class Settings(BaseSettings):
     # not registered by then fails.
     stackd_launch_wakeup_timeout_seconds: int = 300
     stackd_launch_register_timeout_seconds: int = 600
+    # The `launch_workers` scheduler task (§7.5): its period, how often a `pending` launch's
+    # wake-up is re-sent, and how long an offline one-shot worker's row is kept.
+    stackd_launch_interval_seconds: int = 10
+    stackd_launch_wakeup_retry_seconds: int = 30
+    stackd_launch_worker_retention_seconds: int = 24 * 3600
     # Server-side cap on a claim long-poll's `?wait=` (§7.2).
     stackd_claim_max_wait_seconds: int = 30
     # Drift detection (§19): minimum spacing between read-only drift plans per environment.

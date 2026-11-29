@@ -215,9 +215,13 @@ Because the environment is the unit of parallelism, **throughput ≈ min(workers
 There is **no built-in autoscaler**, but the signals you need are exposed:
 
 - `GET /api/v1/health` — DB, workers (online/total + last heartbeat), runs active/queued, recent errors.
-- `GET /api/v1/queue` — waiting runs and *why* they wait (`active_run` | `env_locked` | `claim_backoff` | `no_compatible_worker` | `apply_affinity_hold`). `claim_backoff` is a run whose job could not be prepared for a transient reason (database, KMS); it is retried at `claimable_after` (up to 5 min apart, after `claim_attempts` failures) while the runs behind it keep moving.
+- `GET /api/v1/queue` — waiting runs and *why* they wait (`active_run` | `env_locked` | `claim_backoff` | `no_compatible_worker` | `apply_affinity_hold` | `launching` | `launch_failed`). `claim_backoff` is a run whose job could not be prepared for a transient reason (database, KMS); it is retried at `claimable_after` (up to 5 min apart, after `claim_attempts` failures) while the runs behind it keep moving.
 
 A `no_compatible_worker` backlog means no online worker carries the environment's labels or can run the stack's `tool_version` — not a capacity problem: adding generic workers will not help; you need workers with the right labels or tool versions. See [Observability](observability.md) for the Workers & health page.
+
+### On-demand pools
+
+A pool in `on_demand` launch mode gets workers started for it, one disposable worker per job: every 10 s, Stackd counts the runs a worker of the pool could take (the environment's labels covered by the pool's, the stack's `tool_version` in the pool's `tools`), subtracts the pool's idle workers and the launches already under way, and asks the pool's launcher for the rest — up to `max_launches` at once — with a `POST {wakeup_url}/launches/{id}` carrying the pool's wake-up key, re-sent every 30 s until the launcher reports the task started. A launch the launcher never acknowledges fails after 5 min (`wakeup_unanswered`), one whose worker never registers after 10 min (`worker_never_registered`). Meanwhile the queue shows such a run as `launching` (with the last wake-up error, if any), or `launch_failed` with the error when the pool's latest launch failed in the last 15 minutes, rather than `no_compatible_worker`; the pool's launches list (`GET /api/v1/worker-pools/{id}/launches`) has the detail. The timings are settings: `STACKD_LAUNCH_INTERVAL_SECONDS`, `STACKD_LAUNCH_WAKEUP_RETRY_SECONDS`, `STACKD_LAUNCH_WAKEUP_TIMEOUT_SECONDS`, `STACKD_LAUNCH_REGISTER_TIMEOUT_SECONDS`; one-shot worker rows are deleted after `STACKD_LAUNCH_WORKER_RETENTION_SECONDS` (24 h) offline.
 
 ### Database connections
 

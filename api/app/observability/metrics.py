@@ -27,6 +27,17 @@ scheduler_task_failures = Counter(
     "Periodic task runs that raised or overran their time budget (§7.5)",
     ["task"],
 )
+# On-demand launches (§7.6). `pool` is the pool's name: admin-defined, so bounded.
+worker_launches = Counter(
+    "stackd_worker_launches_total",
+    "On-demand worker launches by outcome (launched, registered, done, failed_<reason class>)",
+    ["pool", "outcome"],
+)
+worker_launch_seconds = Histogram(
+    "stackd_worker_launch_seconds",
+    "From the motivating run becoming claimable to its launch's worker registering",
+    buckets=(5, 15, 30, 60, 120, 300, 600, 1200),
+)
 outbox_dead_letters = Counter(
     "stackd_outbox_dead_letters_total",
     "Outbox rows abandoned after their last delivery attempt (§7.5)",
