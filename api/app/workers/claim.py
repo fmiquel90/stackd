@@ -71,6 +71,11 @@ CLAIMABLE_WHERE = f"""
         r.state = 'queued'
         OR r.worker_id = :wid
         OR r.confirmed_at < now() - make_interval(secs => :affinity)
+        -- The plan's worker is offline (deregistered, or silent past the offline threshold) or
+        -- gone: nobody to hold the apply for.
+        OR NOT EXISTS (
+          SELECT 1 FROM workers w WHERE w.id = r.worker_id AND w.status <> 'offline'
+        )
       )
       AND NOT EXISTS (
         SELECT 1 FROM runs o

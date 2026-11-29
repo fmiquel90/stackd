@@ -3,6 +3,7 @@ from __future__ import annotations
 import fcntl
 import json
 import logging
+import math
 
 import httpx
 import os
@@ -17,12 +18,12 @@ from concurrent.futures import ThreadPoolExecutor
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote
 
-from agent import cancel, orphans
+from agent import cancel, isolation, orphans
 from agent.backoff import Backoff
-from agent.client import ApiClient, transient
+from agent.client import HEARTBEAT_TIMEOUT_SECONDS, ApiClient, transient
 from agent.config import Settings
 from agent.deadline import Deadline
 from agent.drain import APPLY_HOLD_MARGIN_SECONDS, EXIT_CODES, Drain, supervise
@@ -30,6 +31,7 @@ from agent.logging import get_logger, setup as setup_logging
 from agent.masking import Masker, mask_plan
 from agent.docker_engine import DockerEngine
 from agent.docker_runner import RUNNER_UID, DockerRunner
+from agent.isolated_runner import IsolatedRunner
 from agent.registry_auth import credential_for, registry_host
 from agent.tools import pick
 from agent.runner import (
@@ -99,7 +101,8 @@ def _docker_environ() -> dict[str, str]:
 def _plugin_cache(runner: str) -> Path | None:
     """The worker's provider plugin cache (`STACKD_PLUGIN_CACHE_DIR`, §7.4), opt-in: tofu's
     TF_PLUGIN_CACHE_DIR is its `providers/`, created on first use (and, under a root agent's
-    `docker` runner, given to the runner images' user, who writes it). None when unset."""
+    `docker` runner, given to the runner images' user, who writes it; the `isolated` runner hands
+    it to `init`'s uid for that command only). None when unset."""
     root = os.environ.get("STACKD_PLUGIN_CACHE_DIR")
     if not root:
         return None
@@ -142,8 +145,9 @@ def _plugin_cache_lock(cache: Path | None) -> Iterator[None]:
 def _job_environ(runner: str = "local") -> dict[str, str]:
     """Base process env for tofu and platform hooks. `local`: the worker's, minus the agent's own
     settings (§7.4, §8.3) — the rest stays (PATH and locale, proxies and CA, TF_* plugin cache,
-    provider settings) so no provider or check tool loses what it needs. `docker`: the proxies and
-    the locale only — the container is not the worker's host."""
+    provider settings) so no provider or check tool loses what it needs — `isolated` too (same
+    host; the runner sets HOME and TMPDIR per command). `docker`: the proxies and the locale only —
+    the container is not the worker's host."""
     if runner == "docker":
         return _docker_environ()
     return {k: v for k, v in os.environ.items() if not k.startswith(_WORKER_ENV_PREFIX)}
@@ -161,9 +165,17 @@ def _repo_environ(runner: str = "local") -> dict[str, str]:
 def _make_runner(
     settings: Settings, job: dict[str, Any], ws: Workspace, deadline: Deadline | None = None
 ) -> Runner:
-    """The job's runner (§7.4): `local`, or a `docker` runner on the image pinned for the stack's
-    tool version (pulled by digest when the daemon does not have it yet, within
+    """The job's runner (§7.4): `local`; `isolated` (each command as a fresh uid of the agent's
+    range, agent.isolation); or a `docker` runner on the image pinned for the stack's tool version
+    (pulled by digest when the daemon does not have it yet, within
     STACKD_DOCKER_PULL_TIMEOUT_SECONDS and the job's credential deadline)."""
+    if settings.runner == "isolated":
+        isolation.open_workspace_root(ws.path.parent)
+        return IsolatedRunner(
+            isolation.uid_pool(settings.isolated_uid_range),
+            ws.path.resolve(),
+            plugin_cache=_plugin_cache("isolated"),
+        )
     if settings.runner != "docker":
         return LOCAL
     env_info = job["environment"]
@@ -1568,18 +1580,34 @@ def _heartbeat_loop(
     settings: Settings,
     inflight: _InFlight,
     jobs: cancel.JobRegistry | None = None,
+    stop: threading.Event | None = None,
 ) -> None:
     """Beat on a fixed cadence, independent of the claim long-poll and of job execution — otherwise
     a blocking claim (poll_wait) or a long plan/apply would starve the heartbeat and the worker would
-    be marked offline while it's actually fine. Downward commands are handled here too."""
-    while True:
+    be marked offline while it's actually fine. Downward commands are handled here too. Ends once
+    `stop` is set."""
+    stop = stop or threading.Event()
+    while not stop.is_set():
         try:
             _beat(client, settings, inflight, jobs)
         except Exception as exc:  # noqa: BLE001 — never let a transient API error kill the heartbeat
             log.warning(
                 "heartbeat failed", extra={"event": "agent.heartbeat_error", "error": str(exc)}
             )
-        time.sleep(settings.heartbeat_interval)
+        stop.wait(settings.heartbeat_interval)
+
+
+def _deregister(client: ApiClient) -> None:
+    """Tell the API this worker is gone (§7.1), so it is offline at once and the apply affinity
+    hold (§7.2) stops waiting for it. Best effort: a failure is logged, the agent exits anyway."""
+    try:
+        client.deregister()
+    except Exception as exc:  # noqa: BLE001 — the worker goes offline after its silence anyway
+        log.warning(
+            "deregistration failed", extra={"event": "agent.deregister_error", "error": str(exc)}
+        )
+        return
+    log.info("deregistered", extra={"event": "agent.deregistered"})
 
 
 _SHUTDOWN_ERROR = (
@@ -1696,6 +1724,140 @@ def _claim_loop(
         start(job)
 
 
+def _register_pooled(client: ApiClient, settings: Settings, drain: Drain) -> Settings | None:
+    """A long-lived worker's registration with its pool token. It must survive the API not being
+    ready yet (boot order: the worker can come up before the API has migrated/seeded): retried
+    instead of crashing — otherwise the worker dies on the first 5xx and never comes back without a
+    restart. The settings it registered with (re-read on each failure), or None once a drain
+    starts."""
+    backoff = Backoff(cap=max(settings.heartbeat_interval, 60))
+    while True:
+        if drain.draining:
+            return None
+        try:
+            client.register(
+                settings.pool_token,
+                settings.worker_name,
+                labels=settings.labels or None,
+                runner=settings.runner,
+                tools=settings.available_tools(),
+            )
+            return settings
+        except Exception as exc:  # noqa: BLE001
+            refused = isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 403
+            if refused:
+                # Refused for good (e.g. a production API and a non-docker runner, SPECS §7.4):
+                # say why, and retry slowly — the API audits a refusal once an hour, not per try.
+                log.error(
+                    "registration refused by the API",
+                    extra={"event": "agent.register_refused", "error": exc.response.text[:500]},
+                )
+            else:
+                log.warning(
+                    "register failed, retrying",
+                    extra={"event": "agent.register_error", "error": str(exc)},
+                )
+            drain.sleep(max(settings.heartbeat_interval, 300) if refused else backoff.next())
+            # Re-read the token: the seed rotates the pool token on a reset (DB wiped → fresh token
+            # written to the shared file), so a token read at boot can be stale → 401.
+            settings = Settings.from_env()
+
+
+def _register_one_shot(client: ApiClient, settings: Settings, drain: Drain) -> int | None:
+    """A one-shot worker's registration (§7.6), with its single-use launch token. A refusal is final
+    — a 401 (the token was consumed, rotated out or has expired) or a 403 (a runner the API does not
+    accept): no other try can succeed. A transient failure (the API unreachable, a 5xx) is retried
+    with backoff within STACKD_ONE_SHOT_IDLE_SECONDS. None once registered, else the exit code."""
+    backoff = Backoff(cap=max(settings.heartbeat_interval, 60))
+    deadline = time.monotonic() + settings.one_shot_idle_seconds
+    while not drain.draining:
+        try:
+            client.register(
+                settings.launch_token,
+                settings.worker_name,
+                labels=settings.labels or None,
+                runner=settings.runner,
+                tools=settings.available_tools(),
+                renewable=False,
+            )
+            return None
+        except Exception as exc:  # noqa: BLE001
+            status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+            if not transient(exc):
+                detail = exc.response.text[:500] if isinstance(exc, httpx.HTTPStatusError) else exc
+                log.error(
+                    "one-shot registration refused by the API",
+                    extra={
+                        "event": "agent.one_shot_register_refused",
+                        "status": status,
+                        "error": str(detail),
+                    },
+                )
+                return 1
+            delay = backoff.next()
+            if time.monotonic() + delay > deadline:
+                log.error(
+                    "one-shot registration: the API stayed unreachable",
+                    extra={
+                        "event": "agent.one_shot_register_timeout",
+                        "status": status,
+                        "error": str(exc),
+                        "idle_seconds": settings.one_shot_idle_seconds,
+                    },
+                )
+                return 1
+            log.warning(
+                "register failed, retrying",
+                extra={"event": "agent.register_error", "status": status, "error": str(exc)},
+            )
+            drain.sleep(delay)
+    return 0
+
+
+OneShotClaim = Literal["claimed", "idle", "lost", "draining"]
+
+
+def _one_shot_claim(
+    client: ApiClient, settings: Settings, drain: Drain, start: Callable[[dict], None]
+) -> OneShotClaim:
+    """A one-shot worker's claims (§7.6): long-polls until one job is handed out, which `start`
+    runs — and no claim after it. `idle`: none within STACKD_ONE_SHOT_IDLE_SECONDS. `lost`: the API
+    refused a claim for good (a 401: the registration is gone — a one-shot worker never registers
+    again; a 403: its runner is not accepted). A transient error is retried with backoff within the
+    same budget. As in `_claim_loop`, a drain stops the claims but a job the long-poll in flight
+    returns is still run."""
+    backoff = Backoff(cap=max(settings.heartbeat_interval, 60))
+    deadline = time.monotonic() + settings.one_shot_idle_seconds
+    while not drain.draining:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return "idle"
+        try:
+            job = client.claim(wait=min(settings.poll_wait, max(1, math.ceil(left))))
+        except Exception as exc:  # noqa: BLE001
+            if not transient(exc):
+                status = (
+                    exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+                )
+                log.error(
+                    "one-shot worker: claim refused, exiting",
+                    extra={"event": "agent.one_shot_lost", "status": status, "error": str(exc)},
+                )
+                return "lost"
+            log.warning("claim failed", extra={"event": "agent.claim_error", "error": str(exc)})
+            drain.sleep(min(backoff.next(), max(0.0, deadline - time.monotonic())))
+            continue
+        backoff.reset()
+        if job is not None:
+            log.info(
+                "one-shot worker: job claimed, no further claim",
+                extra={"event": "agent.one_shot_claimed", "run_id": job.get("job_id")},
+            )
+            start(job)
+            return "claimed"
+    return "draining"
+
+
 def _reap_orphans(settings: Settings) -> None:
     """At start, before any claim: what a previous agent on this host left when it died without
     cleaning up — its job containers (still running tofu, with live credentials) and workspaces
@@ -1733,56 +1895,40 @@ def run() -> int:
     settings = Settings.from_env()
     drain.timeout = settings.drain_timeout_seconds
     # Token may be delivered via a file the platform seed writes after the worker boots; re-read
-    # until it appears rather than idling forever (handles boot order + token rotation).
-    while not settings.pool_token:
+    # until it appears rather than idling forever (handles boot order + token rotation). A one-shot
+    # worker has its launch token from the start (Settings refuses to load without it).
+    while not settings.one_shot and not settings.pool_token:
         log.warning("waiting for STACKD_POOL_TOKEN", extra={"event": "agent.idle"})
         drain.sleep(settings.heartbeat_interval)
         if drain.draining:
             return 0
         settings = Settings.from_env()
 
+    if settings.runner == "isolated":
+        # Before any thread starts: the no-new-privileges flag is per thread, inherited.
+        problem = isolation.privilege_problem(settings.isolated_uid_range)
+        if problem:
+            log.error(problem, extra={"event": "agent.start_refused", "runner": "isolated"})
+            raise SystemExit(f"STACKD_RUNNER=isolated: {problem}")
+        isolation.set_no_new_privs()
     _reap_orphans(settings)
     client = ApiClient(settings.api_url)
-    backoff = Backoff(cap=max(settings.heartbeat_interval, 60))
-    # Registration must survive the API not being ready yet (boot order: the worker can come up
-    # before the API has migrated/seeded). Retry instead of crashing — otherwise the worker dies on
-    # the first 5xx and never comes back without a restart.
-    while True:
-        if drain.draining:
+    if settings.one_shot:
+        refused = _register_one_shot(client, settings, drain)
+        if refused is not None:
+            return refused
+    else:
+        registered = _register_pooled(client, settings, drain)
+        if registered is None:
             return 0
-        try:
-            client.register(
-                settings.pool_token,
-                settings.worker_name,
-                labels=settings.labels or None,
-                runner=settings.runner,
-                tools=settings.available_tools(),
-            )
-            break
-        except Exception as exc:  # noqa: BLE001
-            refused = isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 403
-            if refused:
-                # Refused for good (e.g. a production API and a non-docker runner, SPECS §7.4):
-                # say why, and retry slowly — the API audits a refusal once an hour, not per try.
-                log.error(
-                    "registration refused by the API",
-                    extra={"event": "agent.register_refused", "error": exc.response.text[:500]},
-                )
-            else:
-                log.warning(
-                    "register failed, retrying",
-                    extra={"event": "agent.register_error", "error": str(exc)},
-                )
-            drain.sleep(max(settings.heartbeat_interval, 300) if refused else backoff.next())
-            # Re-read the token: the seed rotates the pool token on a reset (DB wiped → fresh token
-            # written to the shared file), so a token read at boot can be stale → 401.
-            settings = Settings.from_env()
+        settings = registered
     log.info(
         "registered",
         extra={
             "event": "agent.registered",
             "worker": settings.worker_name,
             "api": settings.api_url,
+            "one_shot": settings.one_shot,
         },
     )
 
@@ -1791,9 +1937,11 @@ def run() -> int:
     # can starve it (fixes the worker flickering offline between claims / during plan & apply). It
     # keeps beating through a drain: the worker stays online while its jobs finish.
     jobs = cancel.JobRegistry(settings.cancel_grace_seconds)
-    threading.Thread(
-        target=_heartbeat_loop, args=(client, settings, inflight, jobs), daemon=True
-    ).start()
+    beats_stop = threading.Event()
+    beats = threading.Thread(
+        target=_heartbeat_loop, args=(client, settings, inflight, jobs, beats_stop), daemon=True
+    )
+    beats.start()
 
     # Up to max_concurrent_jobs run at once, each on its own thread (§7, Phase E). The semaphore
     # caps in-flight jobs; the API's SELECT … FOR UPDATE SKIP LOCKED + one-active-run-per-env index
@@ -1856,11 +2004,39 @@ def run() -> int:
     supervisor = threading.Thread(target=_supervisor, name="drain-supervisor", daemon=True)
     supervisor.start()
 
-    _claim_loop(client, settings, drain, slots, _start)
+    claimed: OneShotClaim | None = None
+    if settings.one_shot:
+        claimed = _one_shot_claim(client, settings, drain, _start)
+    else:
+        _claim_loop(client, settings, drain, slots, _start)
     drain.claims_stopped = True
-    supervisor.join()
-    pool.shutdown(wait=True)  # every job already reported (the supervisor waited for them)
-    return EXIT_CODES["drained" if outcome == ["drained"] else "stopped"]
+    if claimed == "claimed":
+        # Its job runs to its end and reports; a drain meanwhile goes as for any worker.
+        while inflight.count() and not drain.draining:
+            time.sleep(0.2)
+    if drain.draining:
+        supervisor.join()
+        pool.shutdown(wait=True)  # every job already reported (the supervisor waited for them)
+        code = EXIT_CODES["drained" if outcome == ["drained"] else "stopped"]
+    else:  # a one-shot worker's own end: its job reported, or none came, or it was refused
+        pool.shutdown(wait=True)
+        code = 1 if claimed == "lost" else 0
+        if claimed == "idle":
+            log.info(
+                "one-shot worker: no job, exiting",
+                extra={
+                    "event": "agent.one_shot_idle",
+                    "idle_seconds": settings.one_shot_idle_seconds,
+                },
+            )
+        elif claimed == "claimed":
+            log.info("one-shot worker: job done, exiting", extra={"event": "agent.one_shot_done"})
+    if code == 0:
+        # No beat after the deregistration: a heartbeat brings an offline worker back online.
+        beats_stop.set()
+        beats.join(timeout=HEARTBEAT_TIMEOUT_SECONDS)
+        _deregister(client)
+    return code
 
 
 if __name__ == "__main__":

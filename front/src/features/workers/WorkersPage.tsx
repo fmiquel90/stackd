@@ -202,7 +202,9 @@ export function WorkersPage() {
                               title={
                                 w.runner === "local"
                                   ? "Commands run as the agent's own user: trusted dev only"
-                                  : undefined
+                                  : w.runner === "isolated"
+                                    ? "Each command runs as a fresh unprivileged uid (no Docker daemon)"
+                                    : undefined
                               }
                             >
                               {w.runner ?? "—"}
