@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.enums import Tool, WorkerStatus
+from app.enums import LaunchState, Tool, WorkerStatus
 from app.models.worker import WorkerPool
 from app.runs.logs_archive import valid_phase
 from app.workers.wakeup import API_KEY_RE, check_wakeup_url
@@ -23,6 +23,40 @@ class RegisterIn(BaseModel):
     # The tool versions it can run (§7.4), e.g. {"opentofu": ["1.12.2"]}: the claim hands it only
     # runs whose stack's tool_version it has.
     tools: dict[str, list[str]] | None = None
+
+
+class LaunchTokenOut(BaseModel):
+    registration_token: str  # `stkl_…`, single use (§7.6)
+    expires_at: datetime
+
+
+class LaunchStatusIn(BaseModel):
+    state: Literal["launched", "failed"]
+    external_id: str | None = Field(default=None, max_length=2048)  # e.g. the ECS task ARN
+    error: str | None = None  # truncated when stored
+
+
+class LaunchStatusOut(BaseModel):
+    id: uuid.UUID
+    state: LaunchState
+
+
+class LaunchOut(BaseModel):
+    """A launch as the pool's admins see it (§7.6) — never any token material."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    state: LaunchState
+    run_id: uuid.UUID | None
+    wakeups: int
+    created_at: datetime
+    launched_at: datetime | None
+    registered_at: datetime | None
+    finished_at: datetime | None
+    external_id: str | None
+    worker_id: uuid.UUID | None
+    error: str | None
 
 
 class RegisterOut(BaseModel):
@@ -214,6 +248,7 @@ class WorkerOut(BaseModel):
     runner: str | None
     tools: dict | None
     last_heartbeat_at: datetime | None
+    launch_id: uuid.UUID | None  # set on a one-shot worker: the launch it registered for (§7.6)
 
 
 class QueueEntry(BaseModel):

@@ -20,7 +20,7 @@ from app.models.variable import Variable
 from app.models.variable_set import VariableSet, VariableSetAttachment
 from app.models.vcs import VcsOutbox
 from app.models.webhook_delivery import WebhookDelivery
-from app.models.worker import Worker, WorkerPool
+from app.models.worker import Worker, WorkerLaunch, WorkerPool
 from app.models.worker_command import WorkerCommand
 
 __all__ = [
@@ -57,5 +57,6 @@ __all__ = [
     "WebhookDelivery",
     "Worker",
     "WorkerCommand",
+    "WorkerLaunch",
     "WorkerPool",
 ]

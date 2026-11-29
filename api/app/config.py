@@ -100,6 +100,11 @@ class Settings(BaseSettings):
     stackd_apply_lost_grace_seconds: int = 5 * 60
     stackd_head_poll_interval: int = 900
     stackd_apply_affinity_seconds: int = 60
+    # On-demand launches (§7.6): a `pending` launch fails past the wake-up timeout; a launch's
+    # registration token lives for the register timeout, and a `launched` launch whose worker has
+    # not registered by then fails.
+    stackd_launch_wakeup_timeout_seconds: int = 300
+    stackd_launch_register_timeout_seconds: int = 600
     # Server-side cap on a claim long-poll's `?wait=` (§7.2).
     stackd_claim_max_wait_seconds: int = 30
     # Drift detection (§19): minimum spacing between read-only drift plans per environment.

@@ -5,7 +5,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,13 +19,14 @@ from app.errors import ProblemException
 from app.models.environment import Environment
 from app.models.run import Run
 from app.models.stack import Stack
-from app.models.worker import Worker, WorkerPool
+from app.models.worker import Worker, WorkerLaunch, WorkerPool
 from app.models.worker_command import WorkerCommand
 from app.notifications.dispatcher import ensure_url_safe
 from app.ratelimit import rate_limit
 from app.security import hash_token
 from app.spaces import accessible_space_ids, resolve_target_space
 from app.workers.schemas import (
+    LaunchOut,
     PoolCreate,
     PoolCreated,
     PoolOut,
@@ -165,6 +166,23 @@ async def wakeup_probe(pool_id: uuid.UUID, session: DbSession) -> WakeupProbeOut
     # No DB transaction held across the outbound call.
     await session.commit()
     return WakeupProbeOut(**await probe(pool))
+
+
+@router.get(
+    "/worker-pools/{pool_id}/launches", response_model=list[LaunchOut], dependencies=[Admin]
+)
+async def list_launches(
+    pool_id: uuid.UUID, session: DbSession, limit: int = Query(default=50, ge=1, le=200)
+) -> list[WorkerLaunch]:
+    """The pool's recent on-demand launches (§7.6), newest first."""
+    await _get_pool(session, pool_id)
+    rows = await session.execute(
+        select(WorkerLaunch)
+        .where(WorkerLaunch.pool_id == pool_id)
+        .order_by(WorkerLaunch.created_at.desc(), WorkerLaunch.id.desc())
+        .limit(limit)
+    )
+    return list(rows.scalars())
 
 
 @router.delete("/worker-pools/{pool_id}", status_code=204, dependencies=[Admin])

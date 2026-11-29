@@ -434,9 +434,22 @@ worker_pools (cont.): launch_mode text NOT NULL DEFAULT 'manual' (manual|on_dema
          max_launches int NOT NULL DEFAULT 5 (1..100), tools jsonb nullable
 CHECK launch_mode = 'manual'
       OR (wakeup_url IS NOT NULL AND wakeup_api_key_enc IS NOT NULL AND tools IS NOT NULL)
+
+worker_launches: id (uuidv7), pool_id FK worker_pools ON DELETE CASCADE,
+         state text NOT NULL DEFAULT 'pending' CHECK (pending|launched|registered|done|failed),
+         run_id FK runs ON DELETE SET NULL (the run that motivated it — informational),
+         token_hash text nullable unique (SHA-256 of the single-use `stkl_` token; NULL once consumed),
+         token_expires_at, wakeups int NOT NULL DEFAULT 0, last_wakeup_at,
+         launched_at, registered_at, finished_at, external_id text nullable (e.g. the ECS task ARN),
+         worker_id FK workers ON DELETE SET NULL, error text nullable, created_at
+INDEX (pool_id) WHERE state IN ('pending', 'launched', 'registered')   -- the active launches
+INDEX (pool_id, created_at), (run_id), (worker_id)
+workers (cont.): launch_id FK worker_launches ON DELETE SET NULL   -- set on a one-shot worker
 ```
 
 A `manual` pool only has the workers its operators start. An `on_demand` pool is also woken up through its launcher when a run needs a worker (§7.6). `tools` has the shape of `workers.tools` (`{"opentofu": ["1.12.2"]}`, exact versions, keys `opentofu`/`terraform`): what a launched worker will be able to run, declared ahead because the launch is decided before that worker registers. The API refuses (422) an `on_demand` pool without `wakeup_url`, the key, or a non-empty `tools`. `wakeup_url` is absolute http(s) with no credentials, query or fragment — https on a public host in production (the notification targets' egress rule, §13). The key is encrypted with `app/crypto.py` (§13) and never returned: the API exposes `wakeup_api_key_set`; a write without it keeps the stored key, an explicit `null` clears it (the pool must then be `manual`). Switching back to `manual` keeps the rest of the configuration.
+
+A `worker_launches` row is one on-demand worker started for the pool (§7.6); its state only changes through `app/workers/launches.py`, each move an atomic update guarded on its from-states. `run_id` is the run that motivated the launch — informational: the launched worker may claim any compatible job. A worker registered with a launch token is a **one-shot** worker: its row has `launch_id` set (exposed by `GET /api/v1/workers`), and the launch its `worker_id`. Deleting the pool deletes its launches.
 
 ### 3.8 Dependencies, outputs and mocks
 
@@ -804,6 +817,10 @@ worker_pool.created / worker_pool.deleted
 worker_pool.updated                            # launch config (§7.6): context fields + new values;
                                                #   the key only as "changed"/"cleared", never its value
 worker.rejected                                # a non-docker runner refused in production (§7.4)
+worker.launch_failed                           # an on-demand launch failed (§7.6) — target the pool;
+                                               #   context launch_id, error, external_id. Actor worker
+                                               #   when the launcher reports it (pool token), system
+                                               #   when the scheduler times it out
 worker.diagnostics_requested                   # read-only debug bundle (cf. §observability)
 user.role_changed / user.apply_tier_changed / user.destroy_permission_changed / user.disabled
 tier.created / tier.updated / tier.deleted     # configurable tier catalog (§2.4)
@@ -853,7 +870,7 @@ Filtering by stack or environment goes through `target_kind`/`target_id`; there 
 ### 7.1 Registration and heartbeat
 
 ```
-POST /worker/v1/register   (Bearer pool_token) { "name", "labels"?, "version"?, "runner": "local"|"docker"|"isolated", "tools"? } → worker_id + worker_token
+POST /worker/v1/register   (Bearer pool_token | Bearer stkl_ launch token, §7.6) { "name", "labels"?, "version"?, "runner": "local"|"docker"|"isolated", "tools"? } → worker_id + worker_token
 POST /worker/v1/heartbeat  (20 s) { "in_flight": N, "capacity": M, "job_ids": [...] } → { "commands": [{"id": ..., "type": "diagnostics"|"cancel_job", "payload": ...}] }
 POST /worker/v1/commands/{id}/result   { "status": "done"|"failed", "result": {...} }
 POST /worker/v1/deregister (Bearer worker_token) → 204
@@ -1363,7 +1380,23 @@ Stackd re-emits the wake-up while a launch is `pending` and fails it after a tim
 
 **What Stackd holds**: the launcher's URL and **wake-up key** (encrypted, write-only, §3.7) — the key only lets a caller start a launch for one of the pool's launch ids, nothing else. No AWS credential, no role to assume. The **pool token stays in the customer's account** (the EventBridge connection): the launcher, not Stackd, exchanges it for a launch's registration token. The wake-up request goes out under the notification targets' egress rules in production (https, public host, the vetted address pinned, no redirect followed). `POST /api/v1/worker-pools/{id}/wakeup-probe` (admin) checks the launcher: `GET {wakeup_url}/probe` with the key, 5 s, no redirect followed → `{ok, status, error}` (never the response body nor the key); the launcher's probe validates the key and starts nothing.
 
-**To be specified**: the `worker_launches` table and the launcher protocol (`/worker/v1/launches/{id}/token|status`, launch-token registration) — #80; the `launch_workers` scheduler task (demand, wake-up retries, timeouts, queue reasons, metrics) — #81; the one-shot agent and the production runner gate for it — #82.
+**Launcher protocol** (`/worker/v1`, additive, §7.1 — the launcher authenticates with the **pool token** of the launch's pool; a launch of another pool, or an unknown id, is a **404**):
+
+```
+POST /worker/v1/launches/{id}/token    (Bearer pool_token) → { "registration_token": "stkl_…", "expires_at" }
+POST /worker/v1/launches/{id}/status   (Bearer pool_token) { "state": "launched"|"failed", "external_id"?, "error"? }
+                                                           → { "id", "state" }
+POST /worker/v1/register               (Bearer stkl_…) — as §7.1, joining the launch's pool
+```
+
+- **Token.** Issued while the launch is `pending` or `launched` (409 `launch_not_registrable` otherwise). Each call **rotates** it: a fresh `stkl_` + 32 random bytes (urlsafe) — the §23 token shape under its own prefix — whose SHA-256 alone is stored (`token_hash`), replacing the previous one, which stops working; it expires `stackd_launch_register_timeout_seconds` (600) after issue. Returned once, never logged nor listed.
+- **Status.** `launched`: `pending → launched` (`launched_at`, `external_id`). `failed`: `pending | launched → failed` (`finished_at`, `error` — the launcher's, cut to 1,000 characters, or a default when it sends none; `external_id` kept when given); the outstanding token is cleared, and the failure audited `worker.launch_failed` in the same transaction (target the pool, actor `worker` — the launcher holds the pool token, as a registering worker does; context `launch_id`, `error`, `external_id`). Replaying the launch's current state is a **200 no-op** (the first report's values stay); any other move — a `registered`, `done` or `failed` launch reported `launched`, a `registered` or `done` one reported `failed` — is a **409** `launch_state_conflict`.
+- **Registration with a launch token.** A Bearer starting with `stkl_` is a launch token: the launch must be `pending | launched` and the token unexpired, else **401** — the same answer whether it is unknown, rotated out, consumed, expired or its launch failed. The worker joins the launch's pool (effective labels, tools and the production runner gate as for any registration, §7.1/§7.4 — a refused registration does not consume the token), always as a **row of its own** (never reusing a same-name worker), with `launch_id` set; in the same transaction the token is consumed (`token_hash` NULL) and the launch moves `pending | launched → registered` (`registered_at`, `worker_id`), guarded on the token: a second registration with it — concurrent or later — gets the 401.
+- **Listing.** `GET /api/v1/worker-pools/{id}/launches?limit=` (admin, as the pools; `limit` 1–200, default 50): the pool's launches newest first — `id, state, run_id, wakeups, created_at, launched_at, registered_at, finished_at, external_id, worker_id, error`, never any token material.
+
+The remaining moves belong to the scheduler (#81, `app/workers/launches.py`: `create_launch`, `mark_done`, `mark_failed` with actor `system`): `registered → done` once the launch's worker is offline, and the wake-up and register timeouts (`stackd_launch_wakeup_timeout_seconds` 300, `stackd_launch_register_timeout_seconds` 600).
+
+**To be specified**: the `launch_workers` scheduler task (demand, wake-up retries, timeouts, queue reasons, metrics) — #81; the one-shot agent and the production runner gate for it — #82.
 
 ---
 
@@ -2087,6 +2120,7 @@ GET /api/v1/tiers ; POST /api/v1/tiers ; PATCH|DELETE /api/v1/tiers/{id}
 GET|POST /api/v1/worker-pools ; DELETE /api/v1/worker-pools/{id}       # admin
 PATCH /api/v1/worker-pools/{id}    # admin: launch config (§3.7, §7.6) — key write-only
 POST /api/v1/worker-pools/{id}/wakeup-probe  # admin: GET {wakeup_url}/probe → {ok, status, error}
+GET /api/v1/worker-pools/{id}/launches?limit=  # admin: recent on-demand launches (§7.6)
 GET /api/v1/workers
 GET /api/v1/queue          # runs in progress + waiting, with computed blocking reason
                            # (env_locked|active_run|claim_backoff|apply_affinity_hold|
@@ -2119,6 +2153,9 @@ POST /worker/v1/jobs/{id}/events | /jobs/{id}/logs
 PUT  /worker/v1/jobs/{id}/artifacts/{name}               # plan.tfplan (saved plan) | plan.json | outputs.json
 GET  /worker/v1/jobs/{id}/artifacts/plan.tfplan          # the apply job's saved plan (§7.3)
 POST /worker/v1/commands/{id}/result        # result of a downstream command (diagnostics…)
+POST /worker/v1/launches/{id}/token         # launcher, pool token: a single-use stkl_ registration
+                                            #   token for an on-demand launch (§7.6)
+POST /worker/v1/launches/{id}/status        # launcher, pool token: launched | failed (§7.6)
 
 # State backend HTTP (Terraform — detail §11)
 GET|POST /state/v1/{env_id} ; LOCK|UNLOCK /state/v1/{env_id}/lock
