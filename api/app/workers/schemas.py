@@ -256,8 +256,12 @@ class QueueEntry(BaseModel):
     environment_id: uuid.UUID
     state: str
     worker_id: uuid.UUID | None
-    # active_run|env_locked|claim_backoff|apply_affinity_hold|no_compatible_worker
+    # active_run|env_locked|claim_backoff|apply_affinity_hold|no_compatible_worker|launching|
+    # launch_failed (§12)
     blocking_reason: str | None
+    # `launch_failed`: the failed launch's error; `launching`: the active launch's last wake-up
+    # failure, if any (§7.6).
+    launch_error: str | None = None
     # The claim backoff (§7.2): not claimed before `claimable_after`, after `claim_attempts`
     # transient job-build failures. Set whatever the reason; `claim_backoff` while in the future.
     claimable_after: datetime | None

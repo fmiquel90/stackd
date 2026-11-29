@@ -56,17 +56,12 @@ _RETRYABLE = frozenset({"55P03", "40P01", "40001"})
 _BACKOFF_BASE_SECONDS = 10
 _BACKOFF_MAX_SECONDS = 300
 
-# Candidate selection (SPECS §7.2). FOR NO KEY UPDATE OF e SKIP LOCKED serializes claims per
-# environment — NO KEY so that inserting a row referencing the env (a new run: its FK check takes
-# FOR KEY SHARE) does not wait for the claim's commit; the one_active_run_per_env unique index
-# (caught as 23505 below) is the real correctness guard.
-_SELECT_CANDIDATE = text(
-    f"""
-    SELECT r.id AS run_id, r.state AS run_state
-    FROM runs r
-    JOIN environments e ON e.id = r.environment_id
-    JOIN stacks s ON s.id = e.stack_id
-    WHERE r.state IN ('queued', 'confirmed')
+# The claim's eligibility filters (SPECS §7.2) over a run `r`, its environment `e` and stack `s`,
+# for a worker of effective labels `:labels`, tools `:tools` and id `:wid`. Shared with the
+# on-demand launch demand (§7.6, `app/workers/launch_scheduler.py`), which evaluates them for a
+# pool's future worker (`:wid` NULL), so the two can never disagree on what a worker could take.
+CLAIMABLE_WHERE = f"""
+      r.state IN ('queued', 'confirmed')
       AND (r.claimable_after IS NULL OR r.claimable_after <= now())
       AND e.locked = false
       -- NULLIF guards against JSONB 'null' (SQLAlchemy writes Python None as JSON null by default).
@@ -82,6 +77,19 @@ _SELECT_CANDIDATE = text(
         WHERE o.environment_id = r.environment_id AND o.id <> r.id
           AND o.state IN ({_ACTIVE_SQL})
       )
+"""
+
+# Candidate selection (SPECS §7.2). FOR NO KEY UPDATE OF e SKIP LOCKED serializes claims per
+# environment — NO KEY so that inserting a row referencing the env (a new run: its FK check takes
+# FOR KEY SHARE) does not wait for the claim's commit; the one_active_run_per_env unique index
+# (caught as 23505 below) is the real correctness guard.
+_SELECT_CANDIDATE = text(
+    f"""
+    SELECT r.id AS run_id, r.state AS run_state
+    FROM runs r
+    JOIN environments e ON e.id = r.environment_id
+    JOIN stacks s ON s.id = e.stack_id
+    WHERE {CLAIMABLE_WHERE}
     -- Affinity first, then user runs ahead of background drift plans (§19), then FIFO.
     ORDER BY (r.state = 'confirmed' AND r.worker_id = :wid) DESC, r.is_drift, r.created_at
     FOR NO KEY UPDATE OF e SKIP LOCKED

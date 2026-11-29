@@ -25,6 +25,7 @@ from app.notifications.dispatcher import ensure_url_safe
 from app.ratelimit import rate_limit
 from app.security import hash_token
 from app.spaces import accessible_space_ids, resolve_target_space
+from app.workers.launch_scheduler import launch_reason, on_demand_pools
 from app.workers.schemas import (
     LaunchOut,
     PoolCreate,
@@ -346,11 +347,28 @@ async def queue(user: CurrentUser, session: DbSession) -> list[QueueEntry]:
 
     affinity = get_settings().stackd_apply_affinity_seconds
     now = datetime.now(UTC)
+    # A one-shot worker that claimed its job takes no other (§7.6): it cannot take a waiting run.
+    online = [w for w in online if w.launch_id is None or w.status == WorkerStatus.idle]
+    on_demand = await on_demand_pools(session, now)
     out: list[QueueEntry] = []
     for r in runs:
         pair = env_stack.get(r.environment_id)
         can_take = pair is None or compatible(pair[0], pair[1], online)
         locked = pair is not None and pair[0].locked
+        reason = _blocking_reason(
+            r,
+            active_by_env,
+            env_locked=locked,
+            compatible=can_take,
+            affinity_seconds=affinity,
+            now=now,
+        )
+        launch_error = None
+        if reason == "no_compatible_worker" and pair is not None:
+            # An on-demand pool can take it: a worker is being (or failed to be) launched (§12).
+            launch = launch_reason(pair[0], pair[1], on_demand)
+            if launch is not None:
+                reason, launch_error = launch
         out.append(
             QueueEntry(
                 run_id=r.id,
@@ -359,14 +377,8 @@ async def queue(user: CurrentUser, session: DbSession) -> list[QueueEntry]:
                 worker_id=r.worker_id,
                 claimable_after=r.claimable_after,
                 claim_attempts=r.claim_attempts,
-                blocking_reason=_blocking_reason(
-                    r,
-                    active_by_env,
-                    env_locked=locked,
-                    compatible=can_take,
-                    affinity_seconds=affinity,
-                    now=now,
-                ),
+                blocking_reason=reason,
+                launch_error=launch_error,
             )
         )
     return out

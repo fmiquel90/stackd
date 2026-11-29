@@ -150,14 +150,16 @@ async def mark_failed(
     *,
     actor_kind: AuditActorKind,
     external_id: str | None = None,
+    from_states: Collection[LaunchState] = _REGISTRABLE,
 ) -> WorkerLaunch | None:
     """pending | launched → failed, with the launcher's error or the scheduler's reason
     (`wakeup_unanswered`, `worker_never_registered`). Any outstanding token stops working.
-    Audited `worker.launch_failed` (target the pool) in the caller's transaction."""
+    Audited `worker.launch_failed` (target the pool) in the caller's transaction. A timeout narrows
+    `from_states` to the state it saw expire, so a launch that moved on meanwhile is left alone."""
     extra = {} if external_id is None else {"external_id": external_id}
     launch = await _move(
         session,
-        _REGISTRABLE,
+        [s for s in from_states if s in _REGISTRABLE],
         LaunchState.failed,
         WorkerLaunch.id == launch_id,
         token_hash=None,
@@ -179,3 +181,33 @@ async def mark_failed(
             },
         )
     return launch
+
+
+async def stamp_wakeups(
+    session: AsyncSession, launch_ids: Collection[uuid.UUID], now: datetime
+) -> list[uuid.UUID]:
+    """Count a wake-up for each launch still `pending` (`wakeups`, `last_wakeup_at`), before it is
+    sent: no later pass — on any replica — sends it again within the retry period. Returns the
+    launches stamped."""
+    if not launch_ids:
+        return []
+    rows = await session.execute(
+        update(WorkerLaunch)
+        .where(WorkerLaunch.id.in_(launch_ids), WorkerLaunch.state == LaunchState.pending.value)
+        .values(wakeups=WorkerLaunch.wakeups + 1, last_wakeup_at=now)
+        .returning(WorkerLaunch.id)
+    )
+    return list(rows.scalars())
+
+
+async def record_wakeup_error(
+    session: AsyncSession, launch_id: uuid.UUID, error: str | None
+) -> None:
+    """The outcome of a `pending` launch's last wake-up: its failure (`HTTP 403`, a timeout…), or
+    None once the launcher accepted one. Listed with the launch, shown by the queue (`launching`),
+    and the cause of a `wakeup_unanswered` failure."""
+    await session.execute(
+        update(WorkerLaunch)
+        .where(WorkerLaunch.id == launch_id, WorkerLaunch.state == LaunchState.pending.value)
+        .values(error=None if error is None else error[:ERROR_MAX])
+    )
