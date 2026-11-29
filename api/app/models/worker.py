@@ -116,5 +116,7 @@ class WorkerLaunch(Base):
     worker_id: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("workers.id", ondelete="SET NULL"), default=None
     )
+    # Why it failed (terminal). The last wake-up's failure while `pending` is `last_wakeup_error`.
     error: Mapped[str | None] = mapped_column(String, default=None)
+    last_wakeup_error: Mapped[str | None] = mapped_column(String, default=None)
     created_at: Mapped[datetime] = created_at_col()

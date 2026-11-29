@@ -122,7 +122,7 @@ async def _age_launches(session: AsyncSession, now: datetime) -> None:
             select(
                 WorkerLaunch.id,
                 WorkerLaunch.state,
-                WorkerLaunch.error,
+                WorkerLaunch.last_wakeup_error,
                 WorkerLaunch.wakeups,
                 WorkerPool.name,
             )
@@ -463,7 +463,7 @@ async def on_demand_pools(session: AsyncSession, now: datetime) -> list[OnDemand
                 labels=pool.labels or {},
                 tools=pool.tools,
                 active=current is not None,
-                active_error=current.error if current is not None else None,
+                active_error=current.last_wakeup_error if current is not None else None,
                 failed=failed,
             )
         )

@@ -4,11 +4,14 @@ pool-token scoping of a launch, the audit of a reported failure, the admin launc
 
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 import uuid
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 
+import asyncpg
 import httpx
 import pytest
 from sqlalchemy import select, text, update
@@ -17,8 +20,11 @@ from app.config import get_settings
 from app.db import SessionLocal
 from app.enums import AuditActorKind, LaunchState
 from app.models.audit import AuditEvent
+from app.models.user import User
 from app.models.worker import Worker, WorkerLaunch, WorkerPool
-from app.workers.launches import ERROR_MAX, create_launch, mark_done
+from app.security import decode_access_token
+from app.workers.launches import ERROR_MAX, create_launch, mark_done, record_wakeup_error
+from app.ws.hub import channel_for
 from tests.conftest_phase2 import login
 
 ON_DEMAND = {
@@ -321,6 +327,7 @@ async def test_launches_list(client: httpx.AsyncClient) -> None:
         "external_id",
         "worker_id",
         "error",
+        "last_wakeup_error",
     }
     assert r.json()[0]["state"] == "failed" and r.json()[0]["error"] == "boom"
 
@@ -516,9 +523,123 @@ async def test_claim_rechecks_the_runner_against_the_token_kind(
     assert r.status_code == 204, r.text
 
 
-def test_launches_migrate_down_and_up(_database: str) -> None:
-    import asyncio
+async def test_health_carries_the_pool_and_launch_ids(client: httpx.AsyncClient) -> None:
+    """`/health` places the one-shot badge on its own: each worker's pool id and launch id."""
+    pool_id, pool = await _pool(client)
+    manual = await client.post(
+        "/worker/v1/register", headers=pool, json={"name": "manual", "runner": "local"}
+    )
+    assert manual.status_code == 200, manual.text
+    launch_id = await _launch(pool_id)
+    one_shot = await _register(client, await _token(client, pool, launch_id))
+    assert one_shot.status_code == 200, one_shot.text
 
+    admin = await login(client, "admin")
+    items = {
+        w["id"]: w
+        for w in (await client.get("/api/v1/health", headers=admin)).json()["workers"]["items"]
+    }
+    m, o = items[manual.json()["worker_id"]], items[one_shot.json()["worker_id"]]
+    assert m["pool_id"] == pool_id and m["launch_id"] is None
+    assert o["pool_id"] == pool_id and o["launch_id"] == launch_id
+
+
+async def _listen(channel: str) -> tuple[asyncpg.Connection, list[dict]]:
+    received: list[dict] = []
+    conn = await asyncpg.connect(os.environ["DATABASE_URL"].replace("+asyncpg", ""))
+    await conn.add_listener(
+        channel, lambda _c, _pid, _ch, payload: received.append(json.loads(payload))
+    )
+    return conn, received
+
+
+async def test_launch_changes_signal_the_pool_channel(client: httpx.AsyncClient) -> None:
+    """Every change a pool's admins see sends a `launch_event` on `pool_<id>` (§5.3, §7.6): a new
+    launch, each move, a wake-up's outcome — nothing for another pool's launches."""
+    pool_id, pool = await _pool(client)
+    other_id, _ = await _pool(client)
+    conn, received = await _listen(f"pool_{pool_id}")
+    try:
+        launch_id = await _launch(pool_id)
+        await _launch(other_id)
+        async with SessionLocal() as s:
+            await record_wakeup_error(s, uuid.UUID(launch_id), "HTTP 403")
+            await s.commit()
+        launched = await _status(client, pool, launch_id, state="launched", external_id="arn:t")
+        assert launched.status_code == 200, launched.text
+        r = await _register(client, await _token(client, pool, launch_id))
+        assert r.status_code == 200, r.text
+        wh = {"Authorization": f"Bearer {r.json()['worker_token']}"}
+        assert (await client.post("/worker/v1/deregister", headers=wh)).status_code == 204
+        failed = await _launch(pool_id)
+        assert (await _status(client, pool, failed, state="failed")).status_code == 200
+        await asyncio.sleep(0.5)  # let the notifications land
+    finally:
+        await conn.close()
+
+    assert all(
+        m["kind"] == "launch_event" and m["pool_id"] == pool_id and set(m) == _SIGNAL
+        for m in received
+    )
+    assert [(m["launch_id"], m["state"]) for m in received] == [
+        (launch_id, "pending"),
+        (launch_id, "pending"),  # the wake-up's outcome
+        (launch_id, "launched"),
+        (launch_id, "registered"),
+        (launch_id, "done"),
+        (failed, "pending"),
+        (failed, "failed"),
+    ]
+
+
+_SIGNAL = {"kind", "launch_id", "pool_id", "state"}
+
+
+async def test_wakeup_error_is_kept_apart_from_the_terminal_error(
+    client: httpx.AsyncClient,
+) -> None:
+    pool_id, pool = await _pool(client)
+    launch_id = await _launch(pool_id)
+    async with SessionLocal() as s:
+        await record_wakeup_error(s, uuid.UUID(launch_id), "timeout")
+        await s.commit()
+    row = await _row(launch_id)
+    assert row.last_wakeup_error == "timeout" and row.error is None
+
+    admin = await login(client, "admin")
+    (listed,) = (await client.get(f"/api/v1/worker-pools/{pool_id}/launches", headers=admin)).json()
+    assert listed["last_wakeup_error"] == "timeout" and listed["error"] is None
+
+    # The launcher's own failure is the terminal error; the wake-up's outcome stays as it was.
+    assert (await _status(client, pool, launch_id, state="failed", error="boom")).status_code == 200
+    row = await _row(launch_id)
+    assert row.error == "boom" and row.last_wakeup_error == "timeout"
+    # Recorded only while pending.
+    async with SessionLocal() as s:
+        await record_wakeup_error(s, uuid.UUID(launch_id), None)
+        await s.commit()
+    assert (await _row(launch_id)).last_wakeup_error == "timeout"
+
+
+async def test_pool_channel_is_for_admins_only(client: httpx.AsyncClient) -> None:
+    pool_id, _ = await _pool(client)
+    async with SessionLocal() as s:
+        users: dict[str, User] = {}
+        for persona in ("admin", "alice", "bob"):
+            headers = await login(client, persona)
+            claims = decode_access_token(headers["Authorization"].removeprefix("Bearer "))
+            user = await s.get(User, uuid.UUID(str(claims["sub"])))
+            assert user is not None
+            users[persona] = user
+        assert await channel_for(f"pool:{pool_id}", users["admin"], s) == f"pool_{pool_id}"
+        for persona in ("alice", "bob"):
+            assert await channel_for(f"pool:{pool_id}", users[persona], s) is None, persona
+        admin = users["admin"]
+        assert await channel_for(f"pool:{uuid.uuid4()}", admin, s) is None
+        assert await channel_for("pool:not-a-uuid", admin, s) is None
+
+
+def test_launches_migrate_down_and_up(_database: str) -> None:
     from alembic import command
     from alembic.config import Config
     from sqlalchemy.ext.asyncio import create_async_engine
@@ -542,3 +663,28 @@ def test_launches_migrate_down_and_up(_database: str) -> None:
     assert asyncio.run(schema()) == (False, False)
     command.upgrade(cfg, "head")
     assert asyncio.run(schema()) == (True, True)
+
+
+def test_last_wakeup_error_migrates_down_and_up(_database: str) -> None:
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    async def has_column() -> bool:
+        engine = create_async_engine(os.environ["DATABASE_URL"])
+        async with engine.connect() as conn:
+            found = await conn.scalar(
+                text(
+                    "SELECT count(*) > 0 FROM information_schema.columns"
+                    " WHERE table_name = 'worker_launches' AND column_name = 'last_wakeup_error'"
+                )
+            )
+        await engine.dispose()
+        return bool(found)
+
+    cfg = Config()
+    cfg.set_main_option("script_location", "migrations")
+    command.downgrade(cfg, "0051")
+    assert not asyncio.run(has_column())
+    command.upgrade(cfg, "head")
+    assert asyncio.run(has_column())

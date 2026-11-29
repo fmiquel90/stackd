@@ -114,6 +114,7 @@ async def health(_: CurrentUser, session: DbSession) -> dict:
             {
                 "id": str(w.id),
                 "name": w.name,
+                "pool_id": str(w.pool_id),
                 "pool": pool.name if pool else None,
                 "pool_labels": pool.labels if pool else None,
                 "labels": w.labels,
@@ -125,6 +126,8 @@ async def health(_: CurrentUser, session: DbSession) -> dict:
                 "seconds_since_heartbeat": round(secs, 1) if secs is not None else None,
                 "runner": w.runner,
                 "version": w.version,
+                # Set on a one-shot worker: the launch it registered for (§7.6).
+                "launch_id": str(w.launch_id) if w.launch_id else None,
             }
         )
 
