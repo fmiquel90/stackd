@@ -1,0 +1,11 @@
+## A 4xx from StartExecution. ExecutionAlreadyExists means this launch's execution has already run
+## (a wake-up re-sent after it finished): already handled, answer 200 so Stackd treats it as done.
+#if($input.body.contains('ExecutionAlreadyExists'))
+#set($context.responseOverride.status = 200)
+{"status": "already_started"}
+#elseif($input.body.contains('ThrottlingException'))
+#set($context.responseOverride.status = 429)
+{"message": "throttled"}
+#else
+{"message": "launch rejected"}
+#end

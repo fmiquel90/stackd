@@ -73,6 +73,7 @@ nav:
       - Backup & restore: guide/backup-restore.md
       - Cloud credentials (OIDC): guide/cloud-credentials.md
       - Workers & scaling: guide/workers-and-scaling.md
+      - On-demand workers (AWS Fargate): guide/on-demand-workers.md
       - Notifications: guide/notifications.md
       - Observability: guide/observability.md
   - Concepts: CONCEPTS.md

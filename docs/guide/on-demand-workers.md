@@ -1,0 +1,179 @@
+# On-demand workers (AWS Fargate)
+
+An **on-demand pool** has no long-lived workers: when a run needs one, Stackd wakes up a launcher
+in **your** AWS account, which starts **one disposable worker per job** on ECS Fargate. The worker
+registers, runs that one job, deregisters and exits; the task is thrown away. Nothing runs (and
+nothing is billed for compute) while no run waits.
+
+Stackd holds **no AWS right**: it only knows the launcher's URL and a wake-up key, which can do
+nothing but start a launch. The pool token stays in your account. The jobs' cloud credentials come
+from Stackd's OIDC issuer, as for any worker ([Cloud credentials](cloud-credentials.md)).
+
+The launcher is the OpenTofu/Terraform module `deploy/terraform/aws-ondemand-workers`, and the
+worker the image `deploy/images/worker-fargate.Dockerfile`.
+
+## How a launch works
+
+```mermaid
+sequenceDiagram
+    participant S as Stackd
+    participant G as API Gateway
+    participant F as Step Functions
+    participant T as Fargate task
+    S->>G: POST /launches/{id} (x-api-key)
+    G->>F: StartExecution(name = launch id)
+    F->>S: POST /worker/v1/launches/{id}/token (pool token)
+    S-->>F: single-use registration token (stkl_…)
+    F->>T: ecs:RunTask, token as a container override
+    F->>S: POST /worker/v1/launches/{id}/status launched + task ARN
+    T->>S: POST /worker/v1/register (registration token, consumed)
+    T->>S: claim one job, run it, report
+    T->>S: POST /worker/v1/deregister → launch done
+    Note over T: the task exits
+```
+
+1. A run is claimable, the environment's labels and the stack's tool version match an on-demand
+   pool, and no idle worker of that pool can take it: Stackd creates a **launch** (`pending`) and
+   sends the wake-up. Nothing secret travels in it.
+2. API Gateway starts a Step Functions execution **named after the launch** — re-sending the same
+   wake-up (Stackd does every 30 s while the launch is `pending`) never starts a second one.
+3. The workflow exchanges the pool token for a single-use registration token, starts the task with
+   it, and reports the task ARN (`launched`) — or the error (`failed`). It ends within seconds: it
+   does not wait for the task, so nothing in it can stop a running apply.
+4. The worker ([one-shot mode](workers-and-scaling.md#one-shot-workers), `isolated` runner)
+   registers with the token, runs one job — the one that woke it up or any other compatible job of
+   the pool — deregisters and exits. With no job within 120 s it exits anyway.
+
+Stackd fails a launch still `pending` after 5 minutes (`wakeup_unanswered`) or `launched` but never
+registered after 10 minutes (`worker_never_registered`). The pool's recent launches and their
+errors are listed in Stackd (`GET /api/v1/worker-pools/{id}/launches`).
+
+## Set it up
+
+### 1. Create the pool
+
+Create the pool as `manual` first: the module needs its token, and the pool needs the module's URL
+and key before it can be `on_demand`.
+
+```bash
+AUTH="Authorization: Bearer $TOKEN"
+curl -s -X POST https://stackd.example.com/api/v1/worker-pools \
+  -H "$AUTH" -H "Content-Type: application/json" \
+  -d '{"name": "fargate", "labels": {"runner": "fargate"}}' | jq '{id, token}'
+```
+
+The token is shown once. Keep the pool's `id`.
+
+### 2. Build and push the worker image
+
+The image carries the agent and **one OpenTofu version**, verified at build time (signature, then
+checksum). Build it for the CPU architecture you will run, push it to a registry the task can pull
+from (ECR in the same account needs nothing more), and note its **digest**:
+
+```bash
+docker buildx build -f deploy/images/worker-fargate.Dockerfile \
+  --build-arg OPENTOFU_VERSION=1.12.2 \
+  --platform linux/amd64 -t 123456789012.dkr.ecr.eu-west-3.amazonaws.com/stackd/worker-fargate:1.12.2 \
+  --push .
+```
+
+See `deploy/images/README.md` for what the image contains.
+
+### 3. Apply the module
+
+```hcl
+module "stackd_workers" {
+  source = "git::https://github.com/fmiquel90/stackd.git//deploy/terraform/aws-ondemand-workers?ref=<tag>"
+
+  stackd_api_url = "https://stackd.example.com"
+  pool_token     = var.stackd_pool_token
+  image          = "123456789012.dkr.ecr.eu-west-3.amazonaws.com/stackd/worker-fargate@sha256:<digest>"
+  subnet_ids     = ["subnet-0123456789abcdef0"]
+}
+```
+
+- `stackd_api_url` must be **https** and reachable from the internet (Step Functions calls it) and
+  from the subnets (the workers call it).
+- The subnets need egress to Stackd, your git host, the provider registries and whatever your
+  stacks manage: private subnets with a NAT gateway, or public subnets with `assign_public_ip =
+  true`. Without `security_group_ids`, the module creates an egress-only group.
+- `cpu`/`memory` (default 1 vCPU / 2 GiB) and `ephemeral_storage_gib` size each job's task.
+- The pool token is stored in an EventBridge connection (a Secrets Manager secret) **and in the
+  module's state**: protect the state.
+
+Every input is listed in the module's `README.md`.
+
+### 4. Switch the pool to on-demand
+
+```bash
+WAKEUP_URL=$(tofu output -raw wakeup_url)
+WAKEUP_KEY=$(tofu output -raw wakeup_api_key)
+curl -s -X PATCH https://stackd.example.com/api/v1/worker-pools/$POOL_ID \
+  -H "$AUTH" -H "Content-Type: application/json" \
+  -d "{\"launch_mode\": \"on_demand\", \"wakeup_url\": \"$WAKEUP_URL\",
+       \"wakeup_api_key\": \"$WAKEUP_KEY\", \"max_launches\": 5,
+       \"tools\": {\"opentofu\": [\"1.12.2\"]}}"
+```
+
+- `tools` must be **exactly** the OpenTofu version baked into the image: the launch is decided
+  before the worker registers, from this declaration alone. A stack whose `tool_version` the image
+  does not have would get a worker that cannot run it.
+- `max_launches` caps the workers of the pool starting or running at once.
+- The key is write-only: Stackd stores it encrypted and never returns it.
+
+### 5. Probe the launcher
+
+```bash
+curl -s -X POST https://stackd.example.com/api/v1/worker-pools/$POOL_ID/wakeup-probe -H "$AUTH"
+# → {"ok": true, "status": 200, "error": null}
+```
+
+The probe calls `GET {wakeup_url}/probe` with the key: a mock in API Gateway that checks the key and
+starts nothing. A `403` means a wrong key.
+
+### 6. Route runs to the pool
+
+Give the environments that should run on Fargate labels the pool satisfies (here `runner:
+fargate`, see [labels](workers-and-scaling.md#dedicate-a-pool-with-labels)). Their next run wakes a
+worker up.
+
+### 7. Cloud credentials for the jobs
+
+The worker task has **no IAM role**: the commands of a job (tofu, hooks — repository code) share
+the task's network, and could otherwise read the task's credentials from the metadata endpoint.
+Give your environments a cloud integration whose roles trust Stackd's OIDC issuer, exactly as for
+any other worker: [Cloud credentials](cloud-credentials.md).
+
+## Limits
+
+- **Cold start.** A job starts once its task has pulled the image and the agent registered:
+  typically tens of seconds to a minute or two on Fargate, more for a large image. Use long-lived
+  workers where that matters.
+- **No Fargate Spot.** Workers run on on-demand Fargate only: a Spot reclaim gives two minutes'
+  notice, an apply needs its whole window.
+- **120 s to stop.** Fargate kills a task 120 s after a `StopTask` (its maximum `stopTimeout`), far
+  less than the agent's drain allows an apply. Nothing in this design stops a task during its job;
+  don't stop one by hand during an apply.
+- **The registration token is visible for its short life** in the Step Functions execution history
+  and in the task's container overrides (`ecs:DescribeTasks`). It is never written to logs, the
+  worker consumes it within seconds, it expires after 10 minutes, and a failed launch's token is
+  revoked. Restrict who may read the execution history and describe the tasks in that account.
+- **One job per task.** A task never takes a second job, even with the same stack queued again: each
+  job pays a cold start.
+- **One OpenTofu version per image** (and per pool's `tools`). For several versions, run one image
+  — one module instance and one pool — per version.
+
+## Cost
+
+You pay AWS, per launch: one Step Functions Standard execution (a handful of state transitions),
+one API Gateway request per wake-up, and the Fargate task's vCPU, memory and ephemeral storage for
+its lifetime (the job plus the cold start, at most the idle timeout when no job comes), plus
+CloudWatch Logs ingestion. The orchestration is negligible next to the Fargate time; between runs,
+the only standing cost is the secret holding the pool token and the stored logs. See the AWS
+pricing pages of these services for your region.
+
+## See also
+
+- [Workers & scaling](workers-and-scaling.md) — one-shot workers, the `isolated` runner, labels.
+- [Cloud credentials](cloud-credentials.md) — the OIDC roles the jobs use.
+- SPECS §7.6 — the launcher protocol.

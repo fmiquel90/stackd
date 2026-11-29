@@ -155,7 +155,7 @@ can't read the pool token from its environment.
 
 ### One-shot workers
 
-An on-demand pool's launcher (in your cloud account) starts one disposable worker per job (an ECS Fargate task) with `STACKD_ONE_SHOT=true` and a `STACKD_LAUNCH_TOKEN` it got for that launch. Such a worker:
+An on-demand pool's launcher (in your cloud account) starts one disposable worker per job (an ECS Fargate task) with `STACKD_ONE_SHOT=true` and a `STACKD_LAUNCH_TOKEN` it got for that launch — see [On-demand workers](on-demand-workers.md) for the AWS launcher and its image. Such a worker:
 
 1. registers once with the launch token, which is then spent. A refused registration (the token was already used, has expired, or the runner is not allowed) ends it at once with a non-zero exit; an unreachable API is retried for up to `STACKD_ONE_SHOT_IDLE_SECONDS`;
 2. waits for **one** job, up to `STACKD_ONE_SHOT_IDLE_SECONDS` — none came: it deregisters and exits `0`;
@@ -200,7 +200,7 @@ Without a cache, every job's `init` downloads every provider it uses (hundreds o
 - Terraform's cache is not safe for concurrent installs: the jobs' `init`s take turns (a lock file next to the cache), so with `STACKD_MAX_CONCURRENT_JOBS` > 1 an `init` may wait for another. Workers on one host may share the directory; workers on different hosts must not (no network filesystem).
 
 !!! warning "Fargate"
-    The `docker` runner launches containers; **AWS Fargate does not allow this**. A worker on Fargate uses the `isolated` runner, which a production API accepts only from a [one-shot worker](#one-shot-workers).
+    The `docker` runner launches containers; **AWS Fargate does not allow this**. A worker on Fargate uses the `isolated` runner, which a production API accepts only from a [one-shot worker](#one-shot-workers) — which is what an [on-demand pool](on-demand-workers.md) launches.
 
 ## Dedicate a pool with labels
 
@@ -258,6 +258,7 @@ Drift detection adds background load: every environment with `drift_check_enable
 ## See also
 
 - [Installing in production](installing.md#7-workers) — the production worker image and its compose file
+- [On-demand workers](on-demand-workers.md) — one disposable Fargate worker per job, started in your AWS account
 - [Cloud credentials](cloud-credentials.md)
 - [Observability](observability.md)
 - [SPECS — worker protocol (§7)](../SPECS.md)
