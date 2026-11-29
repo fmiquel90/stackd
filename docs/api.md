@@ -5,8 +5,11 @@ Stackd exposes two REST surfaces under versioned prefixes:
 - **`/api/v1`** — the human/automation API (auth, spaces, stacks, environments, variables, runs,
   rollouts, hooks, dependencies, notifications, audit, state management, workers, health, logs).
 - **`/worker/v1`** — the worker (agent) API: register, heartbeat, claim, events, logs, artifacts
-  (including the saved plan the apply job downloads), command results. Workers authenticate with a
-  pool/worker token; humans never call this.
+  (including the saved plan the apply job downloads), command results, and the on-demand launcher's
+  calls (`POST /launches/{id}/token` → a single-use `stkl_` registration token,
+  `POST /launches/{id}/status` → `launched` | `failed`, SPECS §7.6). Workers authenticate with a
+  pool/worker token — or, for a one-shot worker's registration, its launch token; humans never call
+  this.
 
 Outside these prefixes: the Terraform HTTP state backend (`/state/v1/{env_id}`, used by tofu with
 a per-job state token), the OIDC issuer (`/.well-known/openid-configuration`, `/oidc/jwks`), and
@@ -82,7 +85,7 @@ exhaustive list):
 | Audit | `GET /audit` (filters), `GET /audit/export` (CSV, streamed) — both admin-only |
 | Webhooks | `POST /webhooks/github` |
 | OIDC issuer | outside `/api/v1`: `GET /.well-known/openid-configuration`, `GET /oidc/jwks`; signing keys (admin): `GET /oidc/keys`, `POST /oidc/keys/rotate` |
-| Workers | `GET/POST /worker-pools`, `PATCH/DELETE /worker-pools/{id}`, `POST /worker-pools/{id}/wakeup-probe` (admin), `GET /workers`, `GET /queue`, `GET/POST /workers/{id}/diagnostics` (admin) |
+| Workers | `GET/POST /worker-pools`, `PATCH/DELETE /worker-pools/{id}`, `POST /worker-pools/{id}/wakeup-probe`, `GET /worker-pools/{id}/launches` (recent on-demand launches, `limit` ≤ 200) (admin), `GET /workers` (`launch_id` set on a one-shot worker), `GET /queue`, `GET/POST /workers/{id}/diagnostics` (admin) |
 | Observability | `GET /health`, `GET /logs` (admin); outside `/api/v1`: `GET /healthz`, `GET /metrics` |
 | WebSocket | `GET /api/v1/ws` — live run/environment updates and your own notification feed |
 

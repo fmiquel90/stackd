@@ -38,7 +38,7 @@ from app.models.audit import AuditEvent
 from app.models.environment import Environment
 from app.models.run import Run
 from app.models.run_log import RunLog
-from app.models.worker import Worker
+from app.models.worker import Worker, WorkerLaunch, WorkerPool
 from app.models.worker_command import WorkerCommand
 from app.oidc.issuer import WorkloadSigningError, WorkloadSigningUnavailable
 from app.runs.artifacts import (
@@ -56,7 +56,12 @@ from app.runs.artifacts import (
 )
 from app.runs.transition import ALLOWED, transition
 from app.secret_sources.providers import SecretUnavailable
-from app.workers.auth import CurrentWorker, mint_worker_token, pool_from_token
+from app.workers.auth import (
+    CurrentWorker,
+    mint_worker_token,
+    pool_for_registration,
+    pool_from_token,
+)
 from app.workers.claim import (
     build_job_payload,
     claim_one,
@@ -64,12 +69,16 @@ from app.workers.claim import (
     holds_apply_credentials,
     is_transient_db_error,
 )
+from app.workers.launches import issue_token, mark_failed, mark_launched, mark_registered
 from app.workers.reaping import fail_lost_job, reclaimable
 from app.workers.schemas import (
     CommandResultIn,
     EventIn,
     HeartbeatIn,
     HeartbeatOut,
+    LaunchStatusIn,
+    LaunchStatusOut,
+    LaunchTokenOut,
     LogIn,
     RegisterIn,
     RegisterOut,
@@ -111,7 +120,7 @@ def _runner_refused(runner: str | None) -> ProblemException:
 
 @router.post("/register", response_model=RegisterOut)
 async def register(body: RegisterIn, request: Request, session: DbSession) -> RegisterOut:
-    pool = await pool_from_token(request, session)
+    pool, launch_token = await pool_for_registration(request, session)
     if get_settings().is_production and body.runner != PRODUCTION_RUNNER:
         # Audited and committed before refusing: an operator sees which worker tried. Once per
         # (pool, worker name) and hour — whatever runner it declares — the agent keeps retrying,
@@ -141,18 +150,21 @@ async def register(body: RegisterIn, request: Request, session: DbSession) -> Re
             )
             await session.commit()
         raise _runner_refused(body.runner)
-    # Reuse the row for this (pool, name) if it exists: a worker that restarts/hot-reloads is the
-    # same worker — re-inserting would litter the list with stale offline duplicates. Most-recent
-    # wins if legacy duplicates predate this behaviour.
-    worker = (
-        await session.execute(
-            select(Worker)
-            .where(Worker.pool_id == pool.id, Worker.name == body.name)
-            .order_by(Worker.last_heartbeat_at.desc().nulls_last())
-            .limit(1)
-        )
-    ).scalar_one_or_none()
+    worker: Worker | None = None
+    if launch_token is None:
+        # Reuse the row for this (pool, name) if it exists: a worker that restarts/hot-reloads is
+        # the same worker — re-inserting would litter the list with stale offline duplicates.
+        # Most-recent wins if legacy duplicates predate this behaviour.
+        worker = (
+            await session.execute(
+                select(Worker)
+                .where(Worker.pool_id == pool.id, Worker.name == body.name)
+                .order_by(Worker.last_heartbeat_at.desc().nulls_last())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
     if worker is None:
+        # A one-shot worker (§7.6) always gets a row of its own.
         worker = Worker(pool_id=pool.id, name=body.name)
         session.add(worker)
     # Effective labels, what the claim matches an environment's labels against (§3.7/§7.2): the
@@ -166,6 +178,15 @@ async def register(body: RegisterIn, request: Request, session: DbSession) -> Re
     worker.tools = body.tools
     worker.status = WorkerStatus.idle
     worker.last_heartbeat_at = datetime.now(UTC)
+    if launch_token is not None:
+        # Consumed in this transaction: a concurrent registration with the same token finds the
+        # launch already `registered` and gets the 401.
+        await session.flush()
+        launch = await mark_registered(session, launch_token, worker.id)
+        if launch is None:
+            await session.rollback()
+            raise ProblemException(401, "Invalid launch token", None)
+        worker.launch_id = launch.id
     await session.commit()
     await session.refresh(worker)
     _log.info(
@@ -175,9 +196,91 @@ async def register(body: RegisterIn, request: Request, session: DbSession) -> Re
             "worker_id": str(worker.id),
             "worker_name": worker.name,
             "pool": pool.name,
+            "launch_id": str(worker.launch_id) if worker.launch_id else None,
         },
     )
     return RegisterOut(worker_id=worker.id, worker_token=mint_worker_token(worker.id, pool.id))
+
+
+async def _launch_of_pool(
+    request: Request, session: AsyncSession, launch_id: uuid.UUID
+) -> tuple[WorkerPool, WorkerLaunch]:
+    """The launcher's calls (§7.6) carry the pool token: a launch of another pool is a 404."""
+    pool = await pool_from_token(request, session)
+    launch = await session.get(WorkerLaunch, launch_id)
+    if launch is None or launch.pool_id != pool.id:
+        raise ProblemException(404, "Launch not found", None)
+    return pool, launch
+
+
+@router.post("/launches/{launch_id}/token", response_model=LaunchTokenOut)
+async def launch_token(
+    launch_id: uuid.UUID, request: Request, session: DbSession
+) -> LaunchTokenOut:
+    """A fresh single-use registration token (`stkl_…`) for a `pending | launched` launch; any
+    previous one stops working (§7.6)."""
+    pool, launch = await _launch_of_pool(request, session, launch_id)
+    issued = await issue_token(session, launch.id, pool.id)
+    if issued is None:
+        raise ProblemException(
+            409,
+            "Launch cannot register",
+            f"The launch is {launch.state}: a token is only issued while pending or launched.",
+            code="launch_not_registrable",
+        )
+    await session.commit()
+    raw, expires_at = issued
+    _log.info(
+        "launch token issued",
+        extra={
+            "event": "worker.launch_token_issued",
+            "launch_id": str(launch_id),
+            "pool": pool.name,
+        },
+    )
+    return LaunchTokenOut(registration_token=raw, expires_at=expires_at)
+
+
+@router.post("/launches/{launch_id}/status", response_model=LaunchStatusOut)
+async def launch_status(
+    launch_id: uuid.UUID, body: LaunchStatusIn, request: Request, session: DbSession
+) -> LaunchStatusOut:
+    """The launcher reports its task (§7.6): pending → launched, pending | launched → failed.
+    Replaying the launch's current state is a no-op; any other move is a 409."""
+    pool, launch = await _launch_of_pool(request, session, launch_id)
+    if body.state == "launched":
+        moved = await mark_launched(session, launch.id, body.external_id)
+    else:
+        # The launcher holds the pool token, as a registering worker does: audited like
+        # `worker.rejected`, actor `worker`.
+        moved = await mark_failed(
+            session,
+            launch.id,
+            body.error or "the launcher reported a failure without an error",
+            actor_kind=AuditActorKind.worker,
+            external_id=body.external_id,
+        )
+    if moved is None:
+        await session.refresh(launch)
+        if launch.state != body.state:
+            raise ProblemException(
+                409,
+                "Launch state conflict",
+                f"The launch is {launch.state}: it cannot become {body.state}.",
+                code="launch_state_conflict",
+            )
+        return LaunchStatusOut(id=launch.id, state=launch.state)
+    await session.commit()
+    _log.info(
+        f"launch {moved.state}",
+        extra={
+            "event": f"worker.launch_{moved.state}",
+            "launch_id": str(moved.id),
+            "pool": pool.name,
+            "external_id": moved.external_id,
+        },
+    )
+    return LaunchStatusOut(id=moved.id, state=moved.state)
 
 
 # A command delivered without a result (lost response, worker restarted, failed result post) is

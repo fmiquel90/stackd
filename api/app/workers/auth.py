@@ -14,6 +14,7 @@ from app.db import get_session
 from app.errors import ProblemException
 from app.models.worker import Worker, WorkerPool
 from app.security import hash_token
+from app.workers.launches import is_launch_token, registrable_launch
 
 
 def mint_worker_token(worker_id: uuid.UUID, pool_id: uuid.UUID) -> str:
@@ -48,6 +49,23 @@ async def pool_from_token(request: Request, session: AsyncSession) -> WorkerPool
     if pool is None:
         raise ProblemException(401, "Invalid pool token", None)
     return pool
+
+
+async def pool_for_registration(
+    request: Request, session: AsyncSession
+) -> tuple[WorkerPool, str | None]:
+    """The pool a registering worker joins: the pool token's, or a launch token's (§7.6) — then
+    also that token, for the registration to consume. A launch token that is unknown, consumed,
+    expired or whose launch can no longer register gets the same 401."""
+    token = _bearer(request)
+    if not is_launch_token(token):
+        return await pool_from_token(request, session), None
+    launch = await registrable_launch(session, token)
+    if launch is None:
+        raise ProblemException(401, "Invalid launch token", None)
+    pool = await session.get(WorkerPool, launch.pool_id)
+    assert pool is not None  # the FK cascades: a pool's launches go with it
+    return pool, token
 
 
 async def get_current_worker(
