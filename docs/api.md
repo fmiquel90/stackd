@@ -5,7 +5,7 @@ Stackd exposes two REST surfaces under versioned prefixes:
 - **`/api/v1`** — the human/automation API (auth, spaces, stacks, environments, variables, runs,
   rollouts, hooks, dependencies, notifications, audit, state management, workers, health, logs).
 - **`/worker/v1`** — the worker (agent) API: register, heartbeat, claim, events, logs, artifacts
-  (including the saved plan the apply job downloads), command results. Workers authenticate with a
+  (including the saved plan the apply job downloads), command results, deregister (a clean exit). Workers authenticate with a
   pool/worker token; humans never call this.
 
 Outside these prefixes: the Terraform HTTP state backend (`/state/v1/{env_id}`, used by tofu with
