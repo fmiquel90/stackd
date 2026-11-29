@@ -731,6 +731,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/on-demand-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    On-demand workers (AWS Fargate)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/notifications/" class="md-nav__link">
         
   
@@ -5439,7 +5467,7 @@ is left alone. Best effort: a failure is logged, the agent starts anyway (event
 </ul>
 <p><strong><code>isolated</code> runner (no Docker daemon: ECS Fargate).</strong> Each command of a job — every tofu subcommand <strong>and every hook</strong> — runs as a <strong>fresh unprivileged uid</strong>; everything else is the <code>local</code> runner's code path: its own process group, the watchdog (exit 124), a stop request (SIGINT to the group, SIGKILL after the grace), the streamed and masked output, the tools declared (the binaries on its PATH) and the env (tofu and platform hooks: the worker's minus <code>STACKD_*</code>; repo hooks: the allowlist, §8.3). The git clone stays in the agent, as on <code>docker</code>.</p>
 <ul>
-<li><strong>One uid per command.</strong> Leased from <code>STACKD_ISOLATED_UID_RANGE</code> (<code>first-last</code>, default <code>20000-29999</code>; first ≥ 1000, never <code>nobody</code>, at least <code>STACKD_MAX_CONCURRENT_JOBS</code> uids), round-robin, never to two commands at once; the gid is the same number, no supplementary group, umask <code>022</code>. No <code>/etc/passwd</code> entry: <code>HOME</code> and <code>TMPDIR</code> are per-command directories (<code>&lt;workspace&gt;/.cmd-&lt;uid&gt;/home</code> and <code>tmp</code>, <code>0700</code>, that uid's), removed after. Each agent of a host needs its own range: a lease's sweep kills whatever runs as its uid.</li>
+<li><strong>One uid per command.</strong> Leased from <code>STACKD_ISOLATED_UID_RANGE</code> (<code>first-last</code>, default <code>20000-29999</code>; first ≥ 1000, never <code>nobody</code>, at least <code>STACKD_MAX_CONCURRENT_JOBS</code> uids), round-robin, never to two commands at once; the gid is the same number, no supplementary group, umask <code>022</code>. No <code>/etc/passwd</code> entry is needed (the Fargate worker image lists the default range anyway, home- and shell-less: ssh refuses a uid it cannot look up, so a deploy key needs it): <code>HOME</code> and <code>TMPDIR</code> are per-command directories (<code>&lt;workspace&gt;/.cmd-&lt;uid&gt;/home</code> and <code>tmp</code>, <code>0700</code>, that uid's), removed after. Each agent of a host needs its own range: a lease's sweep kills whatever runs as its uid.</li>
 <li><strong>Nothing outlives the command.</strong> Before it starts and once it exits, every process of its uid is killed — one atomic <code>kill(-1, SIGKILL)</code> from a process running as that uid, then whatever <code>/proc</code> still lists — so a <code>setsid</code> daemon dies with the rest, and one holding the output pipe can't stall the read. The agent sets <code>no_new_privs</code> at start (inherited by every command): no setuid binary lets a command change uid and escape the sweep. What the uid owns in <code>/tmp</code>, <code>/var/tmp</code> and <code>/dev/shm</code> is removed (only its own directories and world-writable ones are searched). A uid whose sweep fails is never leased again by that agent.</li>
 <li><strong>Workspace: ownership, per command.</strong> Between two commands the job's workspace is the agent's (<code>0700</code>). tofu and platform hooks: a <code>chown</code> walk hands the whole workspace to the command's uid — the checkout and the secret files present at that moment (the OIDC token and AWS config files, the deploy key during <code>init</code>, the tfvars, the saved plan), written <code>0600</code> by the agent, so readable by that uid alone, and only while that command runs (written right before it, removed right after, as on every runner). Repo hooks: the checkout only; the workspace stays the agent's, <code>0711</code> (traverse-only: no listing, no secret file). The checkout directory is <code>0700</code>: another job's command can't reach into it. <code>init</code> also gets the plugin cache (<code>STACKD_PLUGIN_CACHE_DIR</code>), taken back after it: read-only for every other command (repo hooks included, unlike on <code>docker</code>). Once the command's processes are dead, a second walk takes everything back. The walks never follow a symlink and skip a file with other hard links (a link a command made to a file elsewhere is never handed over); a symlink left in the workspace's secret area is removed, and a command that replaced a directory of its working path with a link fails the job. Ownership rather than a shared group: tofu writes its own modes (<code>0644</code>, <code>0600</code>), and a group would let one command of the job read another's secret files.</li>
 <li><strong>Privileges.</strong> The agent runs on Linux as root — or with <code>CAP_CHOWN</code>, <code>CAP_DAC_OVERRIDE</code>, <code>CAP_FOWNER</code>, <code>CAP_KILL</code>, <code>CAP_SETGID</code> and <code>CAP_SETUID</code> — its own uid outside the range; otherwise it refuses to start (<code>STACKD_RUNNER=isolated: …</code>). Run it under an init (<code>docker run --init</code>, ECS <code>initProcessEnabled</code>) so the processes it kills are reaped. The workspace root is made traversable by others (<code>o+x</code>).</li>
@@ -5522,11 +5550,12 @@ name and hour: the agent keeps retrying, slowly — every 5 min — after a 403,
 <li>A claimable run matches an <code>on_demand</code> pool and no idle worker of that pool can take it → the scheduler creates a <code>worker_launches</code> row (<code>pending</code>) and sends a wake-up <code>POST {wakeup_url}/launches/{launch_id}</code> (header <code>x-api-key</code>; nothing secret in it).</li>
 <li>API Gateway (customer account) → Step Functions <code>StartExecution(name = launch_id)</code>, a direct service integration, no Lambda; idempotent on the name.</li>
 <li>The workflow → <code>POST /worker/v1/launches/{id}/token</code> (Bearer pool token, held by an EventBridge connection) → a single-use registration token.</li>
-<li>The workflow → <code>POST /worker/v1/launches/{id}/status {state: launched, external_id}</code>, then <code>ecs:runTask.sync</code> (<code>TimeoutSeconds</code> &gt; the apply window) with the token and the launch id as container overrides; on error <code>{state: failed, error}</code>.</li>
+<li>The workflow → <code>ecs:runTask</code> — request-response, <strong>not</strong> <code>.sync</code>: the agent bounds its own lifetime, so the execution lasts seconds and stopping it can never cut an apply — with the token and the launch id as container overrides, then <code>POST /worker/v1/launches/{id}/status {state: launched, external_id}</code> (the task ARN; a 409 there means the worker already registered); on error before the task exists <code>{state: failed, error}</code>.</li>
 <li>The Fargate task: the agent with <code>STACKD_ONE_SHOT=true</code> (§7.1) registers with the launch token (consumed), claims one job, runs it, deregisters (the launch is <code>done</code>), exits.</li>
 <li>The job's cloud credentials come from OIDC as for any job (§10). The task role is empty.</li>
 </ol>
 <p>Stackd re-emits the wake-up while a launch is <code>pending</code> and fails it after a timeout — there is no reconcile component in the customer's account.</p>
+<p><strong>Reference launcher (AWS).</strong> <code>deploy/terraform/aws-ondemand-workers</code> implements the customer side above (<code>compute = "fargate"</code>; Lambda MicroVMs later): REST API Gateway with an API key and usage plan (<code>POST /launches/{launch_id}</code> → <code>states:StartExecution</code> direct integration — a finished execution's <code>ExecutionAlreadyExists</code> answered 200, already handled; <code>GET /probe</code> → a MOCK 200), a Standard state machine whose HTTP tasks authenticate through an EventBridge connection holding the pool token, and an ECS cluster with a Fargate task definition (<code>initProcessEnabled</code>, no task role, on-demand Fargate only — never Spot). The worker image is <code>deploy/images/worker-fargate.Dockerfile</code> (the agent + one verified OpenTofu version, <code>isolated</code> runner, one-shot by default). The registration token is visible in the execution history and the task's overrides for its short, single-use life. Guide: <code>docs/guide/on-demand-workers.md</code>.</p>
 <p><strong>Launch lifecycle</strong>: <code>pending</code> (row created, wake-up sent and re-sent) → <code>launched</code> (the launcher reported its task) → <code>registered</code> (a worker registered with the launch token) → <code>done</code> (that worker went offline: it deregistered — <code>POST /worker/v1/deregister</code> ends the launch in its transaction — or stopped heartbeating). <code>failed</code> from <code>pending</code> or <code>launched</code>, with a reason: <code>wakeup_unanswered</code> (still <code>pending</code> past the wake-up timeout), <code>worker_never_registered</code> (<code>launched</code> but no registration past the register timeout), or the error the launcher reported.</p>
 <p><strong>What Stackd holds</strong>: the launcher's URL and <strong>wake-up key</strong> (encrypted, write-only, §3.7) — the key only lets a caller start a launch for one of the pool's launch ids, nothing else. No AWS credential, no role to assume. The <strong>pool token stays in the customer's account</strong> (the EventBridge connection): the launcher, not Stackd, exchanges it for a launch's registration token. The wake-up request goes out under the notification targets' egress rules in production (https, public host, the vetted address pinned, no redirect followed). <code>POST /api/v1/worker-pools/{id}/wakeup-probe</code> (admin) checks the launcher: <code>GET {wakeup_url}/probe</code> with the key, 5 s, no redirect followed → <code>{ok, status, error}</code> (never the response body nor the key); the launcher's probe validates the key and starts nothing.</p>
 <p><strong>Launcher protocol</strong> (<code>/worker/v1</code>, additive, §7.1 — the launcher authenticates with the <strong>pool token</strong> of the launch's pool; a launch of another pool, or an unknown id, is a <strong>404</strong>):</p>

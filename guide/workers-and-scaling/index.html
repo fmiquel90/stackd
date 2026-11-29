@@ -14,7 +14,7 @@
         <link rel="prev" href="../cloud-credentials/">
       
       
-        <link rel="next" href="../notifications/">
+        <link rel="next" href="../on-demand-workers/">
       
       
         
@@ -1007,6 +1007,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../on-demand-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    On-demand workers (AWS Fargate)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../notifications/" class="md-nav__link">
         
   
@@ -1851,7 +1879,7 @@ can't read the pool token from its environment.</p>
 <p>The worker needs no database, S3 or signing credential: it reaches states and saved plans through the API. On the <code>local</code> runner, tofu and platform hooks inherit the worker's environment — minus the <code>STACKD_*</code> namespace — and repo code runs inside tofu (<code>data "external"</code>, provisioners). So never give the worker <code>DATABASE_URL</code>, <code>S3_*</code> keys or <code>GOOGLE_CLIENT_SECRET</code>, nor <code>STACKD_ENCRYPTION_KEY</code> or <code>STACKD_JWT_SECRET</code>. The dev compose file blanks them for the worker. Repo hooks get only an allowlist (<code>PATH</code>, <code>HOME</code>, locale, proxy and CA settings), see <a href="../hooks/#what-hooks-can-see">Hooks</a>.</p>
 </div>
 <h3 id="one-shot-workers">One-shot workers<a class="headerlink" href="#one-shot-workers" title="Permanent link">&para;</a></h3>
-<p>An on-demand pool's launcher (in your cloud account) starts one disposable worker per job (an ECS Fargate task) with <code>STACKD_ONE_SHOT=true</code> and a <code>STACKD_LAUNCH_TOKEN</code> it got for that launch. Such a worker:</p>
+<p>An on-demand pool's launcher (in your cloud account) starts one disposable worker per job (an ECS Fargate task) with <code>STACKD_ONE_SHOT=true</code> and a <code>STACKD_LAUNCH_TOKEN</code> it got for that launch — see <a href="../on-demand-workers/">On-demand workers</a> for the AWS launcher and its image. Such a worker:</p>
 <ol>
 <li>registers once with the launch token, which is then spent. A refused registration (the token was already used, has expired, or the runner is not allowed) ends it at once with a non-zero exit; an unreachable API is retried for up to <code>STACKD_ONE_SHOT_IDLE_SECONDS</code>;</li>
 <li>waits for <strong>one</strong> job, up to <code>STACKD_ONE_SHOT_IDLE_SECONDS</code> — none came: it deregisters and exits <code>0</code>;</li>
@@ -1951,7 +1979,7 @@ can't read the pool token from its environment.</p>
 </ul>
 <div class="admonition warning">
 <p class="admonition-title">Fargate</p>
-<p>The <code>docker</code> runner launches containers; <strong>AWS Fargate does not allow this</strong>. A worker on Fargate uses the <code>isolated</code> runner, which a production API accepts only from a <a href="#one-shot-workers">one-shot worker</a>.</p>
+<p>The <code>docker</code> runner launches containers; <strong>AWS Fargate does not allow this</strong>. A worker on Fargate uses the <code>isolated</code> runner, which a production API accepts only from a <a href="#one-shot-workers">one-shot worker</a> — which is what an <a href="../on-demand-workers/">on-demand pool</a> launches.</p>
 </div>
 <h2 id="dedicate-a-pool-with-labels">Dedicate a pool with labels<a class="headerlink" href="#dedicate-a-pool-with-labels" title="Permanent link">&para;</a></h2>
 <p>Labels route work to workers. A run is eligible for a worker only when <code>env.labels &lt;@ worker.labels</code> (the environment's labels are a subset of the worker's). A worker's labels are its pool's <code>labels</code> plus its own <code>STACKD_WORKER_LABELS</code> (the pool's value wins on a key both set: pool labels are set by an admin, a worker's are declared by its host), worked out each time it registers. To dedicate workers to production, label both the prod environments and a prod-only pool with <code>tier: prod</code>, and give the general pools a different <code>tier</code> label (e.g. <code>tier: general</code>) — their workers then never pick up prod runs, whatever they declare. Put such a boundary on the <strong>pool</strong>: a worker's own labels are self-declared by its host, and only fill keys its pool leaves unset.</p>
@@ -2035,6 +2063,7 @@ can't read the pool token from its environment.</p>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../installing/#7-workers">Installing in production</a> — the production worker image and its compose file</li>
+<li><a href="../on-demand-workers/">On-demand workers</a> — one disposable Fargate worker per job, started in your AWS account</li>
 <li><a href="../cloud-credentials/">Cloud credentials</a></li>
 <li><a href="../observability/">Observability</a></li>
 <li><a href="../../SPECS/">SPECS — worker protocol (§7)</a></li>
