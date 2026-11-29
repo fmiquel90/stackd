@@ -1831,7 +1831,7 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 </tr>
 <tr>
 <td><code>test_production_runner.py</code> (4)</td>
-<td>A production API refuses a non-<code>docker</code> worker at registration and at claim; development accepts the <code>local</code> and <code>isolated</code> runners; production settings refuse dev-grade values (SPECS §7.4, §13).</td>
+<td>A production API refuses a <code>local</code> worker, and an <code>isolated</code> one registered with a pool token, at registration and at claim; development accepts the <code>local</code> and <code>isolated</code> runners; production settings refuse dev-grade values (SPECS §7.4, §13).</td>
 </tr>
 <tr>
 <td><code>test_worker_tools.py</code> (4)</td>
@@ -1954,8 +1954,8 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td>The <code>launch_workers</code> scheduler task (SPECS §7.5, §7.6): an <code>on_demand</code> pool's demand follows the claim's filters (labels, tool version incl. a minor series, one run per environment, claim order) and its launches are woken up with the pool's <code>x-api-key</code> and no body; idle workers, starting launches and registered-but-unclaimed ones subtract, <code>max_launches</code> caps; the wake-up is re-sent every retry period while pending; the wake-up and register timeouts fail a launch (audited, actor <code>system</code>, with the last wake-up error), a registered launch whose worker is offline is <code>done</code>; offline one-shot workers are deleted only past the retention and when no non-terminal run names them (run history kept); a pool switched to <code>manual</code> launches and wakes nothing; the queue's <code>launching</code> / <code>launch_failed</code> reasons with <code>launch_error</code>; the launch metrics; a hung launcher does not delay another pool, nor the next pass, and a failing pool does not hold back the others; the advisory lock keeps it to one replica.</td>
 </tr>
 <tr>
-<td><code>test_worker_launches.py</code> (14)</td>
-<td>On-demand launches (SPECS §7.6): a launch's <code>stkl_</code> registration token is issued while pending/launched, rotated (the old one stops working), single use, refused once expired or its launch failed, and kept by a registration the production gate refuses; the one-shot worker gets a row of its own with <code>launch_id</code>; the launcher's <code>launched</code>/<code>failed</code> reports, replays (200) and conflicts (409); a reported failure is audited <code>worker.launch_failed</code>; another pool's launch is a 404; the admin launches list (newest first, never a token); pool deletion; the migration down and up.</td>
+<td><code>test_worker_launches.py</code> (23)</td>
+<td>On-demand launches (SPECS §7.6): a launch's <code>stkl_</code> registration token is issued while pending/launched, rotated (the old one stops working), single use, refused once expired or its launch failed, and kept by a registration the production gate refuses; the one-shot worker gets a row of its own with <code>launch_id</code>; the launcher's <code>launched</code>/<code>failed</code> reports, replays (200) and conflicts (409); a reported failure is audited <code>worker.launch_failed</code>; another pool's launch is a 404; the admin launches list (newest first, never a token); pool deletion; the deregistration of a one-shot worker marks its launch <code>done</code> (idempotently, also when the worker was already offline); the production runner gate by token kind (SPECS §7.4: <code>docker</code> from any worker, <code>isolated</code> only with a launch token, <code>local</code> never — 403 <code>runner_not_allowed</code> audited <code>worker.rejected</code>) and its claim-time re-check (<code>isolated</code> claims only with a <code>launch_id</code>); the migration down and up.</td>
 </tr>
 <tr>
 <td><code>test_ws_notify.py</code> (1)</td>
@@ -2083,6 +2083,10 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <tr>
 <td><code>test_docker_job.py</code> (1)</td>
 <td>A whole plan → apply on the <code>docker</code> runner with a real tofu in the test image; skipped without a daemon or the image.</td>
+</tr>
+<tr>
+<td><code>test_one_shot.py</code> (14)</td>
+<td>One-shot mode (SPECS §7.1, §7.6): <code>STACKD_ONE_SHOT</code> needs a <code>stkl_</code> <code>STACKD_LAUNCH_TOKEN</code> (and a launch token needs one-shot), a typo refuses to start, concurrency forced to 1, the idle budget's default; the client never renews a one-shot registration on a 401; <code>run()</code> end to end against a fake API: one job claimed though more are offered, reported, then deregister and exit 0; no job within the idle budget → deregister, exit 0; a 401/403 at registration → exit 1 at once, no retry; an unreachable API retried within the budget then exit 1, a transient 503 then success; a 401 on the claim → exit 1 without registering again; SIGTERM during the job drains it (exit 0), past the drain timeout stops it (<code>job_failed</code>, exit 1, no deregistration).</td>
 </tr>
 <tr>
 <td><code>test_runner_setting.py</code> (5)</td>

@@ -1945,8 +1945,9 @@ container's hostname).</p>
   <code>STACKD_ENCRYPTION_KEY</code>, <code>STACKD_JWT_SECRET</code> or <code>GOOGLE_CLIENT_SECRET</code> — the worker reaches
   states and plans through the API, and tofu and platform hooks inherit its environment.</li>
 </ul>
-<p>A production API refuses a worker on any other runner (<code>STACKD_RUNNER=local</code> or <code>isolated</code>): the
-agent logs <code>registration refused by the API</code> and retries slowly.</p>
+<p>A production API refuses a worker on any other runner (<code>STACKD_RUNNER=local</code>, or <code>isolated</code> outside
+a one-shot worker of an on-demand pool): the agent logs <code>registration refused by the API</code> and retries
+slowly.</p>
 <h2 id="monitoring">Monitoring<a class="headerlink" href="#monitoring" title="Permanent link">&para;</a></h2>
 <p><code>/metrics</code> is unauthenticated and blocked at the proxy. Scrape <code>http://api:8000/metrics</code> from a
 Prometheus attached to the compose network (<code>docker network connect stackd_agents prometheus</code>, or

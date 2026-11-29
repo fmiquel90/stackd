@@ -893,6 +893,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#one-shot-workers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One-shot workers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#runners" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1487,6 +1498,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#one-shot-workers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One-shot workers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#runners" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1758,7 +1780,7 @@
 <tr>
 <td><code>STACKD_MAX_CONCURRENT_JOBS</code></td>
 <td><code>1</code></td>
-<td>jobs run at once, always on different environments</td>
+<td>jobs run at once, always on different environments (always <code>1</code> on a one-shot worker)</td>
 </tr>
 <tr>
 <td><code>STACKD_CANCEL_GRACE_SECONDS</code></td>
@@ -1805,6 +1827,21 @@
 <td><code>json</code></td>
 <td>the agent's own log lines; any other value prints them for reading</td>
 </tr>
+<tr>
+<td><code>STACKD_ONE_SHOT</code></td>
+<td><code>false</code></td>
+<td><code>true</code>: run one job, then exit, see <a href="#one-shot-workers">One-shot workers</a>; a value other than <code>true</code>/<code>1</code>/<code>false</code>/<code>0</code> refuses to start</td>
+</tr>
+<tr>
+<td><code>STACKD_LAUNCH_TOKEN</code></td>
+<td>—</td>
+<td>a one-shot worker's single-use <code>stkl_</code> registration token, used instead of the pool token; required with <code>STACKD_ONE_SHOT=true</code>, refused without it</td>
+</tr>
+<tr>
+<td><code>STACKD_ONE_SHOT_IDLE_SECONDS</code></td>
+<td><code>120</code></td>
+<td>how long a one-shot worker waits for its job (and retries an unreachable API at registration) before it exits</td>
+</tr>
 </tbody>
 </table>
 <p>These <code>STACKD_*</code> settings are the agent's own: <strong>they never reach tofu or a hook</strong>, so repo code
@@ -1813,11 +1850,19 @@ can't read the pool token from its environment.</p>
 <p class="admonition-title">Keep platform secrets out of the worker's environment</p>
 <p>The worker needs no database, S3 or signing credential: it reaches states and saved plans through the API. On the <code>local</code> runner, tofu and platform hooks inherit the worker's environment — minus the <code>STACKD_*</code> namespace — and repo code runs inside tofu (<code>data "external"</code>, provisioners). So never give the worker <code>DATABASE_URL</code>, <code>S3_*</code> keys or <code>GOOGLE_CLIENT_SECRET</code>, nor <code>STACKD_ENCRYPTION_KEY</code> or <code>STACKD_JWT_SECRET</code>. The dev compose file blanks them for the worker. Repo hooks get only an allowlist (<code>PATH</code>, <code>HOME</code>, locale, proxy and CA settings), see <a href="../hooks/#what-hooks-can-see">Hooks</a>.</p>
 </div>
+<h3 id="one-shot-workers">One-shot workers<a class="headerlink" href="#one-shot-workers" title="Permanent link">&para;</a></h3>
+<p>An on-demand pool's launcher (in your cloud account) starts one disposable worker per job (an ECS Fargate task) with <code>STACKD_ONE_SHOT=true</code> and a <code>STACKD_LAUNCH_TOKEN</code> it got for that launch. Such a worker:</p>
+<ol>
+<li>registers once with the launch token, which is then spent. A refused registration (the token was already used, has expired, or the runner is not allowed) ends it at once with a non-zero exit; an unreachable API is retried for up to <code>STACKD_ONE_SHOT_IDLE_SECONDS</code>;</li>
+<li>waits for <strong>one</strong> job, up to <code>STACKD_ONE_SHOT_IDLE_SECONDS</code> — none came: it deregisters and exits <code>0</code>;</li>
+<li>runs that job, lets it report, deregisters (its launch is then <code>done</code>) and exits <code>0</code>, whatever the job's outcome. It never takes a second job, and never registers again.</li>
+</ol>
+<p>Stopping it during its job drains as any worker (see <a href="#stopping-a-worker">Stopping a worker</a>). Its log events are <code>agent.one_shot_*</code>.</p>
 <h3 id="runners">Runners<a class="headerlink" href="#runners" title="Permanent link">&para;</a></h3>
 <p>Every job runs in its own workspace, removed when the job ends. <code>STACKD_RUNNER</code> picks how its commands run:</p>
 <ul>
 <li><strong><code>docker</code></strong> (required when the API runs with <code>STACKD_ENV=production</code>): every tofu command and every hook runs in <strong>its own fresh container</strong> of a runner image (see <code>deploy/images/</code>), removed as soon as the command exits — nothing a command starts survives it. Containers drop all capabilities, run unprivileged on a read-only root filesystem, and get none of the worker's environment but its proxy and locale settings. Repo hooks see the checkout only: not the OIDC token file, not the saved plan.</li>
-<li><strong><code>isolated</code></strong> (a host without a Docker daemon, such as AWS Fargate): every tofu command and every hook runs as <strong>a fresh unprivileged uid</strong>, with its own <code>HOME</code> and <code>TMPDIR</code>; once it exits, every process of that uid is killed — nothing a command starts survives it — and what it left in <code>/tmp</code> is removed. The workspace is handed to that uid for the command only: the OIDC token file and the other secret files are readable by it alone, and repo hooks get the checkout only. The agent's environment and memory are out of the commands' reach, but they share its kernel and network. The agent must run as root (or with <code>CAP_CHOWN</code>, <code>CAP_DAC_OVERRIDE</code>, <code>CAP_FOWNER</code>, <code>CAP_KILL</code>, <code>CAP_SETGID</code>, <code>CAP_SETUID</code>) on Linux, under an init (<code>docker run --init</code>, ECS <code>initProcessEnabled</code>), else it refuses to start. tofu and terraform are the binaries on its <code>PATH</code>, as on <code>local</code>. A production API refuses it for now.</li>
+<li><strong><code>isolated</code></strong> (a host without a Docker daemon, such as AWS Fargate): every tofu command and every hook runs as <strong>a fresh unprivileged uid</strong>, with its own <code>HOME</code> and <code>TMPDIR</code>; once it exits, every process of that uid is killed — nothing a command starts survives it — and what it left in <code>/tmp</code> is removed. The workspace is handed to that uid for the command only: the OIDC token file and the other secret files are readable by it alone, and repo hooks get the checkout only. The agent's environment and memory are out of the commands' reach, but they share its kernel and network. The agent must run as root (or with <code>CAP_CHOWN</code>, <code>CAP_DAC_OVERRIDE</code>, <code>CAP_FOWNER</code>, <code>CAP_KILL</code>, <code>CAP_SETGID</code>, <code>CAP_SETUID</code>) on Linux, under an init (<code>docker run --init</code>, ECS <code>initProcessEnabled</code>), else it refuses to start. tofu and terraform are the binaries on its <code>PATH</code>, as on <code>local</code>. A production API accepts it only from a <a href="#one-shot-workers">one-shot worker</a>, whose task runs one job and is thrown away.</li>
 <li><strong><code>local</code></strong> (trusted dev only): each command is a subprocess of the agent, as its own OS user. A job is then isolated neither from the agent's own process nor from the other jobs of its worker: keep <code>STACKD_MAX_CONCURRENT_JOBS=1</code>. A production API refuses such a worker.</li>
 </ul>
 <table>
@@ -1906,7 +1951,7 @@ can't read the pool token from its environment.</p>
 </ul>
 <div class="admonition warning">
 <p class="admonition-title">Fargate</p>
-<p>The <code>docker</code> runner launches containers; <strong>AWS Fargate does not allow this</strong>. A worker on Fargate uses the <code>isolated</code> runner, which a production API refuses for now.</p>
+<p>The <code>docker</code> runner launches containers; <strong>AWS Fargate does not allow this</strong>. A worker on Fargate uses the <code>isolated</code> runner, which a production API accepts only from a <a href="#one-shot-workers">one-shot worker</a>.</p>
 </div>
 <h2 id="dedicate-a-pool-with-labels">Dedicate a pool with labels<a class="headerlink" href="#dedicate-a-pool-with-labels" title="Permanent link">&para;</a></h2>
 <p>Labels route work to workers. A run is eligible for a worker only when <code>env.labels &lt;@ worker.labels</code> (the environment's labels are a subset of the worker's). A worker's labels are its pool's <code>labels</code> plus its own <code>STACKD_WORKER_LABELS</code> (the pool's value wins on a key both set: pool labels are set by an admin, a worker's are declared by its host), worked out each time it registers. To dedicate workers to production, label both the prod environments and a prod-only pool with <code>tier: prod</code>, and give the general pools a different <code>tier</code> label (e.g. <code>tier: general</code>) — their workers then never pick up prod runs, whatever they declare. Put such a boundary on the <strong>pool</strong>: a worker's own labels are self-declared by its host, and only fill keys its pool leaves unset.</p>
