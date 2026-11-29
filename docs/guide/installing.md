@@ -314,8 +314,8 @@ container's hostname).
   `STACKD_ENCRYPTION_KEY`, `STACKD_JWT_SECRET` or `GOOGLE_CLIENT_SECRET` — the worker reaches
   states and plans through the API, and tofu and platform hooks inherit its environment.
 
-A production API refuses a worker on any other runner (`STACKD_RUNNER=local`): the agent logs
-`registration refused by the API` and retries slowly.
+A production API refuses a worker on any other runner (`STACKD_RUNNER=local` or `isolated`): the
+agent logs `registration refused by the API` and retries slowly.
 
 ## Monitoring
 

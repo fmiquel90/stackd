@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from agent import cancel, orphans
+from agent import cancel, isolation, orphans
 from agent.backoff import Backoff
 from agent.client import HEARTBEAT_TIMEOUT_SECONDS, ApiClient, transient
 from agent.config import Settings
@@ -30,6 +30,7 @@ from agent.logging import get_logger, setup as setup_logging
 from agent.masking import Masker, mask_plan
 from agent.docker_engine import DockerEngine
 from agent.docker_runner import RUNNER_UID, DockerRunner
+from agent.isolated_runner import IsolatedRunner
 from agent.registry_auth import credential_for, registry_host
 from agent.tools import pick
 from agent.runner import (
@@ -99,7 +100,8 @@ def _docker_environ() -> dict[str, str]:
 def _plugin_cache(runner: str) -> Path | None:
     """The worker's provider plugin cache (`STACKD_PLUGIN_CACHE_DIR`, §7.4), opt-in: tofu's
     TF_PLUGIN_CACHE_DIR is its `providers/`, created on first use (and, under a root agent's
-    `docker` runner, given to the runner images' user, who writes it). None when unset."""
+    `docker` runner, given to the runner images' user, who writes it; the `isolated` runner hands
+    it to `init`'s uid for that command only). None when unset."""
     root = os.environ.get("STACKD_PLUGIN_CACHE_DIR")
     if not root:
         return None
@@ -142,8 +144,9 @@ def _plugin_cache_lock(cache: Path | None) -> Iterator[None]:
 def _job_environ(runner: str = "local") -> dict[str, str]:
     """Base process env for tofu and platform hooks. `local`: the worker's, minus the agent's own
     settings (§7.4, §8.3) — the rest stays (PATH and locale, proxies and CA, TF_* plugin cache,
-    provider settings) so no provider or check tool loses what it needs. `docker`: the proxies and
-    the locale only — the container is not the worker's host."""
+    provider settings) so no provider or check tool loses what it needs — `isolated` too (same
+    host; the runner sets HOME and TMPDIR per command). `docker`: the proxies and the locale only —
+    the container is not the worker's host."""
     if runner == "docker":
         return _docker_environ()
     return {k: v for k, v in os.environ.items() if not k.startswith(_WORKER_ENV_PREFIX)}
@@ -161,9 +164,17 @@ def _repo_environ(runner: str = "local") -> dict[str, str]:
 def _make_runner(
     settings: Settings, job: dict[str, Any], ws: Workspace, deadline: Deadline | None = None
 ) -> Runner:
-    """The job's runner (§7.4): `local`, or a `docker` runner on the image pinned for the stack's
-    tool version (pulled by digest when the daemon does not have it yet, within
+    """The job's runner (§7.4): `local`; `isolated` (each command as a fresh uid of the agent's
+    range, agent.isolation); or a `docker` runner on the image pinned for the stack's tool version
+    (pulled by digest when the daemon does not have it yet, within
     STACKD_DOCKER_PULL_TIMEOUT_SECONDS and the job's credential deadline)."""
+    if settings.runner == "isolated":
+        isolation.open_workspace_root(ws.path.parent)
+        return IsolatedRunner(
+            isolation.uid_pool(settings.isolated_uid_range),
+            ws.path.resolve(),
+            plugin_cache=_plugin_cache("isolated"),
+        )
     if settings.runner != "docker":
         return LOCAL
     env_info = job["environment"]
@@ -1757,6 +1768,13 @@ def run() -> int:
             return 0
         settings = Settings.from_env()
 
+    if settings.runner == "isolated":
+        # Before any thread starts: the no-new-privileges flag is per thread, inherited.
+        problem = isolation.privilege_problem(settings.isolated_uid_range)
+        if problem:
+            log.error(problem, extra={"event": "agent.start_refused", "runner": "isolated"})
+            raise SystemExit(f"STACKD_RUNNER=isolated: {problem}")
+        isolation.set_no_new_privs()
     _reap_orphans(settings)
     client = ApiClient(settings.api_url)
     backoff = Backoff(cap=max(settings.heartbeat_interval, 60))
