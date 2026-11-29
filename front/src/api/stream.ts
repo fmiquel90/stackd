@@ -4,7 +4,7 @@ import { getAccessToken, refreshSession } from "./client";
 
 /**
  * One multiplexed WebSocket per tab (DESIGN §6), shared by every component. Components declare the
- * channels they need (`run:<id>`, `environment:<id>`, `user:<id>`, `rollout:<id>`); the hub
+ * channels they need (`run:<id>`, `environment:<id>`, `user:<id>`, `rollout:<id>`, `pool:<id>`); the hub
  * subscribes once per channel, unsubscribes when the channel's last listener goes, and re-subscribes
  * after a reconnect. The server tags each light signal with its subscription (`sub`, SPECS §5.3) and
  * the hub hands it to that channel's listeners only. TanStack Query stays the source of truth:
@@ -20,6 +20,7 @@ export type Signal =
   | { kind: "log"; run_id: string; phase: string; max_seq: number }
   | { kind: "comment_event"; run_id: string }
   | { kind: "notification"; user_id: string }
+  | { kind: "launch_event"; launch_id: string; pool_id: string; state: string }
   | { kind: "resync" }
   | { kind: string; [k: string]: unknown };
 

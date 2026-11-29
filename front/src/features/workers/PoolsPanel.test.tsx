@@ -40,7 +40,7 @@ const ON_DEMAND: WorkerPool = {
   tools: { opentofu: ["1.12.2"] },
 };
 
-function renderPanel(pools: WorkerPool[], expanded: string | null = null) {
+function renderPanel(pools: WorkerPool[], expanded: string | null = null, production = false) {
   const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
   qc.setQueryData(["worker-pools"], pools);
   mocks.list.mockResolvedValue(pools);
@@ -54,6 +54,7 @@ function renderPanel(pools: WorkerPool[], expanded: string | null = null) {
             onExpand={onExpand}
             workerName={(id) => (id === "w9" ? "fargate-1" : undefined)}
             onWorkerLogs={vi.fn()}
+            production={production}
           />
         </MemoryRouter>
       </TooltipProvider>
@@ -117,7 +118,7 @@ describe("pool creation", () => {
     );
   });
 
-  it("shows the API's 422 field errors, never the input", async () => {
+  it("shows the API's 422 field errors under their field, never the input", async () => {
     mocks.create.mockRejectedValue(
       new ApiError(422, "Validation error", "Request payload failed validation.", [
         { loc: ["body", "wakeup_url"], msg: "Value error, url must use https" },
@@ -126,10 +127,46 @@ describe("pool creation", () => {
     renderPanel([]);
     const form = screen.getByRole("form", { name: "Create a pool" });
     fireEvent.change(within(form).getByLabelText("New pool"), { target: { value: "vm" } });
+    fireEvent.click(within(form).getByRole("radio", { name: /On demand/ }));
+    fireEvent.change(within(form).getByLabelText(/^Wake-up URL/), {
+      target: { value: "https://launcher.example.com/prod" },
+    });
+    fireEvent.change(within(form).getByLabelText(/^Wake-up API key/), { target: { value: "k-123" } });
+    fireEvent.change(within(form).getByLabelText(/^OpenTofu versions/), { target: { value: "1.12.2" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Create pool" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The API refused the pool: see the fields marked above.");
+    const url = within(form).getByLabelText(/^Wake-up URL/);
+    expect(url).toHaveAttribute("aria-invalid", "true");
+    expect(url).toHaveAccessibleDescription("url must use https");
+  });
+
+  it("lists in a banner the errors that have no launch field", async () => {
+    mocks.create.mockRejectedValue(
+      new ApiError(422, "Validation error", "Request payload failed validation.", [
+        { loc: ["body", "name"], msg: "String should have at least 1 character" },
+      ]),
+    );
+    renderPanel([]);
+    const form = screen.getByRole("form", { name: "Create a pool" });
+    fireEvent.change(within(form).getByLabelText("New pool"), { target: { value: "vm" } });
     fireEvent.click(within(form).getByRole("button", { name: "Create pool" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("The API refused the pool");
-    expect(alert).toHaveTextContent("wakeup_url — Value error, url must use https");
+    expect(alert).toHaveTextContent("name — String should have at least 1 character");
+  });
+
+  it("requires https when the API runs in production", () => {
+    renderPanel([], null, true);
+    const form = screen.getByRole("form", { name: "Create a pool" });
+    fireEvent.click(within(form).getByRole("radio", { name: /On demand/ }));
+    expect(within(form).getByText(/https: this API runs in production/)).toBeInTheDocument();
+    const url = within(form).getByLabelText(/^Wake-up URL/);
+    fireEvent.change(url, { target: { value: "http://launcher.example.com/prod" } });
+    fireEvent.blur(url);
+    expect(within(form).getByText("Use https: this API runs in production.")).toBeInTheDocument();
+    fireEvent.change(url, { target: { value: "https://launcher.example.com/prod" } });
+    expect(within(form).queryByText("Use https: this API runs in production.")).toBeNull();
   });
 });
 
@@ -153,6 +190,26 @@ describe("launch settings of an existing pool", () => {
     fireEvent.change(key, { target: { value: "rotated" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(mocks.update).toHaveBeenLastCalledWith("p1", { wakeup_api_key: "rotated" }));
+  });
+
+  it("shows the API's missing-field 422 under each field", async () => {
+    mocks.update.mockRejectedValue(
+      new ApiError(422, "Validation error", "Request payload failed validation.", [
+        { loc: ["body", "wakeup_api_key"], msg: "Field required when launch_mode is on_demand" },
+        { loc: ["body", "tools"], msg: "Field required when launch_mode is on_demand" },
+      ]),
+    );
+    renderPanel([ON_DEMAND]);
+    const dialog = openSettings("aws");
+    fireEvent.change(within(dialog).getByLabelText(/^Max launches/), { target: { value: "8" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "The API refused the launch settings: see the fields marked above.",
+    );
+    expect(within(dialog).getAllByText("Field required when launch_mode is on_demand")).toHaveLength(2);
+    // Editing again clears the refused save's errors.
+    fireEvent.change(within(dialog).getByLabelText(/^Max launches/), { target: { value: "9" } });
+    expect(within(dialog).queryByText("Field required when launch_mode is on_demand")).toBeNull();
   });
 
   it("clears the key only of a pool switched to manual", async () => {
@@ -221,6 +278,7 @@ describe("recent launches", () => {
       external_id: null,
       worker_id: null,
       error: "wakeup_unanswered: HTTP 403",
+      last_wakeup_error: "HTTP 403",
     },
     {
       id: "l1",
@@ -234,6 +292,21 @@ describe("recent launches", () => {
       external_id: "arn:aws:ecs:eu-west-1:123456789012:task/stackd/0123456789abcdef",
       worker_id: "w9",
       error: null,
+      last_wakeup_error: null,
+    },
+    {
+      id: "l0",
+      state: "pending",
+      run_id: null,
+      wakeups: 2,
+      created_at: new Date().toISOString(),
+      launched_at: null,
+      registered_at: null,
+      finished_at: null,
+      external_id: null,
+      worker_id: null,
+      error: null,
+      last_wakeup_error: "timeout",
     },
   ];
 
@@ -261,5 +334,8 @@ describe("recent launches", () => {
       "href",
       "/runs/0190aaaa-0000-7000-8000-00000000beef",
     );
+    // A pending launch shows its last wake-up's failure; a failed one only its terminal error.
+    expect(screen.getByText("last wake-up: timeout")).toBeInTheDocument();
+    expect(screen.queryByText("last wake-up: HTTP 403")).toBeNull();
   });
 });

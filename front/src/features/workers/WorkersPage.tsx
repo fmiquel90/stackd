@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { observability, workers } from "@/api/resources";
-import type { HealthWorker, LogEntry, Worker } from "@/api/types";
+import type { HealthWorker, LogEntry } from "@/api/types";
 import { useIsAdmin } from "@/auth/session";
 import { relative } from "@/lib/time";
 import { Button } from "@/ui/Button";
@@ -60,15 +60,12 @@ function Labels({ labels }: { labels: Record<string, unknown> | null }) {
   );
 }
 
-/**
- * A worker started on demand for one job (SPECS §7.6). For an admin it opens its pool's launches;
- * `/health` names the pool but not its id, `/workers` gives both the launch and the pool id.
- */
+/** A worker started on demand for one job (SPECS §7.6). For an admin it opens its pool's launches. */
 export function OneShotBadge({
   worker,
   onLaunches,
 }: {
-  worker: Worker;
+  worker: Pick<HealthWorker, "launch_id" | "pool_id">;
   onLaunches?: (poolId: string) => void;
 }) {
   const title = `Started on demand for a single job (launch ${shortId(worker.launch_id!)}): it exits after it.`;
@@ -97,9 +94,6 @@ export function WorkersPage() {
   const [params, setParams] = useSearchParams();
   const [diag, setDiag] = useState<HealthWorker | null>(null);
   const health = useQuery({ queryKey: ["health"], queryFn: observability.health, refetchInterval: 5000 });
-  // Only for `launch_id` and `pool_id`, which `/health` does not carry.
-  const list = useQuery({ queryKey: ["workers"], queryFn: workers.list, refetchInterval: 5000 });
-  const byId = new Map((list.data ?? []).map((w) => [w.id, w]));
   const h = health.data;
   const setParam = (key: string, value: string | null) =>
     setParams(
@@ -175,9 +169,9 @@ export function WorkersPage() {
                           <tr key={w.id}>
                             <Td className="whitespace-nowrap font-data text-[12px]">
                               {w.name}
-                              {byId.get(w.id)?.launch_id && (
+                              {w.launch_id && (
                                 <OneShotBadge
-                                  worker={byId.get(w.id)!}
+                                  worker={w}
                                   onLaunches={isAdmin ? (poolId) => setParam("launches", poolId) : undefined}
                                 />
                               )}
@@ -245,6 +239,7 @@ export function WorkersPage() {
           onExpand={(poolId) => setParam("launches", poolId)}
           workerName={(id) => h?.workers.items.find((w) => w.id === id)?.name}
           onWorkerLogs={(id) => setParam("worker", id)}
+          production={h?.env === "production"}
         />
       )}
       {isAdmin && (

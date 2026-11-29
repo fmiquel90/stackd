@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import type { Health, Role, User, Worker, WorkerPool } from "@/api/types";
+import type { Health, Role, User, WorkerPool } from "@/api/types";
 import { TooltipProvider } from "@/ui/overlays";
 
 const mocks = vi.hoisted(() => ({
@@ -33,9 +33,10 @@ const POOL: WorkerPool = {
   created_at: "2026-11-01T00:00:00Z",
 };
 
-const healthWorker = (id: string, name: string) => ({
+const healthWorker = (id: string, name: string, launch_id: string | null) => ({
   id,
   name,
+  pool_id: "p1",
   pool: "aws",
   pool_labels: null,
   labels: null,
@@ -45,6 +46,7 @@ const healthWorker = (id: string, name: string) => ({
   seconds_since_heartbeat: 1,
   version: "0.1.0",
   runner: "docker",
+  launch_id,
 });
 
 const HEALTH: Health = {
@@ -52,23 +54,17 @@ const HEALTH: Health = {
   env: "dev",
   version: "0.1.0",
   checks: { database: "ok" },
-  workers: { total: 2, online: 2, items: [healthWorker("w1", "vm-1"), healthWorker("w2", "fargate-1")] },
+  workers: {
+    total: 2,
+    online: 2,
+    items: [
+      healthWorker("w1", "vm-1", null),
+      healthWorker("w2", "fargate-1", "0190aaaa-0000-7000-8000-0000000a11ce"),
+    ],
+  },
   runs: { active: 0, queued: 0 },
   log_buffer: { size: 0, recent_warn_error: 0 },
 };
-
-const worker = (id: string, name: string, launch_id: string | null): Worker => ({
-  id,
-  pool_id: "p1",
-  name,
-  status: "idle",
-  labels: null,
-  version: "0.1.0",
-  runner: "docker",
-  tools: null,
-  last_heartbeat_at: null,
-  launch_id,
-});
 
 function Search() {
   return <span data-testid="search">{useLocation().search}</span>;
@@ -77,10 +73,6 @@ function Search() {
 function renderAs(role: Role) {
   mocks.health.mockResolvedValue(HEALTH);
   mocks.logs.mockResolvedValue({ total: 0, items: [] });
-  mocks.workersList.mockResolvedValue([
-    worker("w1", "vm-1", null),
-    worker("w2", "fargate-1", "0190aaaa-0000-7000-8000-0000000a11ce"),
-  ]);
   mocks.poolsList.mockResolvedValue([POOL]);
   mocks.launches.mockResolvedValue([]);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -109,6 +101,8 @@ describe("one-shot workers", () => {
     // Other URL state (the logs' worker filter) is kept.
     expect(screen.getByTestId("search")).toHaveTextContent("?worker=w1&launches=p1");
     expect(await screen.findByText(/Recent launches/)).toBeInTheDocument();
+    // `/health` carries the launch and pool ids: no second worker list is polled for them.
+    expect(mocks.workersList).not.toHaveBeenCalled();
   });
 
   it("shows the badge without the admin-only launches to anyone else", async () => {

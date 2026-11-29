@@ -359,8 +359,10 @@ export interface WorkerLaunch {
   /** The launcher's handle, e.g. the ECS task ARN. */
   external_id: string | null;
   worker_id: string | null;
-  /** `failed`: why; `pending`: the last wake-up's failure, if any. */
+  /** `failed`: why. */
   error: string | null;
+  /** The last wake-up's failure, if any; cleared once the launcher accepted one. */
+  last_wakeup_error: string | null;
 }
 
 /** `GET /workers`. */
@@ -474,6 +476,7 @@ export interface QueueEntry {
 export interface HealthWorker {
   id: string;
   name: string;
+  pool_id: string;
   pool: string | null;
   pool_labels: Record<string, unknown> | null;
   labels: Record<string, unknown> | null;
@@ -485,6 +488,8 @@ export interface HealthWorker {
   /** Execution runner the agent declared (SPECS §7.4): `docker` (prod), `isolated` (one uid per
    * command, no Docker daemon) or `local` (trusted dev). */
   runner: string | null;
+  /** Set on a one-shot worker: the launch it registered for (SPECS §7.6). */
+  launch_id: string | null;
 }
 
 export interface Health {

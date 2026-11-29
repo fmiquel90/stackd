@@ -6,15 +6,16 @@ import type { PoolCreated, WorkerPool } from "@/api/types";
 import { Button } from "@/ui/Button";
 import { Dialog, DialogContent } from "@/ui/overlays";
 import { Badge, Banner, CopyButton, Field, Input } from "@/ui/primitives";
-import { ProblemBanner } from "@/ui/ProblemBanner";
 import { TypeNameDialog } from "@/ui/TypeNameDialog";
-import { LaunchFields, PoolLaunchEditor } from "./PoolLaunch";
+import { usePoolLaunchSignals } from "./launchSignals";
+import { LaunchFields, PoolLaunchEditor, SaveError, withServerErrors } from "./PoolLaunch";
 import { PoolLaunches } from "./PoolLaunches";
 import { TOOLS, createPayload, launchFormFrom, validateLaunchForm, type LaunchForm } from "./poolLaunchModel";
 
 // Admin pool management (DESIGN §5.9): a new pool's agent token is shown once (hashed at rest,
 // never again); each pool's launch settings (SPECS §7.6) and, for an on-demand pool, its recent
-// launches — expanded one pool at a time, the pool id in the URL (`?launches=`).
+// launches — expanded one pool at a time, the pool id in the URL (`?launches=`), re-read on its
+// pool's `launch_event` signals.
 
 function toolsSummary(pool: WorkerPool): string {
   return TOOLS.flatMap(({ tool }) => (pool.tools?.[tool] ?? []).map((v) => `${tool} ${v}`)).join(", ");
@@ -25,15 +26,19 @@ export function PoolsPanel({
   onExpand,
   workerName,
   onWorkerLogs,
+  production,
 }: {
   /** The pool whose launches are shown, if any. */
   expanded: string | null;
   onExpand: (poolId: string | null) => void;
   workerName: (id: string) => string | undefined;
   onWorkerLogs: (workerId: string) => void;
+  /** The API runs in production (`/health` `env`): a wake-up URL must be https. */
+  production: boolean;
 }) {
   const qc = useQueryClient();
   const { data } = useQuery({ queryKey: ["worker-pools"], queryFn: pools.list });
+  usePoolLaunchSignals((data ?? []).map((p) => p.id));
   const [editing, setEditing] = useState<string | null>(null);
   const editedPool = data?.find((p) => p.id === editing);
 
@@ -109,7 +114,7 @@ export function PoolsPanel({
         })}
         {data && data.length === 0 && <li className="text-muted">No pool yet.</li>}
       </ul>
-      <NewPool />
+      <NewPool production={production} />
 
       <Dialog open={!!editedPool} onOpenChange={(v) => !v && setEditing(null)}>
         {editedPool && (
@@ -118,7 +123,7 @@ export function PoolsPanel({
             title={`Launch settings · ${editedPool.name}`}
             description="How this pool's workers start. Its name, labels and token do not change here."
           >
-            <PoolLaunchEditor key={editedPool.id} pool={editedPool} />
+            <PoolLaunchEditor key={editedPool.id} pool={editedPool} production={production} />
           </DialogContent>
         )}
       </Dialog>
@@ -126,13 +131,13 @@ export function PoolsPanel({
   );
 }
 
-function NewPool() {
+function NewPool({ production }: { production: boolean }) {
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [form, setForm] = useState<LaunchForm>(() => launchFormFrom(null));
   const [touched, setTouched] = useState<Set<string>>(() => new Set());
   const [created, setCreated] = useState<PoolCreated | null>(null);
-  const errors = validateLaunchForm(form, { keySet: false });
+  const errors = validateLaunchForm(form, { keySet: false, production });
   const invalid = Object.keys(errors).length;
   const create = useMutation({
     mutationFn: () => pools.create({ name, ...createPayload(form) }),
@@ -144,6 +149,7 @@ function NewPool() {
       void qc.invalidateQueries({ queryKey: ["worker-pools"] });
     },
   });
+  const shown = withServerErrors(errors, touched, create.error);
   return (
     <>
       {created && (
@@ -185,18 +191,22 @@ function NewPool() {
         </Field>
         <LaunchFields
           form={form}
-          onChange={(p) => setForm((f) => ({ ...f, ...p }))}
-          errors={errors}
-          touched={touched}
+          onChange={(p) => {
+            setForm((f) => ({ ...f, ...p }));
+            create.reset();
+          }}
+          errors={shown.errors}
+          touched={shown.touched}
           onTouch={(n) => setTouched((t) => (t.has(n) ? t : new Set(t).add(n)))}
           keySet={false}
+          production={production}
         />
         <div>
           <Button type="submit" variant="primary" loading={create.isPending} disabled={!name}>
             Create pool
           </Button>
         </div>
-        {create.error && <ProblemBanner error={create.error} title="The API refused the pool" />}
+        <SaveError error={create.error} title="The API refused the pool" />
       </form>
     </>
   );

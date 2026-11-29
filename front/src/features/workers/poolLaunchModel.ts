@@ -1,8 +1,10 @@
+import { ApiError } from "@/api/client";
 import type { LaunchMode, LaunchState, PoolLaunchConfig, PoolTools, Tool, WorkerPool } from "@/api/types";
 
 // A pool's launch configuration (SPECS §7.6): the form's editable shape, the create and PATCH
 // payloads, and a client-side validation mirroring the API's (app/workers/schemas.py,
-// app/workers/wakeup.py) so a mistake shows under its field — the API's 422 is still shown as is.
+// app/workers/wakeup.py) so a mistake shows under its field before saving — and the API's 422
+// field errors, located by `errors[].loc`, under the same fields after.
 
 // Exact releases only: a series (`1.12`) names no binary to install.
 export const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
@@ -60,7 +62,7 @@ export function toolsOf(form: LaunchForm): PoolTools | null {
   return Object.keys(tools).length ? tools : null;
 }
 
-function urlError(value: string): string | null {
+function urlError(value: string, production: boolean): string | null {
   let url: URL;
   try {
     url = new URL(value);
@@ -69,6 +71,7 @@ function urlError(value: string): string | null {
   }
   if (url.protocol !== "https:" && url.protocol !== "http:")
     return "Use http or https (https in production).";
+  if (production && url.protocol !== "https:") return "Use https: this API runs in production.";
   if (!url.hostname) return "The URL needs a host.";
   if (url.username || url.password) return "No credentials in the URL: the key goes in its own field.";
   if (url.search || url.hash || value.includes("?") || value.includes("#"))
@@ -86,11 +89,15 @@ function keyAfterSave(form: LaunchForm, keySet: boolean): boolean {
 // The fields below the mode are shown, checked and sent for an on-demand pool only: switching a pool
 // to manual keeps its stored settings (and the key, unless removed) for a switch back.
 
-export function validateLaunchForm(form: LaunchForm, ctx: { keySet: boolean }): FormErrors {
+/** `production`: the API runs with STACKD_ENV=production (`/health` `env`), where a wake-up URL is https. */
+export function validateLaunchForm(
+  form: LaunchForm,
+  ctx: { keySet: boolean; production?: boolean },
+): FormErrors {
   const errors: FormErrors = {};
   if (form.mode !== "on_demand") return errors;
   const url = form.wakeupUrl.trim();
-  const urlProblem = url ? urlError(url) : "Required for an on-demand pool.";
+  const urlProblem = url ? urlError(url, !!ctx.production) : "Required for an on-demand pool.";
   if (urlProblem) errors.wakeup_url = urlProblem;
 
   if (form.keyAction === "set" && form.key !== "" && !API_KEY.test(form.key))
@@ -141,14 +148,31 @@ export function updatePayload(form: LaunchForm, pool: WorkerPool): PoolLaunchCon
   return body;
 }
 
+const FIELDS = new Set(["wakeup_url", "wakeup_api_key", "max_launches", "tools"]);
+
+/**
+ * A 422's field errors located on a launch field (`errors[].loc` = `["body", field, …]`), keyed as
+ * `FormErrors`, to show under that field; the rest (another field, no `loc`, another status) stay
+ * for the banner.
+ */
+export function serverFieldErrors(error: unknown): { fields: FormErrors; rest: boolean } {
+  const fields: FormErrors = {};
+  if (!(error instanceof ApiError) || error.status !== 422 || !error.errors?.length)
+    return { fields, rest: !!error };
+  let rest = false;
+  for (const e of error.errors) {
+    const field = e.loc[0] === "body" ? String(e.loc[1] ?? "") : "";
+    if (FIELDS.has(field)) fields[field] ??= e.msg.replace(/^Value error, /, "");
+    else rest = true;
+  }
+  return { fields, rest };
+}
+
 function normalizedTools(tools: PoolTools | null): PoolTools | null {
   const out: PoolTools = {};
   for (const { tool } of TOOLS) if (tools?.[tool]?.length) out[tool] = tools[tool];
   return Object.keys(out).length ? out : null;
 }
-
-/** The launch states still moving: a list showing one is worth refreshing. */
-export const ACTIVE_LAUNCH: readonly LaunchState[] = ["pending", "launched", "registered"];
 
 export const LAUNCH_STATE: Record<
   LaunchState,
