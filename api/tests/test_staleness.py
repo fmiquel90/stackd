@@ -336,8 +336,8 @@ async def _drive_loop(  # type: ignore[no-untyped-def]
 ) -> None:
     """Run `scheduler_loop` for `ticks` 10 s ticks of a fake clock, with `with_lock` standing in
     for `_with_lock`. Each tick yields to the event loop, so a spawned head poll runs meanwhile.
-    The outbox dispatcher loops (not part of the tick) are replaced by idle tasks, recorded in
-    `outbox_loops` when given."""
+    The outbox dispatcher and on-demand launch loops (not part of the tick) are replaced by idle
+    tasks, recorded in `outbox_loops` when given."""
     from app.config import get_settings
     from app.scheduler import tasks
 
@@ -348,6 +348,9 @@ async def _drive_loop(  # type: ignore[no-untyped-def]
             if outbox_loops is not None:
                 outbox_loops.append(name)
             raise
+
+    async def _idle_launch_loop() -> None:
+        await _idle_outbox_loop("launch", None, None)
 
     class _Stop(Exception):
         pass
@@ -376,6 +379,7 @@ async def _drive_loop(  # type: ignore[no-untyped-def]
         ),
     )
     monkeypatch.setattr(tasks, "_outbox_loop", _idle_outbox_loop)
+    monkeypatch.setattr(tasks, "_launch_loop", _idle_launch_loop)
     monkeypatch.setattr(tasks, "SessionLocal", contextlib.nullcontext)
     monkeypatch.setattr(tasks, "_with_lock", with_lock)
     with pytest.raises(_Stop):
@@ -430,7 +434,7 @@ async def test_slow_head_poll_never_blocks_the_other_tasks(monkeypatch: pytest.M
     assert len([k for k, _ in calls if k == tasks._LOCK_WORKER_LOST]) == 13
     assert len([k for k, _ in calls if k == tasks._LOCK_DRIFT]) == 13
     await asyncio.wait_for(cancelled.wait(), timeout=1)
-    assert sorted(outbox_loops) == ["notifications", "vcs"]
+    assert sorted(outbox_loops) == ["launch", "notifications", "vcs"]
 
 
 async def test_poll_bounds_its_concurrent_git_calls(

@@ -40,6 +40,7 @@ from app.models.run import Run
 from app.models.run_log import RunLog
 from app.models.worker import Worker, WorkerLaunch, WorkerPool
 from app.models.worker_command import WorkerCommand
+from app.observability import metrics
 from app.oidc.issuer import WorkloadSigningError, WorkloadSigningUnavailable
 from app.runs.artifacts import (
     ERRORED_STATE_FILE,
@@ -69,6 +70,7 @@ from app.workers.claim import (
     holds_apply_credentials,
     is_transient_db_error,
 )
+from app.workers.launch_scheduler import launch_wait_seconds
 from app.workers.launches import (
     issue_token,
     mark_done,
@@ -194,6 +196,7 @@ async def register(body: RegisterIn, request: Request, session: DbSession) -> Re
     worker.tools = body.tools
     worker.status = WorkerStatus.idle
     worker.last_heartbeat_at = datetime.now(UTC)
+    waited: float | None = None  # a one-shot worker's launch wait (§7.6)
     if launch_token is not None:
         # Consumed in this transaction: a concurrent registration with the same token finds the
         # launch already `registered` and gets the 401.
@@ -203,7 +206,13 @@ async def register(body: RegisterIn, request: Request, session: DbSession) -> Re
             await session.rollback()
             raise ProblemException(401, "Invalid launch token", None)
         worker.launch_id = launch.id
+        waited = await launch_wait_seconds(
+            session, launch.run_id, launch.created_at, datetime.now(UTC)
+        )
     await session.commit()
+    if waited is not None:
+        metrics.worker_launch_seconds.observe(waited)
+        metrics.worker_launches.labels(pool=pool.name, outcome="registered").inc()
     await session.refresh(worker)
     _log.info(
         "worker registered",
@@ -287,6 +296,8 @@ async def launch_status(
             )
         return LaunchStatusOut(id=launch.id, state=launch.state)
     await session.commit()
+    outcome = "launched" if moved.state == "launched" else "failed_launcher"
+    metrics.worker_launches.labels(pool=pool.name, outcome=outcome).inc()
     _log.info(
         f"launch {moved.state}",
         extra={

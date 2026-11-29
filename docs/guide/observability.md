@@ -62,6 +62,8 @@ the network layer.
 | `stackd_run_duration_seconds{phase}` | histogram | from the last claim to the terminal state; `phase="apply"` if the run was confirmed, else `"plan"` |
 | `stackd_webhook_total{result}` | counter | VCS webhooks received: `accepted`, `rejected`, `no_match` |
 | `stackd_scheduler_task_failures_total{task}` | counter | periodic task runs that raised or overran their time budget (each also logged as `scheduler.task_failed`) |
+| `stackd_worker_launches_total{pool,outcome}` | counter | on-demand worker launches by outcome: `launched`, `registered`, `done`, `failed_wakeup_unanswered`, `failed_worker_never_registered`, `failed_launcher` — a rising `failed_*` is worth an alert |
+| `stackd_worker_launch_seconds` | histogram | how long the run that motivated an on-demand launch waited for its worker to register |
 | `stackd_outbox_dead_letters_total{outbox}` | counter | `notification` / `vcs` outbox rows abandoned after their last attempt (each also logged at error level as `notification.dead_lettered` / `vcs.dead_lettered`) — worth an alert |
 
 The gauges are database-wide; the histograms and the counters are kept per API
