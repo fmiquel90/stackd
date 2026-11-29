@@ -1,43 +1,58 @@
-import { useState, type ReactNode } from "react";
-import { TriangleAlert } from "lucide-react";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { observability, stacks, tiers } from "@/api/resources";
-import type { TierDef } from "@/api/types";
+import { Link, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { observability, tiers } from "@/api/resources";
+import type { Space } from "@/api/types";
 import { useKeyboardSettings } from "@/app/keyboard";
+import { useSpaces } from "@/app/SpaceContext";
 import { useTheme, type Theme } from "@/app/theme";
 import { useIsAdmin } from "@/auth/session";
-import { Button } from "@/ui/Button";
-import { Badge, Banner, Checkbox, Field, Input, Skeleton } from "@/ui/primitives";
-import { TypeNameDialog } from "@/ui/TypeNameDialog";
+import { cn } from "@/ui/cn";
+import { Checkbox, NativeSelect, Skeleton } from "@/ui/primitives";
 import { SpaceMembers, Users } from "./access";
+import { Section } from "./Section";
 import { ServiceAccounts } from "./serviceAccounts";
 import { SpaceConfiguration } from "./spaceConfig";
+import { Tiers } from "./tiers";
 
-// Settings (DESIGN §5.7, §5.10): personal preferences for everyone (kept in memory, no browser
-// storage), then — for admins — the tier catalogue, users, service accounts and space members;
-// for space admins, the space's configuration export / import. Weakening a tier's safety or
-// deleting it asks for the typed name; user edits are staged and saved with a summary.
+// Settings (DESIGN §5.10): one section at a time, picked in a side nav grouped by scope — you, the
+// instance (admin), one space, the deployment. The section and the space are in the URL
+// (`?section=users&space=demo`, DESIGN §4); preferences stay in memory (no browser storage).
 
-function Section({
-  id,
-  title,
-  help,
-  children,
-}: {
-  id: string;
-  title: string;
-  help?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
-      <h2 id={id} className="text-section font-semibold">
-        {title}
-      </h2>
-      {help && <p className="max-w-[720px] text-[12px] text-muted">{help}</p>}
-      {children}
-    </section>
-  );
+type SectionKey =
+  "preferences" | "tiers" | "users" | "service-accounts" | "members" | "configuration" | "deployment";
+
+interface NavGroup {
+  label: string;
+  items: { key: SectionKey; label: string }[];
+  /** The space picker sits under this group's label. */
+  spacePicker?: boolean;
+}
+
+function navGroups(isAdmin: boolean): NavGroup[] {
+  return [
+    { label: "You", items: [{ key: "preferences", label: "Preferences" }] },
+    ...(isAdmin
+      ? [
+          {
+            label: "Instance",
+            items: [
+              { key: "tiers", label: "Tiers" },
+              { key: "users", label: "Users" },
+              { key: "service-accounts", label: "Service accounts" },
+            ],
+          } satisfies NavGroup,
+        ]
+      : []),
+    {
+      label: "Space",
+      spacePicker: true,
+      items: [
+        ...(isAdmin ? [{ key: "members", label: "Members" } as const] : []),
+        { key: "configuration", label: "Configuration" },
+      ],
+    },
+    { label: "About", items: [{ key: "deployment", label: "Deployment" }] },
+  ];
 }
 
 function Preferences() {
@@ -50,7 +65,7 @@ function Preferences() {
       title="Preferences"
       help="For this tab only: Stackd keeps no preference in your browser, so a reload returns to the defaults."
     >
-      <div className="flex max-w-[560px] flex-col gap-3">
+      <div className="flex max-w-[560px] flex-col gap-4">
         <fieldset className="flex flex-col gap-1">
           <legend className="eyebrow mb-1 text-muted">Theme</legend>
           <div className="flex flex-wrap gap-4">
@@ -68,239 +83,18 @@ function Preferences() {
             ))}
           </div>
         </fieldset>
-        <label className="flex items-center gap-2 text-ui">
-          <Checkbox checked={keys.enabled} onChange={(e) => keys.setEnabled(e.target.checked)} />
-          <span>
-            Single-key shortcuts (<span className="font-data">c</span>, <span className="font-data">g o</span>
-            , <span className="font-data">?</span>…) — <span className="font-data">⌘K</span> always works
-          </span>
-        </label>
+        <fieldset className="flex flex-col gap-1">
+          <legend className="eyebrow mb-1 text-muted">Keyboard</legend>
+          <label className="flex items-center gap-2 text-ui">
+            <Checkbox checked={keys.enabled} onChange={(e) => keys.setEnabled(e.target.checked)} />
+            <span>
+              Single-key shortcuts (<span className="font-data">c</span>,{" "}
+              <span className="font-data">g o</span>, <span className="font-data">?</span>…) —{" "}
+              <span className="font-data">⌘K</span> always works
+            </span>
+          </label>
+        </fieldset>
       </div>
-    </Section>
-  );
-}
-
-function TierRow({
-  tier,
-  usedBy,
-  onMove,
-}: {
-  tier: TierDef;
-  /** Environments classified in this tier, null while loading. */
-  usedBy: number | null;
-  onMove: { up?: () => void; down?: () => void };
-}) {
-  const qc = useQueryClient();
-  const invalidate = () => qc.invalidateQueries({ queryKey: ["tiers"] });
-  const require = useMutation({
-    mutationFn: () => tiers.update(tier.id, { requires_four_eyes: true }),
-    onSuccess: invalidate,
-  });
-  const forbidRepoHooks = useMutation({
-    mutationFn: () => tiers.update(tier.id, { repo_hooks_at_apply: false }),
-    onSuccess: invalidate,
-  });
-  return (
-    <li className="flex flex-wrap items-center gap-3 rounded-base border border-line bg-surface px-3 py-2">
-      <span className="min-w-[96px] font-data font-semibold">{tier.name}</span>
-      {tier.requires_four_eyes ? (
-        <Badge glyph="◉◉">four-eyes</Badge>
-      ) : (
-        <span className="font-data text-[12px] text-muted">single confirmer</span>
-      )}
-      {tier.repo_hooks_at_apply ? (
-        <Badge glyph={<TriangleAlert size={12} strokeWidth={1.5} />}>repo hooks at apply</Badge>
-      ) : (
-        <span className="font-data text-[12px] text-muted">platform hooks only at apply</span>
-      )}
-      {usedBy !== null && (
-        <span className="font-data text-[12px] text-muted">
-          · {usedBy} environment{usedBy === 1 ? "" : "s"}
-        </span>
-      )}
-      <span className="ml-auto flex flex-wrap gap-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={!onMove.up}
-          onClick={onMove.up}
-          aria-label={`Move ${tier.name} up`}
-          title="Move up (display order only)"
-        >
-          ↑
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={!onMove.down}
-          onClick={onMove.down}
-          aria-label={`Move ${tier.name} down`}
-          title="Move down (display order only)"
-        >
-          ↓
-        </Button>
-        {tier.requires_four_eyes ? (
-          <TypeNameDialog
-            trigger={
-              <Button variant="ghost" size="sm">
-                Turn off four-eyes…
-              </Button>
-            }
-            title={`Turn off four-eyes on ${tier.name}?`}
-            consequence={`Members who trigger a ${tier.name} run will be able to confirm it themselves. Environments marked protected keep their own four-eyes rule.`}
-            name={tier.name}
-            confirmLabel="Turn off four-eyes"
-            variant="decision"
-            onConfirm={() => tiers.update(tier.id, { requires_four_eyes: false }).then(invalidate)}
-          />
-        ) : (
-          <Button variant="ghost" size="sm" loading={require.isPending} onClick={() => require.mutate()}>
-            Require four-eyes
-          </Button>
-        )}
-        {tier.repo_hooks_at_apply ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            loading={forbidRepoHooks.isPending}
-            onClick={() => forbidRepoHooks.mutate()}
-          >
-            Forbid repo hooks at apply
-          </Button>
-        ) : (
-          <TypeNameDialog
-            trigger={
-              <Button variant="ghost" size="sm">
-                Allow repo hooks at apply…
-              </Button>
-            }
-            title={`Allow repo hooks at the apply stages on ${tier.name}?`}
-            consequence={`Hooks declared in a repository's .stackd.yml will run at before_apply and after_apply on ${tier.name} environments, in the job that holds the apply credentials. Anyone who can push to those repositories decides what they run.`}
-            name={tier.name}
-            confirmLabel="Allow repo hooks at apply"
-            variant="decision"
-            onConfirm={() => tiers.update(tier.id, { repo_hooks_at_apply: true }).then(invalidate)}
-          />
-        )}
-        <TypeNameDialog
-          trigger={
-            <Button variant="ghost" size="sm">
-              Delete…
-            </Button>
-          }
-          title={`Delete the ${tier.name} tier`}
-          consequence={
-            usedBy
-              ? `${usedBy} environment${usedBy === 1 ? " is" : "s are"} in this tier: the API refuses until they move to another tier.`
-              : "Users who hold this tier lose it."
-          }
-          name={tier.name}
-          confirmLabel={`Delete ${tier.name}`}
-          onConfirm={() => tiers.remove(tier.id).then(invalidate)}
-        />
-      </span>
-      {forbidRepoHooks.isError && (
-        <div className="basis-full">
-          <Banner tone="failed" role="alert" title="The API refused">
-            {(forbidRepoHooks.error as Error).message}
-          </Banner>
-        </div>
-      )}
-      {require.isError && (
-        <div className="basis-full">
-          <Banner tone="failed" role="alert" title="The API refused">
-            {(require.error as Error).message}
-          </Banner>
-        </div>
-      )}
-    </li>
-  );
-}
-
-function Tiers({ catalog, loading }: { catalog: TierDef[]; loading: boolean }) {
-  const qc = useQueryClient();
-  const stackList = useQuery({ queryKey: ["stacks"], queryFn: stacks.list });
-  const envQueries = useQueries({
-    queries: (stackList.data ?? []).map((st) => ({
-      queryKey: ["environments", st.id],
-      queryFn: () => stacks.environments(st.id),
-    })),
-  });
-  const envsLoaded = !!stackList.data && envQueries.every((q) => q.data);
-  const envs = envQueries.flatMap((q) => q.data ?? []);
-  const ordered = [...catalog].sort((a, b) => a.position - b.position);
-  // Swap display positions with the neighbour; tiers have no rank (CLAUDE §7), only an order on screen.
-  const move = useMutation({
-    mutationFn: async ([a, b]: [TierDef, TierDef]) => {
-      await tiers.update(a.id, { position: b.position });
-      await tiers.update(b.id, { position: a.position });
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: ["tiers"] }),
-  });
-  const [name, setName] = useState("");
-  const [fourEyes, setFourEyes] = useState(true);
-  const create = useMutation({
-    mutationFn: () => tiers.create({ name, requires_four_eyes: fourEyes, position: catalog.length }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["tiers"] });
-      setName("");
-    },
-  });
-  return (
-    <Section
-      id="tiers"
-      title="Tiers"
-      help="Tiers classify environments. A user may confirm an apply on a tier only if it is in their allowed tiers — any set, not a ladder. A four-eyes tier needs a second person to confirm a manual run."
-    >
-      {loading ? (
-        <Skeleton className="h-24 w-full max-w-[720px]" />
-      ) : (
-        <ul className="flex max-w-[720px] flex-col gap-2">
-          {ordered.map((t, i) => (
-            <TierRow
-              key={t.id}
-              tier={t}
-              usedBy={envsLoaded ? envs.filter((e) => e.tier === t.name).length : null}
-              onMove={{
-                up: i > 0 && !move.isPending ? () => move.mutate([t, ordered[i - 1]]) : undefined,
-                down:
-                  i < ordered.length - 1 && !move.isPending
-                    ? () => move.mutate([t, ordered[i + 1]])
-                    : undefined,
-              }}
-            />
-          ))}
-        </ul>
-      )}
-      <form
-        className="flex max-w-[720px] flex-wrap items-end gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          create.mutate();
-        }}
-      >
-        <Field label="New tier">
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value.trim())}
-            placeholder="qa"
-            spellCheck={false}
-            required
-          />
-        </Field>
-        <label className="flex h-8 items-center gap-2 text-ui">
-          <Checkbox checked={fourEyes} onChange={(e) => setFourEyes(e.target.checked)} />
-          Require four-eyes
-        </label>
-        <Button type="submit" disabled={!name} loading={create.isPending}>
-          Add tier
-        </Button>
-      </form>
-      {create.isError && (
-        <Banner tone="failed" role="alert" title="The API refused">
-          {(create.error as Error).message}
-        </Banner>
-      )}
     </Section>
   );
 }
@@ -313,7 +107,7 @@ function Deployment() {
     ["Database", data?.checks.database],
   ];
   return (
-    <Section id="deployment" title="Deployment">
+    <Section id="deployment" title="Deployment" help="This Stackd instance, as its API reports it.">
       <dl className="grid max-w-[560px] grid-cols-[max-content_1fr] gap-x-6 gap-y-1">
         {rows.map(([k, v]) => (
           <div key={k} className="contents">
@@ -326,26 +120,127 @@ function Deployment() {
   );
 }
 
+function SettingsNav({
+  groups,
+  active,
+  spaces,
+  space,
+  hrefFor,
+  onSpace,
+}: {
+  groups: NavGroup[];
+  active: SectionKey;
+  spaces: Space[];
+  space: Space | undefined;
+  hrefFor: (key: SectionKey) => string;
+  onSpace: (name: string) => void;
+}) {
+  return (
+    <nav
+      aria-label="Settings sections"
+      className="flex flex-col gap-4 max-md:flex-row max-md:flex-wrap max-md:gap-x-6"
+    >
+      {groups.map((g) => (
+        <div key={g.label} className="flex flex-col gap-1">
+          <span className="eyebrow px-2.5 text-muted">{g.label}</span>
+          {g.spacePicker && spaces.length > 1 && space && (
+            <NativeSelect
+              aria-label="Space"
+              className="mx-2.5 mb-1"
+              value={space.name}
+              onChange={(e) => onSpace(e.target.value)}
+            >
+              {spaces.map((s) => (
+                <option key={s.id} value={s.name}>
+                  {s.name}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
+          {g.spacePicker && spaces.length === 1 && space && (
+            <span className="px-2.5 font-data text-[12px] text-muted">{space.name}</span>
+          )}
+          <ul className="flex flex-col gap-0.5">
+            {g.items.map((it) => (
+              <li key={it.key}>
+                <Link
+                  to={hrefFor(it.key)}
+                  replace
+                  aria-current={it.key === active ? "page" : undefined}
+                  className={cn(
+                    "flex h-8 items-center rounded-base border-l-2 px-2.5 text-ui",
+                    it.key === active
+                      ? "border-ring bg-raised text-primary"
+                      : "border-transparent text-muted hover:bg-raised hover:text-primary",
+                  )}
+                >
+                  {it.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
 export function SettingsPage() {
   const isAdmin = useIsAdmin();
+  const [params, setParams] = useSearchParams();
+  const { list: spaces, current } = useSpaces();
   const catalog = useQuery({ queryKey: ["tiers"], queryFn: tiers.list, enabled: isAdmin });
   const tierNames = [...(catalog.data ?? [])].sort((a, b) => a.position - b.position).map((t) => t.name);
+
+  const groups = navGroups(isAdmin);
+  const keys = groups.flatMap((g) => g.items.map((i) => i.key));
+  const active = keys.find((k) => k === params.get("section")) ?? "preferences";
+  const space = spaces.find((s) => s.name === params.get("space")) ?? current ?? spaces[0];
+
+  const hrefFor = (key: SectionKey) => {
+    const next = new URLSearchParams(params);
+    if (key === "preferences") next.delete("section");
+    else next.set("section", key);
+    const q = next.toString();
+    return q ? `/settings?${q}` : "/settings";
+  };
+  const onSpace = (name: string) => {
+    const next = new URLSearchParams(params);
+    next.set("space", name);
+    setParams(next, { replace: true });
+  };
+
+  const spaceSection = active === "members" || active === "configuration";
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <h1 className="text-title font-semibold">Settings</h1>
-      <Preferences />
-      {isAdmin ? (
-        <>
-          <Tiers catalog={catalog.data ?? []} loading={catalog.isLoading} />
-          <Users tierNames={tierNames} />
-          <ServiceAccounts />
-          <SpaceMembers tierNames={tierNames} />
-        </>
-      ) : (
-        <p className="text-muted">Tiers, users and service accounts are managed by administrators.</p>
-      )}
-      <SpaceConfiguration />
-      <Deployment />
+      <div className="grid gap-6 md:grid-cols-[200px_minmax(0,1fr)]">
+        <SettingsNav
+          groups={groups}
+          active={active}
+          spaces={spaces}
+          space={space}
+          hrefFor={hrefFor}
+          onSpace={onSpace}
+        />
+        <div className="min-w-0">
+          {active === "preferences" && <Preferences />}
+          {active === "tiers" && <Tiers catalog={catalog.data ?? []} loading={catalog.isLoading} />}
+          {active === "users" && <Users tierNames={tierNames} />}
+          {active === "service-accounts" && <ServiceAccounts />}
+          {spaceSection && !space && <Skeleton className="h-32 w-full max-w-[720px]" />}
+          {active === "members" && space && (
+            <SpaceMembers key={space.id} tierNames={tierNames} space={space} />
+          )}
+          {active === "configuration" && space && <SpaceConfiguration key={space.id} space={space} />}
+          {active === "deployment" && <Deployment />}
+          {!isAdmin && active === "preferences" && (
+            <p className="mt-6 max-w-[720px] text-[12px] text-muted">
+              Tiers, users and service accounts are managed by instance administrators.
+            </p>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

@@ -113,14 +113,15 @@ output.
 ### Repo hooks at the apply stages
 
 `before_apply` and `after_apply` run in the job that holds the apply credentials. A repo hook at
-those stages runs only on a **tier that allows it** (Settings → Tiers → *Allow repo hooks at
+those stages runs only on a **tier that allows it** (Settings → Tiers → the tier's **⋯** menu → *Allow repo hooks at
 apply…*): off by default on every tier. Elsewhere it is skipped, and the run shows a `warn` check
 `skipped: this tier does not allow repo hooks at the apply stages`. Platform hooks always run.
 
 Repo hooks never get secrets or cloud credentials, on any tier: a hook that needs them belongs on
 the platform side. On the [`docker` runner](workers-and-scaling.md#runners) each hook runs in its
-own container and a repo hook sees the checkout only; on the `local` runner (dev) hooks run as the
-worker's own user ([SPECS §8.3](../SPECS.md)).
+own container and a repo hook sees the checkout only; on the `isolated` runner each hook runs as a
+fresh unprivileged uid, and a repo hook gets the checkout only; on the `local` runner (dev) hooks
+run as the worker's own user ([SPECS §8.3](../SPECS.md)).
 
 ## Managing platform hooks
 

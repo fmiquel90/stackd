@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.enums import WorkerStatus
+from app.enums import LaunchState, Tool, WorkerStatus
+from app.models.worker import WorkerPool
 from app.runs.logs_archive import valid_phase
+from app.workers.wakeup import API_KEY_RE, check_wakeup_url
 
 
 class RegisterIn(BaseModel):
@@ -16,10 +19,44 @@ class RegisterIn(BaseModel):
     version: str | None = None
     # The execution runner (§7.4). Absent from an agent that predates it: a production API treats
     # that as "not docker" and refuses the worker (fail closed).
-    runner: Literal["local", "docker"] | None = None
+    runner: Literal["local", "docker", "isolated"] | None = None
     # The tool versions it can run (§7.4), e.g. {"opentofu": ["1.12.2"]}: the claim hands it only
     # runs whose stack's tool_version it has.
     tools: dict[str, list[str]] | None = None
+
+
+class LaunchTokenOut(BaseModel):
+    registration_token: str  # `stkl_…`, single use (§7.6)
+    expires_at: datetime
+
+
+class LaunchStatusIn(BaseModel):
+    state: Literal["launched", "failed"]
+    external_id: str | None = Field(default=None, max_length=2048)  # e.g. the ECS task ARN
+    error: str | None = None  # truncated when stored
+
+
+class LaunchStatusOut(BaseModel):
+    id: uuid.UUID
+    state: LaunchState
+
+
+class LaunchOut(BaseModel):
+    """A launch as the pool's admins see it (§7.6) — never any token material."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    state: LaunchState
+    run_id: uuid.UUID | None
+    wakeups: int
+    created_at: datetime
+    launched_at: datetime | None
+    registered_at: datetime | None
+    finished_at: datetime | None
+    external_id: str | None
+    worker_id: uuid.UUID | None
+    error: str | None
 
 
 class RegisterOut(BaseModel):
@@ -69,19 +106,130 @@ class LogIn(BaseModel):
         return v
 
 
-class PoolCreate(BaseModel):
+LaunchMode = Literal["manual", "on_demand"]
+# What a launched worker will have installed: exact releases only — a series (`1.12`) names no
+# binary (§7.4).
+_EXACT_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$")
+
+
+def check_tools(v: dict[str, list[str]] | None) -> dict[str, list[str]] | None:
+    if v is None:
+        return None
+    known = {t.value for t in Tool}
+    for tool, versions in v.items():
+        if tool not in known:
+            raise ValueError(f"unknown tool {tool!r} (expected one of {sorted(known)})")
+        if not versions:
+            raise ValueError(f"tools.{tool} must list at least one version")
+        for version in versions:
+            if not _EXACT_VERSION_RE.match(version):
+                raise ValueError(f"tools.{tool}: {version!r} is not an exact MAJOR.MINOR.PATCH")
+    return {tool: list(dict.fromkeys(versions)) for tool, versions in v.items()}
+
+
+def check_launch_config(
+    launch_mode: str, wakeup_url: str | None, key_set: bool, tools: dict[str, list[str]] | None
+) -> None:
+    """An on-demand pool needs everything a launch uses (§7.6) — the DB CHECK's rule, as a 422."""
+    if launch_mode != "on_demand":
+        return
+    present = {
+        "wakeup_url": wakeup_url is not None,
+        "wakeup_api_key": key_set,
+        "tools": bool(tools),
+    }
+    missing = [name for name, ok in present.items() if not ok]
+    if missing:
+        raise ValueError(f"launch_mode on_demand requires {', '.join(missing)}")
+
+
+class _LaunchConfig(BaseModel):
+    @field_validator("wakeup_url", check_fields=False)
+    @classmethod
+    def _wakeup_url(cls, v: str | None) -> str | None:
+        return None if v is None else check_wakeup_url(v)
+
+    @field_validator("wakeup_api_key", check_fields=False)
+    @classmethod
+    def _wakeup_api_key(cls, v: str | None) -> str | None:
+        if v is not None and not API_KEY_RE.match(v):
+            raise ValueError("wakeup_api_key must be 1-1024 printable ASCII characters, no spaces")
+        return v
+
+    @field_validator("tools", check_fields=False)
+    @classmethod
+    def _tools(cls, v: dict[str, list[str]] | None) -> dict[str, list[str]] | None:
+        return check_tools(v)
+
+
+class PoolCreate(_LaunchConfig):
     space_id: uuid.UUID | None = None  # target space (§6); defaults to the bootstrap space
     name: str
     labels: dict | None = None
+    launch_mode: LaunchMode = "manual"
+    wakeup_url: str | None = None
+    wakeup_api_key: str | None = None  # write-only (§7.6)
+    max_launches: int = Field(default=5, ge=1, le=100)
+    tools: dict[str, list[str]] | None = None
+
+    @model_validator(mode="after")
+    def _complete(self) -> PoolCreate:
+        check_launch_config(
+            self.launch_mode, self.wakeup_url, self.wakeup_api_key is not None, self.tools
+        )
+        return self
+
+
+class PoolUpdate(_LaunchConfig):
+    """The launch configuration (§7.6). A field left out is unchanged; `wakeup_api_key` left out
+    keeps the stored key, `null` clears it (the pool must then end up `manual`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    launch_mode: LaunchMode | None = None
+    wakeup_url: str | None = None
+    wakeup_api_key: str | None = None
+    max_launches: int | None = Field(default=None, ge=1, le=100)
+    tools: dict[str, list[str]] | None = None
+
+    @model_validator(mode="after")
+    def _not_null(self) -> PoolUpdate:
+        for name in ("launch_mode", "max_launches"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null")
+        return self
 
 
 class PoolOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     id: uuid.UUID
     name: str
     labels: dict | None
+    launch_mode: LaunchMode
+    wakeup_url: str | None
+    wakeup_api_key_set: bool  # the key itself is never returned
+    max_launches: int
+    tools: dict[str, list[str]] | None
     created_at: datetime
+
+    @classmethod
+    def of(cls, p: WorkerPool) -> PoolOut:
+        return cls(
+            id=p.id,
+            name=p.name,
+            labels=p.labels,
+            launch_mode=p.launch_mode,
+            wakeup_url=p.wakeup_url,
+            wakeup_api_key_set=p.wakeup_api_key_enc is not None,
+            max_launches=p.max_launches,
+            tools=p.tools,
+            created_at=p.created_at,
+        )
+
+
+class WakeupProbeOut(BaseModel):
+    ok: bool
+    status: int | None
+    error: str | None
 
 
 class PoolCreated(PoolOut):
@@ -100,6 +248,7 @@ class WorkerOut(BaseModel):
     runner: str | None
     tools: dict | None
     last_heartbeat_at: datetime | None
+    launch_id: uuid.UUID | None  # set on a one-shot worker: the launch it registered for (§7.6)
 
 
 class QueueEntry(BaseModel):
@@ -107,8 +256,12 @@ class QueueEntry(BaseModel):
     environment_id: uuid.UUID
     state: str
     worker_id: uuid.UUID | None
-    # active_run|env_locked|claim_backoff|apply_affinity_hold|no_compatible_worker
+    # active_run|env_locked|claim_backoff|apply_affinity_hold|no_compatible_worker|launching|
+    # launch_failed (§12)
     blocking_reason: str | None
+    # `launch_failed`: the failed launch's error; `launching`: the active launch's last wake-up
+    # failure, if any (§7.6).
+    launch_error: str | None = None
     # The claim backoff (§7.2): not claimed before `claimable_after`, after `claim_attempts`
     # transient job-build failures. Set whatever the reason; `claim_backoff` while in the future.
     claimable_after: datetime | None

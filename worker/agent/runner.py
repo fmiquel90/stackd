@@ -9,8 +9,9 @@ import time
 from collections import deque
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -268,11 +269,26 @@ class _LogBatch:
                 self._flush()
 
 
+@dataclass
+class _Command:
+    """How one command runs: its env, what `subprocess.Popen` gets on top (the `isolated` runner's
+    uid and gid), and what to kill once it has exited besides its process group."""
+
+    env: dict[str, str]
+    popen: dict[str, Any] = field(default_factory=dict)
+    reap: Callable[[], None] = lambda: None
+
+
 class LocalRunner:
     """The `local` runner (trusted dev only, §7.4): every command a subprocess of the agent, as its
     own OS user, in its own process group."""
 
     name = "local"
+
+    def _command(self, cwd: Path, env: dict[str, str]) -> AbstractContextManager[_Command]:
+        """The command's surroundings, for as long as it runs (the `isolated` runner's override
+        leases a uid and hands it the workspace)."""
+        return nullcontext(_Command(env))
 
     def for_repo(self) -> LocalRunner:
         """The runner for an untrusted repo hook — the same one: only the env differs (§8.3)."""
@@ -299,76 +315,10 @@ class LocalRunner:
         and see what the next steps put on disk: the tfvars and the OIDC token file while tofu
         runs, the raw plan JSON while a platform hook does. A watchdog also kills the group past
         `timeout`. A process that leaves the group (`setsid`) is not caught: only the `docker`
-        runner contains it (one container per command, §7.4)."""
-        proc = subprocess.Popen(
-            cmd,
-            cwd=cwd,
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            # A byte that is not UTF-8 (a binary dump, a legacy-encoded file a hook cats) is shown
-            # as U+FFFD: it must not end the job.
-            encoding="utf-8",
-            errors="replace",
-            bufsize=1,
-            start_new_session=True,
-        )
-        killed = {"v": False}
-
-        def _kill_group() -> None:
-            # The group's id is the command's pid. Only ever called before `proc.wait()` reaps it:
-            # until then the pid can't be reused, so this reaches this command's group only.
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-
-        def _kill() -> None:
-            killed["v"] = True
-            _kill_group()
-
-        def _end_group() -> None:
-            # Wait for the command to exit WITHOUT reaping it (WNOWAIT), then kill what it left
-            # behind. This also closes the output pipe a background child still holds.
-            try:
-                os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOWAIT)
-            except ChildProcessError:
-                return
-            _kill_group()
-
-        def _interrupt_group() -> None:
-            # SIGINT, as ^C: tofu stops gracefully (finishes what is in flight, releases its lock).
-            try:
-                os.killpg(proc.pid, signal.SIGINT)
-            except ProcessLookupError:
-                pass
-
-        token = current_cancel()
-        if token is not None:
-            token.attach(_interrupt_group, _kill_group)
-        ender = threading.Thread(target=_end_group, daemon=True)
-        ender.start()
-        timer = threading.Timer(timeout, _kill)
-        timer.start()
-        try:
-            if proc.stdout is None:
-                raise RuntimeError("subprocess stdout pipe missing")
-            for line in proc.stdout:
-                on_line(line.rstrip("\n"))
-            ender.join()  # the command has exited, its group is killed; nothing has reaped it yet
-        finally:
-            if ender.is_alive():
-                _kill_group()  # reading the output failed: leave nothing running
-                ender.join()
-            timer.cancel()
-            timer.join()  # a watchdog kill under way ends before the reap below frees the pid
-            if token is not None:
-                token.detach()  # before the reap: a late signal must not reach a reused pid
-            rc = proc.wait()
-        # Only a timeout if the watchdog actually killed a still-running process (negative rc); a
-        # process that exited a hair before the timer fired keeps its real exit code.
-        return rc, killed["v"] and rc < 0
+        runner contains it (one container per command, §7.4), and the `isolated` one (`reap`: every
+        process of the command's own uid)."""
+        with self._command(cwd, env) as command:
+            return _stream(cmd, cwd, command, timeout=timeout, on_line=on_line)
 
     def capture(
         self,
@@ -389,6 +339,88 @@ class LocalRunner:
             errors="replace",
             timeout=timeout,
         )
+
+
+def _stream(
+    cmd: list[str],
+    cwd: Path,
+    command: _Command,
+    *,
+    timeout: int,
+    on_line: Callable[[str], None],
+) -> tuple[int, bool]:
+    """`LocalRunner.stream`'s body, shared by the `local` and `isolated` runners."""
+    proc = subprocess.Popen(
+        cmd,
+        cwd=cwd,
+        env=command.env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        # A byte that is not UTF-8 (a binary dump, a legacy-encoded file a hook cats) is shown
+        # as U+FFFD: it must not end the job.
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
+        start_new_session=True,
+        **command.popen,
+    )
+    killed = {"v": False}
+
+    def _kill_group() -> None:
+        # The group's id is the command's pid. Only ever called before `proc.wait()` reaps it:
+        # until then the pid can't be reused, so this reaches this command's group only.
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    def _kill() -> None:
+        killed["v"] = True
+        _kill_group()
+
+    def _end_group() -> None:
+        # Wait for the command to exit WITHOUT reaping it (WNOWAIT), then kill what it left
+        # behind. This also closes the output pipe a background child still holds.
+        try:
+            os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOWAIT)
+        except ChildProcessError:
+            return
+        _kill_group()
+        command.reap()
+
+    def _interrupt_group() -> None:
+        # SIGINT, as ^C: tofu stops gracefully (finishes what is in flight, releases its lock).
+        try:
+            os.killpg(proc.pid, signal.SIGINT)
+        except ProcessLookupError:
+            pass
+
+    token = current_cancel()
+    if token is not None:
+        token.attach(_interrupt_group, _kill_group)
+    ender = threading.Thread(target=_end_group, daemon=True)
+    ender.start()
+    timer = threading.Timer(timeout, _kill)
+    timer.start()
+    try:
+        if proc.stdout is None:
+            raise RuntimeError("subprocess stdout pipe missing")
+        for line in proc.stdout:
+            on_line(line.rstrip("\n"))
+        ender.join()  # the command has exited, its group is killed; nothing has reaped it yet
+    finally:
+        if ender.is_alive():
+            _kill_group()  # reading the output failed: leave nothing running
+            ender.join()
+        timer.cancel()
+        timer.join()  # a watchdog kill under way ends before the reap below frees the pid
+        if token is not None:
+            token.detach()  # before the reap: a late signal must not reach a reused pid
+        rc = proc.wait()
+    # Only a timeout if the watchdog actually killed a still-running process (negative rc); a
+    # process that exited a hair before the timer fired keeps its real exit code.
+    return rc, killed["v"] and rc < 0
 
 
 Runner = LocalRunner | DockerRunner

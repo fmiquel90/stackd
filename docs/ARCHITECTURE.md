@@ -190,7 +190,7 @@ its outputs are recorded, nothing cascades. At the apply stages, repo hooks run 
 `repo_hooks_at_apply` (off by default); otherwise each is skipped with a `warn` check.
 
 **Apply affinity.** A confirmed run is reserved for the worker that planned it for 60 s, then any
-compatible worker takes it. Nothing is carried over in the workspace: the apply always starts from a
+compatible worker takes it — at once if that worker is offline (a clean exit deregisters it). Nothing is carried over in the workspace: the apply always starts from a
 fresh clone of the pinned commit and the saved plan from the API.
 
 **Clone and provider downloads.** A pinned commit is fetched alone (`git init` + one shallow fetch
@@ -296,9 +296,12 @@ the `one_active_run_per_env` unique index). What's worth knowing:
 - 🗓️ **The scheduler runs in every API replica**, each task under its own advisory lock (held on a
   dedicated connection), so a task runs once per tick across replicas. Each task runs under a
   time budget and its own error handling: one failing or hanging task is logged and counted, never
-  skips the others. The outbound work runs outside the tick — the notification and VCS outboxes in
-  loops of their own, the git head poll (at most 8 `ls-remote` at a time) and the daily retention
+  skips the others. The outbound work runs outside the tick — the notification and VCS outboxes and
+  the on-demand launches (their wake-ups sent outside the task's lock) in loops of their own, the
+  git head poll (at most 8 `ls-remote` at a time) and the daily retention
   purge as separate tasks — so slow receivers or repos never delay worker-loss detection.
 - 📊 **No built-in autoscaler**, but `/api/v1/health` and `/api/v1/queue` expose the signals an
   external one (ECS target-tracking, KEDA) can drive; `/metrics` serves Prometheus gauges. On Fargate, mind the
-  runner execution model (no DinD).
+  runner execution model (no DinD): there, the `isolated` runner runs each command as a fresh
+  unprivileged uid instead of a container (SPECS §7.4) — accepted in production on one-shot
+  workers only, one disposable task per job (SPECS §7.6).

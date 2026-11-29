@@ -4,14 +4,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, saveBlob } from "@/api/client";
 import { spaces as spacesApi } from "@/api/resources";
 import type { ConfigDocument, Space } from "@/api/types";
-import { useSpaces } from "@/app/SpaceContext";
 import { useIsAdmin } from "@/auth/session";
 import { Button } from "@/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/ui/overlays";
-import { Banner, NativeSelect, RelativeTime, Skeleton } from "@/ui/primitives";
+import { Banner, RelativeTime, Skeleton } from "@/ui/primitives";
 import { ProblemBanner } from "@/ui/ProblemBanner";
 import { docOverview, parseConfigFile } from "./importReport";
 import { ImportReportView } from "./ImportReportView";
+import { Section } from "./Section";
 
 // Configuration export / import of a space (SPECS §22, DESIGN §5.10) — space admin. The export is
 // downloaded through an object URL; the import file is read in memory (FileReader), dry-run first,
@@ -178,15 +178,12 @@ export function ImportConfigDialog({ space }: { space: Space }) {
  * else is a space admin when the members list (space admin only) answers — the effective space role
  * is not readable otherwise (lib/permissions.ts).
  */
-export function SpaceConfiguration() {
+export function SpaceConfiguration({ space }: { space: Space }) {
   const isAdmin = useIsAdmin();
-  const { list: spaces, current } = useSpaces();
-  const [spaceId, setSpaceId] = useState<string | null>(null);
-  const space = spaces.find((s) => s.id === (spaceId ?? current?.id)) ?? spaces[0];
   const probe = useQuery({
-    queryKey: ["space-members", space?.id],
-    queryFn: () => spacesApi.members(space!.id),
-    enabled: !!space && !isAdmin,
+    queryKey: ["space-members", space.id],
+    queryFn: () => spacesApi.members(space.id),
+    enabled: !isAdmin,
     retry: false,
   });
   const exportConfig = useMutation({
@@ -195,36 +192,21 @@ export function SpaceConfiguration() {
       saveBlob(blob, filename ?? `stackd-${s.name}.json`);
     },
   });
-  if (!space) return null;
   const forbidden = probe.error instanceof ApiError && probe.error.status === 403;
   const canAdmin = isAdmin || probe.isSuccess;
   return (
-    <section aria-labelledby="space-config" className="flex flex-col gap-2">
-      <h2 id="space-config" className="text-section font-semibold">
-        Space configuration
-      </h2>
-      <p className="max-w-[720px] text-[12px] text-muted">
-        Export a space&apos;s configuration as a JSON document — stacks, environments, variables, variable
-        sets, hooks, notifications, dependencies, by name — to review it in Git or re-create it here or on
-        another instance. It never contains a secret, a state or a run, and it is no backup. Notification URLs
-        travel in it: treat the file as confidential. Needs the admin role in the space.
-      </p>
-      <label className="flex flex-col gap-1 self-start">
-        <span className="eyebrow text-muted">Space</span>
-        <NativeSelect
-          value={space.id}
-          onChange={(e) => {
-            setSpaceId(e.target.value);
-            exportConfig.reset();
-          }}
-        >
-          {spaces.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </NativeSelect>
-      </label>
+    <Section
+      id="space-config"
+      title={`Configuration of ${space.name}`}
+      help={
+        <>
+          Export the space&apos;s configuration as a JSON document — stacks, environments, variables, variable
+          sets, hooks, notifications, dependencies, by name — to review it in Git or re-create it here or on
+          another instance. It never contains a secret, a state or a run, and it is no backup. Notification
+          URLs travel in it: treat the file as confidential. Needs the admin role in the space.
+        </>
+      }
+    >
       {!isAdmin && probe.isLoading ? (
         <Skeleton className="h-8 w-64" />
       ) : canAdmin ? (
@@ -247,6 +229,6 @@ export function SpaceConfiguration() {
         <ProblemBanner error={probe.error} />
       ) : null}
       {exportConfig.isError && <ProblemBanner error={exportConfig.error} title="The export was refused" />}
-    </section>
+    </Section>
   );
 }

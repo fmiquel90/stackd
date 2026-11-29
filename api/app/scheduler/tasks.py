@@ -28,6 +28,7 @@ from app.runs.logs_archive import archive_run_logs, purge_hot_logs
 from app.stacks.git import ls_remote_sha
 from app.vcs.dispatcher import dispatch_vcs
 from app.webhooks.replay import purge_webhook_deliveries
+from app.workers.launch_scheduler import launch_workers, send_wakeups
 from app.workers.reaping import UNLISTED_HEARTBEATS_TO_REAP, fail_lost_job, reclaimable
 
 # Distinct advisory-lock keys so each periodic task runs once across replicas (§7.5).
@@ -41,6 +42,7 @@ _LOCK_OIDC_KEYS = 74006
 _LOCK_ROLLOUTS = 74008
 _LOCK_LOG_ARCHIVE = 74009
 _LOCK_RETENTION = 74010
+_LOCK_LAUNCH = 74011
 _RETENTION_PERIOD = timedelta(days=1)
 _TICK_SECONDS = 10  # the scheduler loop's period
 _HEAD_POLL_CONCURRENCY = 8  # `git ls-remote` calls a head poll runs at once (§9.6)
@@ -53,6 +55,8 @@ _TASK_BUDGETS = {
     "oidc_keys": 30.0,
     "rollouts": 60.0,
     "log_archive": 120.0,  # S3 uploads, up to 20 runs
+    # DB work only: the wake-ups are sent after the pass, outside its lock (`_launch_loop`).
+    "launch_workers": 30.0,
     # The dispatchers bound each delivery themselves (30 s, a few in parallel): this is a backstop.
     "notifications": 300.0,
     "vcs": 300.0,
@@ -460,20 +464,43 @@ async def _outbox_loop(name: str, key: int, drain) -> None:  # type: ignore[no-u
             await asyncio.sleep(_TICK_SECONDS)
 
 
+async def _launch_loop() -> None:
+    """On-demand launches (§7.6) in a loop of their own, every `stackd_launch_interval_seconds`:
+    the locked pass (`launch_workers`) creates and ages launches and stamps the wake-ups due, which
+    are then sent in the background — the next pass never waits on a launcher. Cancelling the loop
+    cancels the wake-ups in flight."""
+    sending: set[asyncio.Task[None]] = set()
+    try:
+        while True:
+            wakeups = await _run_task(
+                "launch_workers", _LOCK_LAUNCH, launch_workers, _TASK_BUDGETS["launch_workers"]
+            )
+            if wakeups:
+                task = asyncio.create_task(send_wakeups(wakeups))
+                sending.add(task)
+                task.add_done_callback(sending.discard)
+            await asyncio.sleep(get_settings().stackd_launch_interval_seconds)
+    finally:
+        for task in sending:
+            task.cancel()
+        await asyncio.gather(*sending, return_exceptions=True)
+
+
 async def scheduler_loop() -> None:
     """The periodic tasks (§7.5), each advisory-locked + idempotent, isolated from one another
     (`_run_task`). The cheap ones run every 10 s tick, in turn. Those making outbound or long calls
     run in tasks of their own so they never delay a tick (worker_lost detection above all): the
-    two outbox dispatchers loop on their own, and the git staleness poll (§9.6) and the daily
-    retention purge are started when due — one still running when the next is due skips that one.
-    Cancelling the loop cancels and awaits them all."""
+    two outbox dispatchers and the on-demand launches (§7.6) loop on their own, and the git
+    staleness poll (§9.6) and the daily retention purge are started when due — one still running
+    when the next is due skips that one. Cancelling the loop cancels and awaits them all."""
     next_head_poll: datetime | None = None
     next_retention: datetime | None = None
     head_poll: asyncio.Task[Any] | None = None
     retention: asyncio.Task[Any] | None = None
-    outboxes = [
+    loops = [
         asyncio.create_task(_outbox_loop("notifications", _LOCK_NOTIFY, dispatch_pending)),
         asyncio.create_task(_outbox_loop("vcs", _LOCK_VCS, dispatch_vcs)),
+        asyncio.create_task(_launch_loop()),
     ]
     try:
         while True:
@@ -500,7 +527,7 @@ async def scheduler_loop() -> None:
                     )
             await asyncio.sleep(_TICK_SECONDS)
     finally:
-        children = [t for t in (*outboxes, head_poll, retention) if t is not None]
+        children = [t for t in (*loops, head_poll, retention) if t is not None]
         for child in children:
             child.cancel()
         await asyncio.gather(*children, return_exceptions=True)

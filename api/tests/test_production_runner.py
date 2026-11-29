@@ -1,5 +1,6 @@
-"""A production API runs jobs on the `docker` runner only (SPECS §7.4), and refuses to start on
-dev-grade settings (§13)."""
+"""A production API runs jobs on the `docker` runner (SPECS §7.4) — `isolated` only on a one-shot
+worker, tested with the launch tokens (test_worker_launches.py) — and refuses to start on dev-grade
+settings (§13)."""
 
 from __future__ import annotations
 
@@ -56,7 +57,7 @@ async def test_production_refuses_a_non_docker_worker(
     pool = await _pool(client, "prod-runner-pool")
     production()
 
-    for runner in ("local", None):  # None: an agent that predates the field — fail closed
+    for runner in ("local", "isolated", None):  # None: predates the field — fail closed
         r = await _register(client, pool, f"agent-{runner}", runner)
         assert r.status_code == 403, r.text
         assert r.json()["code"] == "runner_not_allowed"
@@ -74,7 +75,7 @@ async def test_production_refuses_a_non_docker_worker(
             .scalars()
             .all()
         )
-    assert {(e.context or {}).get("runner") for e in rejected} >= {"local", None}
+    assert {(e.context or {}).get("runner") for e in rejected} >= {"local", "isolated", None}
 
     # The agent retries forever: one audit row per worker and hour, not one per attempt.
     for _ in range(3):
@@ -106,10 +107,15 @@ async def test_production_refuses_a_claim_from_a_local_worker(
     assert r.status_code == 403 and r.json()["code"] == "runner_not_allowed"
 
 
-async def test_development_accepts_the_local_runner(client: httpx.AsyncClient) -> None:
+async def test_development_accepts_the_local_and_isolated_runners(
+    client: httpx.AsyncClient,
+) -> None:
     pool = await _pool(client, "dev-runner-pool")
-    r = await _register(client, pool, "agent-local", "local")
-    assert r.status_code == 200, r.text
+    for runner in ("local", "isolated"):
+        r = await _register(client, pool, f"agent-{runner}", runner)
+        assert r.status_code == 200, r.text
+    r = await _register(client, pool, "agent-typo", "isolate")
+    assert r.status_code == 422, r.text
 
 
 KEY = base64.b64encode(b"k" * 32).decode()

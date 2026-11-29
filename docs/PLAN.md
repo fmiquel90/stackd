@@ -275,6 +275,24 @@ The platform becomes an **OIDC issuer** (the same mechanism as GitHub Actions OI
 
 ---
 
+### Phase 8 — On-demand workers (post-MVP, epic #76)
+
+One disposable worker per job, started in the customer's AWS account when a run needs it (SPECS §7.6): Stackd sends a wake-up to a launcher the customer deploys (API Gateway → Step Functions → ECS Fargate) and **holds no AWS right** — only the launcher's wake-up key; the pool token stays in the customer's account. ECS Fargate first; Lambda MicroVMs as a second compute once spiked. Wave 1 ships in parallel from `main`; the rest stacks on it.
+
+- [ ] **#77 deregister + affinity** — `POST /worker/v1/deregister` (a clean agent exit marks the worker offline at once); the apply affinity hold (§7.2) is skipped when the plan's worker is offline
+- [ ] **#78 isolated runner** — `STACKD_RUNNER=isolated` for hosts without Docker: every command as a fresh unprivileged uid, own HOME/TMPDIR, process group killed at its end
+- [ ] **#79 pool launch configuration** — `worker_pools.launch_mode`/`wakeup_url`/`wakeup_api_key_enc`/`max_launches`/`tools` (+ CHECKs), pools API (key write-only), `POST /worker-pools/{id}/wakeup-probe`, audit; this phase and SPECS §7.6
+- [ ] **#80 launches + launcher protocol** (on #79) — `worker_launches`, `workers.launch_id`, `/worker/v1/launches/{id}/token|status`, registration with a single-use launch token
+- [ ] **#81 scheduler, queue reasons, metrics** (on #80) — the `launch_workers` task (demand, wake-up and its retries, timeouts), queue reasons `launching`/`launch_failed`, launch metrics and audit
+- [ ] **#82 one-shot agent + production gate** (on #80) — `STACKD_ONE_SHOT`: register with the launch token, run one job, deregister, exit; production accepts `isolated` only from a one-shot worker
+- [ ] **#83 front** (on #81) — on-demand pool settings (key write-only, probe), recent launches, the new queue reasons
+- [ ] **#84 Fargate image + Terraform module + guide** (on #82) — the Fargate worker image, `deploy/terraform/aws-ondemand-workers` (outputs `wakeup_url`, `wakeup_api_key`), the user guide
+- [ ] **#85 spike: Lambda MicroVMs** — a second `compute` for the module; needs an AWS test account
+
+**Deliverable: a run on an on-demand pool starts a Fargate task in the customer's account, which registers, runs that one job and exits — no long-running worker, no AWS credential in Stackd.**
+
+---
+
 ## 4. Overall estimate
 
 | Phase | Duration (1 dev, realistic part-time) |

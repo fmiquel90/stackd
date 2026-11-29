@@ -1,0 +1,265 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { ApiError } from "@/api/client";
+import type { WorkerLaunch, WorkerPool } from "@/api/types";
+import { TooltipProvider } from "@/ui/overlays";
+
+const mocks = vi.hoisted(() => ({
+  list: vi.fn(),
+  create: vi.fn(),
+  update: vi.fn(),
+  remove: vi.fn(),
+  probe: vi.fn(),
+  launches: vi.fn(),
+}));
+vi.mock("@/api/resources", () => ({ pools: mocks }));
+
+// Imported after the mock.
+const { PoolsPanel } = await import("./PoolsPanel");
+
+const MANUAL: WorkerPool = {
+  id: "p0",
+  name: "default",
+  labels: null,
+  launch_mode: "manual",
+  wakeup_url: null,
+  wakeup_api_key_set: false,
+  max_launches: 5,
+  tools: null,
+  created_at: "2026-11-01T00:00:00Z",
+};
+const ON_DEMAND: WorkerPool = {
+  ...MANUAL,
+  id: "p1",
+  name: "aws",
+  launch_mode: "on_demand",
+  wakeup_url: "https://launcher.example.com/prod",
+  wakeup_api_key_set: true,
+  tools: { opentofu: ["1.12.2"] },
+};
+
+function renderPanel(pools: WorkerPool[], expanded: string | null = null) {
+  const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+  qc.setQueryData(["worker-pools"], pools);
+  mocks.list.mockResolvedValue(pools);
+  const onExpand = vi.fn();
+  render(
+    <QueryClientProvider client={qc}>
+      <TooltipProvider>
+        <MemoryRouter>
+          <PoolsPanel
+            expanded={expanded}
+            onExpand={onExpand}
+            workerName={(id) => (id === "w9" ? "fargate-1" : undefined)}
+            onWorkerLogs={vi.fn()}
+          />
+        </MemoryRouter>
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  return { onExpand };
+}
+
+function openSettings(name: string) {
+  fireEvent.click(screen.getByRole("button", { name: `Launch settings… of ${name}` }));
+  return screen.getByRole("dialog");
+}
+
+afterEach(() => vi.clearAllMocks());
+
+describe("pool creation", () => {
+  it("creates a manual pool as before", async () => {
+    mocks.create.mockResolvedValue({ ...MANUAL, id: "p2", name: "vm", token: "tok" });
+    renderPanel([]);
+    fireEvent.change(screen.getByLabelText("New pool"), { target: { value: "vm" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create pool" }));
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledWith({
+        name: "vm",
+        launch_mode: "manual",
+      }),
+    );
+    expect(await screen.findByText(/Agent token for vm/)).toBeInTheDocument();
+  });
+
+  it("validates an on-demand pool before sending it", async () => {
+    mocks.create.mockResolvedValue({ ...ON_DEMAND, id: "p2", name: "lab", token: "tok" });
+    renderPanel([]);
+    const form = screen.getByRole("form", { name: "Create a pool" });
+    fireEvent.change(within(form).getByLabelText("New pool"), { target: { value: "lab" } });
+    fireEvent.click(within(form).getByRole("radio", { name: /On demand/ }));
+    fireEvent.click(within(form).getByRole("button", { name: "Create pool" }));
+    expect(within(form).getAllByText("Required for an on-demand pool.")).toHaveLength(2);
+    expect(within(form).getByText(/List at least one version/)).toBeInTheDocument();
+    expect(mocks.create).not.toHaveBeenCalled();
+
+    fireEvent.change(within(form).getByLabelText(/^Wake-up URL/), {
+      target: { value: "https://launcher.example.com/prod" },
+    });
+    const key = within(form).getByLabelText(/^Wake-up API key/);
+    expect(key).toHaveAttribute("type", "password");
+    fireEvent.change(key, { target: { value: "k-123" } });
+    fireEvent.change(within(form).getByLabelText(/^OpenTofu versions/), { target: { value: "1.12" } });
+    expect(within(form).getByText(/1\.12: not an exact MAJOR\.MINOR\.PATCH/)).toBeInTheDocument();
+    fireEvent.change(within(form).getByLabelText(/^OpenTofu versions/), { target: { value: "1.12.2" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Create pool" }));
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledWith({
+        name: "lab",
+        launch_mode: "on_demand",
+        wakeup_url: "https://launcher.example.com/prod",
+        wakeup_api_key: "k-123",
+        max_launches: 5,
+        tools: { opentofu: ["1.12.2"] },
+      }),
+    );
+  });
+
+  it("shows the API's 422 field errors, never the input", async () => {
+    mocks.create.mockRejectedValue(
+      new ApiError(422, "Validation error", "Request payload failed validation.", [
+        { loc: ["body", "wakeup_url"], msg: "Value error, url must use https" },
+      ]),
+    );
+    renderPanel([]);
+    const form = screen.getByRole("form", { name: "Create a pool" });
+    fireEvent.change(within(form).getByLabelText("New pool"), { target: { value: "vm" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Create pool" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The API refused the pool");
+    expect(alert).toHaveTextContent("wakeup_url — Value error, url must use https");
+  });
+});
+
+describe("launch settings of an existing pool", () => {
+  it("shows a stored key as set, never as a value, and sends it only when replaced", async () => {
+    mocks.update.mockResolvedValue({ ...ON_DEMAND, max_launches: 8 });
+    renderPanel([ON_DEMAND]);
+    const dialog = openSettings("aws");
+    expect(within(dialog).getByText("set")).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText(/API key/)).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
+
+    fireEvent.change(within(dialog).getByLabelText(/^Max launches/), { target: { value: "8" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith("p1", { max_launches: 8 }));
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Replace key" }));
+    const key = within(dialog).getByLabelText(/^New wake-up API key/);
+    expect(key).toHaveValue("");
+    expect(key).toHaveAttribute("type", "password");
+    fireEvent.change(key, { target: { value: "rotated" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocks.update).toHaveBeenLastCalledWith("p1", { wakeup_api_key: "rotated" }));
+  });
+
+  it("clears the key only of a pool switched to manual", async () => {
+    mocks.update.mockResolvedValue({ ...ON_DEMAND, launch_mode: "manual", wakeup_api_key_set: false });
+    renderPanel([ON_DEMAND]);
+    const dialog = openSettings("aws");
+    expect(within(dialog).queryByRole("button", { name: "Remove the stored key" })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Manual/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove the stored key" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(mocks.update).toHaveBeenCalledWith("p1", { launch_mode: "manual", wakeup_api_key: null }),
+    );
+  });
+
+  it("tests the saved wake-up and shows its outcome inline", async () => {
+    mocks.probe.mockResolvedValueOnce({ ok: true, status: 200, error: null });
+    renderPanel([ON_DEMAND]);
+    const dialog = openSettings("aws");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Test wake-up" }));
+    expect(await within(dialog).findByText(/The launcher answered \(HTTP 200\)/)).toBeInTheDocument();
+
+    mocks.probe.mockResolvedValueOnce({ ok: false, status: 403, error: "HTTP 403" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Test wake-up" }));
+    expect(await within(dialog).findByText(/The wake-up test failed \(HTTP 403\)/)).toBeInTheDocument();
+    expect(within(dialog).getByText("HTTP 403")).toBeInTheDocument();
+  });
+
+  it("does not test an unsaved URL", () => {
+    renderPanel([ON_DEMAND]);
+    const dialog = openSettings("aws");
+    fireEvent.change(within(dialog).getByLabelText(/^Wake-up URL/), {
+      target: { value: "https://other.example.com" },
+    });
+    expect(within(dialog).getByRole("button", { name: "Test wake-up" })).toBeDisabled();
+    expect(within(dialog).getByText("Save first: the test uses the saved URL and key.")).toBeInTheDocument();
+  });
+
+  it("cannot test a pool without a URL and key", () => {
+    renderPanel([MANUAL]);
+    const dialog = openSettings("default");
+    expect(within(dialog).getByRole("button", { name: "Test wake-up" })).toBeDisabled();
+    expect(mocks.probe).not.toHaveBeenCalled();
+  });
+
+  it("shows the probe's refusal (rate limit) as a problem", async () => {
+    mocks.probe.mockRejectedValue(new ApiError(429, "Too Many Requests", "Rate limit exceeded."));
+    renderPanel([ON_DEMAND]);
+    const dialog = openSettings("aws");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Test wake-up" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Rate limit exceeded.");
+  });
+});
+
+describe("recent launches", () => {
+  const LAUNCHES: WorkerLaunch[] = [
+    {
+      id: "l2",
+      state: "failed",
+      run_id: "0190aaaa-0000-7000-8000-00000000beef",
+      wakeups: 10,
+      created_at: new Date().toISOString(),
+      launched_at: null,
+      registered_at: null,
+      finished_at: new Date().toISOString(),
+      external_id: null,
+      worker_id: null,
+      error: "wakeup_unanswered: HTTP 403",
+    },
+    {
+      id: "l1",
+      state: "registered",
+      run_id: null,
+      wakeups: 1,
+      created_at: new Date().toISOString(),
+      launched_at: new Date().toISOString(),
+      registered_at: new Date().toISOString(),
+      finished_at: null,
+      external_id: "arn:aws:ecs:eu-west-1:123456789012:task/stackd/0123456789abcdef",
+      worker_id: "w9",
+      error: null,
+    },
+  ];
+
+  it("toggles an on-demand pool's launches through the URL", () => {
+    const { onExpand } = renderPanel([MANUAL, ON_DEMAND]);
+    expect(screen.queryByRole("button", { name: "Launches of default" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Launches of aws" }));
+    expect(onExpand).toHaveBeenCalledWith("p1");
+  });
+
+  it("lists state in words, the task id, the worker and the error", async () => {
+    mocks.launches.mockResolvedValue(LAUNCHES);
+    renderPanel([ON_DEMAND], "p1");
+    expect(screen.getByRole("button", { name: "Launches of aws" })).toHaveAttribute("aria-expanded", "true");
+    expect(await screen.findByText("wakeup_unanswered: HTTP 403")).toBeInTheDocument();
+    expect(mocks.launches).toHaveBeenCalledWith("p1", 20);
+    expect(screen.getByText("failed", { selector: ".eyebrow" })).toBeInTheDocument();
+    expect(screen.getByText("registered", { selector: ".eyebrow" })).toBeInTheDocument();
+    expect(screen.getByText("…/0123456789abcdef")).toHaveAttribute(
+      "title",
+      "arn:aws:ecs:eu-west-1:123456789012:task/stackd/0123456789abcdef",
+    );
+    expect(screen.getByRole("button", { name: "fargate-1" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "0000beef" })).toHaveAttribute(
+      "href",
+      "/runs/0190aaaa-0000-7000-8000-00000000beef",
+    );
+  });
+});

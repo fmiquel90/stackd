@@ -43,7 +43,7 @@ When a run is claimed, the API builds its job: variables, [external secrets](ext
 
 ### Apply affinity
 
-After a plan is confirmed, the originating worker is **preferred** for the apply for ~60s (`STACKD_APPLY_AFFINITY_SECONDS`). Past that delay (a dead or saturated worker), any compatible worker takes it. No workspace is reused either way: the apply worker clones the run's **pinned commit**, downloads the **saved plan** from the API and runs `tofu apply plan.tfplan`. It never re-plans: without a usable saved plan the run fails, and you trigger a new plan. See [Runs & approvals](runs-and-approvals.md#what-gets-applied-is-what-was-reviewed).
+After a plan is confirmed, the originating worker is **preferred** for the apply for ~60s (`STACKD_APPLY_AFFINITY_SECONDS`). Past that delay (a dead or saturated worker), any compatible worker takes it — at once if the plan's worker is already `offline`, e.g. it exited cleanly after a drain, which deregisters it. No workspace is reused either way: the apply worker clones the run's **pinned commit**, downloads the **saved plan** from the API and runs `tofu apply plan.tfplan`. It never re-plans: without a usable saved plan the run fails, and you trigger a new plan. See [Runs & approvals](runs-and-approvals.md#what-gets-applied-is-what-was-reviewed).
 
 ### Worker loss
 
@@ -129,11 +129,11 @@ STACKD_POOL_TOKEN=$POOL_TOKEN \
 | Variable | Default | What it does |
 |---|---|---|
 | `STACKD_API_URL` | `http://api:8000` | where the worker reaches the API |
-| `STACKD_RUNNER` | `local` | `local` or `docker`, see [Runners](#runners); any other value refuses to start |
+| `STACKD_RUNNER` | `local` | `local`, `docker` or `isolated`, see [Runners](#runners); any other value refuses to start |
 | `STACKD_POOL_TOKEN` / `STACKD_POOL_TOKEN_FILE` | — | the pool token, or a file holding it |
 | `STACKD_WORKER_NAME` | the host name | the worker's name in the UI |
 | `STACKD_WORKER_LABELS` | — | the worker's labels, comma-separated `key=value` (`tier=prod,region=eu-west-3`); added to its pool's, see [labels](#dedicate-a-pool-with-labels). A malformed value refuses to start |
-| `STACKD_MAX_CONCURRENT_JOBS` | `1` | jobs run at once, always on different environments |
+| `STACKD_MAX_CONCURRENT_JOBS` | `1` | jobs run at once, always on different environments (always `1` on a one-shot worker) |
 | `STACKD_CANCEL_GRACE_SECONDS` | `120` | after a stop request interrupts the tool (SIGINT), how long it gets to stop by itself before it is killed |
 | `STACKD_DRAIN_TIMEOUT_SECONDS` | `1200` | when the worker is stopped, how long its running jobs get to finish before they are stopped, see [Stopping a worker](#stopping-a-worker) |
 | `STACKD_HOOK_TIMEOUT_SECONDS` | `600` | each hook's time budget |
@@ -143,6 +143,9 @@ STACKD_POOL_TOKEN=$POOL_TOKEN \
 | `STACKD_WORKSPACE_ROOT` | `/tmp/stackd-ws` | where each job's workspace is created, then removed |
 | `STACKD_HEARTBEAT_INTERVAL`, `STACKD_POLL_WAIT` | `20`, `25` (s) | heartbeat period, claim long-poll |
 | `STACKD_LOG_FORMAT` | `json` | the agent's own log lines; any other value prints them for reading |
+| `STACKD_ONE_SHOT` | `false` | `true`: run one job, then exit, see [One-shot workers](#one-shot-workers); a value other than `true`/`1`/`false`/`0` refuses to start |
+| `STACKD_LAUNCH_TOKEN` | — | a one-shot worker's single-use `stkl_` registration token, used instead of the pool token; required with `STACKD_ONE_SHOT=true`, refused without it |
+| `STACKD_ONE_SHOT_IDLE_SECONDS` | `120` | how long a one-shot worker waits for its job (and retries an unreachable API at registration) before it exits |
 
 These `STACKD_*` settings are the agent's own: **they never reach tofu or a hook**, so repo code
 can't read the pool token from its environment.
@@ -150,11 +153,22 @@ can't read the pool token from its environment.
 !!! warning "Keep platform secrets out of the worker's environment"
     The worker needs no database, S3 or signing credential: it reaches states and saved plans through the API. On the `local` runner, tofu and platform hooks inherit the worker's environment — minus the `STACKD_*` namespace — and repo code runs inside tofu (`data "external"`, provisioners). So never give the worker `DATABASE_URL`, `S3_*` keys or `GOOGLE_CLIENT_SECRET`, nor `STACKD_ENCRYPTION_KEY` or `STACKD_JWT_SECRET`. The dev compose file blanks them for the worker. Repo hooks get only an allowlist (`PATH`, `HOME`, locale, proxy and CA settings), see [Hooks](hooks.md#what-hooks-can-see).
 
+### One-shot workers
+
+An on-demand pool's launcher (in your cloud account) starts one disposable worker per job (an ECS Fargate task) with `STACKD_ONE_SHOT=true` and a `STACKD_LAUNCH_TOKEN` it got for that launch — see [On-demand workers](on-demand-workers.md) for the AWS launcher and its image. Such a worker:
+
+1. registers once with the launch token, which is then spent. A refused registration (the token was already used, has expired, or the runner is not allowed) ends it at once with a non-zero exit; an unreachable API is retried for up to `STACKD_ONE_SHOT_IDLE_SECONDS`;
+2. waits for **one** job, up to `STACKD_ONE_SHOT_IDLE_SECONDS` — none came: it deregisters and exits `0`;
+3. runs that job, lets it report, deregisters (its launch is then `done`) and exits `0`, whatever the job's outcome. It never takes a second job, and never registers again.
+
+Stopping it during its job drains as any worker (see [Stopping a worker](#stopping-a-worker)). Its log events are `agent.one_shot_*`.
+
 ### Runners
 
 Every job runs in its own workspace, removed when the job ends. `STACKD_RUNNER` picks how its commands run:
 
 - **`docker`** (required when the API runs with `STACKD_ENV=production`): every tofu command and every hook runs in **its own fresh container** of a runner image (see `deploy/images/`), removed as soon as the command exits — nothing a command starts survives it. Containers drop all capabilities, run unprivileged on a read-only root filesystem, and get none of the worker's environment but its proxy and locale settings. Repo hooks see the checkout only: not the OIDC token file, not the saved plan.
+- **`isolated`** (a host without a Docker daemon, such as AWS Fargate): every tofu command and every hook runs as **a fresh unprivileged uid**, with its own `HOME` and `TMPDIR`; once it exits, every process of that uid is killed — nothing a command starts survives it — and what it left in `/tmp` is removed. The workspace is handed to that uid for the command only: the OIDC token file and the other secret files are readable by it alone, and repo hooks get the checkout only. The agent's environment and memory are out of the commands' reach, but they share its kernel and network. The agent must run as root (or with `CAP_CHOWN`, `CAP_DAC_OVERRIDE`, `CAP_FOWNER`, `CAP_KILL`, `CAP_SETGID`, `CAP_SETUID`) on Linux, under an init (`docker run --init`, ECS `initProcessEnabled`), else it refuses to start. tofu and terraform are the binaries on its `PATH`, as on `local`. A production API accepts it only from a [one-shot worker](#one-shot-workers), whose task runs one job and is thrown away.
 - **`local`** (trusted dev only): each command is a subprocess of the agent, as its own OS user. A job is then isolated neither from the agent's own process nor from the other jobs of its worker: keep `STACKD_MAX_CONCURRENT_JOBS=1`. A production API refuses such a worker.
 
 | Setting (`docker` runner) | Default | Purpose |
@@ -169,20 +183,24 @@ Every job runs in its own workspace, removed when the job ends. `STACKD_RUNNER` 
 | `STACKD_DOCKER_PULL_TIMEOUT_SECONDS` | `600` | a runner image pull past it fails the job |
 | `STACKD_REGISTRY_AUTH_FILE` | unset | a Docker `config.json` whose `auths` entry for the image's registry authenticates the pull of a runner image from a private registry (credential helpers not supported), see [Installing](installing.md#6-runner-images) |
 
+| Setting (`isolated` runner) | Default | Purpose |
+|---|---|---|
+| `STACKD_ISOLATED_UID_RANGE` | `20000-29999` | the uids the commands run as, one per command (the gid is the same number). Give each agent of a host its own range, outside the host's accounts and with at least `STACKD_MAX_CONCURRENT_JOBS` uids. No `/etc/passwd` entry is needed — except for ssh: a deploy key can't be used by `init`'s ssh module downloads unless the range is listed there |
+
 !!! warning "The worker's host is privileged"
     Access to the Docker socket is root-equivalent on that host: give the worker a dedicated VM, ideally with rootless Docker. If the agent itself runs in a container, mount `STACKD_WORKSPACE_ROOT` at the **same path** on the host and in the agent's container: the job containers mount it by host path.
 
 ### Provider plugin cache
 
-Without a cache, every job's `init` downloads every provider it uses (hundreds of MB for a big stack). Set `STACKD_PLUGIN_CACHE_DIR` to a directory of the worker's host to share them between its jobs (both runners):
+Without a cache, every job's `init` downloads every provider it uses (hundreds of MB for a big stack). Set `STACKD_PLUGIN_CACHE_DIR` to a directory of the worker's host to share them between its jobs (every runner):
 
 - tofu's cache is its `providers/` subdirectory, created on first use. Keep the directory **outside** `STACKD_WORKSPACE_ROOT`, and, when the agent runs in a container, mount it at the **same path** on the host and in the agent's container (the job containers mount it by host path), e.g. `/var/lib/stackd/plugin-cache` (see `deploy/production/worker.compose.yml`).
-- Only `init` writes it — the one command that installs providers and runs no repo code. Every other tofu command and platform hook gets it read-only; repo hooks don't see it.
+- Only `init` writes it — the one command that installs providers and runs no repo code. Every other tofu command and platform hook gets it read-only; repo hooks don't see it (on the `isolated` runner, they can read it).
 - A cached provider is used only when the job's dependency lock file (`.terraform.lock.hcl`) records its checksum; otherwise tofu downloads it from the registry, as without a cache. Commit your lock files to benefit from the cache. `TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE` is never passed to `init`.
 - Terraform's cache is not safe for concurrent installs: the jobs' `init`s take turns (a lock file next to the cache), so with `STACKD_MAX_CONCURRENT_JOBS` > 1 an `init` may wait for another. Workers on one host may share the directory; workers on different hosts must not (no network filesystem).
 
 !!! warning "Fargate"
-    The `docker` runner launches containers; **AWS Fargate does not allow this**. A worker on Fargate can only use the `local` runner, which a production API refuses.
+    The `docker` runner launches containers; **AWS Fargate does not allow this**. A worker on Fargate uses the `isolated` runner, which a production API accepts only from a [one-shot worker](#one-shot-workers) — which is what an [on-demand pool](on-demand-workers.md) launches.
 
 ## Dedicate a pool with labels
 
@@ -210,9 +228,21 @@ Because the environment is the unit of parallelism, **throughput ≈ min(workers
 There is **no built-in autoscaler**, but the signals you need are exposed:
 
 - `GET /api/v1/health` — DB, workers (online/total + last heartbeat), runs active/queued, recent errors.
-- `GET /api/v1/queue` — waiting runs and *why* they wait (`active_run` | `env_locked` | `claim_backoff` | `no_compatible_worker` | `apply_affinity_hold`). `claim_backoff` is a run whose job could not be prepared for a transient reason (database, KMS); it is retried at `claimable_after` (up to 5 min apart, after `claim_attempts` failures) while the runs behind it keep moving.
+- `GET /api/v1/queue` — waiting runs and *why* they wait (`active_run` | `env_locked` | `claim_backoff` | `no_compatible_worker` | `apply_affinity_hold` | `launching` | `launch_failed`). `claim_backoff` is a run whose job could not be prepared for a transient reason (database, KMS); it is retried at `claimable_after` (up to 5 min apart, after `claim_attempts` failures) while the runs behind it keep moving.
 
 A `no_compatible_worker` backlog means no online worker carries the environment's labels or can run the stack's `tool_version` — not a capacity problem: adding generic workers will not help; you need workers with the right labels or tool versions. See [Observability](observability.md) for the Workers & health page.
+
+### On-demand pools
+
+A pool in `on_demand` launch mode gets workers started for it, one disposable worker per job: every 10 s, Stackd counts the runs a worker of the pool could take (the environment's labels covered by the pool's, the stack's `tool_version` in the pool's `tools`), subtracts the pool's idle workers and the launches already under way, and asks the pool's launcher for the rest — up to `max_launches` at once — with a `POST {wakeup_url}/launches/{id}` carrying the pool's wake-up key, re-sent every 30 s until the launcher reports the task started. A launch the launcher never acknowledges fails after 5 min (`wakeup_unanswered`), one whose worker never registers after 10 min (`worker_never_registered`). Meanwhile the queue shows such a run as `launching` (with the last wake-up error, if any), or `launch_failed` with the error when the pool's latest launch failed in the last 15 minutes, rather than `no_compatible_worker`; the pool's launches list (`GET /api/v1/worker-pools/{id}/launches`) has the detail. The timings are settings: `STACKD_LAUNCH_INTERVAL_SECONDS`, `STACKD_LAUNCH_WAKEUP_RETRY_SECONDS`, `STACKD_LAUNCH_WAKEUP_TIMEOUT_SECONDS`, `STACKD_LAUNCH_REGISTER_TIMEOUT_SECONDS`; one-shot worker rows are deleted after `STACKD_LAUNCH_WORKER_RETENTION_SECONDS` (24 h) offline.
+
+In the UI (admin, **Workers → Worker pools**):
+
+1. **Create** the pool with the launch mode **On demand**, or open an existing pool's **Launch settings…** and switch it. Fill in the wake-up URL (the launcher's base URL: https in production, no query string), the wake-up API key, max launches and the OpenTofu/Terraform versions a launched worker has (exact releases, comma-separated). The key is write-only: once saved it shows as **set**, and **Replace key** takes a new one — it is never displayed. Copy the pool token shown once at creation into the launcher's side.
+2. **Test wake-up** (in Launch settings, once the URL and key are saved) calls the launcher's `/probe` with the key and shows the HTTP status or the error; it starts nothing.
+3. **Launches** on the pool's row lists its recent launches: state, when each step happened, wake-ups sent, the task id (copyable), the worker and the run that motivated it, and the error of a failed one. A worker started this way carries a **one-shot** badge in the workers list; it opens its pool's launches.
+
+Switching a pool back to **Manual** stops new launches and keeps its launch settings for later; the key can be removed then.
 
 ### Database connections
 
@@ -240,6 +270,7 @@ Drift detection adds background load: every environment with `drift_check_enable
 ## See also
 
 - [Installing in production](installing.md#7-workers) — the production worker image and its compose file
+- [On-demand workers](on-demand-workers.md) — one disposable Fargate worker per job, started in your AWS account
 - [Cloud credentials](cloud-credentials.md)
 - [Observability](observability.md)
 - [SPECS — worker protocol (§7)](../SPECS.md)
