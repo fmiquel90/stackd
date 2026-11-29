@@ -2,12 +2,12 @@ import { useState, type ReactNode } from "react";
 import { Bot } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { spaces as spacesApi, users, type UserUpdate } from "@/api/resources";
-import type { Role, UserKind } from "@/api/types";
-import { useSpaces } from "@/app/SpaceContext";
+import type { Role, Space, UserKind } from "@/api/types";
 import { useSession } from "@/auth/session";
 import { Button } from "@/ui/Button";
 import { ConfirmPopover } from "@/ui/ConfirmPopover";
 import { Badge, Banner, Checkbox, NativeSelect, Skeleton } from "@/ui/primitives";
+import { Section } from "./Section";
 import { describeChange, diffUser, type Grant } from "./userChanges";
 
 // Who may do what (DESIGN §5.7, §5.10): instance users and space members share one editor. Edits are
@@ -197,49 +197,33 @@ function useStaged<T extends Grant & { id: string }>(
   return { drafts, setDraft: (id, d) => setDrafts((all) => ({ ...all, [id]: d })), bar };
 }
 
-type KindFilter = "all" | UserKind;
-
+/** Instance grants of people; service accounts are managed in their own section (role, tokens). */
 export function Users({ tierNames }: { tierNames: string[] }) {
   const qc = useQueryClient();
   const { data: me } = useSession();
   const { data, isLoading } = useQuery({ queryKey: ["users"], queryFn: users.list });
-  const [filter, setFilter] = useState<KindFilter>("all");
-  const all = [...(data ?? [])].sort((a, b) => a.email.localeCompare(b.email));
-  const count = (k: UserKind) => all.filter((u) => u.kind === k).length;
-  const list = filter === "all" ? all : all.filter((u) => u.kind === filter);
+  const people = [...(data ?? [])]
+    .filter((u) => u.kind !== "service")
+    .sort((a, b) => a.email.localeCompare(b.email));
   const staged = useStaged(
-    all,
+    people,
     "Unsaved user changes",
     (u, change) => users.update(u.id, change),
-    () => {
-      qc.invalidateQueries({ queryKey: ["users"] });
-      qc.invalidateQueries({ queryKey: ["service-accounts"] });
-    },
+    () => qc.invalidateQueries({ queryKey: ["users"] }),
   );
   return (
-    <section aria-labelledby="users" className="flex flex-col gap-2">
-      <h2 id="users" className="text-section font-semibold">
-        Users
-      </h2>
-      <p className="max-w-[720px] text-[12px] text-muted">
-        Instance-wide grants. Role gates what a user may do; allowed tiers are where they may confirm an
-        apply. Changes are staged: review the summary, then save. Every change is audited.
-      </p>
-      <label className="flex flex-col gap-1 self-start">
-        <span className="eyebrow text-muted">Show</span>
-        <NativeSelect value={filter} onChange={(e) => setFilter(e.target.value as KindFilter)}>
-          <option value="all">Everyone ({all.length})</option>
-          <option value="human">People ({count("human")})</option>
-          <option value="service">Service accounts ({count("service")})</option>
-        </NativeSelect>
-      </label>
+    <Section
+      id="users"
+      title="Users"
+      help="Instance-wide grants, the default in every space. Role gates what a user may do; allowed tiers are where they may confirm an apply. A space can override them under Space → Members. Changes are staged: review the summary, then save. Every change is audited."
+    >
       {isLoading ? (
         <Skeleton className="h-40 w-full max-w-[960px]" />
-      ) : list.length === 0 ? (
+      ) : people.length === 0 ? (
         <p className="text-muted">Nobody here.</p>
       ) : (
         <ul className="flex max-w-[960px] flex-col gap-2">
-          {list.map((u) => (
+          {people.map((u) => (
             <GrantCard
               key={u.id}
               grant={u}
@@ -251,7 +235,6 @@ export function Users({ tierNames }: { tierNames: string[] }) {
               scope="instance"
               badges={
                 <>
-                  {u.kind === "service" && <ServiceAccountBadge />}
                   {u.id === me?.id && <Badge>you</Badge>}
                   {u.disabled && <Badge glyph="⊘">disabled</Badge>}
                 </>
@@ -261,21 +244,17 @@ export function Users({ tierNames }: { tierNames: string[] }) {
         </ul>
       )}
       {staged.bar}
-    </section>
+    </Section>
   );
 }
 
 /** Space members (DESIGN §5.10): per-space role and tiers, add and remove. */
-export function SpaceMembers({ tierNames }: { tierNames: string[] }) {
+export function SpaceMembers({ tierNames, space }: { tierNames: string[]; space: Space }) {
   const qc = useQueryClient();
-  const { list: spaces, current } = useSpaces();
-  const [spaceId, setSpaceId] = useState<string | null>(null);
-  const space = spaces.find((s) => s.id === (spaceId ?? current?.id)) ?? spaces[0];
   const key = ["space-members", space?.id];
   const members = useQuery({
     queryKey: key,
-    queryFn: () => spacesApi.members(space!.id),
-    enabled: !!space,
+    queryFn: () => spacesApi.members(space.id),
   });
   const userList = useQuery({ queryKey: ["users"], queryFn: users.list });
   const kindOf = (id: string): UserKind => userList.data?.find((u) => u.id === id)?.kind ?? "human";
@@ -285,7 +264,7 @@ export function SpaceMembers({ tierNames }: { tierNames: string[] }) {
     rows,
     "Unsaved member changes",
     (m, change) =>
-      spacesApi.setMember(space!.id, {
+      spacesApi.setMember(space.id, {
         user_id: m.user_id,
         role: change.role ?? m.role,
         allowed_tiers: change.allowed_tiers ?? m.allowed_tiers,
@@ -294,13 +273,13 @@ export function SpaceMembers({ tierNames }: { tierNames: string[] }) {
     invalidate,
   );
   const remove = useMutation({
-    mutationFn: (userId: string) => spacesApi.removeMember(space!.id, userId),
+    mutationFn: (userId: string) => spacesApi.removeMember(space.id, userId),
     onSuccess: invalidate,
   });
   const [newUser, setNewUser] = useState("");
   const add = useMutation({
     mutationFn: () =>
-      spacesApi.setMember(space!.id, {
+      spacesApi.setMember(space.id, {
         user_id: newUser,
         role: "reader",
         allowed_tiers: [],
@@ -317,27 +296,12 @@ export function SpaceMembers({ tierNames }: { tierNames: string[] }) {
   const people = outsiders.filter((u) => u.kind !== "service");
   const services = outsiders.filter((u) => u.kind === "service");
 
-  if (!space) return null;
   return (
-    <section aria-labelledby="spaces" className="flex flex-col gap-2">
-      <h2 id="spaces" className="text-section font-semibold">
-        Spaces
-      </h2>
-      <p className="max-w-[720px] text-[12px] text-muted">
-        A member&apos;s grants inside one space. New members start as readers with no tier: raise them here. A
-        service account reaches a space only once added here — admin of the space for configuration export /
-        import.
-      </p>
-      <label className="flex flex-col gap-1 self-start">
-        <span className="eyebrow text-muted">Space</span>
-        <NativeSelect value={space.id} onChange={(e) => setSpaceId(e.target.value)}>
-          {spaces.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </NativeSelect>
-      </label>
+    <Section
+      id="space-members"
+      title={`Members of ${space.name}`}
+      help="A member's grants inside this space override their instance defaults. New members start as readers with no tier: raise them here. A service account reaches a space only once added here — admin of the space for configuration export / import."
+    >
       {members.isLoading ? (
         <Skeleton className="h-32 w-full max-w-[960px]" />
       ) : rows.length === 0 ? (
@@ -418,6 +382,6 @@ export function SpaceMembers({ tierNames }: { tierNames: string[] }) {
           {(add.error as Error).message}
         </Banner>
       )}
-    </section>
+    </Section>
   );
 }
