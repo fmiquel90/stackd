@@ -4536,12 +4536,16 @@ cannot match a partial index to bind parameters. Every foreign key to <code>runs
 <a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a>region text nullable, session_duration int default 3600,
 <a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a>profiles jsonb default &#39;{}&#39;,         -- named AWS profiles (§10.6):
 <a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a>                                     --   {name: {plan_role_arn, apply_role_arn, region|null}}
-<a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a>created_at, updated_at
+<a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a>state_profile text nullable,         -- the state backend identity (§10.6): a key of `profiles`
+<a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a>                                     --   (CHECK state_profile IS NULL OR profiles ? state_profile)
+<a id="__codelineno-20-9" name="__codelineno-20-9" href="#__codelineno-20-9"></a>created_at, updated_at
 </code></pre></div>
 <p><code>profiles</code> is a JSONB value of the integration rather than a child table: the set is small and
 bounded (≤ 50), always read and replaced whole with the integration (<code>PUT</code>, export/import, clone,
 claim), never queried, joined or referenced one entry at a time; its validation (§10.6) lives in
-the one Pydantic model both the route and the configuration document (§22) use.</p>
+the one Pydantic model both the route and the configuration document (§22) use. <code>state_profile</code>
+names one of them by key (migration 0049), not a separate role pair: the state identity <em>is</em> a
+named profile, so it reaches every place a profile does.</p>
 <h3 id="311-oidc_signing_keys-issuer-workload-10">3.11 <code>oidc_signing_keys</code> (issuer workload, §10)<a class="headerlink" href="#311-oidc_signing_keys-issuer-workload-10" title="Permanent link">&para;</a></h3>
 <p>JWKS rotation with overlap (§10.1) requires persisting keys with their <code>kid</code>: the old one stays published as long as in-flight tokens use it.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="n">oidc_signing_keys</span><span class="w"> </span><span class="p">(</span>
@@ -5029,11 +5033,12 @@ shown on the Workers page to spot a lagging host.</p>
 <a id="__codelineno-28-87" name="__codelineno-28-87" href="#__codelineno-28-87"></a>      &quot;profiles&quot;: {                        # named profiles (§10.6), the cred_phase&#39;s role each;
 <a id="__codelineno-28-88" name="__codelineno-28-88" href="#__codelineno-28-88"></a>        &quot;tfstates&quot;: { &quot;role_arn&quot;: &quot;arn:aws:iam::456:role/stackd-tfstates-plan&quot;,   # {} if none
 <a id="__codelineno-28-89" name="__codelineno-28-89" href="#__codelineno-28-89"></a>                      &quot;region&quot;: null }
-<a id="__codelineno-28-90" name="__codelineno-28-90" href="#__codelineno-28-90"></a>      }
-<a id="__codelineno-28-91" name="__codelineno-28-91" href="#__codelineno-28-91"></a>    },
-<a id="__codelineno-28-92" name="__codelineno-28-92" href="#__codelineno-28-92"></a>    &quot;resolved_inputs&quot;: { &quot;TF_VAR_vpc_id&quot;: &quot;vpc-0abc...&quot; },          # informational: already
-<a id="__codelineno-28-93" name="__codelineno-28-93" href="#__codelineno-28-93"></a>    &quot;mock_inputs&quot;: { &quot;TF_VAR_nlb_dns&quot;: &quot;mock.example.internal&quot; }    # in tfvars_json (§9.3)
-<a id="__codelineno-28-94" name="__codelineno-28-94" href="#__codelineno-28-94"></a>  }
+<a id="__codelineno-28-90" name="__codelineno-28-90" href="#__codelineno-28-90"></a>      },
+<a id="__codelineno-28-91" name="__codelineno-28-91" href="#__codelineno-28-91"></a>      &quot;state_profile&quot;: &quot;tfstates&quot;          # §10.6: unmanaged state only (null when managed or
+<a id="__codelineno-28-92" name="__codelineno-28-92" href="#__codelineno-28-92"></a>    },                                     # unset) → init&#39;s last -backend-config=profile=…
+<a id="__codelineno-28-93" name="__codelineno-28-93" href="#__codelineno-28-93"></a>    &quot;resolved_inputs&quot;: { &quot;TF_VAR_vpc_id&quot;: &quot;vpc-0abc...&quot; },          # informational: already
+<a id="__codelineno-28-94" name="__codelineno-28-94" href="#__codelineno-28-94"></a>    &quot;mock_inputs&quot;: { &quot;TF_VAR_nlb_dns&quot;: &quot;mock.example.internal&quot; }    # in tfvars_json (§9.3)
+<a id="__codelineno-28-95" name="__codelineno-28-95" href="#__codelineno-28-95"></a>  }
 </code></pre></div>
 <p>Three distinct notions, never to be conflated (CLAUDE.md §7): the <strong>job phase</strong> (<code>phase</code>, the execution type), the <strong>credential phase</strong> (<code>cred_phase</code>, which credentials the job holds — the single definition is <code>holds_apply_credentials(run)</code>, shared with the worker-lost reclaim cutoff §7.5), and the <strong>run state</strong> (§4, the fine-grained <code>preparing</code>/<code>planning</code>/… the run moves through, which the logs also use as their phase). A plan or apply job's credential phase equals its job phase; a command job's depends on the command. The agent never re-derives the credential phase from the command name: it reads <code>cred_phase</code>.</p>
 <p>Atomic claim:</p>
@@ -5698,6 +5703,15 @@ the double lock: its apply role is only reachable with an apply-phase token. One
 "plan = read-only": a plan role that reads a state held on an S3 backend with <code>use_lockfile = true</code>
 (unmanaged state, §11.3) also needs <code>s3:PutObject</code> and <code>s3:DeleteObject</code> on the <code>&lt;key&gt;.tflock</code>
 objects — a plan takes the state lock — and nothing writable on the state object itself.</p>
+<p><strong>The state backend identity (§10.6)</strong> is such a profile, so the same rules hold. Its roles live
+in the account that holds the state bucket, which therefore needs its <strong>own</strong> IAM OIDC identity
+provider for Stackd's issuer, and their trust policies carry the same <code>aud</code>/<code>sub</code> conditions with
+the tier and the phase pinned. The <strong>plan</strong> state role reads the state — <code>s3:GetObject</code> on the
+state key, <code>s3:ListBucket</code> on the bucket — and takes the lock: <code>s3:PutObject</code> / <code>s3:DeleteObject</code>
+on <code>&lt;key&gt;.tflock</code> (<code>use_lockfile = true</code>), or <code>dynamodb:GetItem</code> / <code>PutItem</code> / <code>DeleteItem</code> on the
+lock table; nothing writable on the state object. The <strong>apply</strong> state role (an apply, a mutating
+command) also writes the state: <code>s3:PutObject</code> on the state key. With SSE-KMS on the bucket, both
+need <code>kms:Decrypt</code> on its key, and the apply role <code>kms:GenerateDataKey</code> / <code>kms:Encrypt</code> too.</p>
 <p><strong>The wildcard only covers the <code>stack</code> segment</strong> (<code>run:prod:*:apply</code> = "any stack, but prod tier AND apply phase"). <code>tier</code> and <code>phase</code> are always fixed in the condition: they are what materializes the double lock (§2.4). A role whose trust policy left the tier or the phase as a wildcard (<code>run:*:*:*</code>) would cancel the guard — to be banned (see §13).</p>
 <h3 id="104-worker-side">10.4 Worker side<a class="headerlink" href="#104-worker-side" title="Permanent link">&para;</a></h3>
 <p>The worker exchanges nothing itself in the simple case: it writes the token to a file and exports <code>AWS_WEB_IDENTITY_TOKEN_FILE</code> + <code>AWS_ROLE_ARN</code> + <code>AWS_ROLE_SESSION_NAME=stackd-{run_id}</code> (+ <code>AWS_REGION</code> when the integration sets one) to tofu and platform hooks only — never repo hooks — and the file exists only while one of them runs (§8.3) — the AWS SDK in the providers does the AssumeRoleWithWebIdentity natively. The session name = run_id → <strong>CloudTrail traces every AWS action back to the run</strong> (and therefore back to the human who confirmed: complete audit loop).</p>
@@ -5766,6 +5780,34 @@ so that code runs unchanged — and the same code keeps working by hand, on the 
 - <strong>Region precedence</strong> is the SDKs': an explicit <code>region</code> in the code first, then <code>AWS_REGION</code>
   (the integration's region, else a run variable), then the profile's <code>region</code>. A profile's region
   only matters where neither of the first two is set.
+- <strong>State backend identity</strong> (<code>cloud_integrations.state_profile</code>, §3.10). With an unmanaged
+  backend (<code>managed_state = false</code>, §11.3) the state bucket often lives in a shared account and
+  needs an identity of its own, distinct from the default roles. <code>state_profile</code> designates one
+  of <code>profiles</code> as that identity:
+  - <strong>Validation</strong> (the same model, route and document §22 — 422 otherwise): it is a key of
+    <code>profiles</code>. It cannot coexist with a <code>profile</code> key in the env's inline <code>backend_config</code>: a
+    <code>PUT …/cloud-integration</code> setting <code>state_profile</code> on an env whose <code>backend_config</code> has a
+    <code>profile</code> is a <strong>422</strong>, and so is a <code>PATCH /environments/{id}</code> writing a <code>backend_config</code> with
+    a <code>profile</code> while the integration has a <code>state_profile</code> (and an import ending in that state).
+    Two Stackd settings naming the backend's profile would leave one silently ignored. A
+    <code>profile</code> in the repo's backend block or <code>backend_config_file</code> cannot be checked (it is code)
+    and is overridden, below.
+  - <strong>Claim</strong> (§7.2): <code>cloud_credentials.state_profile</code> is the name when the env is
+    <code>managed_state = false</code>, else <code>null</code> — managed state goes through Stackd's HTTP backend with
+    a state token (§11.2) and needs no AWS identity. The profile's role follows the job's
+    credential phase like every profile: a plan-phase job reads the state and takes the lock with
+    the profile's plan role, an apply-phase job (apply, mutating command) writes it with its apply
+    role (§10.3 lists the permissions).
+  - <strong>Worker</strong>: <code>init</code> appends <code>-backend-config=profile=&lt;state_profile&gt;</code> <strong>last</strong>, after the
+    env's <code>backend_config_file</code> and <code>backend_config</code> (§11.3): the last <code>-backend-config</code> for a key
+    wins, so it overrides a <code>profile</code> in the repo's backend file or block. An <code>assume_role</code> in the
+    backend configuration still applies, chained from the profile's role.
+  - <strong>Remote state</strong>: being a named profile, it is also in the generated config file, so a
+    <code>terraform_remote_state</code> block naming that profile reads with it. A <code>terraform_remote_state</code>
+    block naming <strong>no</strong> profile runs as the default role, which then needs read access to that
+    state itself.
+  - Copied by an environment clone (§21.2) and carried by the configuration document (§22) with
+    the integration; <code>cloud_integration.created/updated</code> audit <code>state_profile</code> in their context.
 - <strong>Out of scope</strong>: <code>source_profile</code> chains, <code>credential_process</code>, SSO sections — the generated file
   holds web identity sections only. A role chained from a profile is the provider's own
   <code>assume_role</code> block, with the profile's role allowed to assume it.</p>
@@ -5856,7 +5898,7 @@ the API logs a warning (<code>s3.bucket_setting_unsupported</code>) instead of f
 the API does not request SSE-KMS on its writes yet — encryption at rest is the bucket's default
 encryption (PLAN Phase 3).</p>
 <p><code>artifacts/{run_id}/plan-&lt;uuid7&gt;.tfplan</code> is the run's <strong>saved plan</strong> (§7.3; one key per upload — runs saved before this layout keep their <code>plan.tfplan</code> key, read from <code>runs.plan_artifact_key</code> like any other): it holds the run's variable values in clear, sensitive ones included, so the API encrypts it <strong>AES-256-GCM with the application key</strong> before it reaches S3 (layout <code>nonce(12) || ciphertext || tag</code>, AAD = <code>stackd:artifact:&lt;s3 key&gt;</code> so a blob moved under another run's key does not decrypt) — on top of the bucket's SSE. Its key is recorded on the run (<code>runs.plan_artifact_key</code>). <strong>Retention</strong>: it lives only while the run can still be applied. On any transition to a terminal state (<code>finished</code>, <code>failed</code>, <code>discarded</code>, <code>canceled</code> — whatever the path: worker event, user, scheduler), <code>transition()</code> clears <code>plan_artifact_key</code> in the same transaction and the object is deleted once that transaction commits (best effort: a failed delete is logged; the blob stays encrypted and the API serves it to nobody, since only an <code>applying</code> run's worker can download it). <code>plan.json</code>/<code>outputs.json</code> are accepted but not archived yet. <code>artifacts/{run_id}/errored.tfstate</code> (§7.3) is encrypted the same way and <strong>not</strong> deleted with the run: it is what an operator recovers a failed state write from.</p>
-<p><code>managed_state: false</code> → no HTTP backend injected, the repo keeps its own <code>backend</code> block. For a <strong>partial</strong> backend, set either/both (per-env, applied at init in this order — later <code>-backend-config</code> wins): <code>environments.backend_config_file</code> (repo-relative <code>.config</code>/<code>.tfbackend</code> path → <code>-backend-config=&lt;file&gt;</code>) and <code>environments.backend_config</code> (a <code>{key: value}</code> map → one <code>-backend-config=key=value</code> each, e.g. <code>bucket</code>/<code>key</code>/<code>region</code>/<code>dynamodb_table</code>/<code>use_lockfile</code>). The inline map is the way to onboard a new tier on shared code without a per-env <code>.config</code> file: set its own <code>key</code> so it doesn't collide with another env's state. Mutually exclusive with the managed HTTP backend. The repo's per-env tfvars files are not backend settings: they are the env's <code>var_files</code> (§3.4), managed state or not — the usual "one <code>&lt;env&gt;.config</code> + <code>&lt;env&gt;.tfvars</code> pair per environment" layout sets <code>backend_config_file: prod.config</code> and <code>var_files: [prod.tfvars]</code>. Such a backend can be written outside Stackd (an operator's <code>tofu apply</code> by hand, another tool): Stackd watches its <code>serial</code>/<code>lineage</code> and flags such a change on the environment (§19.7).</p>
+<p><code>managed_state: false</code> → no HTTP backend injected, the repo keeps its own <code>backend</code> block. For a <strong>partial</strong> backend, set either/both (per-env, applied at init in this order — later <code>-backend-config</code> wins): <code>environments.backend_config_file</code> (repo-relative <code>.config</code>/<code>.tfbackend</code> path → <code>-backend-config=&lt;file&gt;</code>) and <code>environments.backend_config</code> (a <code>{key: value}</code> map → one <code>-backend-config=key=value</code> each, e.g. <code>bucket</code>/<code>key</code>/<code>region</code>/<code>dynamodb_table</code>/<code>use_lockfile</code>). The inline map is the way to onboard a new tier on shared code without a per-env <code>.config</code> file: set its own <code>key</code> so it doesn't collide with another env's state. When the env's cloud integration designates a state backend identity, <code>-backend-config=profile=&lt;state_profile&gt;</code> comes last, after both (§10.6). Mutually exclusive with the managed HTTP backend. The repo's per-env tfvars files are not backend settings: they are the env's <code>var_files</code> (§3.4), managed state or not — the usual "one <code>&lt;env&gt;.config</code> + <code>&lt;env&gt;.tfvars</code> pair per environment" layout sets <code>backend_config_file: prod.config</code> and <code>var_files: [prod.tfvars]</code>. Such a backend can be written outside Stackd (an operator's <code>tofu apply</code> by hand, another tool): Stackd watches its <code>serial</code>/<code>lineage</code> and flags such a change on the environment (§19.7).</p>
 <h3 id="114-importing-an-existing-stack">11.4 Importing an existing stack<a class="headerlink" href="#114-importing-an-existing-stack" title="Permanent link">&para;</a></h3>
 <p>To adopt a stack that already has remote state into Stackd-managed state (<code>managed_state: true</code>):
 <code>POST /api/v1/environments/{env_id}/state/import-session</code> (admin; 409 unless the env has
@@ -6774,7 +6816,7 @@ deleted between the check and the insert → <strong>422</strong> <code>Unknown 
 </tr>
 <tr>
 <td>cloud integration (§10)</td>
-<td>only with <code>copy_cloud_integration</code> (admin); otherwise listed as <code>to_configure</code>. Role ARNs often differ per region or account</td>
+<td>only with <code>copy_cloud_integration</code> (admin), named <code>profiles</code> and <code>state_profile</code> included (§10.6); otherwise listed as <code>to_configure</code>. Role ARNs often differ per region or account</td>
 </tr>
 <tr>
 <td>dependency edges (§3.8)</td>
@@ -7166,7 +7208,7 @@ another instance; re-create a space after a mistake; seed a new instance from a 
 <tr>
 <td><code>stacks[].environments</code></td>
 <td>name in the stack</td>
-<td>the settings of §3.2 (<code>tier</code>, <code>branch</code>, <code>autodeploy</code>, <code>protected</code>, four-eyes, <code>managed_state</code>, <code>allow_*_apply</code>, unmanaged backend config, <code>var_files</code>, <code>drift_check_enabled</code>, <code>labels</code>, <code>position</code>), <code>variables</code>, <code>hooks</code>, <code>notification_targets</code>, <code>cloud_integration</code> (named <code>profiles</code> included, §10.6)</td>
+<td>the settings of §3.2 (<code>tier</code>, <code>branch</code>, <code>autodeploy</code>, <code>protected</code>, four-eyes, <code>managed_state</code>, <code>allow_*_apply</code>, unmanaged backend config, <code>var_files</code>, <code>drift_check_enabled</code>, <code>labels</code>, <code>position</code>), <code>variables</code>, <code>hooks</code>, <code>notification_targets</code>, <code>cloud_integration</code> (named <code>profiles</code> and <code>state_profile</code> included, §10.6)</td>
 <td>operational columns: <code>locked</code>, head/staleness (§9.6), drift status (§19)</td>
 </tr>
 <tr>

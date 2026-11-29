@@ -1816,6 +1816,10 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td>Named AWS profiles (SPECS §10.6): stored, returned sorted and audited by name, replaced whole by a <code>PUT</code>; a bad name (charset, length, <code>default</code>, section injection), a non-role or malformed ARN, a bad region, an unknown field or more than 50 profiles → 422, nothing written; the claim gives each profile the role of the credential phase (plan roles for a plan, apply roles for an apply).</td>
 </tr>
 <tr>
+<td><code>test_oidc_state_profile.py</code> (4)</td>
+<td>The state backend identity (SPECS §10.6): <code>state_profile</code> stored, returned and audited, cleared when omitted; one that is not a key of <code>profiles</code> → 422, nothing written; a <code>profile</code> in the env's inline backend config conflicts both ways (<code>PUT</code> of the integration, <code>PATCH</code> of the env → 422); the claim carries it for an unmanaged backend only.</td>
+</tr>
+<tr>
 <td><code>test_oidc_kms.py</code> (16)</td>
 <td>The issuer's signing key in KMS (moto): signs through <code>kms:Sign</code>, a key that can't sign is refused; rotation keeps the old key published until its tokens expired, a known key can be reactivated; a token that can't be signed fails the job closed; concurrent claims and JWKS fetches provision the key once, a losing race uses the winner's key; transient signing failures leave the run to retry after its claim backoff, permanent ones store a generic code only and discard what the payload staged.</td>
 </tr>
@@ -2019,8 +2023,8 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td><code>GIT_SSH_COMMAND</code> with the deploy key only (<code>IdentitiesOnly</code>); the key file <code>0600</code>, outside the checkout, gone after use; a real fetch of a pinned commit over a stand-in <code>ssh</code> (one connection); the token's <code>insteadOf</code> config rewrites the repo host's https / <code>git@</code> / <code>ssh://</code> URLs and nothing else (checked with <code>git ls-remote --get-url</code>); the masker covers the token's URL form.</td>
 </tr>
 <tr>
-<td><code>test_init_cmd.py</code> (6)</td>
-<td>The <code>init</code> command for managed state and for unmanaged partial backends (file, inline map, both).</td>
+<td><code>test_init_cmd.py</code> (9)</td>
+<td>The <code>init</code> command for managed state and for unmanaged partial backends (file, inline map, both); the state backend identity's <code>-backend-config=profile=</code> comes last, never on managed state.</td>
 </tr>
 <tr>
 <td><code>test_var_files.py</code> (19)</td>
@@ -2226,8 +2230,12 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>The webhook secret field follows the API's writer gate: shown to a writer, hidden from a reader; a deploy key goes in a multi-line field and is sent whole, a stored one is never filled back and is omitted when left blank; a token stays a password input.</td>
 </tr>
 <tr>
-<td><code>src/components/CloudPanel.test.tsx</code> (4)</td>
-<td>Named AWS profiles (SPECS §10.6): the API map round-trips through sorted rows (empty region → null); a nameless, duplicated or <code>default</code> profile blocks Save; editable by an admin, listed read-only for others.</td>
+<td><code>src/components/cloudIntegrationModel.test.ts</code> (19)</td>
+<td>The cloud integration form (SPECS §10, §10.6): the API object round-trips (profiles sorted, the state profile followed through a rename, values trimmed); the API's rules mirrored per field — role ARN, region, session duration, profile name (charset, length, <code>default</code>, duplicates), at most 50 profiles; a state profile next to a backend config <code>profile</code> refused.</td>
+</tr>
+<tr>
+<td><code>src/components/CloudPanel.test.tsx</code> (11)</td>
+<td>The cloud integration panel (DESIGN §5.8): empty state with "Configure OIDC" for an admin only, read-only with its reason for others, the shadowed-credentials warning; the state profile edited above the other profiles of an unmanaged env, a one-line note for managed state; an invalid field blocks Save with its error under it; Save sends the whole object and shows the API's 422; Test plan role shows the assumed role or the STS error; removal needs the typed env name.</td>
 </tr>
 <tr>
 <td><code>src/api/stream.test.tsx</code> (7)</td>

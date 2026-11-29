@@ -792,6 +792,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#the-state-backend-identity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The state backend identity
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1303,6 +1314,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#the-state-backend-identity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The state backend identity
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1527,8 +1549,8 @@ job's one token.</p>
 <p>Rules (a <code>422</code> otherwise): at most 50 profiles; a name of letters, digits, <code>.</code>, <code>_</code> and <code>-</code>
 (64 characters at most, starting with a letter or digit); <code>default</code> is reserved (it is the
 integration's own roles); both role ARNs are IAM role ARNs; <code>region</code> is optional. A <code>PUT</code> replaces
-the whole set. In the UI, the environment's <strong>Settings → Cloud integration</strong> panel edits them as
-rows.</p>
+the whole set. In the UI, the environment's <strong>Settings → Cloud integration (OIDC)</strong> panel edits
+them as rows.</p>
 <p><strong>IAM side.</strong> A profile's role is a role like the others: in <strong>its</strong> account, create the IAM OIDC
 identity provider for Stackd's issuer, and give the role a trust policy with the <strong>same</strong> <code>aud</code> and
 <code>sub</code> conditions as the default roles — <code>tier</code> and <code>phase</code> pinned, so a profile's apply role trusts
@@ -1539,9 +1561,48 @@ identity provider for Stackd's issuer, and give the role a trust policy with the
 the plan role of the backend's profile needs <code>s3:PutObject</code> and <code>s3:DeleteObject</code> on the
 <code>&lt;key&gt;.tflock</code> objects (and only read access to the state object itself).</p>
 </div>
+<h3 id="the-state-backend-identity">The state backend identity<a class="headerlink" href="#the-state-backend-identity" title="Permanent link">&para;</a></h3>
+<p>With <strong>unmanaged state</strong> (<code>managed_state: false</code>, the repo keeps its own S3 backend), the state
+bucket often lives in a shared account and needs an identity of its own — not the environment's
+plan and apply roles. Designate one of the named profiles as that identity with <code>state_profile</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$PROD</span>/cloud-integration<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="s1">  &quot;plan_role_arn&quot;:  &quot;arn:aws:iam::111111111111:role/stackd-prod-plan&quot;,</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="s1">  &quot;apply_role_arn&quot;: &quot;arn:aws:iam::111111111111:role/stackd-prod-apply&quot;,</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="s1">  &quot;profiles&quot;: {</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="s1">    &quot;tfstates&quot;: {</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="s1">      &quot;plan_role_arn&quot;:  &quot;arn:aws:iam::222222222222:role/stackd-tfstates-plan&quot;,</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="s1">      &quot;apply_role_arn&quot;: &quot;arn:aws:iam::222222222222:role/stackd-tfstates-apply&quot;</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="s1">    }</span>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="s1">  },</span>
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="s1">  &quot;state_profile&quot;: &quot;tfstates&quot;</span>
+<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="s1">}&#39;</span>
+</code></pre></div>
+<p>Every <code>init</code> of the environment then ends with <code>-backend-config=profile=tfstates</code>, after the
+environment's backend config file and inline values: it wins over a <code>profile</code> written in the repo's
+backend configuration, and an <code>assume_role</code> there still applies, chained from the profile's role.
+A plan reads the state and takes the lock with the profile's <strong>plan</strong> role; an apply (or a mutating
+command) writes it with its <strong>apply</strong> role.</p>
+<ul>
+<li><code>state_profile</code> must be one of <code>profiles</code> (a <code>422</code> otherwise).</li>
+<li>It cannot be combined with a <code>profile</code> key in the environment's inline backend config: Stackd
+  refuses either change (<code>422</code>) rather than ignore one of them. Drop <code>profile</code> from the backend
+  config — the state profile replaces it.</li>
+<li>It is ignored while the environment uses managed state: Stackd's own HTTP backend needs no AWS
+  identity.</li>
+<li>A <code>terraform_remote_state</code> block naming that profile reads with it too (it is a named profile);
+  a block naming <strong>no</strong> profile runs as the default role, which then needs read access to that
+  state.</li>
+</ul>
+<p><strong>IAM side</strong>, in the bucket's account: an IAM OIDC identity provider for Stackd's issuer, and the
+two roles with the usual trust conditions (<code>tier</code> and <code>phase</code> pinned). The plan role gets
+<code>s3:ListBucket</code> on the bucket, <code>s3:GetObject</code> on the state key, and <code>s3:PutObject</code> /
+<code>s3:DeleteObject</code> on <code>&lt;key&gt;.tflock</code> (or read/write on the DynamoDB lock table); the apply role also
+<code>s3:PutObject</code> on the state key. With SSE-KMS, add <code>kms:Decrypt</code> (and, for the apply role,
+<code>kms:GenerateDataKey</code>) on the bucket's key.</p>
 <h2 id="3-test-it">3. Test it<a class="headerlink" href="#3-test-it" title="Permanent link">&para;</a></h2>
 <p>A built-in <strong>AssumeRole test</strong> verifies the trust chain without launching a run:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$PROD</span>/cloud-integration/test<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$PROD</span>/cloud-integration/test<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span>
 </code></pre></div>
 <p>It (admin-only) signs a probe <code>plan</code> token and attempts the <code>AssumeRoleWithWebIdentity</code> on the
 <strong>plan role</strong> end to end — a fast way to catch a missing identity provider, a too-narrow <code>sub</code>
@@ -1550,12 +1611,12 @@ error. The apply role is not exercised: its trust policy is only tested by a rea
 the named profiles' roles: a plan job is their first test.</p>
 <h2 id="what-the-agent-injects">What the agent injects<a class="headerlink" href="#what-the-agent-injects" title="Permanent link">&para;</a></h2>
 <p>When a <code>cloud_integration</code> is set, the worker exports, <strong>to tofu and to platform hooks only</strong>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>AWS_WEB_IDENTITY_TOKEN_FILE = &lt;path to the token file, outside the checkout&gt;
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>AWS_ROLE_ARN                = &lt;plan_role_arn | apply_role_arn for this phase&gt;
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>AWS_ROLE_SESSION_NAME       = stackd-&lt;run_id&gt;
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>AWS_REGION                  = &lt;region, when the integration sets one&gt;
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>AWS_CONFIG_FILE             = &lt;path to a generated AWS config file, beside the token file&gt;
-<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>AWS_SHARED_CREDENTIALS_FILE = /dev/null
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>AWS_WEB_IDENTITY_TOKEN_FILE = &lt;path to the token file, outside the checkout&gt;
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>AWS_ROLE_ARN                = &lt;plan_role_arn | apply_role_arn for this phase&gt;
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>AWS_ROLE_SESSION_NAME       = stackd-&lt;run_id&gt;
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>AWS_REGION                  = &lt;region, when the integration sets one&gt;
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>AWS_CONFIG_FILE             = &lt;path to a generated AWS config file, beside the token file&gt;
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>AWS_SHARED_CREDENTIALS_FILE = /dev/null
 </code></pre></div>
 <p>The generated config file has a <code>[default]</code> section with the phase's default role, and one
 <code>[profile &lt;name&gt;]</code> section per named profile, each with <code>role_arn</code>, <code>web_identity_token_file</code>
