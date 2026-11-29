@@ -260,6 +260,7 @@ def _blocking_reason(
     compatible: bool = True,
     affinity_seconds: int = 0,
     now: datetime | None = None,
+    plan_worker_online: bool = True,
 ) -> str | None:
     """Why a waiting run is not claimed yet (§12) — the claim's own filters (§7.2), in order."""
     if run.state not in (RunState.queued, RunState.confirmed):
@@ -271,9 +272,9 @@ def _blocking_reason(
     now = now or datetime.now(UTC)
     if run.claimable_after is not None and run.claimable_after > now:
         return "claim_backoff"
-    if run.state == RunState.confirmed and run.confirmed_at is not None:
-        # Reserved for the plan's worker until the affinity window ends — whether that worker is
-        # still online or not, as the claim does (§7.2): past it, any compatible worker takes it.
+    if run.state == RunState.confirmed and run.confirmed_at is not None and plan_worker_online:
+        # Reserved for the plan's worker until the affinity window ends, unless that worker is
+        # offline, as the claim does (§7.2): past it, any compatible worker takes it.
         held_until = run.confirmed_at + timedelta(seconds=affinity_seconds)
         if now < held_until:
             return "apply_affinity_hold"
@@ -344,6 +345,20 @@ async def queue(user: CurrentUser, session: DbSession) -> list[QueueEntry]:
         ).all()
     }
 
+    # The plan workers the affinity hold still waits for: those not offline, as the claim (§7.2).
+    plan_workers = {r.worker_id for r in runs if r.state == RunState.confirmed and r.worker_id}
+    not_offline = set(
+        (
+            await session.execute(
+                select(Worker.id).where(
+                    Worker.id.in_(plan_workers), Worker.status != WorkerStatus.offline
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
     affinity = get_settings().stackd_apply_affinity_seconds
     now = datetime.now(UTC)
     out: list[QueueEntry] = []
@@ -366,6 +381,7 @@ async def queue(user: CurrentUser, session: DbSession) -> list[QueueEntry]:
                     compatible=can_take,
                     affinity_seconds=affinity,
                     now=now,
+                    plan_worker_online=r.worker_id in not_offline,
                 ),
             )
         )

@@ -190,7 +190,7 @@ its outputs are recorded, nothing cascades. At the apply stages, repo hooks run 
 `repo_hooks_at_apply` (off by default); otherwise each is skipped with a `warn` check.
 
 **Apply affinity.** A confirmed run is reserved for the worker that planned it for 60 s, then any
-compatible worker takes it. Nothing is carried over in the workspace: the apply always starts from a
+compatible worker takes it — at once if that worker is offline (a clean exit deregisters it). Nothing is carried over in the workspace: the apply always starts from a
 fresh clone of the pinned commit and the saved plan from the API.
 
 **Clone and provider downloads.** A pinned commit is fetched alone (`git init` + one shallow fetch

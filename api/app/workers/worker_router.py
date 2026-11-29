@@ -369,6 +369,25 @@ async def heartbeat(
     return HeartbeatOut(commands=commands)
 
 
+@router.post("/deregister", status_code=204)
+async def deregister(worker: CurrentWorker, session: DbSession) -> Response:
+    """A clean agent exit (§7.1): the worker is offline at once, not 60 s of silence later — the
+    affinity hold no longer waits for it (§7.2). Idempotent. Its runs are left alone: one still
+    executing here is reaped by the usual `worker_lost` rules (§3.7)."""
+    if worker.status != WorkerStatus.offline:
+        worker.status = WorkerStatus.offline
+        await session.commit()
+        _log.info(
+            "worker deregistered",
+            extra={
+                "event": "worker.deregistered",
+                "worker_id": str(worker.id),
+                "worker_name": worker.name,
+            },
+        )
+    return Response(status_code=204)
+
+
 @router.post("/commands/{command_id}/result")
 async def command_result(
     command_id: uuid.UUID, body: CommandResultIn, worker: CurrentWorker, session: DbSession
