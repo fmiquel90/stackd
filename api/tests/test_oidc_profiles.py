@@ -104,6 +104,38 @@ async def test_invalid_profiles_are_refused(client: httpx.AsyncClient, profiles:
     assert missing.status_code == 404  # nothing written
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"plan_role_arn": "plan"},  # the default roles are IAM role ARNs too
+        {"apply_role_arn": "arn:aws:iam::123456789012:user/apply"},
+        {"plan_role_arn": f"{PLAN_ROLE}\nregion = x"},  # mirrored into the [default] section
+        {"region": "eu-west-1\n"},
+        {"region": "Europe"},
+        {"session_duration": 899},  # AssumeRoleWithWebIdentity's DurationSeconds bounds
+        {"session_duration": 43201},
+        {"session_duration": 3600.5},
+    ],
+)
+async def test_invalid_integration_fields_are_refused(
+    client: httpx.AsyncClient, body: dict
+) -> None:
+    admin = await login(client, "admin")
+    stack = await make_stack(client, admin, f"ci-bad-{uuid.uuid4().hex[:6]}")
+    env_id = await make_env(client, admin, stack, "dev", "dev")
+    r = await _put(client, admin, env_id, **body)
+    assert r.status_code == 422, r.text
+
+
+async def test_session_duration_bounds_are_accepted(client: httpx.AsyncClient) -> None:
+    admin = await login(client, "admin")
+    stack = await make_stack(client, admin, "ci-bounds")
+    env_id = await make_env(client, admin, stack, "dev", "dev")
+    for seconds in (900, 43200):
+        r = await _put(client, admin, env_id, session_duration=seconds)
+        assert r.status_code == 200 and r.json()["session_duration"] == seconds, r.text
+
+
 async def test_fifty_profiles_are_accepted(client: httpx.AsyncClient) -> None:
     admin = await login(client, "admin")
     stack = await make_stack(client, admin, "profiles-max")

@@ -139,7 +139,7 @@ curl -s -X PUT localhost:8000/api/v1/environments/$PROD/cloud-integration -H "$A
 ```
 
 Writing or deleting it is admin-only and audited (`cloud_integration.created`, `.updated`,
-`.deleted`); `session_duration` defaults to 3600 s and is capped per phase as above. AWS is the MVP
+`.deleted`); `session_duration` defaults to 3600 s, must be between 900 and 43200 s (the STS bounds), and is capped per phase as above. AWS is the MVP
 target; GCP and Azure come later.
 
 ### Named AWS profiles

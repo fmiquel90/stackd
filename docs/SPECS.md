@@ -1619,7 +1619,7 @@ GET /oidc/jwks                            → public keys (kid, rotation)
 }
 ```
 
-`iss` is `STACKD_PUBLIC_URL`; the token is RS256, its header carries the signing key's `kid`. `session_duration` is the integration's (default 3600 s). For the `plan` phase the phase cap is 30 min. For the `apply` phase — an apply, or a mutating command run (§4.3) — the phase cap is the apply window (`apply_reclaim_window_seconds`, §3.7), so the cloud credentials never outlive the job's worker-lost reclaim cutoff.
+`iss` is `STACKD_PUBLIC_URL`; the token is RS256, its header carries the signing key's `kid`. `session_duration` is the integration's (default 3600 s, 900 to 43200 s — AssumeRoleWithWebIdentity's own bounds, 422 otherwise). For the `plan` phase the phase cap is 30 min. For the `apply` phase — an apply, or a mutating command run (§4.3) — the phase cap is the apply window (`apply_reclaim_window_seconds`, §3.7), so the cloud credentials never outlive the job's worker-lost reclaim cutoff.
 
 > The tier segment in the `sub` (`run:<tier>:...`) is what materializes the **double lock** of §2.4: Stackd refuses the confirmation on the API side *and* the AWS trust policy refuses the AssumeRole if the tier does not match. A prod write role is only assumable by a prod-tier token.
 
@@ -1710,8 +1710,8 @@ API's:
   `<LOCK_TABLE_ARN>`, and SSE-KMS on `<KMS_KEY_ARN>` (the actions above).
 - **Warnings**: `role_shared_by_plan_and_apply` (plan tokens could assume a write role),
   `issuer_not_https` (AWS only trusts an HTTPS issuer), `state_profile_unused` (managed state:
-  `init` does not use it), `invalid_role_arn` (a default role that is not an IAM role ARN — no
-  trust policy for it). **Notes**: the multi-tier rule above, and that apply roles cannot be tested.
+  `init` does not use it), `invalid_role_arn` (a default role stored before default roles were
+  validated that is not an IAM role ARN — no trust policy for it). **Notes**: the multi-tier rule above, and that apply roles cannot be tested.
 
 **Test** — `POST /api/v1/environments/{id}/cloud-integration/test` (admin) signs one plan-phase
 workload token for the env (§10.2) and tries `AssumeRoleWithWebIdentity` with it on **every plan
@@ -1764,6 +1764,9 @@ so that code runs unchanged — and the same code keeps working by hand, on the 
   (it becomes an INI section header: no space, bracket or newline) and is not `default` (reserved,
   below); each role is an IAM role ARN, `^arn:aws[a-z-]*:iam::\d{12}:role/[A-Za-z0-9+=,.@_/-]+$`;
   a region matches `^[a-z]{2}(-[a-z]+)+-\d+$`.
+  The integration's **default** plan/apply roles follow the same role ARN rule and its region the
+  same region rule — they are mirrored into the `[default]` section. A row stored before these
+  checks still exports as is (§22.2); importing it is refused with the reason.
 - **Claim** (§7.2): `cloud_credentials.profiles` gives each profile the role of the job's credential
   phase — the plan role for a plan-phase job, the apply role for an apply-phase one: the same
   rule, from the same `cred_phase`, as the default role (§10.2). There is one workload token per
