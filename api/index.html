@@ -1254,8 +1254,11 @@
 <li><strong><code>/api/v1</code></strong> — the human/automation API (auth, spaces, stacks, environments, variables, runs,
   rollouts, hooks, dependencies, notifications, audit, state management, workers, health, logs).</li>
 <li><strong><code>/worker/v1</code></strong> — the worker (agent) API: register, heartbeat, claim, events, logs, artifacts
-  (including the saved plan the apply job downloads), command results, deregister (a clean exit). Workers authenticate with a
-  pool/worker token; humans never call this.</li>
+  (including the saved plan the apply job downloads), command results, deregister (a clean exit),
+  and the on-demand launcher's calls (<code>POST /launches/{id}/token</code> → a single-use <code>stkl_</code>
+  registration token, <code>POST /launches/{id}/status</code> → <code>launched</code> | <code>failed</code>, SPECS §7.6). Workers
+  authenticate with a pool/worker token — or, for a one-shot worker's registration, its launch
+  token; humans never call this.</li>
 </ul>
 <p>Outside these prefixes: the Terraform HTTP state backend (<code>/state/v1/{env_id}</code>, used by tofu with
 a per-job state token), the OIDC issuer (<code>/.well-known/openid-configuration</code>, <code>/oidc/jwks</code>), and
@@ -1379,7 +1382,7 @@ exhaustive list):</p>
 </tr>
 <tr>
 <td>Workers</td>
-<td><code>GET/POST /worker-pools</code>, <code>PATCH/DELETE /worker-pools/{id}</code>, <code>POST /worker-pools/{id}/wakeup-probe</code> (admin), <code>GET /workers</code>, <code>GET /queue</code>, <code>GET/POST /workers/{id}/diagnostics</code> (admin)</td>
+<td><code>GET/POST /worker-pools</code>, <code>PATCH/DELETE /worker-pools/{id}</code>, <code>POST /worker-pools/{id}/wakeup-probe</code>, <code>GET /worker-pools/{id}/launches</code> (recent on-demand launches, <code>limit</code> ≤ 200) (admin), <code>GET /workers</code> (<code>launch_id</code> set on a one-shot worker), <code>GET /queue</code>, <code>GET/POST /workers/{id}/diagnostics</code> (admin)</td>
 </tr>
 <tr>
 <td>Observability</td>

@@ -1950,6 +1950,10 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td>Re-registering under the same name reuses the worker row; a worker's effective labels are its pool's plus its own (its own win per key); a labelled environment's run is claimed only by a worker carrying its labels — its own or its pool's — never by an unlabelled one.</td>
 </tr>
 <tr>
+<td><code>test_worker_launches.py</code> (14)</td>
+<td>On-demand launches (SPECS §7.6): a launch's <code>stkl_</code> registration token is issued while pending/launched, rotated (the old one stops working), single use, refused once expired or its launch failed, and kept by a registration the production gate refuses; the one-shot worker gets a row of its own with <code>launch_id</code>; the launcher's <code>launched</code>/<code>failed</code> reports, replays (200) and conflicts (409); a reported failure is audited <code>worker.launch_failed</code>; another pool's launch is a 404; the admin launches list (newest first, never a token); pool deletion; the migration down and up.</td>
+</tr>
+<tr>
 <td><code>test_ws_notify.py</code> (1)</td>
 <td>Each <code>transition()</code> emits a <code>LISTEN/NOTIFY</code> signal on the run channel.</td>
 </tr>
