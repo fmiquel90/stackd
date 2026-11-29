@@ -60,7 +60,7 @@ class Worker(Base):
     )
     labels: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), default=None)
     version: Mapped[str | None] = mapped_column(String, default=None)
-    # Execution runner the agent declared at registration (§7.4): `local` | `docker`.
+    # Execution runner the agent declared at registration (§7.4): `local` | `docker` | `isolated`.
     runner: Mapped[str | None] = mapped_column(String, default=None)
     # Tool versions the agent can run (§7.4): {"opentofu": ["1.12.2"], "terraform": [...]}.
     tools: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), default=None)
