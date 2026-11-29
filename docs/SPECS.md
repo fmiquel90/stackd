@@ -3281,7 +3281,7 @@ run.canceled                # user (the canceller), target each member run a can
 
 ## 22. Configuration export & import (post-MVP)
 
-> **Status:** shipped (API, and UI in Settings → Space configuration). Module `app/portability/`.
+> **Status:** shipped (API, and UI in Settings → Space → Configuration). Module `app/portability/`.
 > Extends §12 (two routes), §6.2 (four actions). A **logical** copy of a space's configuration, not a backup: it carries no
 > secret, no history (runs, logs, audit), no state, no users. The physical backup — Postgres + S3 +
 > the master key — is the operator's ([backup & restore guide](guide/backup-restore.md)).

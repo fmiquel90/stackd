@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Bot, Plus } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { serviceAccounts, users } from "@/api/resources";
-import type { ApiToken, ApiTokenCreated, ServiceAccount } from "@/api/types";
+import type { ApiToken, ApiTokenCreated, Role, ServiceAccount } from "@/api/types";
 import { Button } from "@/ui/Button";
 import { ConfirmPopover } from "@/ui/ConfirmPopover";
 import { OneTimeSecret } from "@/ui/OneTimeSecret";
@@ -29,6 +29,8 @@ import {
   parseDays,
   tokenStatus,
 } from "./serviceAccountModel";
+import { rolesFor } from "./access";
+import { Section } from "./Section";
 
 // Service accounts & API tokens (SPECS §23, DESIGN §5.10) — instance admin. A token is shown once,
 // held in the dialog's state only and dropped when it closes (its mutation is not kept in the
@@ -318,6 +320,45 @@ export function TokensDialog({ account }: { account: ServiceAccount }) {
   );
 }
 
+/** Instance role of a service account: reader or writer (SPECS §23), saved on an explicit click. */
+function RoleEditor({ account }: { account: ServiceAccount }) {
+  const qc = useQueryClient();
+  const [role, setRole] = useState(account.role);
+  const save = useMutation({
+    mutationFn: () => users.update(account.id, { role }),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: KEY });
+      qc.invalidateQueries({ queryKey: ["users"] });
+    },
+  });
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <NativeSelect
+        aria-label={`Instance role of ${account.name}`}
+        value={role}
+        onChange={(e) => setRole(e.target.value as Role)}
+      >
+        {rolesFor("service", "instance", account.role).map((r) => (
+          <option key={r} value={r}>
+            {r}
+          </option>
+        ))}
+      </NativeSelect>
+      {role !== account.role && (
+        <>
+          <Button size="sm" variant="primary" loading={save.isPending} onClick={() => save.mutate()}>
+            Save role
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setRole(account.role)}>
+            Discard
+          </Button>
+        </>
+      )}
+      {save.isError && <ProblemBanner error={save.error} />}
+    </span>
+  );
+}
+
 function AccountRow({ account }: { account: ServiceAccount }) {
   const qc = useQueryClient();
   const setDisabled = useMutation({
@@ -332,7 +373,7 @@ function AccountRow({ account }: { account: ServiceAccount }) {
       <div className="flex flex-wrap items-center gap-2">
         <Bot size={14} strokeWidth={1.5} className="text-muted" aria-hidden />
         <span className="font-data font-semibold">{account.name}</span>
-        <Badge>{account.role}</Badge>
+        <RoleEditor key={account.role} account={account} />
         {account.disabled && <Badge glyph="⊘">disabled</Badge>}
         <span className="font-data text-[12px] text-muted">
           · {account.active_tokens} active token{account.active_tokens === 1 ? "" : "s"} · created{" "}
@@ -372,14 +413,16 @@ function AccountRow({ account }: { account: ServiceAccount }) {
 export function ServiceAccounts() {
   const { data, isLoading, isError, error } = useQuery({ queryKey: KEY, queryFn: serviceAccounts.list });
   return (
-    <section aria-labelledby="service-accounts" className="flex flex-col gap-2">
-      <h2 id="service-accounts" className="text-section font-semibold">
-        Service accounts
-      </h2>
-      <p className="max-w-[720px] text-[12px] text-muted">
-        Identities for automation (a CI job, a scheduled export), authenticated with expiring API tokens.{" "}
-        {SERVICE_ACCOUNT_LIMITS} Grant one a space under Spaces, below.
-      </p>
+    <Section
+      id="service-accounts"
+      title="Service accounts"
+      help={
+        <>
+          Identities for automation (a CI job, a scheduled export), authenticated with expiring API tokens.{" "}
+          {SERVICE_ACCOUNT_LIMITS} Grant one a space under Space → Members.
+        </>
+      }
+    >
       {isLoading ? (
         <Skeleton className="h-16 w-full max-w-[960px]" />
       ) : isError ? (
@@ -400,6 +443,6 @@ export function ServiceAccounts() {
       <div>
         <NewServiceAccountDialog />
       </div>
-    </section>
+    </Section>
   );
 }

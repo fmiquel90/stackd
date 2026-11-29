@@ -213,8 +213,7 @@ Set **`STACKD_BOOTSTRAP_ADMIN_EMAILS`** (in `stackd.env`) to the email(s) of the
 administrator(s): they become `admin` at their first sign-in, everyone else `reader` (SPECS §2.1).
 Without it, the **first user to sign in becomes `admin`** — then sign in right after the first
 start, before announcing the URL. Then promote the others in
-**Settings → Users** (role, allowed tiers, destroy right) and scope them per space with the space
-members. Only accounts of the `STACKD_ALLOWED_DOMAINS` Workspace domains can sign in at all.
+**Settings → Users** (role, allowed tiers, destroy right) and scope them per space under **Settings → Space → Members**. Only accounts of the `STACKD_ALLOWED_DOMAINS` Workspace domains can sign in at all.
 
 For automation (CI triggering plans, scheduled configuration exports), create a **service
 account** and an expiring API token (**Settings → Service accounts**) rather than using a

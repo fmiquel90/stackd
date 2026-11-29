@@ -113,7 +113,7 @@ output.
 ### Repo hooks at the apply stages
 
 `before_apply` and `after_apply` run in the job that holds the apply credentials. A repo hook at
-those stages runs only on a **tier that allows it** (Settings → Tiers → *Allow repo hooks at
+those stages runs only on a **tier that allows it** (Settings → Tiers → the tier's **⋯** menu → *Allow repo hooks at
 apply…*): off by default on every tier. Elsewhere it is skipped, and the run shows a `warn` check
 `skipped: this tier does not allow repo hooks at the apply stages`. Platform hooks always run.
 
