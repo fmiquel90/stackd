@@ -22,7 +22,7 @@ from urllib.parse import quote
 
 from agent import cancel, orphans
 from agent.backoff import Backoff
-from agent.client import ApiClient, transient
+from agent.client import HEARTBEAT_TIMEOUT_SECONDS, ApiClient, transient
 from agent.config import Settings
 from agent.deadline import Deadline
 from agent.drain import APPLY_HOLD_MARGIN_SECONDS, EXIT_CODES, Drain, supervise
@@ -1568,18 +1568,34 @@ def _heartbeat_loop(
     settings: Settings,
     inflight: _InFlight,
     jobs: cancel.JobRegistry | None = None,
+    stop: threading.Event | None = None,
 ) -> None:
     """Beat on a fixed cadence, independent of the claim long-poll and of job execution — otherwise
     a blocking claim (poll_wait) or a long plan/apply would starve the heartbeat and the worker would
-    be marked offline while it's actually fine. Downward commands are handled here too."""
-    while True:
+    be marked offline while it's actually fine. Downward commands are handled here too. Ends once
+    `stop` is set."""
+    stop = stop or threading.Event()
+    while not stop.is_set():
         try:
             _beat(client, settings, inflight, jobs)
         except Exception as exc:  # noqa: BLE001 — never let a transient API error kill the heartbeat
             log.warning(
                 "heartbeat failed", extra={"event": "agent.heartbeat_error", "error": str(exc)}
             )
-        time.sleep(settings.heartbeat_interval)
+        stop.wait(settings.heartbeat_interval)
+
+
+def _deregister(client: ApiClient) -> None:
+    """Tell the API this worker is gone (§7.1), so it is offline at once and the apply affinity
+    hold (§7.2) stops waiting for it. Best effort: a failure is logged, the agent exits anyway."""
+    try:
+        client.deregister()
+    except Exception as exc:  # noqa: BLE001 — the worker goes offline after its silence anyway
+        log.warning(
+            "deregistration failed", extra={"event": "agent.deregister_error", "error": str(exc)}
+        )
+        return
+    log.info("deregistered", extra={"event": "agent.deregistered"})
 
 
 _SHUTDOWN_ERROR = (
@@ -1791,9 +1807,11 @@ def run() -> int:
     # can starve it (fixes the worker flickering offline between claims / during plan & apply). It
     # keeps beating through a drain: the worker stays online while its jobs finish.
     jobs = cancel.JobRegistry(settings.cancel_grace_seconds)
-    threading.Thread(
-        target=_heartbeat_loop, args=(client, settings, inflight, jobs), daemon=True
-    ).start()
+    beats_stop = threading.Event()
+    beats = threading.Thread(
+        target=_heartbeat_loop, args=(client, settings, inflight, jobs, beats_stop), daemon=True
+    )
+    beats.start()
 
     # Up to max_concurrent_jobs run at once, each on its own thread (§7, Phase E). The semaphore
     # caps in-flight jobs; the API's SELECT … FOR UPDATE SKIP LOCKED + one-active-run-per-env index
@@ -1860,7 +1878,13 @@ def run() -> int:
     drain.claims_stopped = True
     supervisor.join()
     pool.shutdown(wait=True)  # every job already reported (the supervisor waited for them)
-    return EXIT_CODES["drained" if outcome == ["drained"] else "stopped"]
+    code = EXIT_CODES["drained" if outcome == ["drained"] else "stopped"]
+    if code == 0:
+        # No beat after the deregistration: a heartbeat brings an offline worker back online.
+        beats_stop.set()
+        beats.join(timeout=HEARTBEAT_TIMEOUT_SECONDS)
+        _deregister(client)
+    return code
 
 
 if __name__ == "__main__":
