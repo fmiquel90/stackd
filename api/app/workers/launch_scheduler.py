@@ -3,7 +3,8 @@
 
 One pass, under the task's advisory lock: age the launches (wake-up and register timeouts →
 `failed`, a registered worker gone offline → `done`), create the launches each `on_demand` pool's
-demand calls for, delete the one-shot workers offline for long, then stamp the wake-ups due. The
+demand calls for — unless the pool is backing off after consecutive failed launches — delete the
+one-shot workers offline for long, then stamp the wake-ups due. The
 wake-ups themselves are sent once the lock is released (`send_wakeups`), concurrently and bounded
 per pool: no DB transaction nor lock is held across a call to a launcher, and a slow launcher only
 delays its own pool's wake-ups.
@@ -20,6 +21,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import and_, delete, exists, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.config import get_settings
 from app.crypto import decrypt
@@ -55,8 +57,6 @@ _log = get_logger("stackd.scheduler")
 WAKEUP_CALL_SECONDS = 10.0
 _WAKEUP_POOL_CONCURRENCY = 4
 _ERROR_MAX = 200
-# How long a failed launch stands as the queue's `launch_failed` (§12).
-LAUNCH_FAILED_WINDOW = timedelta(minutes=15)
 
 # The runs a worker of the pool could claim right now — the claim's own filters (`CLAIMABLE_WHERE`)
 # for a worker with the pool's labels and tools that holds no affinity (`:wid` NULL) — one per
@@ -95,6 +95,8 @@ _SUPPLY = text(
 
 # Launches whose wake-up is being sent by this process: not stamped again before it returns.
 _in_flight: set[uuid.UUID] = set()
+# Per pool, the failed launch whose backoff was last logged: logged once per failure, not per pass.
+_backoff_logged: dict[uuid.UUID, uuid.UUID] = {}
 
 
 @dataclass(frozen=True)
@@ -107,6 +109,90 @@ class Wakeup:
 
 def _count(pool_name: str, outcome: str) -> None:
     metrics.worker_launches.labels(pool=pool_name, outcome=outcome).inc()
+
+
+@dataclass(frozen=True)
+class Backoff:
+    failures: int  # consecutive failed launches
+    launch_id: uuid.UUID  # the latest of them
+    failed_at: datetime
+    error: str | None
+    until: datetime  # no new launch for the pool before this
+
+
+def backoff_delay(failures: int) -> timedelta:
+    """`base * 2^(n-1)` after the n-th consecutive failure, capped at `max`."""
+    settings = get_settings()
+    base = settings.stackd_launch_backoff_base_seconds
+    return timedelta(
+        seconds=min(base * 2 ** min(failures - 1, 32), settings.stackd_launch_backoff_max_seconds)
+    )
+
+
+async def launch_backoffs(
+    session: AsyncSession, pool_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, Backoff]:
+    """The pools whose latest launch outcomes are failures (§7.6): the launches that failed since
+    the pool's last registration — a launch's worker registering is its success, `pending` and
+    `launched` ones are not decided yet — and were created since its launch configuration last
+    changed. Pools with none are left out."""
+    if not pool_ids:
+        return {}
+    registered = aliased(WorkerLaunch)
+    last_ok = (
+        select(registered.pool_id, func.max(registered.registered_at).label("at"))
+        .where(registered.pool_id.in_(pool_ids))
+        .group_by(registered.pool_id)
+        .subquery()
+    )
+    rows = await session.execute(
+        select(
+            WorkerLaunch.pool_id,
+            WorkerLaunch.id,
+            WorkerLaunch.finished_at,
+            WorkerLaunch.error,
+            func.count().over(partition_by=WorkerLaunch.pool_id).label("failures"),
+        )
+        .join(WorkerPool, WorkerPool.id == WorkerLaunch.pool_id)
+        .join(last_ok, last_ok.c.pool_id == WorkerLaunch.pool_id)
+        .where(
+            WorkerLaunch.pool_id.in_(pool_ids),
+            WorkerLaunch.state == LaunchState.failed.value,
+            or_(
+                WorkerPool.launch_config_changed_at.is_(None),
+                WorkerLaunch.created_at > WorkerPool.launch_config_changed_at,
+            ),
+            or_(last_ok.c.at.is_(None), WorkerLaunch.finished_at > last_ok.c.at),
+        )
+        .distinct(WorkerLaunch.pool_id)
+        .order_by(WorkerLaunch.pool_id, WorkerLaunch.finished_at.desc(), WorkerLaunch.id.desc())
+    )
+    return {
+        r.pool_id: Backoff(
+            failures=r.failures,
+            launch_id=r.id,
+            failed_at=r.finished_at,
+            error=r.error,
+            until=r.finished_at + backoff_delay(r.failures),
+        )
+        for r in rows
+    }
+
+
+def _log_backoff(pool: WorkerPool, backoff: Backoff) -> None:
+    if _backoff_logged.get(pool.id) == backoff.launch_id:
+        return
+    _backoff_logged[pool.id] = backoff.launch_id
+    _log.warning(
+        "launches backing off",
+        extra={
+            "event": "scheduler.launch_backoff",
+            "pool": pool.name,
+            "failures": backoff.failures,
+            "until": backoff.until.isoformat(),
+            "error": backoff.error,
+        },
+    )
 
 
 async def _age_launches(session: AsyncSession, now: datetime) -> None:
@@ -212,12 +298,24 @@ async def pool_demand(session: AsyncSession, pool: WorkerPool) -> list[uuid.UUID
 
 
 async def _launch_for_pool(session: AsyncSession, pool: WorkerPool, now: datetime) -> int:
-    """Create the launches the pool's demand calls for: its claimable runs, minus what will take
-    them without a new launch — its idle online workers (one-shot ones are counted by their launch),
-    its launches starting, its registered launches whose worker has not claimed yet — capped at
-    `max_launches` active launches. Each launch is motivated by the oldest run left unserved."""
-    demand = await pool_demand(session, pool)
+    """Create the launches the pool's demand calls for: its claimable runs not already motivating
+    another pool's active launch, minus what will take them without a new launch — its idle online
+    workers (one-shot ones are counted by their launch), its launches starting, its registered
+    launches whose worker has not claimed yet — capped at `max_launches` active launches. Each
+    launch is motivated by the oldest run left unserved. After consecutive failed launches: none
+    before the backoff ends, then one at a time until a launch's worker registers."""
+    claimed = select(WorkerLaunch.run_id).where(
+        WorkerLaunch.pool_id != pool.id,
+        WorkerLaunch.state.in_([s.value for s in ACTIVE_LAUNCH_STATES]),
+        WorkerLaunch.run_id.is_not(None),
+    )
+    taken = set((await session.execute(claimed)).scalars())
+    demand = [run_id for run_id in await pool_demand(session, pool) if run_id not in taken]
     if not demand:
+        return 0
+    backoff = (await launch_backoffs(session, [pool.id])).get(pool.id)
+    if backoff is not None and now < backoff.until:
+        _log_backoff(pool, backoff)
         return 0
     online_since = now - timedelta(seconds=get_settings().stackd_worker_offline_seconds)
     idle = (
@@ -233,6 +331,8 @@ async def _launch_for_pool(session: AsyncSession, pool: WorkerPool, now: datetim
     starting, ready, active = (await session.execute(_SUPPLY.bindparams(pool=pool.id))).one()
     served = idle + starting + ready
     room = max(0, pool.max_launches - active)
+    if backoff is not None:
+        room = min(room, max(0, 1 - starting))
     unserved = demand[served : served + room]
     for run_id in unserved:
         await create_launch(session, pool, run_id)
@@ -301,7 +401,8 @@ async def _due_wakeups(session: AsyncSession, now: datetime) -> list[Wakeup]:
 async def launch_workers(session: AsyncSession, now: datetime) -> list[Wakeup]:
     """The `launch_workers` pass (§7.5, §7.6); returns the wake-ups to send once the lock is
     released. Each pool's launches are created in a transaction of their own: one pool failing is
-    logged and skipped."""
+    logged and skipped. Pools go by name: a run two pools can take is launched for by the first,
+    the second's demand leaving out the runs that motivate another pool's active launch."""
     await _age_launches(session, now)
     pools = (
         await session.execute(
@@ -416,7 +517,7 @@ class OnDemandPool:
     tools: dict[str, list[str]] | None
     active: bool  # a launch is pending, launched or registered
     active_error: str | None  # the latest active launch's last wake-up failure
-    failed: tuple[datetime, str | None] | None  # its latest launch, failed within the window
+    failed: tuple[datetime, str | None] | None  # backing off: its latest failure and its error
 
 
 async def on_demand_pools(session: AsyncSession, now: datetime) -> list[OnDemandPool]:
@@ -428,35 +529,26 @@ async def on_demand_pools(session: AsyncSession, now: datetime) -> list[OnDemand
     if not pools:
         return []
     ids = [p.id for p in pools]
-    latest = select(WorkerLaunch).where(WorkerLaunch.pool_id.in_(ids))
-    order = (WorkerLaunch.pool_id, WorkerLaunch.created_at.desc(), WorkerLaunch.id.desc())
-    last = {
-        launch.pool_id: launch
-        for launch in (
-            await session.execute(latest.distinct(WorkerLaunch.pool_id).order_by(*order))
-        ).scalars()
-    }
     active = {
         launch.pool_id: launch
         for launch in (
             await session.execute(
-                latest.where(WorkerLaunch.state.in_([s.value for s in ACTIVE_LAUNCH_STATES]))
+                select(WorkerLaunch)
+                .where(
+                    WorkerLaunch.pool_id.in_(ids),
+                    WorkerLaunch.state.in_([s.value for s in ACTIVE_LAUNCH_STATES]),
+                )
                 .distinct(WorkerLaunch.pool_id)
-                .order_by(*order)
+                .order_by(
+                    WorkerLaunch.pool_id, WorkerLaunch.created_at.desc(), WorkerLaunch.id.desc()
+                )
             )
         ).scalars()
     }
+    backoffs = await launch_backoffs(session, ids)
     out = []
     for pool in pools:
-        recent = last.get(pool.id)
-        failed = None
-        if (
-            recent is not None
-            and recent.state == LaunchState.failed
-            and recent.finished_at is not None
-            and recent.finished_at >= now - LAUNCH_FAILED_WINDOW
-        ):
-            failed = (recent.finished_at, recent.error)
+        backoff = backoffs.get(pool.id)
         current = active.get(pool.id)
         out.append(
             OnDemandPool(
@@ -464,7 +556,11 @@ async def on_demand_pools(session: AsyncSession, now: datetime) -> list[OnDemand
                 tools=pool.tools,
                 active=current is not None,
                 active_error=current.last_wakeup_error if current is not None else None,
-                failed=failed,
+                failed=(
+                    (backoff.failed_at, backoff.error)
+                    if backoff is not None and now < backoff.until
+                    else None
+                ),
             )
         )
     return out
@@ -475,8 +571,9 @@ def launch_reason(
 ) -> tuple[str, str | None] | None:
     """For a run no online worker can take (§12): `launching` when an on-demand pool can take it —
     a launch of it is active (with its last wake-up failure, if any), or one is due at the next
-    pass — `launch_failed` (with the error) when that pool's latest launch failed within 15 min and
-    none is active. None when no on-demand pool can take it either (`no_compatible_worker`)."""
+    pass — `launch_failed` (with the latest error) when every such pool is backing off after
+    failed launches and none has one active. None when no on-demand pool can take it either
+    (`no_compatible_worker`)."""
     wanted = env.labels or {}
     matching = [
         p
@@ -490,7 +587,7 @@ def launch_reason(
     if active:
         return "launching", next((p.active_error for p in active if p.active_error), None)
     failed = [p.failed for p in matching if p.failed is not None]
-    if failed:
+    if len(failed) == len(matching):
         return "launch_failed", max(failed, key=lambda f: f[0])[1]
     return "launching", None
 

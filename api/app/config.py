@@ -110,6 +110,10 @@ class Settings(BaseSettings):
     stackd_launch_interval_seconds: int = 10
     stackd_launch_wakeup_retry_seconds: int = 30
     stackd_launch_worker_retention_seconds: int = 24 * 3600
+    # A pool whose launches keep failing waits base * 2^(n-1) after its n-th consecutive failure,
+    # capped at max, before its next launch (§7.6).
+    stackd_launch_backoff_base_seconds: int = 60
+    stackd_launch_backoff_max_seconds: int = 30 * 60
     # Server-side cap on a claim long-poll's `?wait=` (§7.2).
     stackd_claim_max_wait_seconds: int = 30
     # Drift detection (§19): minimum spacing between read-only drift plans per environment.

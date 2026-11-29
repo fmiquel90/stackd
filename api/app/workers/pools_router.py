@@ -137,6 +137,9 @@ async def update_pool(
         pool.wakeup_api_key_enc = None
         changes["wakeup_api_key"] = "cleared"
     if changes:
+        # The launches that failed under the previous configuration no longer hold the pool
+        # back (§7.6).
+        pool.launch_config_changed_at = datetime.now(UTC)
         await record_audit(
             session,
             action="worker_pool.updated",

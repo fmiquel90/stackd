@@ -44,6 +44,9 @@ class WorkerPool(Base):
     tools: Mapped[dict[str, list[str]] | None] = mapped_column(
         JSONB(none_as_null=True), default=None
     )
+    # Set by a PATCH that changes the launch configuration: the launches failed before it no
+    # longer count towards the pool's launch backoff (§7.6).
+    launch_config_changed_at: Mapped[datetime | None] = mapped_column(default=None)
     created_at: Mapped[datetime] = created_at_col()
 
 

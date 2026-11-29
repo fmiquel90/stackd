@@ -408,6 +408,12 @@ async def deregister(worker: CurrentWorker, session: DbSession) -> Response:
     if worker.status != WorkerStatus.offline or launch_done:
         worker.status = WorkerStatus.offline
         await session.commit()
+        if launch_done:
+            # Counted once: the scheduler's `registered → done` is guarded on the same state.
+            pool_name = await session.scalar(
+                select(WorkerPool.name).where(WorkerPool.id == worker.pool_id)
+            )
+            metrics.worker_launches.labels(pool=pool_name, outcome="done").inc()
         _log.info(
             "worker deregistered",
             extra={
