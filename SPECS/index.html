@@ -5709,10 +5709,74 @@ provider for Stackd's issuer, and their trust policies carry the same <code>aud<
 the tier and the phase pinned. The <strong>plan</strong> state role reads the state — <code>s3:GetObject</code> on the
 state key, <code>s3:ListBucket</code> on the bucket — and takes the lock: <code>s3:PutObject</code> / <code>s3:DeleteObject</code>
 on <code>&lt;key&gt;.tflock</code> (<code>use_lockfile = true</code>), or <code>dynamodb:GetItem</code> / <code>PutItem</code> / <code>DeleteItem</code> on the
-lock table; nothing writable on the state object. The <strong>apply</strong> state role (an apply, a mutating
-command) also writes the state: <code>s3:PutObject</code> on the state key. With SSE-KMS on the bucket, both
-need <code>kms:Decrypt</code> on its key, and the apply role <code>kms:GenerateDataKey</code> / <code>kms:Encrypt</code> too.</p>
+lock table (<code>dynamodb:DescribeTable</code> / <code>GetItem</code> / <code>PutItem</code> / <code>DeleteItem</code>, the legacy
+<code>dynamodb_table</code>); nothing writable on the state object. The <strong>apply</strong> state role (an apply, a
+mutating command) also writes the state: <code>s3:PutObject</code> on the state key. With SSE-KMS on the
+bucket, both need <code>kms:Decrypt</code> and <code>kms:GenerateDataKey</code> on its key — a plan writes the
+<code>.tflock</code> object, an encrypted write too — and the apply role <code>kms:Encrypt</code> as well.</p>
 <p><strong>The wildcard only covers the <code>stack</code> segment</strong> (<code>run:prod:*:apply</code> = "any stack, but prod tier AND apply phase"). <code>tier</code> and <code>phase</code> are always fixed in the condition: they are what materializes the double lock (§2.4). A role whose trust policy left the tier or the phase as a wildcard (<code>run:*:*:*</code>) would cancel the guard — to be banned (see §13).</p>
+<p>A role shared by environments of several tiers needs the union of their <code>sub</code> values
+(<code>run:dev:*:plan</code>, <code>run:staging:*:plan</code>). Acceptable for a read-only plan role; an <strong>apply</strong> role
+shared across tiers weakens the tier lock (a lower tier's apply token assumes it) — one apply role
+per tier.</p>
+<p><strong>Generated documents</strong> — <code>GET /api/v1/environments/{id}/cloud-integration/aws-setup</code> (same read
+permission as <code>GET …/cloud-integration</code>; 404 without an integration) generates, from the saved
+integration, what the AWS side needs. Server-side, because the issuer and the <code>sub</code> format are the
+API's:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a><span class="p">{</span>
+<a id="__codelineno-41-2" name="__codelineno-41-2" href="#__codelineno-41-2"></a><span class="w">  </span><span class="nt">&quot;issuer&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;https://stackd.example.com&quot;</span><span class="p">,</span><span class="w">            </span><span class="c1">// STACKD_PUBLIC_URL</span>
+<a id="__codelineno-41-3" name="__codelineno-41-3" href="#__codelineno-41-3"></a><span class="w">  </span><span class="nt">&quot;audience&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;sts.amazonaws.com&quot;</span><span class="p">,</span>
+<a id="__codelineno-41-4" name="__codelineno-41-4" href="#__codelineno-41-4"></a><span class="w">  </span><span class="nt">&quot;tier&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;prod&quot;</span><span class="p">,</span>
+<a id="__codelineno-41-5" name="__codelineno-41-5" href="#__codelineno-41-5"></a><span class="w">  </span><span class="nt">&quot;subjects&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">&quot;plan&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;run:prod:*:plan&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;apply&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;run:prod:*:apply&quot;</span><span class="p">},</span>
+<a id="__codelineno-41-6" name="__codelineno-41-6" href="#__codelineno-41-6"></a><span class="w">  </span><span class="nt">&quot;providers&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;partition&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;aws&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;account_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;111111111111&quot;</span><span class="p">,</span>
+<a id="__codelineno-41-7" name="__codelineno-41-7" href="#__codelineno-41-7"></a><span class="w">                 </span><span class="nt">&quot;arn&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;arn:aws:iam::111111111111:oidc-provider/stackd.example.com&quot;</span><span class="p">}],</span>
+<a id="__codelineno-41-8" name="__codelineno-41-8" href="#__codelineno-41-8"></a><span class="w">  </span><span class="nt">&quot;roles&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;role_arn&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;...&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;partition&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;aws&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;account_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;111111111111&quot;</span><span class="p">,</span>
+<a id="__codelineno-41-9" name="__codelineno-41-9" href="#__codelineno-41-9"></a><span class="w">             </span><span class="nt">&quot;phases&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;plan&quot;</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;state_backend&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<a id="__codelineno-41-10" name="__codelineno-41-10" href="#__codelineno-41-10"></a><span class="w">             </span><span class="nt">&quot;used_by&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;target&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;default&quot;</span><span class="w"> </span><span class="err">|</span><span class="w"> </span><span class="s2">&quot;&lt;profile&gt;&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;phase&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;plan&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;state_backend&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">}],</span>
+<a id="__codelineno-41-11" name="__codelineno-41-11" href="#__codelineno-41-11"></a><span class="w">             </span><span class="nt">&quot;trust_policy&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="err">...</span><span class="w"> </span><span class="p">}}],</span>
+<a id="__codelineno-41-12" name="__codelineno-41-12" href="#__codelineno-41-12"></a><span class="w">  </span><span class="nt">&quot;state_backend&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="w"> </span><span class="err">|</span><span class="w"> </span><span class="p">{</span><span class="nt">&quot;profile&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;tfstates&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;placeholders&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;&lt;STATE_BUCKET&gt;&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;&lt;KEY_PREFIX&gt;&quot;</span><span class="p">,</span>
+<a id="__codelineno-41-13" name="__codelineno-41-13" href="#__codelineno-41-13"></a><span class="w">             </span><span class="s2">&quot;&lt;KMS_KEY_ARN&gt;&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;&lt;LOCK_TABLE_ARN&gt;&quot;</span><span class="p">],</span>
+<a id="__codelineno-41-14" name="__codelineno-41-14" href="#__codelineno-41-14"></a><span class="w">             </span><span class="nt">&quot;roles&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;phase&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;plan&quot;</span><span class="w"> </span><span class="err">|</span><span class="w"> </span><span class="s2">&quot;apply&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;role_arn&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;...&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;policy&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="err">...</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-41-15" name="__codelineno-41-15" href="#__codelineno-41-15"></a><span class="w">                        </span><span class="nt">&quot;optional&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;dynamodb_lock_table&quot;</span><span class="w"> </span><span class="err">|</span><span class="w"> </span><span class="s2">&quot;sse_kms&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;title&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;...&quot;</span><span class="p">,</span>
+<a id="__codelineno-41-16" name="__codelineno-41-16" href="#__codelineno-41-16"></a><span class="w">                                      </span><span class="nt">&quot;statement&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="err">...</span><span class="w"> </span><span class="p">}}]}]},</span>
+<a id="__codelineno-41-17" name="__codelineno-41-17" href="#__codelineno-41-17"></a><span class="w">  </span><span class="nt">&quot;warnings&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;code&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;...&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;detail&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;...&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;role_arn&quot;</span><span class="err">?</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;...&quot;</span><span class="p">}],</span>
+<a id="__codelineno-41-18" name="__codelineno-41-18" href="#__codelineno-41-18"></a><span class="w">  </span><span class="nt">&quot;notes&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;...&quot;</span><span class="p">]</span>
+<a id="__codelineno-41-19" name="__codelineno-41-19" href="#__codelineno-41-19"></a><span class="p">}</span>
+</code></pre></div>
+<ul>
+<li><strong>Providers</strong>: one IAM OIDC identity provider per (partition, account) parsed from every role
+  ARN — the default roles and each profile's — named
+  <code>arn:&lt;partition&gt;:iam::&lt;account&gt;:oidc-provider/&lt;issuer host + path&gt;</code>. The partition comes from the
+  ARN (<code>aws</code>, <code>aws-us-gov</code>, <code>aws-cn</code>).</li>
+<li><strong>Trust policies</strong>: one per distinct role ARN: <code>Federated</code> = the provider of the role's account,
+  <code>sts:AssumeRoleWithWebIdentity</code>, <code>StringEquals &lt;issuer host+path&gt;:aud = sts.amazonaws.com</code>,
+  <code>StringLike &lt;issuer host+path&gt;:sub = run:&lt;env tier&gt;:*:&lt;phase&gt;</code> — the env's tier and the role's
+  phase pinned, never a wildcard. A role used as both a plan and an apply role (by one target or
+  two) lists both values and raises a warning.</li>
+<li><strong>State role templates</strong> (only with a <code>state_profile</code>): permission policies for its plan and
+  apply roles, with placeholders — the bucket and key are in the repo's backend configuration,
+  which the API does not read. Plan: <code>s3:ListBucket</code> on the bucket conditioned on
+  <code>s3:prefix = &lt;KEY_PREFIX&gt;*</code>, <code>s3:GetObject</code> on <code>&lt;KEY_PREFIX&gt;*</code>, <code>s3:PutObject</code> /
+  <code>s3:DeleteObject</code> on <code>&lt;KEY_PREFIX&gt;*.tflock</code>. Apply: the same <code>s3:ListBucket</code>, <code>s3:GetObject</code> /
+  <code>s3:PutObject</code> on <code>&lt;KEY_PREFIX&gt;*</code> (state and lock objects), <code>s3:DeleteObject</code> on
+  <code>&lt;KEY_PREFIX&gt;*.tflock</code>. Two optional statements each: the legacy DynamoDB lock table on
+  <code>&lt;LOCK_TABLE_ARN&gt;</code>, and SSE-KMS on <code>&lt;KMS_KEY_ARN&gt;</code> (the actions above).</li>
+<li><strong>Warnings</strong>: <code>role_shared_by_plan_and_apply</code> (plan tokens could assume a write role),
+  <code>issuer_not_https</code> (AWS only trusts an HTTPS issuer), <code>state_profile_unused</code> (managed state:
+  <code>init</code> does not use it), <code>invalid_role_arn</code> (a default role that is not an IAM role ARN — no
+  trust policy for it). <strong>Notes</strong>: the multi-tier rule above, and that apply roles cannot be tested.</li>
+</ul>
+<p><strong>Test</strong> — <code>POST /api/v1/environments/{id}/cloud-integration/test</code> (admin) signs one plan-phase
+workload token for the env (§10.2) and tries <code>AssumeRoleWithWebIdentity</code> with it on <strong>every plan
+role</strong>: the default one, then each named profile's (§10.6) in name order, the state profile
+included and flagged — each through the STS endpoint of its region (the profile's, else the
+integration's, else its partition's default), at most 8 at a time, with the API's AWS client
+timeouts. Always <strong>200</strong> when the integration exists, whatever the outcomes — <code>{ok, results:
+[{target: "default" | &lt;profile&gt;, state_backend, role_arn, region, ok, assumed_role | error}]}</code>,
+<code>ok</code> = every target assumed, <code>error</code> the STS error text verbatim; one refusal never stops the
+others. <strong>Apply roles are never tested</strong>: that would take signing an apply-phase token outside an
+apply job, which is exactly what the double lock forbids (§2.4, §10.2) — a real apply is their
+first test.</p>
 <h3 id="104-worker-side">10.4 Worker side<a class="headerlink" href="#104-worker-side" title="Permanent link">&para;</a></h3>
 <p>The worker exchanges nothing itself in the simple case: it writes the token to a file and exports <code>AWS_WEB_IDENTITY_TOKEN_FILE</code> + <code>AWS_ROLE_ARN</code> + <code>AWS_ROLE_SESSION_NAME=stackd-{run_id}</code> (+ <code>AWS_REGION</code> when the integration sets one) to tofu and platform hooks only — never repo hooks — and the file exists only while one of them runs (§8.3) — the AWS SDK in the providers does the AssumeRoleWithWebIdentity natively. The session name = run_id → <strong>CloudTrail traces every AWS action back to the run</strong> (and therefore back to the human who confirmed: complete audit loop).</p>
 <p>Alongside the token, the worker writes a platform-generated AWS config file (<code>aws_config</code>, same
@@ -5752,17 +5816,17 @@ so that code runs unchanged — and the same code keeps working by hand, on the 
   role exactly as it gates the default one.</li>
 <li><strong>Worker</strong> — the config file of §10.4, generated from the payload only:</li>
 </ul>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a><span class="k">[default]</span>
-<a id="__codelineno-41-2" name="__codelineno-41-2" href="#__codelineno-41-2"></a><span class="na">role_arn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&lt;role_arn of the job&gt;</span>
-<a id="__codelineno-41-3" name="__codelineno-41-3" href="#__codelineno-41-3"></a><span class="na">web_identity_token_file</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&lt;the job&#39;s OIDC token file&gt;</span>
-<a id="__codelineno-41-4" name="__codelineno-41-4" href="#__codelineno-41-4"></a><span class="na">role_session_name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">stackd-&lt;run_id&gt;</span>
-<a id="__codelineno-41-5" name="__codelineno-41-5" href="#__codelineno-41-5"></a><span class="na">region</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&lt;integration region, when set&gt;</span>
-<a id="__codelineno-41-6" name="__codelineno-41-6" href="#__codelineno-41-6"></a>
-<a id="__codelineno-41-7" name="__codelineno-41-7" href="#__codelineno-41-7"></a><span class="k">[profile tfstates]</span>
-<a id="__codelineno-41-8" name="__codelineno-41-8" href="#__codelineno-41-8"></a><span class="na">role_arn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&lt;the profile&#39;s role for the job&#39;s credential phase&gt;</span>
-<a id="__codelineno-41-9" name="__codelineno-41-9" href="#__codelineno-41-9"></a><span class="na">web_identity_token_file</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&lt;the job&#39;s OIDC token file&gt;</span>
-<a id="__codelineno-41-10" name="__codelineno-41-10" href="#__codelineno-41-10"></a><span class="na">role_session_name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">stackd-&lt;run_id&gt;</span>
-<a id="__codelineno-41-11" name="__codelineno-41-11" href="#__codelineno-41-11"></a><span class="na">region</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&lt;the profile&#39;s region, when set&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-42-1" name="__codelineno-42-1" href="#__codelineno-42-1"></a><span class="k">[default]</span>
+<a id="__codelineno-42-2" name="__codelineno-42-2" href="#__codelineno-42-2"></a><span class="na">role_arn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&lt;role_arn of the job&gt;</span>
+<a id="__codelineno-42-3" name="__codelineno-42-3" href="#__codelineno-42-3"></a><span class="na">web_identity_token_file</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&lt;the job&#39;s OIDC token file&gt;</span>
+<a id="__codelineno-42-4" name="__codelineno-42-4" href="#__codelineno-42-4"></a><span class="na">role_session_name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">stackd-&lt;run_id&gt;</span>
+<a id="__codelineno-42-5" name="__codelineno-42-5" href="#__codelineno-42-5"></a><span class="na">region</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&lt;integration region, when set&gt;</span>
+<a id="__codelineno-42-6" name="__codelineno-42-6" href="#__codelineno-42-6"></a>
+<a id="__codelineno-42-7" name="__codelineno-42-7" href="#__codelineno-42-7"></a><span class="k">[profile tfstates]</span>
+<a id="__codelineno-42-8" name="__codelineno-42-8" href="#__codelineno-42-8"></a><span class="na">role_arn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&lt;the profile&#39;s role for the job&#39;s credential phase&gt;</span>
+<a id="__codelineno-42-9" name="__codelineno-42-9" href="#__codelineno-42-9"></a><span class="na">web_identity_token_file</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&lt;the job&#39;s OIDC token file&gt;</span>
+<a id="__codelineno-42-10" name="__codelineno-42-10" href="#__codelineno-42-10"></a><span class="na">role_session_name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">stackd-&lt;run_id&gt;</span>
+<a id="__codelineno-42-11" name="__codelineno-42-11" href="#__codelineno-42-11"></a><span class="na">region</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&lt;the profile&#39;s region, when set&gt;</span>
 </code></pre></div>
 <p><code>AWS_CONFIG_FILE</code> points at it for tofu and platform hooks only — never repo hooks (§8.3) —
   and, like the token file, it is on disk only while one of them runs. It is written whenever the
@@ -5808,14 +5872,18 @@ so that code runs unchanged — and the same code keeps working by hand, on the 
     state itself.
   - Copied by an environment clone (§21.2) and carried by the configuration document (§22) with
     the integration; <code>cloud_integration.created/updated</code> audit <code>state_profile</code> in their context.
+- <strong>AWS side</strong> (§10.3): <code>GET …/cloud-integration/aws-setup</code> generates each profile's trust
+  policies (one OIDC provider per account involved), and for the state profile its permission
+  policy templates; <code>POST …/cloud-integration/test</code> tries each profile's <strong>plan</strong> role with the
+  default one — the state profile's flagged — and never an apply role.
 - <strong>Out of scope</strong>: <code>source_profile</code> chains, <code>credential_process</code>, SSO sections — the generated file
   holds web identity sections only. A role chained from a profile is the provider's own
   <code>assume_role</code> block, with the profile's role allowed to assume it.</p>
 <hr />
 <h2 id="11-managed-state-s3-behind-the-http-backend">11. Managed state — S3 behind the HTTP backend<a class="headerlink" href="#11-managed-state-s3-behind-the-http-backend" title="Permanent link">&para;</a></h2>
 <h3 id="111-architecture">11.1 Architecture<a class="headerlink" href="#111-architecture" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-42-1" name="__codelineno-42-1" href="#__codelineno-42-1"></a>terraform ──(backend &quot;http&quot;)──▶ API Stackd ──(boto3, SSE-KMS)──▶ S3
-<a id="__codelineno-42-2" name="__codelineno-42-2" href="#__codelineno-42-2"></a>                                    └─▶ Postgres: state_versions, state_locks, audit
+<div class="highlight"><pre><span></span><code><a id="__codelineno-43-1" name="__codelineno-43-1" href="#__codelineno-43-1"></a>terraform ──(backend &quot;http&quot;)──▶ API Stackd ──(boto3, SSE-KMS)──▶ S3
+<a id="__codelineno-43-2" name="__codelineno-43-2" href="#__codelineno-43-2"></a>                                    └─▶ Postgres: state_versions, state_locks, audit
 </code></pre></div>
 <p>S3 for the bytes, HTTP for the interface: per-job scoped tokens (§11.2) without distributed AWS credentials, visible locking, audit, refusal of a regressive serial.</p>
 <p>The API builds one S3 client per process (KMS: one per region), and every AWS client it builds (S3, KMS, STS) has bounded timeouts and standard-mode retries: <code>STACKD_AWS_CONNECT_TIMEOUT_SECONDS</code> (5), <code>STACKD_AWS_READ_TIMEOUT_SECONDS</code> (30, per socket read, not per transfer), <code>STACKD_AWS_MAX_ATTEMPTS</code> (3, first attempt included). Only S3's <code>NoSuchKey</code> (or a missing bucket) means "no such object"; any other S3 error is "object storage unavailable" (503) — never read as a missing state, saved plan or log archive.</p>
@@ -5883,10 +5951,10 @@ so that code runs unchanged — and the same code keeps working by hand, on the 
 <p>Only an <code>rw</code> token writes state: no plan, not even with a leaked or stale plan token, can write state, including during that same run's apply. A plan token cannot take the lock from under that apply either. <code>exp</code>: the apply window (<code>apply_reclaim_window_seconds</code>, §3.7) for an <code>rw</code> job token, 6 h for <code>ro</code>/<code>plan</code>; 30 min for an import session.</p>
 <p>A <strong>run-scoped</strong> token writes state (<code>POST</code>) or takes the lock (<code>LOCK</code>) only while its run is active: once the run is terminal (e.g. failed as <code>worker_lost</code> and its env handed to the next run), a partitioned worker's still-unexpired token gets <strong>403</strong> (defense in depth on top of the TTL). <code>UNLOCK</code> stays allowed — harmless, since the run's own lock was already released when it ended (above), and an UNLOCK never frees another holder's lock. Run-less import-session tokens (§11.4) are unaffected — bounded by their own short TTL.</p>
 <h3 id="113-s3-layout">11.3 S3 layout<a class="headerlink" href="#113-s3-layout" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-43-1" name="__codelineno-43-1" href="#__codelineno-43-1"></a>s3://stackd-&lt;org&gt;/
-<a id="__codelineno-43-2" name="__codelineno-43-2" href="#__codelineno-43-2"></a>  states/{environment_id}/{version_uuid}.tfstate    # SSE-KMS, bucket versioning ON
-<a id="__codelineno-43-3" name="__codelineno-43-3" href="#__codelineno-43-3"></a>  logs/{run_id}/{phase}.log.gz
-<a id="__codelineno-43-4" name="__codelineno-43-4" href="#__codelineno-43-4"></a>  artifacts/{run_id}/plan-&lt;uuid7&gt;.tfplan | plan.json | outputs.json | errored.tfstate
+<div class="highlight"><pre><span></span><code><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a>s3://stackd-&lt;org&gt;/
+<a id="__codelineno-44-2" name="__codelineno-44-2" href="#__codelineno-44-2"></a>  states/{environment_id}/{version_uuid}.tfstate    # SSE-KMS, bucket versioning ON
+<a id="__codelineno-44-3" name="__codelineno-44-3" href="#__codelineno-44-3"></a>  logs/{run_id}/{phase}.log.gz
+<a id="__codelineno-44-4" name="__codelineno-44-4" href="#__codelineno-44-4"></a>  artifacts/{run_id}/plan-&lt;uuid7&gt;.tfplan | plan.json | outputs.json | errored.tfstate
 </code></pre></div>
 <p>The bucket is <code>S3_BUCKET</code> (default <code>stackd</code>). A bucket provisioned beforehand is used as is (set
 its versioning and encryption there). The API checks the bucket once per process, on its first
@@ -5916,154 +5984,157 @@ second backend block fails <code>init</code>. For stacks that should keep their 
 <h2 id="12-rest-api-main-surface">12. REST API (main surface)<a class="headerlink" href="#12-rest-api-main-surface" title="Permanent link">&para;</a></h2>
 <p>The routes the API serves (checked against the routers: <code>grep -rn '@.*router\.' api/app</code>). <code>{vid}</code>,
 <code>{hid}</code>, <code>{tid}</code>… are the child resource's id.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a># Auth
-<a id="__codelineno-44-2" name="__codelineno-44-2" href="#__codelineno-44-2"></a>GET  /api/v1/auth/google/start | /callback ; POST /api/v1/auth/refresh | /logout
-<a id="__codelineno-44-3" name="__codelineno-44-3" href="#__codelineno-44-3"></a>GET  /api/v1/auth/me ; POST /api/v1/auth/me/onboarded   # marks the walkthrough seen (server-side)
-<a id="__codelineno-44-4" name="__codelineno-44-4" href="#__codelineno-44-4"></a>GET  /api/v1/auth/dev/personas ; POST /api/v1/auth/dev/login   # dev only (STACKD_DEV_AUTH), never
-<a id="__codelineno-44-5" name="__codelineno-44-5" href="#__codelineno-44-5"></a>                                                               # mounted when STACKD_ENV=production
-<a id="__codelineno-44-6" name="__codelineno-44-6" href="#__codelineno-44-6"></a>
-<a id="__codelineno-44-7" name="__codelineno-44-7" href="#__codelineno-44-7"></a># OIDC issuer (workload)
-<a id="__codelineno-44-8" name="__codelineno-44-8" href="#__codelineno-44-8"></a>GET  /.well-known/openid-configuration ; GET /oidc/jwks
-<a id="__codelineno-44-9" name="__codelineno-44-9" href="#__codelineno-44-9"></a>GET  /api/v1/oidc/keys ; POST /api/v1/oidc/keys/rotate { kms_key_arn? }   # admin; signing keys
-<a id="__codelineno-44-10" name="__codelineno-44-10" href="#__codelineno-44-10"></a>                                                   #   (§3.11), rotation audited oidc_key.rotated
-<a id="__codelineno-44-11" name="__codelineno-44-11" href="#__codelineno-44-11"></a>
-<a id="__codelineno-44-12" name="__codelineno-44-12" href="#__codelineno-44-12"></a># Spaces &amp; memberships (§2.4, Phase F)
-<a id="__codelineno-44-13" name="__codelineno-44-13" href="#__codelineno-44-13"></a>GET|POST /api/v1/spaces                                  # create = instance admin
-<a id="__codelineno-44-14" name="__codelineno-44-14" href="#__codelineno-44-14"></a>GET|PUT  /api/v1/spaces/{id}/members ; DELETE /api/v1/spaces/{id}/members/{user_id}   # space admin
-<a id="__codelineno-44-15" name="__codelineno-44-15" href="#__codelineno-44-15"></a>
-<a id="__codelineno-44-16" name="__codelineno-44-16" href="#__codelineno-44-16"></a># Service accounts &amp; API tokens (§23) — instance admin
-<a id="__codelineno-44-17" name="__codelineno-44-17" href="#__codelineno-44-17"></a>GET|POST /api/v1/service-accounts ; GET|POST /api/v1/service-accounts/{id}/tokens
-<a id="__codelineno-44-18" name="__codelineno-44-18" href="#__codelineno-44-18"></a>DELETE   /api/v1/service-accounts/{id}/tokens/{tid}
-<a id="__codelineno-44-19" name="__codelineno-44-19" href="#__codelineno-44-19"></a>
-<a id="__codelineno-44-20" name="__codelineno-44-20" href="#__codelineno-44-20"></a># Configuration export / import (§22) — space admin
-<a id="__codelineno-44-21" name="__codelineno-44-21" href="#__codelineno-44-21"></a>GET  /api/v1/spaces/{id}/export                          # stackd.config document, never a secret
-<a id="__codelineno-44-22" name="__codelineno-44-22" href="#__codelineno-44-22"></a>POST /api/v1/spaces/{id}/import[?dry_run=true]           # merge by name, never deletes; report
-<a id="__codelineno-44-23" name="__codelineno-44-23" href="#__codelineno-44-23"></a>
-<a id="__codelineno-44-24" name="__codelineno-44-24" href="#__codelineno-44-24"></a># External secret sources (§15) — writes admin
-<a id="__codelineno-44-25" name="__codelineno-44-25" href="#__codelineno-44-25"></a>GET|POST /api/v1/spaces/{id}/secret-sources ; PATCH|DELETE /api/v1/spaces/{id}/secret-sources/{sid}
-<a id="__codelineno-44-26" name="__codelineno-44-26" href="#__codelineno-44-26"></a>
-<a id="__codelineno-44-27" name="__codelineno-44-27" href="#__codelineno-44-27"></a># Stacks &amp; environments
-<a id="__codelineno-44-28" name="__codelineno-44-28" href="#__codelineno-44-28"></a>GET|POST /api/v1/stacks ; GET|PATCH|DELETE /api/v1/stacks/{id}          # DELETE (stack/env): 409 while
-<a id="__codelineno-44-29" name="__codelineno-44-29" href="#__codelineno-44-29"></a>POST /api/v1/stacks/{id}/check-repo                                    #   a run or rollout is active (§3.2)
-<a id="__codelineno-44-30" name="__codelineno-44-30" href="#__codelineno-44-30"></a>GET|POST /api/v1/stacks/{id}/environments ; GET|PATCH|DELETE /api/v1/environments/{id}
-<a id="__codelineno-44-31" name="__codelineno-44-31" href="#__codelineno-44-31"></a>POST /api/v1/environments/{id}/refresh-head        # Git staleness, §9.6
-<a id="__codelineno-44-32" name="__codelineno-44-32" href="#__codelineno-44-32"></a>POST /api/v1/environments/{id}/out-of-band-change/acknowledge   # can_apply; clears the flag (§19.7)
-<a id="__codelineno-44-33" name="__codelineno-44-33" href="#__codelineno-44-33"></a>POST /api/v1/environments/{id}/discover-inputs     # shallow clone + HCL parse → placeholder
-<a id="__codelineno-44-34" name="__codelineno-44-34" href="#__codelineno-44-34"></a>                                                   #   env variables for required inputs (§20.3)
-<a id="__codelineno-44-35" name="__codelineno-44-35" href="#__codelineno-44-35"></a>GET|POST /api/v1/stacks/{id}/variables ; PATCH|DELETE /api/v1/stacks/{id}/variables/{vid}
-<a id="__codelineno-44-36" name="__codelineno-44-36" href="#__codelineno-44-36"></a>GET|POST /api/v1/environments/{id}/variables ; PATCH|DELETE /api/v1/environments/{id}/variables/{vid}
-<a id="__codelineno-44-37" name="__codelineno-44-37" href="#__codelineno-44-37"></a>
-<a id="__codelineno-44-38" name="__codelineno-44-38" href="#__codelineno-44-38"></a># Variable sets
-<a id="__codelineno-44-39" name="__codelineno-44-39" href="#__codelineno-44-39"></a>GET|POST /api/v1/variable-sets ; GET|PATCH|DELETE /api/v1/variable-sets/{id}
-<a id="__codelineno-44-40" name="__codelineno-44-40" href="#__codelineno-44-40"></a>GET|POST /api/v1/variable-sets/{id}/variables ; PATCH|DELETE /api/v1/variable-sets/{id}/variables/{vid}
-<a id="__codelineno-44-41" name="__codelineno-44-41" href="#__codelineno-44-41"></a>GET|POST /api/v1/variable-sets/{id}/attachments ; DELETE /api/v1/variable-sets/{id}/attachments/{aid}
-<a id="__codelineno-44-42" name="__codelineno-44-42" href="#__codelineno-44-42"></a>GET /api/v1/environments/{id}/resolved-variables    # merged view + provenance
-<a id="__codelineno-44-43" name="__codelineno-44-43" href="#__codelineno-44-43"></a>
-<a id="__codelineno-44-44" name="__codelineno-44-44" href="#__codelineno-44-44"></a># Hooks (platform)
-<a id="__codelineno-44-45" name="__codelineno-44-45" href="#__codelineno-44-45"></a>GET|POST /api/v1/stacks/{id}/hooks ; PATCH|DELETE /api/v1/stacks/{id}/hooks/{hid}
-<a id="__codelineno-44-46" name="__codelineno-44-46" href="#__codelineno-44-46"></a>GET|POST /api/v1/environments/{id}/hooks ; PATCH|DELETE /api/v1/environments/{id}/hooks/{hid}
-<a id="__codelineno-44-47" name="__codelineno-44-47" href="#__codelineno-44-47"></a>
-<a id="__codelineno-44-48" name="__codelineno-44-48" href="#__codelineno-44-48"></a># Notification targets (outbound Slack/webhook)
-<a id="__codelineno-44-49" name="__codelineno-44-49" href="#__codelineno-44-49"></a>GET|POST /api/v1/stacks/{id}/notifications ; PATCH|DELETE /api/v1/stacks/{id}/notifications/{tid}
-<a id="__codelineno-44-50" name="__codelineno-44-50" href="#__codelineno-44-50"></a>POST /api/v1/stacks/{id}/notifications/{tid}/test
-<a id="__codelineno-44-51" name="__codelineno-44-51" href="#__codelineno-44-51"></a>GET|POST /api/v1/environments/{id}/notifications ; PATCH|DELETE /api/v1/environments/{id}/notifications/{tid}
-<a id="__codelineno-44-52" name="__codelineno-44-52" href="#__codelineno-44-52"></a>POST /api/v1/environments/{id}/notifications/{tid}/test
-<a id="__codelineno-44-53" name="__codelineno-44-53" href="#__codelineno-44-53"></a>
-<a id="__codelineno-44-54" name="__codelineno-44-54" href="#__codelineno-44-54"></a># In-app notifications (§17) — the caller&#39;s own feed
-<a id="__codelineno-44-55" name="__codelineno-44-55" href="#__codelineno-44-55"></a>GET /api/v1/notifications ; POST /api/v1/notifications/read
-<a id="__codelineno-44-56" name="__codelineno-44-56" href="#__codelineno-44-56"></a>DELETE /api/v1/notifications/{nid} ; DELETE /api/v1/notifications     # the latter: clear read ones
-<a id="__codelineno-44-57" name="__codelineno-44-57" href="#__codelineno-44-57"></a>
-<a id="__codelineno-44-58" name="__codelineno-44-58" href="#__codelineno-44-58"></a># Cloud integrations (OIDC)
-<a id="__codelineno-44-59" name="__codelineno-44-59" href="#__codelineno-44-59"></a>GET|PUT|DELETE /api/v1/environments/{id}/cloud-integration   # PUT/DELETE: admin
-<a id="__codelineno-44-60" name="__codelineno-44-60" href="#__codelineno-44-60"></a>POST /api/v1/environments/{id}/cloud-integration/test    # admin; verification AssumeRole
-<a id="__codelineno-44-61" name="__codelineno-44-61" href="#__codelineno-44-61"></a>
-<a id="__codelineno-44-62" name="__codelineno-44-62" href="#__codelineno-44-62"></a># Runs
-<a id="__codelineno-44-63" name="__codelineno-44-63" href="#__codelineno-44-63"></a>POST /api/v1/environments/{id}/runs      { type?, with_downstream?, commit_sha?, secret_overrides?,
-<a id="__codelineno-44-64" name="__codelineno-44-64" href="#__codelineno-44-64"></a>                                           targets?, replace? }
-<a id="__codelineno-44-65" name="__codelineno-44-65" href="#__codelineno-44-65"></a>                                         # type: tracked (default) | destroy — 422 otherwise;
-<a id="__codelineno-44-66" name="__codelineno-44-66" href="#__codelineno-44-66"></a>                                         # targets/replace: resource addresses (§3.5), replace
-<a id="__codelineno-44-67" name="__codelineno-44-67" href="#__codelineno-44-67"></a>                                         # tracked only — 422 on an invalid list
-<a id="__codelineno-44-68" name="__codelineno-44-68" href="#__codelineno-44-68"></a>POST /api/v1/environments/{id}/commands  { command, args, commit_sha? }     # §4.3 — 400 outside
-<a id="__codelineno-44-69" name="__codelineno-44-69" href="#__codelineno-44-69"></a>                                         # the allowlists; force-unlock: admin, 409 on managed state
-<a id="__codelineno-44-70" name="__codelineno-44-70" href="#__codelineno-44-70"></a>POST /api/v1/environments/{id}/promote   { from_environment_id }           # §9.7
-<a id="__codelineno-44-71" name="__codelineno-44-71" href="#__codelineno-44-71"></a>GET  /api/v1/environments/{id}/runs ?limit=&amp;before=&amp;view=full|summary
-<a id="__codelineno-44-72" name="__codelineno-44-72" href="#__codelineno-44-72"></a>                                    # newest first (created_at, id); limit 1–500, default 200; a
-<a id="__codelineno-44-73" name="__codelineno-44-73" href="#__codelineno-44-73"></a>                                    # further page: header X-Next-Cursor = the page&#39;s last run id,
-<a id="__codelineno-44-74" name="__codelineno-44-74" href="#__codelineno-44-74"></a>                                    # passed back as before (400 if no run of this env);
-<a id="__codelineno-44-75" name="__codelineno-44-75" href="#__codelineno-44-75"></a>                                    # view=summary omits check_results and variable_provenance
-<a id="__codelineno-44-76" name="__codelineno-44-76" href="#__codelineno-44-76"></a>GET  /api/v1/runs/{id}              # adds run_group (§9.2) and confirmed_via: user | autodeploy |
-<a id="__codelineno-44-77" name="__codelineno-44-77" href="#__codelineno-44-77"></a>                                    # rollout (§21.5); both carry plan_options (§3.5)
-<a id="__codelineno-44-78" name="__codelineno-44-78" href="#__codelineno-44-78"></a>POST /api/v1/runs/{id}/confirm | /discard | /cancel   # cancel of an executing run = a stop
-<a id="__codelineno-44-79" name="__codelineno-44-79" href="#__codelineno-44-79"></a>                                    # request to its worker (§4.1); can_apply if it holds apply creds
-<a id="__codelineno-44-80" name="__codelineno-44-80" href="#__codelineno-44-80"></a>POST /api/v1/runs/{id}/vcs/resync                                          # §18.5
-<a id="__codelineno-44-81" name="__codelineno-44-81" href="#__codelineno-44-81"></a>GET  /api/v1/runs/{id}/logs ?phase=&amp;after_seq=&amp;limit=  # hot or archived tier (§5.2); limit:
-<a id="__codelineno-44-82" name="__codelineno-44-82" href="#__codelineno-44-82"></a>                                                        # at most that many chunks, by (phase, seq)
-<a id="__codelineno-44-83" name="__codelineno-44-83" href="#__codelineno-44-83"></a>GET  /api/v1/runs/{id}/logs/download ?phase=all|&lt;phase&gt; # plain text attachment, streamed (§5.2)
-<a id="__codelineno-44-84" name="__codelineno-44-84" href="#__codelineno-44-84"></a>GET  /api/v1/runs/{id}/plan ; GET /api/v1/runs/{id}/checks
-<a id="__codelineno-44-85" name="__codelineno-44-85" href="#__codelineno-44-85"></a>WS   /api/v1/ws                     sub: run:{id}, environment:{id}, user:{own id}, rollout:{id}
-<a id="__codelineno-44-86" name="__codelineno-44-86" href="#__codelineno-44-86"></a>
-<a id="__codelineno-44-87" name="__codelineno-44-87" href="#__codelineno-44-87"></a># Dependencies
-<a id="__codelineno-44-88" name="__codelineno-44-88" href="#__codelineno-44-88"></a>GET|POST /api/v1/environments/{id}/dependencies          # references with mock_value
-<a id="__codelineno-44-89" name="__codelineno-44-89" href="#__codelineno-44-89"></a>POST /api/v1/stacks/{id}/dependencies/link-by-name       { upstream_stack_id, trigger_policy? }
-<a id="__codelineno-44-90" name="__codelineno-44-90" href="#__codelineno-44-90"></a>DELETE /api/v1/dependencies/{id}
-<a id="__codelineno-44-91" name="__codelineno-44-91" href="#__codelineno-44-91"></a>GET /api/v1/environments/{id}/outputs ; GET /api/v1/graph
-<a id="__codelineno-44-92" name="__codelineno-44-92" href="#__codelineno-44-92"></a>
-<a id="__codelineno-44-93" name="__codelineno-44-93" href="#__codelineno-44-93"></a># Environment clones &amp; rollouts (§21)
-<a id="__codelineno-44-94" name="__codelineno-44-94" href="#__codelineno-44-94"></a>POST /api/v1/spaces/{space_id}/environment-clones
-<a id="__codelineno-44-95" name="__codelineno-44-95" href="#__codelineno-44-95"></a>POST /api/v1/rollouts ; GET /api/v1/rollouts ; GET /api/v1/rollouts/{id}
-<a id="__codelineno-44-96" name="__codelineno-44-96" href="#__codelineno-44-96"></a>POST /api/v1/rollouts/{id}/approve | /retry | /cancel
-<a id="__codelineno-44-97" name="__codelineno-44-97" href="#__codelineno-44-97"></a>
-<a id="__codelineno-44-98" name="__codelineno-44-98" href="#__codelineno-44-98"></a># Plan-review comments (§16)
-<a id="__codelineno-44-99" name="__codelineno-44-99" href="#__codelineno-44-99"></a>GET|POST /api/v1/runs/{id}/comments ; PATCH|DELETE /api/v1/runs/{id}/comments/{cid}
-<a id="__codelineno-44-100" name="__codelineno-44-100" href="#__codelineno-44-100"></a>
-<a id="__codelineno-44-101" name="__codelineno-44-101" href="#__codelineno-44-101"></a># Audit (admin)
-<a id="__codelineno-44-102" name="__codelineno-44-102" href="#__codelineno-44-102"></a>GET /api/v1/audit ; GET /api/v1/audit/export
-<a id="__codelineno-44-103" name="__codelineno-44-103" href="#__codelineno-44-103"></a>
-<a id="__codelineno-44-104" name="__codelineno-44-104" href="#__codelineno-44-104"></a># Users &amp; permissions
-<a id="__codelineno-44-105" name="__codelineno-44-105" href="#__codelineno-44-105"></a>GET   /api/v1/users              # admin
-<a id="__codelineno-44-106" name="__codelineno-44-106" href="#__codelineno-44-106"></a>PATCH /api/v1/users/{id}         # admin: role, allowed_tiers, can_destroy, disabled (audited)
-<a id="__codelineno-44-107" name="__codelineno-44-107" href="#__codelineno-44-107"></a>GET   /api/v1/users/mentionable  # minimal directory (id/email/display_name) for @mention, any auth
-<a id="__codelineno-44-108" name="__codelineno-44-108" href="#__codelineno-44-108"></a>
-<a id="__codelineno-44-109" name="__codelineno-44-109" href="#__codelineno-44-109"></a># Tiers (catalog, §2.4) — listing open; create/update/delete admin
-<a id="__codelineno-44-110" name="__codelineno-44-110" href="#__codelineno-44-110"></a>GET /api/v1/tiers ; POST /api/v1/tiers ; PATCH|DELETE /api/v1/tiers/{id}
-<a id="__codelineno-44-111" name="__codelineno-44-111" href="#__codelineno-44-111"></a>
-<a id="__codelineno-44-112" name="__codelineno-44-112" href="#__codelineno-44-112"></a># Workers &amp; execution queue
-<a id="__codelineno-44-113" name="__codelineno-44-113" href="#__codelineno-44-113"></a>GET|POST /api/v1/worker-pools ; DELETE /api/v1/worker-pools/{id}       # admin
-<a id="__codelineno-44-114" name="__codelineno-44-114" href="#__codelineno-44-114"></a>GET /api/v1/workers
-<a id="__codelineno-44-115" name="__codelineno-44-115" href="#__codelineno-44-115"></a>GET /api/v1/queue          # runs in progress + waiting, with computed blocking reason
-<a id="__codelineno-44-116" name="__codelineno-44-116" href="#__codelineno-44-116"></a>                           # (env_locked|active_run|claim_backoff|apply_affinity_hold|
-<a id="__codelineno-44-117" name="__codelineno-44-117" href="#__codelineno-44-117"></a>                           #  no_compatible_worker) + the run&#39;s claimable_after / claim_attempts
-<a id="__codelineno-44-118" name="__codelineno-44-118" href="#__codelineno-44-118"></a>                           #  (§7.2 claim backoff: `claim_backoff` while claimable_after is ahead)
-<a id="__codelineno-44-119" name="__codelineno-44-119" href="#__codelineno-44-119"></a>POST|GET /api/v1/workers/{id}/diagnostics   # admin: read-only debug bundle (via heartbeat)
-<a id="__codelineno-44-120" name="__codelineno-44-120" href="#__codelineno-44-120"></a>
-<a id="__codelineno-44-121" name="__codelineno-44-121" href="#__codelineno-44-121"></a># Observability
-<a id="__codelineno-44-122" name="__codelineno-44-122" href="#__codelineno-44-122"></a>GET /healthz               # unauthenticated liveness probe
-<a id="__codelineno-44-123" name="__codelineno-44-123" href="#__codelineno-44-123"></a>GET /metrics               # unauthenticated Prometheus scrape (§20.1)
-<a id="__codelineno-44-124" name="__codelineno-44-124" href="#__codelineno-44-124"></a>GET /api/v1/health         # any auth: DB, workers (online + heartbeat), active/queued runs, recent errors
-<a id="__codelineno-44-125" name="__codelineno-44-125" href="#__codelineno-44-125"></a>GET /api/v1/logs           # admin: structured JSON buffer, filters level/logger/event/worker_id/
-<a id="__codelineno-44-126" name="__codelineno-44-126" href="#__codelineno-44-126"></a>                           #   run_id/request_id/q, limit
-<a id="__codelineno-44-127" name="__codelineno-44-127" href="#__codelineno-44-127"></a>
-<a id="__codelineno-44-128" name="__codelineno-44-128" href="#__codelineno-44-128"></a># State
-<a id="__codelineno-44-129" name="__codelineno-44-129" href="#__codelineno-44-129"></a>GET /api/v1/environments/{id}/state/versions
-<a id="__codelineno-44-130" name="__codelineno-44-130" href="#__codelineno-44-130"></a>GET /api/v1/environments/{id}/state/lock                 # the held state lock or null (§11.2):
-<a id="__codelineno-44-131" name="__codelineno-44-131" href="#__codelineno-44-131"></a>                                                         #   lock_id, run_id (holder run), locked_at,
-<a id="__codelineno-44-132" name="__codelineno-44-132" href="#__codelineno-44-132"></a>                                                         #   operation/who/version/created/info from
-<a id="__codelineno-44-133" name="__codelineno-44-133" href="#__codelineno-44-133"></a>                                                         #   tofu&#39;s lock info; membership-gated read
-<a id="__codelineno-44-134" name="__codelineno-44-134" href="#__codelineno-44-134"></a>POST /api/v1/environments/{id}/state/import-session      # admin, audited (§11.4)
-<a id="__codelineno-44-135" name="__codelineno-44-135" href="#__codelineno-44-135"></a>DELETE /api/v1/environments/{id}/state/lock              # force-unlock (admin, audited)
-<a id="__codelineno-44-136" name="__codelineno-44-136" href="#__codelineno-44-136"></a>
-<a id="__codelineno-44-137" name="__codelineno-44-137" href="#__codelineno-44-137"></a># Webhooks
-<a id="__codelineno-44-138" name="__codelineno-44-138" href="#__codelineno-44-138"></a>POST /api/v1/webhooks/github                             # HMAC + X-GitHub-Delivery anti-replay (§13)
-<a id="__codelineno-44-139" name="__codelineno-44-139" href="#__codelineno-44-139"></a>
-<a id="__codelineno-44-140" name="__codelineno-44-140" href="#__codelineno-44-140"></a># Worker API (agents — detail §7)
-<a id="__codelineno-44-141" name="__codelineno-44-141" href="#__codelineno-44-141"></a>POST /worker/v1/register | /heartbeat | /jobs/claim
-<a id="__codelineno-44-142" name="__codelineno-44-142" href="#__codelineno-44-142"></a>POST /worker/v1/jobs/{id}/events | /jobs/{id}/logs
-<a id="__codelineno-44-143" name="__codelineno-44-143" href="#__codelineno-44-143"></a>PUT  /worker/v1/jobs/{id}/artifacts/{name}               # plan.tfplan (saved plan) | plan.json | outputs.json
-<a id="__codelineno-44-144" name="__codelineno-44-144" href="#__codelineno-44-144"></a>GET  /worker/v1/jobs/{id}/artifacts/plan.tfplan          # the apply job&#39;s saved plan (§7.3)
-<a id="__codelineno-44-145" name="__codelineno-44-145" href="#__codelineno-44-145"></a>POST /worker/v1/commands/{id}/result        # result of a downstream command (diagnostics…)
-<a id="__codelineno-44-146" name="__codelineno-44-146" href="#__codelineno-44-146"></a>
-<a id="__codelineno-44-147" name="__codelineno-44-147" href="#__codelineno-44-147"></a># State backend HTTP (Terraform — detail §11)
-<a id="__codelineno-44-148" name="__codelineno-44-148" href="#__codelineno-44-148"></a>GET|POST /state/v1/{env_id} ; LOCK|UNLOCK /state/v1/{env_id}/lock
+<div class="highlight"><pre><span></span><code><a id="__codelineno-45-1" name="__codelineno-45-1" href="#__codelineno-45-1"></a># Auth
+<a id="__codelineno-45-2" name="__codelineno-45-2" href="#__codelineno-45-2"></a>GET  /api/v1/auth/google/start | /callback ; POST /api/v1/auth/refresh | /logout
+<a id="__codelineno-45-3" name="__codelineno-45-3" href="#__codelineno-45-3"></a>GET  /api/v1/auth/me ; POST /api/v1/auth/me/onboarded   # marks the walkthrough seen (server-side)
+<a id="__codelineno-45-4" name="__codelineno-45-4" href="#__codelineno-45-4"></a>GET  /api/v1/auth/dev/personas ; POST /api/v1/auth/dev/login   # dev only (STACKD_DEV_AUTH), never
+<a id="__codelineno-45-5" name="__codelineno-45-5" href="#__codelineno-45-5"></a>                                                               # mounted when STACKD_ENV=production
+<a id="__codelineno-45-6" name="__codelineno-45-6" href="#__codelineno-45-6"></a>
+<a id="__codelineno-45-7" name="__codelineno-45-7" href="#__codelineno-45-7"></a># OIDC issuer (workload)
+<a id="__codelineno-45-8" name="__codelineno-45-8" href="#__codelineno-45-8"></a>GET  /.well-known/openid-configuration ; GET /oidc/jwks
+<a id="__codelineno-45-9" name="__codelineno-45-9" href="#__codelineno-45-9"></a>GET  /api/v1/oidc/keys ; POST /api/v1/oidc/keys/rotate { kms_key_arn? }   # admin; signing keys
+<a id="__codelineno-45-10" name="__codelineno-45-10" href="#__codelineno-45-10"></a>                                                   #   (§3.11), rotation audited oidc_key.rotated
+<a id="__codelineno-45-11" name="__codelineno-45-11" href="#__codelineno-45-11"></a>
+<a id="__codelineno-45-12" name="__codelineno-45-12" href="#__codelineno-45-12"></a># Spaces &amp; memberships (§2.4, Phase F)
+<a id="__codelineno-45-13" name="__codelineno-45-13" href="#__codelineno-45-13"></a>GET|POST /api/v1/spaces                                  # create = instance admin
+<a id="__codelineno-45-14" name="__codelineno-45-14" href="#__codelineno-45-14"></a>GET|PUT  /api/v1/spaces/{id}/members ; DELETE /api/v1/spaces/{id}/members/{user_id}   # space admin
+<a id="__codelineno-45-15" name="__codelineno-45-15" href="#__codelineno-45-15"></a>
+<a id="__codelineno-45-16" name="__codelineno-45-16" href="#__codelineno-45-16"></a># Service accounts &amp; API tokens (§23) — instance admin
+<a id="__codelineno-45-17" name="__codelineno-45-17" href="#__codelineno-45-17"></a>GET|POST /api/v1/service-accounts ; GET|POST /api/v1/service-accounts/{id}/tokens
+<a id="__codelineno-45-18" name="__codelineno-45-18" href="#__codelineno-45-18"></a>DELETE   /api/v1/service-accounts/{id}/tokens/{tid}
+<a id="__codelineno-45-19" name="__codelineno-45-19" href="#__codelineno-45-19"></a>
+<a id="__codelineno-45-20" name="__codelineno-45-20" href="#__codelineno-45-20"></a># Configuration export / import (§22) — space admin
+<a id="__codelineno-45-21" name="__codelineno-45-21" href="#__codelineno-45-21"></a>GET  /api/v1/spaces/{id}/export                          # stackd.config document, never a secret
+<a id="__codelineno-45-22" name="__codelineno-45-22" href="#__codelineno-45-22"></a>POST /api/v1/spaces/{id}/import[?dry_run=true]           # merge by name, never deletes; report
+<a id="__codelineno-45-23" name="__codelineno-45-23" href="#__codelineno-45-23"></a>
+<a id="__codelineno-45-24" name="__codelineno-45-24" href="#__codelineno-45-24"></a># External secret sources (§15) — writes admin
+<a id="__codelineno-45-25" name="__codelineno-45-25" href="#__codelineno-45-25"></a>GET|POST /api/v1/spaces/{id}/secret-sources ; PATCH|DELETE /api/v1/spaces/{id}/secret-sources/{sid}
+<a id="__codelineno-45-26" name="__codelineno-45-26" href="#__codelineno-45-26"></a>
+<a id="__codelineno-45-27" name="__codelineno-45-27" href="#__codelineno-45-27"></a># Stacks &amp; environments
+<a id="__codelineno-45-28" name="__codelineno-45-28" href="#__codelineno-45-28"></a>GET|POST /api/v1/stacks ; GET|PATCH|DELETE /api/v1/stacks/{id}          # DELETE (stack/env): 409 while
+<a id="__codelineno-45-29" name="__codelineno-45-29" href="#__codelineno-45-29"></a>POST /api/v1/stacks/{id}/check-repo                                    #   a run or rollout is active (§3.2)
+<a id="__codelineno-45-30" name="__codelineno-45-30" href="#__codelineno-45-30"></a>GET|POST /api/v1/stacks/{id}/environments ; GET|PATCH|DELETE /api/v1/environments/{id}
+<a id="__codelineno-45-31" name="__codelineno-45-31" href="#__codelineno-45-31"></a>POST /api/v1/environments/{id}/refresh-head        # Git staleness, §9.6
+<a id="__codelineno-45-32" name="__codelineno-45-32" href="#__codelineno-45-32"></a>POST /api/v1/environments/{id}/out-of-band-change/acknowledge   # can_apply; clears the flag (§19.7)
+<a id="__codelineno-45-33" name="__codelineno-45-33" href="#__codelineno-45-33"></a>POST /api/v1/environments/{id}/discover-inputs     # shallow clone + HCL parse → placeholder
+<a id="__codelineno-45-34" name="__codelineno-45-34" href="#__codelineno-45-34"></a>                                                   #   env variables for required inputs (§20.3)
+<a id="__codelineno-45-35" name="__codelineno-45-35" href="#__codelineno-45-35"></a>GET|POST /api/v1/stacks/{id}/variables ; PATCH|DELETE /api/v1/stacks/{id}/variables/{vid}
+<a id="__codelineno-45-36" name="__codelineno-45-36" href="#__codelineno-45-36"></a>GET|POST /api/v1/environments/{id}/variables ; PATCH|DELETE /api/v1/environments/{id}/variables/{vid}
+<a id="__codelineno-45-37" name="__codelineno-45-37" href="#__codelineno-45-37"></a>
+<a id="__codelineno-45-38" name="__codelineno-45-38" href="#__codelineno-45-38"></a># Variable sets
+<a id="__codelineno-45-39" name="__codelineno-45-39" href="#__codelineno-45-39"></a>GET|POST /api/v1/variable-sets ; GET|PATCH|DELETE /api/v1/variable-sets/{id}
+<a id="__codelineno-45-40" name="__codelineno-45-40" href="#__codelineno-45-40"></a>GET|POST /api/v1/variable-sets/{id}/variables ; PATCH|DELETE /api/v1/variable-sets/{id}/variables/{vid}
+<a id="__codelineno-45-41" name="__codelineno-45-41" href="#__codelineno-45-41"></a>GET|POST /api/v1/variable-sets/{id}/attachments ; DELETE /api/v1/variable-sets/{id}/attachments/{aid}
+<a id="__codelineno-45-42" name="__codelineno-45-42" href="#__codelineno-45-42"></a>GET /api/v1/environments/{id}/resolved-variables    # merged view + provenance
+<a id="__codelineno-45-43" name="__codelineno-45-43" href="#__codelineno-45-43"></a>
+<a id="__codelineno-45-44" name="__codelineno-45-44" href="#__codelineno-45-44"></a># Hooks (platform)
+<a id="__codelineno-45-45" name="__codelineno-45-45" href="#__codelineno-45-45"></a>GET|POST /api/v1/stacks/{id}/hooks ; PATCH|DELETE /api/v1/stacks/{id}/hooks/{hid}
+<a id="__codelineno-45-46" name="__codelineno-45-46" href="#__codelineno-45-46"></a>GET|POST /api/v1/environments/{id}/hooks ; PATCH|DELETE /api/v1/environments/{id}/hooks/{hid}
+<a id="__codelineno-45-47" name="__codelineno-45-47" href="#__codelineno-45-47"></a>
+<a id="__codelineno-45-48" name="__codelineno-45-48" href="#__codelineno-45-48"></a># Notification targets (outbound Slack/webhook)
+<a id="__codelineno-45-49" name="__codelineno-45-49" href="#__codelineno-45-49"></a>GET|POST /api/v1/stacks/{id}/notifications ; PATCH|DELETE /api/v1/stacks/{id}/notifications/{tid}
+<a id="__codelineno-45-50" name="__codelineno-45-50" href="#__codelineno-45-50"></a>POST /api/v1/stacks/{id}/notifications/{tid}/test
+<a id="__codelineno-45-51" name="__codelineno-45-51" href="#__codelineno-45-51"></a>GET|POST /api/v1/environments/{id}/notifications ; PATCH|DELETE /api/v1/environments/{id}/notifications/{tid}
+<a id="__codelineno-45-52" name="__codelineno-45-52" href="#__codelineno-45-52"></a>POST /api/v1/environments/{id}/notifications/{tid}/test
+<a id="__codelineno-45-53" name="__codelineno-45-53" href="#__codelineno-45-53"></a>
+<a id="__codelineno-45-54" name="__codelineno-45-54" href="#__codelineno-45-54"></a># In-app notifications (§17) — the caller&#39;s own feed
+<a id="__codelineno-45-55" name="__codelineno-45-55" href="#__codelineno-45-55"></a>GET /api/v1/notifications ; POST /api/v1/notifications/read
+<a id="__codelineno-45-56" name="__codelineno-45-56" href="#__codelineno-45-56"></a>DELETE /api/v1/notifications/{nid} ; DELETE /api/v1/notifications     # the latter: clear read ones
+<a id="__codelineno-45-57" name="__codelineno-45-57" href="#__codelineno-45-57"></a>
+<a id="__codelineno-45-58" name="__codelineno-45-58" href="#__codelineno-45-58"></a># Cloud integrations (OIDC)
+<a id="__codelineno-45-59" name="__codelineno-45-59" href="#__codelineno-45-59"></a>GET|PUT|DELETE /api/v1/environments/{id}/cloud-integration   # PUT/DELETE: admin
+<a id="__codelineno-45-60" name="__codelineno-45-60" href="#__codelineno-45-60"></a>POST /api/v1/environments/{id}/cloud-integration/test    # admin; AssumeRole of every plan role
+<a id="__codelineno-45-61" name="__codelineno-45-61" href="#__codelineno-45-61"></a>                                                         #   (default + profiles), 200 {ok, results[]}
+<a id="__codelineno-45-62" name="__codelineno-45-62" href="#__codelineno-45-62"></a>GET  /api/v1/environments/{id}/cloud-integration/aws-setup  # IAM documents (§10.3): providers,
+<a id="__codelineno-45-63" name="__codelineno-45-63" href="#__codelineno-45-63"></a>                                                         #   trust policies, state role templates
+<a id="__codelineno-45-64" name="__codelineno-45-64" href="#__codelineno-45-64"></a>
+<a id="__codelineno-45-65" name="__codelineno-45-65" href="#__codelineno-45-65"></a># Runs
+<a id="__codelineno-45-66" name="__codelineno-45-66" href="#__codelineno-45-66"></a>POST /api/v1/environments/{id}/runs      { type?, with_downstream?, commit_sha?, secret_overrides?,
+<a id="__codelineno-45-67" name="__codelineno-45-67" href="#__codelineno-45-67"></a>                                           targets?, replace? }
+<a id="__codelineno-45-68" name="__codelineno-45-68" href="#__codelineno-45-68"></a>                                         # type: tracked (default) | destroy — 422 otherwise;
+<a id="__codelineno-45-69" name="__codelineno-45-69" href="#__codelineno-45-69"></a>                                         # targets/replace: resource addresses (§3.5), replace
+<a id="__codelineno-45-70" name="__codelineno-45-70" href="#__codelineno-45-70"></a>                                         # tracked only — 422 on an invalid list
+<a id="__codelineno-45-71" name="__codelineno-45-71" href="#__codelineno-45-71"></a>POST /api/v1/environments/{id}/commands  { command, args, commit_sha? }     # §4.3 — 400 outside
+<a id="__codelineno-45-72" name="__codelineno-45-72" href="#__codelineno-45-72"></a>                                         # the allowlists; force-unlock: admin, 409 on managed state
+<a id="__codelineno-45-73" name="__codelineno-45-73" href="#__codelineno-45-73"></a>POST /api/v1/environments/{id}/promote   { from_environment_id }           # §9.7
+<a id="__codelineno-45-74" name="__codelineno-45-74" href="#__codelineno-45-74"></a>GET  /api/v1/environments/{id}/runs ?limit=&amp;before=&amp;view=full|summary
+<a id="__codelineno-45-75" name="__codelineno-45-75" href="#__codelineno-45-75"></a>                                    # newest first (created_at, id); limit 1–500, default 200; a
+<a id="__codelineno-45-76" name="__codelineno-45-76" href="#__codelineno-45-76"></a>                                    # further page: header X-Next-Cursor = the page&#39;s last run id,
+<a id="__codelineno-45-77" name="__codelineno-45-77" href="#__codelineno-45-77"></a>                                    # passed back as before (400 if no run of this env);
+<a id="__codelineno-45-78" name="__codelineno-45-78" href="#__codelineno-45-78"></a>                                    # view=summary omits check_results and variable_provenance
+<a id="__codelineno-45-79" name="__codelineno-45-79" href="#__codelineno-45-79"></a>GET  /api/v1/runs/{id}              # adds run_group (§9.2) and confirmed_via: user | autodeploy |
+<a id="__codelineno-45-80" name="__codelineno-45-80" href="#__codelineno-45-80"></a>                                    # rollout (§21.5); both carry plan_options (§3.5)
+<a id="__codelineno-45-81" name="__codelineno-45-81" href="#__codelineno-45-81"></a>POST /api/v1/runs/{id}/confirm | /discard | /cancel   # cancel of an executing run = a stop
+<a id="__codelineno-45-82" name="__codelineno-45-82" href="#__codelineno-45-82"></a>                                    # request to its worker (§4.1); can_apply if it holds apply creds
+<a id="__codelineno-45-83" name="__codelineno-45-83" href="#__codelineno-45-83"></a>POST /api/v1/runs/{id}/vcs/resync                                          # §18.5
+<a id="__codelineno-45-84" name="__codelineno-45-84" href="#__codelineno-45-84"></a>GET  /api/v1/runs/{id}/logs ?phase=&amp;after_seq=&amp;limit=  # hot or archived tier (§5.2); limit:
+<a id="__codelineno-45-85" name="__codelineno-45-85" href="#__codelineno-45-85"></a>                                                        # at most that many chunks, by (phase, seq)
+<a id="__codelineno-45-86" name="__codelineno-45-86" href="#__codelineno-45-86"></a>GET  /api/v1/runs/{id}/logs/download ?phase=all|&lt;phase&gt; # plain text attachment, streamed (§5.2)
+<a id="__codelineno-45-87" name="__codelineno-45-87" href="#__codelineno-45-87"></a>GET  /api/v1/runs/{id}/plan ; GET /api/v1/runs/{id}/checks
+<a id="__codelineno-45-88" name="__codelineno-45-88" href="#__codelineno-45-88"></a>WS   /api/v1/ws                     sub: run:{id}, environment:{id}, user:{own id}, rollout:{id}
+<a id="__codelineno-45-89" name="__codelineno-45-89" href="#__codelineno-45-89"></a>
+<a id="__codelineno-45-90" name="__codelineno-45-90" href="#__codelineno-45-90"></a># Dependencies
+<a id="__codelineno-45-91" name="__codelineno-45-91" href="#__codelineno-45-91"></a>GET|POST /api/v1/environments/{id}/dependencies          # references with mock_value
+<a id="__codelineno-45-92" name="__codelineno-45-92" href="#__codelineno-45-92"></a>POST /api/v1/stacks/{id}/dependencies/link-by-name       { upstream_stack_id, trigger_policy? }
+<a id="__codelineno-45-93" name="__codelineno-45-93" href="#__codelineno-45-93"></a>DELETE /api/v1/dependencies/{id}
+<a id="__codelineno-45-94" name="__codelineno-45-94" href="#__codelineno-45-94"></a>GET /api/v1/environments/{id}/outputs ; GET /api/v1/graph
+<a id="__codelineno-45-95" name="__codelineno-45-95" href="#__codelineno-45-95"></a>
+<a id="__codelineno-45-96" name="__codelineno-45-96" href="#__codelineno-45-96"></a># Environment clones &amp; rollouts (§21)
+<a id="__codelineno-45-97" name="__codelineno-45-97" href="#__codelineno-45-97"></a>POST /api/v1/spaces/{space_id}/environment-clones
+<a id="__codelineno-45-98" name="__codelineno-45-98" href="#__codelineno-45-98"></a>POST /api/v1/rollouts ; GET /api/v1/rollouts ; GET /api/v1/rollouts/{id}
+<a id="__codelineno-45-99" name="__codelineno-45-99" href="#__codelineno-45-99"></a>POST /api/v1/rollouts/{id}/approve | /retry | /cancel
+<a id="__codelineno-45-100" name="__codelineno-45-100" href="#__codelineno-45-100"></a>
+<a id="__codelineno-45-101" name="__codelineno-45-101" href="#__codelineno-45-101"></a># Plan-review comments (§16)
+<a id="__codelineno-45-102" name="__codelineno-45-102" href="#__codelineno-45-102"></a>GET|POST /api/v1/runs/{id}/comments ; PATCH|DELETE /api/v1/runs/{id}/comments/{cid}
+<a id="__codelineno-45-103" name="__codelineno-45-103" href="#__codelineno-45-103"></a>
+<a id="__codelineno-45-104" name="__codelineno-45-104" href="#__codelineno-45-104"></a># Audit (admin)
+<a id="__codelineno-45-105" name="__codelineno-45-105" href="#__codelineno-45-105"></a>GET /api/v1/audit ; GET /api/v1/audit/export
+<a id="__codelineno-45-106" name="__codelineno-45-106" href="#__codelineno-45-106"></a>
+<a id="__codelineno-45-107" name="__codelineno-45-107" href="#__codelineno-45-107"></a># Users &amp; permissions
+<a id="__codelineno-45-108" name="__codelineno-45-108" href="#__codelineno-45-108"></a>GET   /api/v1/users              # admin
+<a id="__codelineno-45-109" name="__codelineno-45-109" href="#__codelineno-45-109"></a>PATCH /api/v1/users/{id}         # admin: role, allowed_tiers, can_destroy, disabled (audited)
+<a id="__codelineno-45-110" name="__codelineno-45-110" href="#__codelineno-45-110"></a>GET   /api/v1/users/mentionable  # minimal directory (id/email/display_name) for @mention, any auth
+<a id="__codelineno-45-111" name="__codelineno-45-111" href="#__codelineno-45-111"></a>
+<a id="__codelineno-45-112" name="__codelineno-45-112" href="#__codelineno-45-112"></a># Tiers (catalog, §2.4) — listing open; create/update/delete admin
+<a id="__codelineno-45-113" name="__codelineno-45-113" href="#__codelineno-45-113"></a>GET /api/v1/tiers ; POST /api/v1/tiers ; PATCH|DELETE /api/v1/tiers/{id}
+<a id="__codelineno-45-114" name="__codelineno-45-114" href="#__codelineno-45-114"></a>
+<a id="__codelineno-45-115" name="__codelineno-45-115" href="#__codelineno-45-115"></a># Workers &amp; execution queue
+<a id="__codelineno-45-116" name="__codelineno-45-116" href="#__codelineno-45-116"></a>GET|POST /api/v1/worker-pools ; DELETE /api/v1/worker-pools/{id}       # admin
+<a id="__codelineno-45-117" name="__codelineno-45-117" href="#__codelineno-45-117"></a>GET /api/v1/workers
+<a id="__codelineno-45-118" name="__codelineno-45-118" href="#__codelineno-45-118"></a>GET /api/v1/queue          # runs in progress + waiting, with computed blocking reason
+<a id="__codelineno-45-119" name="__codelineno-45-119" href="#__codelineno-45-119"></a>                           # (env_locked|active_run|claim_backoff|apply_affinity_hold|
+<a id="__codelineno-45-120" name="__codelineno-45-120" href="#__codelineno-45-120"></a>                           #  no_compatible_worker) + the run&#39;s claimable_after / claim_attempts
+<a id="__codelineno-45-121" name="__codelineno-45-121" href="#__codelineno-45-121"></a>                           #  (§7.2 claim backoff: `claim_backoff` while claimable_after is ahead)
+<a id="__codelineno-45-122" name="__codelineno-45-122" href="#__codelineno-45-122"></a>POST|GET /api/v1/workers/{id}/diagnostics   # admin: read-only debug bundle (via heartbeat)
+<a id="__codelineno-45-123" name="__codelineno-45-123" href="#__codelineno-45-123"></a>
+<a id="__codelineno-45-124" name="__codelineno-45-124" href="#__codelineno-45-124"></a># Observability
+<a id="__codelineno-45-125" name="__codelineno-45-125" href="#__codelineno-45-125"></a>GET /healthz               # unauthenticated liveness probe
+<a id="__codelineno-45-126" name="__codelineno-45-126" href="#__codelineno-45-126"></a>GET /metrics               # unauthenticated Prometheus scrape (§20.1)
+<a id="__codelineno-45-127" name="__codelineno-45-127" href="#__codelineno-45-127"></a>GET /api/v1/health         # any auth: DB, workers (online + heartbeat), active/queued runs, recent errors
+<a id="__codelineno-45-128" name="__codelineno-45-128" href="#__codelineno-45-128"></a>GET /api/v1/logs           # admin: structured JSON buffer, filters level/logger/event/worker_id/
+<a id="__codelineno-45-129" name="__codelineno-45-129" href="#__codelineno-45-129"></a>                           #   run_id/request_id/q, limit
+<a id="__codelineno-45-130" name="__codelineno-45-130" href="#__codelineno-45-130"></a>
+<a id="__codelineno-45-131" name="__codelineno-45-131" href="#__codelineno-45-131"></a># State
+<a id="__codelineno-45-132" name="__codelineno-45-132" href="#__codelineno-45-132"></a>GET /api/v1/environments/{id}/state/versions
+<a id="__codelineno-45-133" name="__codelineno-45-133" href="#__codelineno-45-133"></a>GET /api/v1/environments/{id}/state/lock                 # the held state lock or null (§11.2):
+<a id="__codelineno-45-134" name="__codelineno-45-134" href="#__codelineno-45-134"></a>                                                         #   lock_id, run_id (holder run), locked_at,
+<a id="__codelineno-45-135" name="__codelineno-45-135" href="#__codelineno-45-135"></a>                                                         #   operation/who/version/created/info from
+<a id="__codelineno-45-136" name="__codelineno-45-136" href="#__codelineno-45-136"></a>                                                         #   tofu&#39;s lock info; membership-gated read
+<a id="__codelineno-45-137" name="__codelineno-45-137" href="#__codelineno-45-137"></a>POST /api/v1/environments/{id}/state/import-session      # admin, audited (§11.4)
+<a id="__codelineno-45-138" name="__codelineno-45-138" href="#__codelineno-45-138"></a>DELETE /api/v1/environments/{id}/state/lock              # force-unlock (admin, audited)
+<a id="__codelineno-45-139" name="__codelineno-45-139" href="#__codelineno-45-139"></a>
+<a id="__codelineno-45-140" name="__codelineno-45-140" href="#__codelineno-45-140"></a># Webhooks
+<a id="__codelineno-45-141" name="__codelineno-45-141" href="#__codelineno-45-141"></a>POST /api/v1/webhooks/github                             # HMAC + X-GitHub-Delivery anti-replay (§13)
+<a id="__codelineno-45-142" name="__codelineno-45-142" href="#__codelineno-45-142"></a>
+<a id="__codelineno-45-143" name="__codelineno-45-143" href="#__codelineno-45-143"></a># Worker API (agents — detail §7)
+<a id="__codelineno-45-144" name="__codelineno-45-144" href="#__codelineno-45-144"></a>POST /worker/v1/register | /heartbeat | /jobs/claim
+<a id="__codelineno-45-145" name="__codelineno-45-145" href="#__codelineno-45-145"></a>POST /worker/v1/jobs/{id}/events | /jobs/{id}/logs
+<a id="__codelineno-45-146" name="__codelineno-45-146" href="#__codelineno-45-146"></a>PUT  /worker/v1/jobs/{id}/artifacts/{name}               # plan.tfplan (saved plan) | plan.json | outputs.json
+<a id="__codelineno-45-147" name="__codelineno-45-147" href="#__codelineno-45-147"></a>GET  /worker/v1/jobs/{id}/artifacts/plan.tfplan          # the apply job&#39;s saved plan (§7.3)
+<a id="__codelineno-45-148" name="__codelineno-45-148" href="#__codelineno-45-148"></a>POST /worker/v1/commands/{id}/result        # result of a downstream command (diagnostics…)
+<a id="__codelineno-45-149" name="__codelineno-45-149" href="#__codelineno-45-149"></a>
+<a id="__codelineno-45-150" name="__codelineno-45-150" href="#__codelineno-45-150"></a># State backend HTTP (Terraform — detail §11)
+<a id="__codelineno-45-151" name="__codelineno-45-151" href="#__codelineno-45-151"></a>GET|POST /state/v1/{env_id} ; LOCK|UNLOCK /state/v1/{env_id}/lock
 </code></pre></div>
 <p>Specified but <strong>not served yet</strong>: <code>GET /api/v1/run-groups/{id}</code> (§9.4).</p>
 <hr />
@@ -6203,34 +6274,34 @@ rotation, single revocable bootstrap credential per source.</p>
 Vault, AWS Secrets Manager, GCP Secret Manager, 1Password Service Accounts, Doppler, Infisical)
 plug into the same interface.</p>
 <p><strong>New table <code>secret_sources</code></strong> (scoped per space, §3.0):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-45-1" name="__codelineno-45-1" href="#__codelineno-45-1"></a><span class="k">CREATE</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">secret_sources</span><span class="w"> </span><span class="p">(</span>
-<a id="__codelineno-45-2" name="__codelineno-45-2" href="#__codelineno-45-2"></a><span class="w">    </span><span class="n">id</span><span class="w">                        </span><span class="n">uuid</span><span class="w"> </span><span class="k">PRIMARY</span><span class="w"> </span><span class="k">KEY</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="n">uuidv7</span><span class="p">(),</span>
-<a id="__codelineno-45-3" name="__codelineno-45-3" href="#__codelineno-45-3"></a><span class="w">    </span><span class="n">space_id</span><span class="w">                  </span><span class="n">uuid</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">REFERENCES</span><span class="w"> </span><span class="n">spaces</span><span class="p">(</span><span class="n">id</span><span class="p">)</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="k">DELETE</span><span class="w"> </span><span class="k">CASCADE</span><span class="p">,</span>
-<a id="__codelineno-45-4" name="__codelineno-45-4" href="#__codelineno-45-4"></a><span class="w">    </span><span class="n">name</span><span class="w">                      </span><span class="nb">text</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span>
-<a id="__codelineno-45-5" name="__codelineno-45-5" href="#__codelineno-45-5"></a><span class="w">    </span><span class="n">provider</span><span class="w">                  </span><span class="n">secret_provider</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span><span class="w">   </span><span class="c1">-- enum: proton_pass (the only one implemented; vault | aws_secrets_manager | ... to come)</span>
-<a id="__codelineno-45-6" name="__codelineno-45-6" href="#__codelineno-45-6"></a><span class="w">    </span><span class="n">config</span><span class="w">                    </span><span class="n">jsonb</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="s1">&#39;{}&#39;</span><span class="p">,</span><span class="c1">-- non-sensitive: e.g. proton {server,vault_scope}; vault {address,mount,auth}</span>
-<a id="__codelineno-45-7" name="__codelineno-45-7" href="#__codelineno-45-7"></a><span class="w">    </span><span class="n">bootstrap_secret_encrypted</span><span class="w"> </span><span class="n">bytea</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span><span class="w">            </span><span class="c1">-- AES-256-GCM, write-only: Proton PAT / AI Access Token, Vault token, ...</span>
-<a id="__codelineno-45-8" name="__codelineno-45-8" href="#__codelineno-45-8"></a><span class="w">    </span><span class="n">created_by_user_id</span><span class="w">        </span><span class="n">uuid</span><span class="w"> </span><span class="k">REFERENCES</span><span class="w"> </span><span class="n">users</span><span class="p">(</span><span class="n">id</span><span class="p">),</span>
-<a id="__codelineno-45-9" name="__codelineno-45-9" href="#__codelineno-45-9"></a><span class="w">    </span><span class="n">created_at</span><span class="w">                </span><span class="n">timestamptz</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="n">now</span><span class="p">(),</span>
-<a id="__codelineno-45-10" name="__codelineno-45-10" href="#__codelineno-45-10"></a><span class="w">    </span><span class="n">updated_at</span><span class="w">                </span><span class="n">timestamptz</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="n">now</span><span class="p">(),</span>
-<a id="__codelineno-45-11" name="__codelineno-45-11" href="#__codelineno-45-11"></a><span class="w">    </span><span class="k">UNIQUE</span><span class="w"> </span><span class="p">(</span><span class="n">space_id</span><span class="p">,</span><span class="w"> </span><span class="n">name</span><span class="p">)</span>
-<a id="__codelineno-45-12" name="__codelineno-45-12" href="#__codelineno-45-12"></a><span class="p">);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a><span class="k">CREATE</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">secret_sources</span><span class="w"> </span><span class="p">(</span>
+<a id="__codelineno-46-2" name="__codelineno-46-2" href="#__codelineno-46-2"></a><span class="w">    </span><span class="n">id</span><span class="w">                        </span><span class="n">uuid</span><span class="w"> </span><span class="k">PRIMARY</span><span class="w"> </span><span class="k">KEY</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="n">uuidv7</span><span class="p">(),</span>
+<a id="__codelineno-46-3" name="__codelineno-46-3" href="#__codelineno-46-3"></a><span class="w">    </span><span class="n">space_id</span><span class="w">                  </span><span class="n">uuid</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">REFERENCES</span><span class="w"> </span><span class="n">spaces</span><span class="p">(</span><span class="n">id</span><span class="p">)</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="k">DELETE</span><span class="w"> </span><span class="k">CASCADE</span><span class="p">,</span>
+<a id="__codelineno-46-4" name="__codelineno-46-4" href="#__codelineno-46-4"></a><span class="w">    </span><span class="n">name</span><span class="w">                      </span><span class="nb">text</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span>
+<a id="__codelineno-46-5" name="__codelineno-46-5" href="#__codelineno-46-5"></a><span class="w">    </span><span class="n">provider</span><span class="w">                  </span><span class="n">secret_provider</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span><span class="w">   </span><span class="c1">-- enum: proton_pass (the only one implemented; vault | aws_secrets_manager | ... to come)</span>
+<a id="__codelineno-46-6" name="__codelineno-46-6" href="#__codelineno-46-6"></a><span class="w">    </span><span class="n">config</span><span class="w">                    </span><span class="n">jsonb</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="s1">&#39;{}&#39;</span><span class="p">,</span><span class="c1">-- non-sensitive: e.g. proton {server,vault_scope}; vault {address,mount,auth}</span>
+<a id="__codelineno-46-7" name="__codelineno-46-7" href="#__codelineno-46-7"></a><span class="w">    </span><span class="n">bootstrap_secret_encrypted</span><span class="w"> </span><span class="n">bytea</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span><span class="w">            </span><span class="c1">-- AES-256-GCM, write-only: Proton PAT / AI Access Token, Vault token, ...</span>
+<a id="__codelineno-46-8" name="__codelineno-46-8" href="#__codelineno-46-8"></a><span class="w">    </span><span class="n">created_by_user_id</span><span class="w">        </span><span class="n">uuid</span><span class="w"> </span><span class="k">REFERENCES</span><span class="w"> </span><span class="n">users</span><span class="p">(</span><span class="n">id</span><span class="p">),</span>
+<a id="__codelineno-46-9" name="__codelineno-46-9" href="#__codelineno-46-9"></a><span class="w">    </span><span class="n">created_at</span><span class="w">                </span><span class="n">timestamptz</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="n">now</span><span class="p">(),</span>
+<a id="__codelineno-46-10" name="__codelineno-46-10" href="#__codelineno-46-10"></a><span class="w">    </span><span class="n">updated_at</span><span class="w">                </span><span class="n">timestamptz</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="n">now</span><span class="p">(),</span>
+<a id="__codelineno-46-11" name="__codelineno-46-11" href="#__codelineno-46-11"></a><span class="w">    </span><span class="k">UNIQUE</span><span class="w"> </span><span class="p">(</span><span class="n">space_id</span><span class="p">,</span><span class="w"> </span><span class="n">name</span><span class="p">)</span>
+<a id="__codelineno-46-12" name="__codelineno-46-12" href="#__codelineno-46-12"></a><span class="p">);</span>
 </code></pre></div>
 <p><code>bootstrap_secret_encrypted</code> follows the §1 encryption-at-rest rule and is <strong>never returned</strong> by
 the API (write-only, like <code>stacks.webhook_secret_encrypted</code>).</p>
 <p><strong>Variable extension</strong> (<code>variables</code>, §3.3) — a third value source alongside <code>value</code> /
 <code>value_encrypted</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">variables</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">secret_source_id</span><span class="w">          </span><span class="n">uuid</span><span class="w"> </span><span class="k">REFERENCES</span><span class="w"> </span><span class="n">secret_sources</span><span class="p">(</span><span class="n">id</span><span class="p">)</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="k">DELETE</span><span class="w"> </span><span class="k">RESTRICT</span><span class="p">;</span>
-<a id="__codelineno-46-2" name="__codelineno-46-2" href="#__codelineno-46-2"></a><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">variables</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">secret_ref</span><span class="w">                </span><span class="nb">text</span><span class="p">;</span><span class="w">   </span><span class="c1">-- provider locator, e.g. Proton &quot;pass://vault/item/field&quot;</span>
-<a id="__codelineno-46-3" name="__codelineno-46-3" href="#__codelineno-46-3"></a><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">variables</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">secret_fallback_mode</span><span class="w">      </span><span class="n">secret_fallback</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="s1">&#39;error&#39;</span><span class="p">;</span><span class="w">  </span><span class="c1">-- error | static | break_glass</span>
-<a id="__codelineno-46-4" name="__codelineno-46-4" href="#__codelineno-46-4"></a><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">variables</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">secret_fallback_encrypted</span><span class="w"> </span><span class="n">bytea</span><span class="p">;</span><span class="w">  </span><span class="c1">-- AES-256-GCM, only for mode=static</span>
-<a id="__codelineno-46-5" name="__codelineno-46-5" href="#__codelineno-46-5"></a><span class="c1">-- exactly one value source; a referenced variable is implicitly sensitive</span>
-<a id="__codelineno-46-6" name="__codelineno-46-6" href="#__codelineno-46-6"></a><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">variables</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">CONSTRAINT</span><span class="w"> </span><span class="n">variables_one_value_source</span><span class="w"> </span><span class="k">CHECK</span><span class="w"> </span><span class="p">(</span>
-<a id="__codelineno-46-7" name="__codelineno-46-7" href="#__codelineno-46-7"></a><span class="w">    </span><span class="p">(</span><span class="n">value</span><span class="w"> </span><span class="k">IS</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">)::</span><span class="nb">int</span>
-<a id="__codelineno-46-8" name="__codelineno-46-8" href="#__codelineno-46-8"></a><span class="w">  </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">value_encrypted</span><span class="w"> </span><span class="k">IS</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">)::</span><span class="nb">int</span>
-<a id="__codelineno-46-9" name="__codelineno-46-9" href="#__codelineno-46-9"></a><span class="w">  </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">secret_source_id</span><span class="w"> </span><span class="k">IS</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">)::</span><span class="nb">int</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
-<a id="__codelineno-46-10" name="__codelineno-46-10" href="#__codelineno-46-10"></a><span class="p">);</span>
-<a id="__codelineno-46-11" name="__codelineno-46-11" href="#__codelineno-46-11"></a><span class="c1">-- ON DELETE RESTRICT: a source in use can&#39;t be dropped out from under live variables.</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-47-1" name="__codelineno-47-1" href="#__codelineno-47-1"></a><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">variables</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">secret_source_id</span><span class="w">          </span><span class="n">uuid</span><span class="w"> </span><span class="k">REFERENCES</span><span class="w"> </span><span class="n">secret_sources</span><span class="p">(</span><span class="n">id</span><span class="p">)</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="k">DELETE</span><span class="w"> </span><span class="k">RESTRICT</span><span class="p">;</span>
+<a id="__codelineno-47-2" name="__codelineno-47-2" href="#__codelineno-47-2"></a><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">variables</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">secret_ref</span><span class="w">                </span><span class="nb">text</span><span class="p">;</span><span class="w">   </span><span class="c1">-- provider locator, e.g. Proton &quot;pass://vault/item/field&quot;</span>
+<a id="__codelineno-47-3" name="__codelineno-47-3" href="#__codelineno-47-3"></a><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">variables</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">secret_fallback_mode</span><span class="w">      </span><span class="n">secret_fallback</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="s1">&#39;error&#39;</span><span class="p">;</span><span class="w">  </span><span class="c1">-- error | static | break_glass</span>
+<a id="__codelineno-47-4" name="__codelineno-47-4" href="#__codelineno-47-4"></a><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">variables</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">secret_fallback_encrypted</span><span class="w"> </span><span class="n">bytea</span><span class="p">;</span><span class="w">  </span><span class="c1">-- AES-256-GCM, only for mode=static</span>
+<a id="__codelineno-47-5" name="__codelineno-47-5" href="#__codelineno-47-5"></a><span class="c1">-- exactly one value source; a referenced variable is implicitly sensitive</span>
+<a id="__codelineno-47-6" name="__codelineno-47-6" href="#__codelineno-47-6"></a><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">variables</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">CONSTRAINT</span><span class="w"> </span><span class="n">variables_one_value_source</span><span class="w"> </span><span class="k">CHECK</span><span class="w"> </span><span class="p">(</span>
+<a id="__codelineno-47-7" name="__codelineno-47-7" href="#__codelineno-47-7"></a><span class="w">    </span><span class="p">(</span><span class="n">value</span><span class="w"> </span><span class="k">IS</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">)::</span><span class="nb">int</span>
+<a id="__codelineno-47-8" name="__codelineno-47-8" href="#__codelineno-47-8"></a><span class="w">  </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">value_encrypted</span><span class="w"> </span><span class="k">IS</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">)::</span><span class="nb">int</span>
+<a id="__codelineno-47-9" name="__codelineno-47-9" href="#__codelineno-47-9"></a><span class="w">  </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">secret_source_id</span><span class="w"> </span><span class="k">IS</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">)::</span><span class="nb">int</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<a id="__codelineno-47-10" name="__codelineno-47-10" href="#__codelineno-47-10"></a><span class="p">);</span>
+<a id="__codelineno-47-11" name="__codelineno-47-11" href="#__codelineno-47-11"></a><span class="c1">-- ON DELETE RESTRICT: a source in use can&#39;t be dropped out from under live variables.</span>
 </code></pre></div>
 <p>A variable with <code>secret_source_id</code> is treated as <code>sensitive=true</code> regardless of the flag.</p>
 <p><strong>A reference stays in its space.</strong> <code>secret_source_id</code> must name a source of the variable's own
@@ -6276,8 +6347,8 @@ compatibly.</p>
 <p>When a source is down and the operator must ship anyway, the run <strong>trigger</strong> accepts an inline
 override, used for that run only: it is sealed AES-256-GCM on the run
 (<code>runs.secret_overrides_encrypted</code>, never returned) and read back at its claims:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-47-1" name="__codelineno-47-1" href="#__codelineno-47-1"></a>POST /api/v1/environments/{id}/runs
-<a id="__codelineno-47-2" name="__codelineno-47-2" href="#__codelineno-47-2"></a>  { ..., &quot;secret_overrides&quot;: { &quot;&lt;variable_name&gt;&quot;: &quot;&lt;value&gt;&quot; } }
+<div class="highlight"><pre><span></span><code><a id="__codelineno-48-1" name="__codelineno-48-1" href="#__codelineno-48-1"></a>POST /api/v1/environments/{id}/runs
+<a id="__codelineno-48-2" name="__codelineno-48-2" href="#__codelineno-48-2"></a>  { ..., &quot;secret_overrides&quot;: { &quot;&lt;variable_name&gt;&quot;: &quot;&lt;value&gt;&quot; } }
 </code></pre></div>
 <ul>
 <li><strong>Permission</strong>: supplying an override is an apply-affecting bypass → requires
@@ -6298,20 +6369,20 @@ override, used for that run only: it is sealed AES-256-GCM on the run
 <h3 id="155-apply-gate-mirrors-93">15.5 Apply gate (mirrors §9.3)<a class="headerlink" href="#155-apply-gate-mirrors-93" title="Permanent link">&para;</a></h3>
 <p>A value produced by any fallback is <strong>not the real secret</strong> (it may be stale or operator-chosen), so
 it must not reach prod silently:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-48-1" name="__codelineno-48-1" href="#__codelineno-48-1"></a><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">runs</span><span class="w">         </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">used_secret_fallback</span><span class="w"> </span><span class="n">bool</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="k">false</span><span class="p">;</span>
-<a id="__codelineno-48-2" name="__codelineno-48-2" href="#__codelineno-48-2"></a><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">environments</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">allow_fallback_apply</span><span class="w"> </span><span class="n">bool</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="k">false</span><span class="p">;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-49-1" name="__codelineno-49-1" href="#__codelineno-49-1"></a><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">runs</span><span class="w">         </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">used_secret_fallback</span><span class="w"> </span><span class="n">bool</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="k">false</span><span class="p">;</span>
+<a id="__codelineno-49-2" name="__codelineno-49-2" href="#__codelineno-49-2"></a><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">environments</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">allow_fallback_apply</span><span class="w"> </span><span class="n">bool</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="k">false</span><span class="p">;</span>
 </code></pre></div>
 <p><code>confirm_run()</code> enforces, in the same place as the mock gate:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-49-1" name="__codelineno-49-1" href="#__codelineno-49-1"></a><span class="k">if</span> <span class="n">run</span><span class="o">.</span><span class="n">used_secret_fallback</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">env</span><span class="o">.</span><span class="n">allow_fallback_apply</span><span class="p">:</span>
-<a id="__codelineno-49-2" name="__codelineno-49-2" href="#__codelineno-49-2"></a>    <span class="k">raise</span> <span class="n">ProblemException</span><span class="p">(</span><span class="mi">409</span><span class="p">,</span> <span class="s2">&quot;Apply disabled&quot;</span><span class="p">,</span>
-<a id="__codelineno-49-3" name="__codelineno-49-3" href="#__codelineno-49-3"></a>        <span class="s2">&quot;This run resolved a secret via fallback (allow_fallback_apply is off).&quot;</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-50-1" name="__codelineno-50-1" href="#__codelineno-50-1"></a><span class="k">if</span> <span class="n">run</span><span class="o">.</span><span class="n">used_secret_fallback</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">env</span><span class="o">.</span><span class="n">allow_fallback_apply</span><span class="p">:</span>
+<a id="__codelineno-50-2" name="__codelineno-50-2" href="#__codelineno-50-2"></a>    <span class="k">raise</span> <span class="n">ProblemException</span><span class="p">(</span><span class="mi">409</span><span class="p">,</span> <span class="s2">&quot;Apply disabled&quot;</span><span class="p">,</span>
+<a id="__codelineno-50-3" name="__codelineno-50-3" href="#__codelineno-50-3"></a>        <span class="s2">&quot;This run resolved a secret via fallback (allow_fallback_apply is off).&quot;</span><span class="p">)</span>
 </code></pre></div>
 <p>The UI shows a provenance badge on any value sourced from a fallback (DESIGN — same treatment as the
 mock badge). Plan of a <code>used_secret_fallback</code> run is always allowed; only apply is gated.</p>
 <h3 id="156-audit-taxonomy-additions-extends-62">15.6 Audit taxonomy additions (extends §6.2)<a class="headerlink" href="#156-audit-taxonomy-additions-extends-62" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-50-1" name="__codelineno-50-1" href="#__codelineno-50-1"></a>secret_source.created / secret_source.updated / secret_source.deleted / secret_source.token_rotated
-<a id="__codelineno-50-2" name="__codelineno-50-2" href="#__codelineno-50-2"></a>secret.fallback_used          -- static fallback consumed (provider was down)
-<a id="__codelineno-50-3" name="__codelineno-50-3" href="#__codelineno-50-3"></a>secret.fallback_overridden    -- operator supplied a break-glass value
+<div class="highlight"><pre><span></span><code><a id="__codelineno-51-1" name="__codelineno-51-1" href="#__codelineno-51-1"></a>secret_source.created / secret_source.updated / secret_source.deleted / secret_source.token_rotated
+<a id="__codelineno-51-2" name="__codelineno-51-2" href="#__codelineno-51-2"></a>secret.fallback_used          -- static fallback consumed (provider was down)
+<a id="__codelineno-51-3" name="__codelineno-51-3" href="#__codelineno-51-3"></a>secret.fallback_overridden    -- operator supplied a break-glass value
 </code></pre></div>
 <p>A run failed because a reference could not resolve and no fallback applied is audited as
 <code>run.apply_failed</code> with context <code>reason: secret</code> (§6.2), not by a dedicated <code>secret.*</code> action.</p>
@@ -6349,29 +6420,29 @@ existing substrate — immutable run logs (the anchor target), <code>LISTEN/NOTI
 the approval gate (§4). No run-state change; <code>transition()</code> is untouched.</p>
 </blockquote>
 <h3 id="161-model">16.1 Model<a class="headerlink" href="#161-model" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-51-1" name="__codelineno-51-1" href="#__codelineno-51-1"></a><span class="k">CREATE</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">run_comments</span><span class="w"> </span><span class="p">(</span>
-<a id="__codelineno-51-2" name="__codelineno-51-2" href="#__codelineno-51-2"></a><span class="w">    </span><span class="n">id</span><span class="w">                  </span><span class="n">uuid</span><span class="w"> </span><span class="k">PRIMARY</span><span class="w"> </span><span class="k">KEY</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="n">uuidv7</span><span class="p">(),</span>
-<a id="__codelineno-51-3" name="__codelineno-51-3" href="#__codelineno-51-3"></a><span class="w">    </span><span class="n">run_id</span><span class="w">              </span><span class="n">uuid</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">REFERENCES</span><span class="w"> </span><span class="n">runs</span><span class="p">(</span><span class="n">id</span><span class="p">)</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="k">DELETE</span><span class="w"> </span><span class="k">CASCADE</span><span class="p">,</span>
-<a id="__codelineno-51-4" name="__codelineno-51-4" href="#__codelineno-51-4"></a><span class="w">    </span><span class="n">parent_id</span><span class="w">           </span><span class="n">uuid</span><span class="w"> </span><span class="k">REFERENCES</span><span class="w"> </span><span class="n">run_comments</span><span class="p">(</span><span class="n">id</span><span class="p">)</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="k">DELETE</span><span class="w"> </span><span class="k">CASCADE</span><span class="p">,</span><span class="w">  </span><span class="c1">-- thread reply</span>
-<a id="__codelineno-51-5" name="__codelineno-51-5" href="#__codelineno-51-5"></a><span class="w">    </span><span class="n">author_user_id</span><span class="w">      </span><span class="n">uuid</span><span class="w"> </span><span class="k">REFERENCES</span><span class="w"> </span><span class="n">users</span><span class="p">(</span><span class="n">id</span><span class="p">),</span>
-<a id="__codelineno-51-6" name="__codelineno-51-6" href="#__codelineno-51-6"></a><span class="w">    </span><span class="n">author_email</span><span class="w">        </span><span class="nb">text</span><span class="p">,</span><span class="w">            </span><span class="c1">-- denormalized, readable if the user is later removed</span>
-<a id="__codelineno-51-7" name="__codelineno-51-7" href="#__codelineno-51-7"></a><span class="w">    </span><span class="n">body</span><span class="w">                </span><span class="nb">text</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span>
-<a id="__codelineno-51-8" name="__codelineno-51-8" href="#__codelineno-51-8"></a><span class="w">    </span><span class="n">anchor</span><span class="w">              </span><span class="n">jsonb</span><span class="p">,</span><span class="w">           </span><span class="c1">-- NULL = general comment; else a polymorphic anchor (§16.2)</span>
-<a id="__codelineno-51-9" name="__codelineno-51-9" href="#__codelineno-51-9"></a><span class="w">    </span><span class="n">resolved_at</span><span class="w">         </span><span class="n">timestamptz</span><span class="p">,</span>
-<a id="__codelineno-51-10" name="__codelineno-51-10" href="#__codelineno-51-10"></a><span class="w">    </span><span class="n">resolved_by_user_id</span><span class="w"> </span><span class="n">uuid</span><span class="w"> </span><span class="k">REFERENCES</span><span class="w"> </span><span class="n">users</span><span class="p">(</span><span class="n">id</span><span class="p">),</span>
-<a id="__codelineno-51-11" name="__codelineno-51-11" href="#__codelineno-51-11"></a><span class="w">    </span><span class="n">created_at</span><span class="w">          </span><span class="n">timestamptz</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="n">now</span><span class="p">(),</span>
-<a id="__codelineno-51-12" name="__codelineno-51-12" href="#__codelineno-51-12"></a><span class="w">    </span><span class="n">edited_at</span><span class="w">           </span><span class="n">timestamptz</span>
-<a id="__codelineno-51-13" name="__codelineno-51-13" href="#__codelineno-51-13"></a><span class="p">);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-52-1" name="__codelineno-52-1" href="#__codelineno-52-1"></a><span class="k">CREATE</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">run_comments</span><span class="w"> </span><span class="p">(</span>
+<a id="__codelineno-52-2" name="__codelineno-52-2" href="#__codelineno-52-2"></a><span class="w">    </span><span class="n">id</span><span class="w">                  </span><span class="n">uuid</span><span class="w"> </span><span class="k">PRIMARY</span><span class="w"> </span><span class="k">KEY</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="n">uuidv7</span><span class="p">(),</span>
+<a id="__codelineno-52-3" name="__codelineno-52-3" href="#__codelineno-52-3"></a><span class="w">    </span><span class="n">run_id</span><span class="w">              </span><span class="n">uuid</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">REFERENCES</span><span class="w"> </span><span class="n">runs</span><span class="p">(</span><span class="n">id</span><span class="p">)</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="k">DELETE</span><span class="w"> </span><span class="k">CASCADE</span><span class="p">,</span>
+<a id="__codelineno-52-4" name="__codelineno-52-4" href="#__codelineno-52-4"></a><span class="w">    </span><span class="n">parent_id</span><span class="w">           </span><span class="n">uuid</span><span class="w"> </span><span class="k">REFERENCES</span><span class="w"> </span><span class="n">run_comments</span><span class="p">(</span><span class="n">id</span><span class="p">)</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="k">DELETE</span><span class="w"> </span><span class="k">CASCADE</span><span class="p">,</span><span class="w">  </span><span class="c1">-- thread reply</span>
+<a id="__codelineno-52-5" name="__codelineno-52-5" href="#__codelineno-52-5"></a><span class="w">    </span><span class="n">author_user_id</span><span class="w">      </span><span class="n">uuid</span><span class="w"> </span><span class="k">REFERENCES</span><span class="w"> </span><span class="n">users</span><span class="p">(</span><span class="n">id</span><span class="p">),</span>
+<a id="__codelineno-52-6" name="__codelineno-52-6" href="#__codelineno-52-6"></a><span class="w">    </span><span class="n">author_email</span><span class="w">        </span><span class="nb">text</span><span class="p">,</span><span class="w">            </span><span class="c1">-- denormalized, readable if the user is later removed</span>
+<a id="__codelineno-52-7" name="__codelineno-52-7" href="#__codelineno-52-7"></a><span class="w">    </span><span class="n">body</span><span class="w">                </span><span class="nb">text</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span>
+<a id="__codelineno-52-8" name="__codelineno-52-8" href="#__codelineno-52-8"></a><span class="w">    </span><span class="n">anchor</span><span class="w">              </span><span class="n">jsonb</span><span class="p">,</span><span class="w">           </span><span class="c1">-- NULL = general comment; else a polymorphic anchor (§16.2)</span>
+<a id="__codelineno-52-9" name="__codelineno-52-9" href="#__codelineno-52-9"></a><span class="w">    </span><span class="n">resolved_at</span><span class="w">         </span><span class="n">timestamptz</span><span class="p">,</span>
+<a id="__codelineno-52-10" name="__codelineno-52-10" href="#__codelineno-52-10"></a><span class="w">    </span><span class="n">resolved_by_user_id</span><span class="w"> </span><span class="n">uuid</span><span class="w"> </span><span class="k">REFERENCES</span><span class="w"> </span><span class="n">users</span><span class="p">(</span><span class="n">id</span><span class="p">),</span>
+<a id="__codelineno-52-11" name="__codelineno-52-11" href="#__codelineno-52-11"></a><span class="w">    </span><span class="n">created_at</span><span class="w">          </span><span class="n">timestamptz</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="n">now</span><span class="p">(),</span>
+<a id="__codelineno-52-12" name="__codelineno-52-12" href="#__codelineno-52-12"></a><span class="w">    </span><span class="n">edited_at</span><span class="w">           </span><span class="n">timestamptz</span>
+<a id="__codelineno-52-13" name="__codelineno-52-13" href="#__codelineno-52-13"></a><span class="p">);</span>
 </code></pre></div>
 <p>Comments are <strong>per run</strong> — each plan is a distinct artifact, so a new run starts a fresh discussion.</p>
 <h3 id="162-anchors-polymorphic">16.2 Anchors (polymorphic)<a class="headerlink" href="#162-anchors-polymorphic" title="Permanent link">&para;</a></h3>
 <p>An anchor pins a comment to a part of the plan. Two kinds (a comment with no anchor is a general
 thread):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-52-1" name="__codelineno-52-1" href="#__codelineno-52-1"></a>// v1 — a range of plan log lines (the rendered, already-masked plan output)
-<a id="__codelineno-52-2" name="__codelineno-52-2" href="#__codelineno-52-2"></a>{ &quot;kind&quot;: &quot;plan_line&quot;, &quot;phase&quot;: &quot;planning&quot;, &quot;seq&quot;: 3, &quot;line_start&quot;: 12, &quot;line_end&quot;: 14,
-<a id="__codelineno-52-3" name="__codelineno-52-3" href="#__codelineno-52-3"></a>  &quot;snippet&quot;: &quot;~ aws_s3_bucket.logs&quot; }
-<a id="__codelineno-52-4" name="__codelineno-52-4" href="#__codelineno-52-4"></a>// v2 — a Terraform resource address (from the structured plan.json)
-<a id="__codelineno-52-5" name="__codelineno-52-5" href="#__codelineno-52-5"></a>{ &quot;kind&quot;: &quot;resource&quot;, &quot;address&quot;: &quot;aws_s3_bucket.logs&quot;, &quot;action&quot;: &quot;update&quot; }
+<div class="highlight"><pre><span></span><code><a id="__codelineno-53-1" name="__codelineno-53-1" href="#__codelineno-53-1"></a>// v1 — a range of plan log lines (the rendered, already-masked plan output)
+<a id="__codelineno-53-2" name="__codelineno-53-2" href="#__codelineno-53-2"></a>{ &quot;kind&quot;: &quot;plan_line&quot;, &quot;phase&quot;: &quot;planning&quot;, &quot;seq&quot;: 3, &quot;line_start&quot;: 12, &quot;line_end&quot;: 14,
+<a id="__codelineno-53-3" name="__codelineno-53-3" href="#__codelineno-53-3"></a>  &quot;snippet&quot;: &quot;~ aws_s3_bucket.logs&quot; }
+<a id="__codelineno-53-4" name="__codelineno-53-4" href="#__codelineno-53-4"></a>// v2 — a Terraform resource address (from the structured plan.json)
+<a id="__codelineno-53-5" name="__codelineno-53-5" href="#__codelineno-53-5"></a>{ &quot;kind&quot;: &quot;resource&quot;, &quot;address&quot;: &quot;aws_s3_bucket.logs&quot;, &quot;action&quot;: &quot;update&quot; }
 </code></pre></div>
 <p>The <code>plan_line</code> anchor targets <code>run_logs</code> (<code>(run_id, phase, seq)</code> is immutable and idempotent, §5.2),
 so the anchor is stable for the life of the run. The <code>snippet</code> is copied from the <strong>masked</strong> log line
@@ -6746,22 +6817,22 @@ labels and variable sets); no synchronisation of an environment matrix over time
   passes the rollout gate (§21.5). Anything else pauses the member for an ordinary human confirmation.</li>
 </ul>
 <h3 id="212-declaring-environment-clone">21.2 Declaring: environment clone<a class="headerlink" href="#212-declaring-environment-clone" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-53-1" name="__codelineno-53-1" href="#__codelineno-53-1"></a>POST /api/v1/spaces/{space_id}/environment-clones
-<a id="__codelineno-53-2" name="__codelineno-53-2" href="#__codelineno-53-2"></a>{
-<a id="__codelineno-53-3" name="__codelineno-53-3" href="#__codelineno-53-3"></a>  &quot;reference_name&quot;: &quot;prod&quot;,              # the env each target stack already has
-<a id="__codelineno-53-4" name="__codelineno-53-4" href="#__codelineno-53-4"></a>  &quot;name&quot;: &quot;prod-euw3&quot;,                   # the new env, same name in every stack
-<a id="__codelineno-53-5" name="__codelineno-53-5" href="#__codelineno-53-5"></a>  &quot;stack_ids&quot;: [...]?,                   # default: every stack of the space with a `reference_name` env
-<a id="__codelineno-53-6" name="__codelineno-53-6" href="#__codelineno-53-6"></a>  &quot;overrides&quot;: {                         # optional; applied on top of the reference&#39;s settings.
-<a id="__codelineno-53-7" name="__codelineno-53-7" href="#__codelineno-53-7"></a>                                         # Each key may be omitted, never `null` (→ 422)
-<a id="__codelineno-53-8" name="__codelineno-53-8" href="#__codelineno-53-8"></a>    &quot;tier&quot;?, &quot;branch&quot;?, &quot;labels&quot;?,       # labels: merged onto the reference&#39;s (override wins per key);
-<a id="__codelineno-53-9" name="__codelineno-53-9" href="#__codelineno-53-9"></a>                                         # they also route the env&#39;s runs to workers (§7.2, §9.5 C)
-<a id="__codelineno-53-10" name="__codelineno-53-10" href="#__codelineno-53-10"></a>    &quot;autodeploy&quot;?, &quot;protected&quot;?, &quot;require_second_pair_of_eyes&quot;?, &quot;drift_check_enabled&quot;?
-<a id="__codelineno-53-11" name="__codelineno-53-11" href="#__codelineno-53-11"></a>  },
-<a id="__codelineno-53-12" name="__codelineno-53-12" href="#__codelineno-53-12"></a>  &quot;copy_cloud_integration&quot;: false,       # true requires the instance admin role (§10)
-<a id="__codelineno-53-13" name="__codelineno-53-13" href="#__codelineno-53-13"></a>  &quot;dry_run&quot;: false                       # true: validate and compute everything, then roll back —
-<a id="__codelineno-53-14" name="__codelineno-53-14" href="#__codelineno-53-14"></a>                                         # the response is the preview (DESIGN §5.11); no row and
-<a id="__codelineno-53-15" name="__codelineno-53-15" href="#__codelineno-53-15"></a>                                         # no audit event persists
-<a id="__codelineno-53-16" name="__codelineno-53-16" href="#__codelineno-53-16"></a>}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-54-1" name="__codelineno-54-1" href="#__codelineno-54-1"></a>POST /api/v1/spaces/{space_id}/environment-clones
+<a id="__codelineno-54-2" name="__codelineno-54-2" href="#__codelineno-54-2"></a>{
+<a id="__codelineno-54-3" name="__codelineno-54-3" href="#__codelineno-54-3"></a>  &quot;reference_name&quot;: &quot;prod&quot;,              # the env each target stack already has
+<a id="__codelineno-54-4" name="__codelineno-54-4" href="#__codelineno-54-4"></a>  &quot;name&quot;: &quot;prod-euw3&quot;,                   # the new env, same name in every stack
+<a id="__codelineno-54-5" name="__codelineno-54-5" href="#__codelineno-54-5"></a>  &quot;stack_ids&quot;: [...]?,                   # default: every stack of the space with a `reference_name` env
+<a id="__codelineno-54-6" name="__codelineno-54-6" href="#__codelineno-54-6"></a>  &quot;overrides&quot;: {                         # optional; applied on top of the reference&#39;s settings.
+<a id="__codelineno-54-7" name="__codelineno-54-7" href="#__codelineno-54-7"></a>                                         # Each key may be omitted, never `null` (→ 422)
+<a id="__codelineno-54-8" name="__codelineno-54-8" href="#__codelineno-54-8"></a>    &quot;tier&quot;?, &quot;branch&quot;?, &quot;labels&quot;?,       # labels: merged onto the reference&#39;s (override wins per key);
+<a id="__codelineno-54-9" name="__codelineno-54-9" href="#__codelineno-54-9"></a>                                         # they also route the env&#39;s runs to workers (§7.2, §9.5 C)
+<a id="__codelineno-54-10" name="__codelineno-54-10" href="#__codelineno-54-10"></a>    &quot;autodeploy&quot;?, &quot;protected&quot;?, &quot;require_second_pair_of_eyes&quot;?, &quot;drift_check_enabled&quot;?
+<a id="__codelineno-54-11" name="__codelineno-54-11" href="#__codelineno-54-11"></a>  },
+<a id="__codelineno-54-12" name="__codelineno-54-12" href="#__codelineno-54-12"></a>  &quot;copy_cloud_integration&quot;: false,       # true requires the instance admin role (§10)
+<a id="__codelineno-54-13" name="__codelineno-54-13" href="#__codelineno-54-13"></a>  &quot;dry_run&quot;: false                       # true: validate and compute everything, then roll back —
+<a id="__codelineno-54-14" name="__codelineno-54-14" href="#__codelineno-54-14"></a>                                         # the response is the preview (DESIGN §5.11); no row and
+<a id="__codelineno-54-15" name="__codelineno-54-15" href="#__codelineno-54-15"></a>                                         # no audit event persists
+<a id="__codelineno-54-16" name="__codelineno-54-16" href="#__codelineno-54-16"></a>}
 </code></pre></div>
 <p>All or nothing, in <strong>one transaction</strong>. Permission: <code>writer</code> in the space — the effective role,
 §2.4 (what creating environments takes), plus the <strong>instance</strong> <code>admin</code> role when
@@ -6879,34 +6950,34 @@ created environments (<code>id</code>, <code>stack_id</code>, <code>stack_name</
 reference is not selected by it), the edges (<code>upstream_env_id</code>, <code>downstream_env_id</code>, <code>upstream_kind</code>),
 <code>missing_secrets</code>, <code>to_configure</code>, <code>not_copied</code>, <code>warnings</code>.</p>
 <h3 id="213-model">21.3 Model<a class="headerlink" href="#213-model" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-54-1" name="__codelineno-54-1" href="#__codelineno-54-1"></a><span class="n">env_rollouts</span><span class="w"> </span><span class="p">(</span>
-<a id="__codelineno-54-2" name="__codelineno-54-2" href="#__codelineno-54-2"></a><span class="w">  </span><span class="n">id</span><span class="w"> </span><span class="n">uuid</span><span class="w"> </span><span class="n">PK</span><span class="p">,</span><span class="w"> </span><span class="n">space_id</span><span class="w"> </span><span class="n">FK</span><span class="w"> </span><span class="n">spaces</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="k">DELETE</span><span class="w"> </span><span class="k">RESTRICT</span><span class="p">,</span>
-<a id="__codelineno-54-3" name="__codelineno-54-3" href="#__codelineno-54-3"></a><span class="w">  </span><span class="n">name</span><span class="w"> </span><span class="nb">text</span><span class="p">,</span><span class="w">                             </span><span class="c1">-- display name: the env_name rolled out, the single name</span>
-<a id="__codelineno-54-4" name="__codelineno-54-4" href="#__codelineno-54-4"></a><span class="w">                                         </span><span class="c1">--   of the explicit members, or &quot;&lt;n&gt; environments&quot;</span>
-<a id="__codelineno-54-5" name="__codelineno-54-5" href="#__codelineno-54-5"></a><span class="w">  </span><span class="k">state</span><span class="w"> </span><span class="n">enum</span><span class="p">(</span><span class="s1">&#39;awaiting_approval&#39;</span><span class="p">,</span><span class="s1">&#39;running&#39;</span><span class="p">,</span><span class="s1">&#39;paused&#39;</span><span class="p">,</span><span class="s1">&#39;succeeded&#39;</span><span class="p">,</span><span class="s1">&#39;failed&#39;</span><span class="p">,</span><span class="s1">&#39;canceled&#39;</span><span class="p">),</span>
-<a id="__codelineno-54-6" name="__codelineno-54-6" href="#__codelineno-54-6"></a><span class="w">  </span><span class="n">created_by_user_id</span><span class="w"> </span><span class="n">FK</span><span class="w"> </span><span class="n">users</span><span class="p">,</span>
-<a id="__codelineno-54-7" name="__codelineno-54-7" href="#__codelineno-54-7"></a><span class="w">  </span><span class="n">approved_by_user_id</span><span class="w"> </span><span class="n">FK</span><span class="w"> </span><span class="n">users</span><span class="w"> </span><span class="k">nullable</span><span class="p">,</span><span class="w"> </span><span class="n">approved_at</span><span class="w"> </span><span class="n">timestamptz</span><span class="w"> </span><span class="k">nullable</span><span class="p">,</span>
-<a id="__codelineno-54-8" name="__codelineno-54-8" href="#__codelineno-54-8"></a><span class="w">  </span><span class="n">approval_expires_at</span><span class="w"> </span><span class="n">timestamptz</span><span class="w"> </span><span class="k">nullable</span><span class="p">,</span>
-<a id="__codelineno-54-9" name="__codelineno-54-9" href="#__codelineno-54-9"></a><span class="w">  </span><span class="n">pause_reason</span><span class="w"> </span><span class="nb">text</span><span class="w"> </span><span class="k">nullable</span><span class="p">,</span><span class="w">            </span><span class="c1">-- needs_confirmation | approval_expired |</span>
-<a id="__codelineno-54-10" name="__codelineno-54-10" href="#__codelineno-54-10"></a><span class="w">                                         </span><span class="c1">--   approver_lost_rights | member_changed_since_approval</span>
-<a id="__codelineno-54-11" name="__codelineno-54-11" href="#__codelineno-54-11"></a><span class="w">  </span><span class="n">created_at</span><span class="p">,</span><span class="w"> </span><span class="n">updated_at</span><span class="p">,</span><span class="w"> </span><span class="n">finished_at</span><span class="w"> </span><span class="k">nullable</span>
-<a id="__codelineno-54-12" name="__codelineno-54-12" href="#__codelineno-54-12"></a><span class="p">)</span>
-<a id="__codelineno-54-13" name="__codelineno-54-13" href="#__codelineno-54-13"></a>
-<a id="__codelineno-54-14" name="__codelineno-54-14" href="#__codelineno-54-14"></a><span class="n">env_rollout_members</span><span class="w"> </span><span class="p">(</span>
-<a id="__codelineno-54-15" name="__codelineno-54-15" href="#__codelineno-54-15"></a><span class="w">  </span><span class="n">rollout_id</span><span class="w"> </span><span class="n">FK</span><span class="w"> </span><span class="n">env_rollouts</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="k">DELETE</span><span class="w"> </span><span class="k">CASCADE</span><span class="p">,</span>
-<a id="__codelineno-54-16" name="__codelineno-54-16" href="#__codelineno-54-16"></a><span class="w">  </span><span class="n">environment_id</span><span class="w"> </span><span class="n">FK</span><span class="w"> </span><span class="n">environments</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="k">DELETE</span><span class="w"> </span><span class="k">CASCADE</span><span class="p">,</span><span class="w">  </span><span class="c1">-- see &quot;Deleting a member&quot; below</span>
-<a id="__codelineno-54-17" name="__codelineno-54-17" href="#__codelineno-54-17"></a><span class="w">  </span><span class="k">level</span><span class="w"> </span><span class="nb">int</span><span class="p">,</span><span class="w">                             </span><span class="c1">-- topological level within the members (Kahn), 0 = roots</span>
-<a id="__codelineno-54-18" name="__codelineno-54-18" href="#__codelineno-54-18"></a><span class="w">  </span><span class="n">status</span><span class="w"> </span><span class="n">enum</span><span class="p">(</span><span class="s1">&#39;pending&#39;</span><span class="p">,</span><span class="s1">&#39;planning&#39;</span><span class="p">,</span><span class="s1">&#39;needs_confirmation&#39;</span><span class="p">,</span><span class="s1">&#39;applying&#39;</span><span class="p">,</span><span class="s1">&#39;done&#39;</span><span class="p">,</span><span class="s1">&#39;failed&#39;</span><span class="p">,</span><span class="s1">&#39;skipped&#39;</span><span class="p">,</span><span class="s1">&#39;canceled&#39;</span><span class="p">),</span>
-<a id="__codelineno-54-19" name="__codelineno-54-19" href="#__codelineno-54-19"></a><span class="w">  </span><span class="n">run_id</span><span class="w"> </span><span class="n">FK</span><span class="w"> </span><span class="n">runs</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="k">DELETE</span><span class="w"> </span><span class="k">SET</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">nullable</span><span class="p">,</span><span class="w">  </span><span class="c1">-- the member&#39;s current run</span>
-<a id="__codelineno-54-20" name="__codelineno-54-20" href="#__codelineno-54-20"></a><span class="w">  </span><span class="n">active</span><span class="w"> </span><span class="n">bool</span><span class="p">,</span><span class="w">                           </span><span class="c1">-- true while the rollout is not terminal</span>
-<a id="__codelineno-54-21" name="__codelineno-54-21" href="#__codelineno-54-21"></a><span class="w">  </span><span class="n">approved_tier</span><span class="w"> </span><span class="nb">text</span><span class="w"> </span><span class="k">nullable</span><span class="p">,</span><span class="w">           </span><span class="c1">-- what the last approval saw of the environment (§21.5):</span>
-<a id="__codelineno-54-22" name="__codelineno-54-22" href="#__codelineno-54-22"></a><span class="w">  </span><span class="n">approved_protected</span><span class="w"> </span><span class="n">bool</span><span class="w"> </span><span class="k">nullable</span><span class="p">,</span><span class="w">      </span><span class="c1">--   its tier, `protected`, and whether four-eyes applied</span>
-<a id="__codelineno-54-23" name="__codelineno-54-23" href="#__codelineno-54-23"></a><span class="w">  </span><span class="n">approved_four_eyes</span><span class="w"> </span><span class="n">bool</span><span class="w"> </span><span class="k">nullable</span><span class="p">,</span><span class="w">      </span><span class="c1">--   to it (§2.4) — set by every approval</span>
-<a id="__codelineno-54-24" name="__codelineno-54-24" href="#__codelineno-54-24"></a><span class="w">  </span><span class="k">PRIMARY</span><span class="w"> </span><span class="k">KEY</span><span class="w"> </span><span class="p">(</span><span class="n">rollout_id</span><span class="p">,</span><span class="w"> </span><span class="n">environment_id</span><span class="p">)</span>
-<a id="__codelineno-54-25" name="__codelineno-54-25" href="#__codelineno-54-25"></a><span class="p">)</span>
-<a id="__codelineno-54-26" name="__codelineno-54-26" href="#__codelineno-54-26"></a>
-<a id="__codelineno-54-27" name="__codelineno-54-27" href="#__codelineno-54-27"></a><span class="c1">-- One active rollout per environment.</span>
-<a id="__codelineno-54-28" name="__codelineno-54-28" href="#__codelineno-54-28"></a><span class="k">CREATE</span><span class="w"> </span><span class="k">UNIQUE</span><span class="w"> </span><span class="k">INDEX</span><span class="w"> </span><span class="n">one_active_rollout_per_env</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">env_rollout_members</span><span class="w"> </span><span class="p">(</span><span class="n">environment_id</span><span class="p">)</span><span class="w"> </span><span class="k">WHERE</span><span class="w"> </span><span class="n">active</span><span class="p">;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-55-1" name="__codelineno-55-1" href="#__codelineno-55-1"></a><span class="n">env_rollouts</span><span class="w"> </span><span class="p">(</span>
+<a id="__codelineno-55-2" name="__codelineno-55-2" href="#__codelineno-55-2"></a><span class="w">  </span><span class="n">id</span><span class="w"> </span><span class="n">uuid</span><span class="w"> </span><span class="n">PK</span><span class="p">,</span><span class="w"> </span><span class="n">space_id</span><span class="w"> </span><span class="n">FK</span><span class="w"> </span><span class="n">spaces</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="k">DELETE</span><span class="w"> </span><span class="k">RESTRICT</span><span class="p">,</span>
+<a id="__codelineno-55-3" name="__codelineno-55-3" href="#__codelineno-55-3"></a><span class="w">  </span><span class="n">name</span><span class="w"> </span><span class="nb">text</span><span class="p">,</span><span class="w">                             </span><span class="c1">-- display name: the env_name rolled out, the single name</span>
+<a id="__codelineno-55-4" name="__codelineno-55-4" href="#__codelineno-55-4"></a><span class="w">                                         </span><span class="c1">--   of the explicit members, or &quot;&lt;n&gt; environments&quot;</span>
+<a id="__codelineno-55-5" name="__codelineno-55-5" href="#__codelineno-55-5"></a><span class="w">  </span><span class="k">state</span><span class="w"> </span><span class="n">enum</span><span class="p">(</span><span class="s1">&#39;awaiting_approval&#39;</span><span class="p">,</span><span class="s1">&#39;running&#39;</span><span class="p">,</span><span class="s1">&#39;paused&#39;</span><span class="p">,</span><span class="s1">&#39;succeeded&#39;</span><span class="p">,</span><span class="s1">&#39;failed&#39;</span><span class="p">,</span><span class="s1">&#39;canceled&#39;</span><span class="p">),</span>
+<a id="__codelineno-55-6" name="__codelineno-55-6" href="#__codelineno-55-6"></a><span class="w">  </span><span class="n">created_by_user_id</span><span class="w"> </span><span class="n">FK</span><span class="w"> </span><span class="n">users</span><span class="p">,</span>
+<a id="__codelineno-55-7" name="__codelineno-55-7" href="#__codelineno-55-7"></a><span class="w">  </span><span class="n">approved_by_user_id</span><span class="w"> </span><span class="n">FK</span><span class="w"> </span><span class="n">users</span><span class="w"> </span><span class="k">nullable</span><span class="p">,</span><span class="w"> </span><span class="n">approved_at</span><span class="w"> </span><span class="n">timestamptz</span><span class="w"> </span><span class="k">nullable</span><span class="p">,</span>
+<a id="__codelineno-55-8" name="__codelineno-55-8" href="#__codelineno-55-8"></a><span class="w">  </span><span class="n">approval_expires_at</span><span class="w"> </span><span class="n">timestamptz</span><span class="w"> </span><span class="k">nullable</span><span class="p">,</span>
+<a id="__codelineno-55-9" name="__codelineno-55-9" href="#__codelineno-55-9"></a><span class="w">  </span><span class="n">pause_reason</span><span class="w"> </span><span class="nb">text</span><span class="w"> </span><span class="k">nullable</span><span class="p">,</span><span class="w">            </span><span class="c1">-- needs_confirmation | approval_expired |</span>
+<a id="__codelineno-55-10" name="__codelineno-55-10" href="#__codelineno-55-10"></a><span class="w">                                         </span><span class="c1">--   approver_lost_rights | member_changed_since_approval</span>
+<a id="__codelineno-55-11" name="__codelineno-55-11" href="#__codelineno-55-11"></a><span class="w">  </span><span class="n">created_at</span><span class="p">,</span><span class="w"> </span><span class="n">updated_at</span><span class="p">,</span><span class="w"> </span><span class="n">finished_at</span><span class="w"> </span><span class="k">nullable</span>
+<a id="__codelineno-55-12" name="__codelineno-55-12" href="#__codelineno-55-12"></a><span class="p">)</span>
+<a id="__codelineno-55-13" name="__codelineno-55-13" href="#__codelineno-55-13"></a>
+<a id="__codelineno-55-14" name="__codelineno-55-14" href="#__codelineno-55-14"></a><span class="n">env_rollout_members</span><span class="w"> </span><span class="p">(</span>
+<a id="__codelineno-55-15" name="__codelineno-55-15" href="#__codelineno-55-15"></a><span class="w">  </span><span class="n">rollout_id</span><span class="w"> </span><span class="n">FK</span><span class="w"> </span><span class="n">env_rollouts</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="k">DELETE</span><span class="w"> </span><span class="k">CASCADE</span><span class="p">,</span>
+<a id="__codelineno-55-16" name="__codelineno-55-16" href="#__codelineno-55-16"></a><span class="w">  </span><span class="n">environment_id</span><span class="w"> </span><span class="n">FK</span><span class="w"> </span><span class="n">environments</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="k">DELETE</span><span class="w"> </span><span class="k">CASCADE</span><span class="p">,</span><span class="w">  </span><span class="c1">-- see &quot;Deleting a member&quot; below</span>
+<a id="__codelineno-55-17" name="__codelineno-55-17" href="#__codelineno-55-17"></a><span class="w">  </span><span class="k">level</span><span class="w"> </span><span class="nb">int</span><span class="p">,</span><span class="w">                             </span><span class="c1">-- topological level within the members (Kahn), 0 = roots</span>
+<a id="__codelineno-55-18" name="__codelineno-55-18" href="#__codelineno-55-18"></a><span class="w">  </span><span class="n">status</span><span class="w"> </span><span class="n">enum</span><span class="p">(</span><span class="s1">&#39;pending&#39;</span><span class="p">,</span><span class="s1">&#39;planning&#39;</span><span class="p">,</span><span class="s1">&#39;needs_confirmation&#39;</span><span class="p">,</span><span class="s1">&#39;applying&#39;</span><span class="p">,</span><span class="s1">&#39;done&#39;</span><span class="p">,</span><span class="s1">&#39;failed&#39;</span><span class="p">,</span><span class="s1">&#39;skipped&#39;</span><span class="p">,</span><span class="s1">&#39;canceled&#39;</span><span class="p">),</span>
+<a id="__codelineno-55-19" name="__codelineno-55-19" href="#__codelineno-55-19"></a><span class="w">  </span><span class="n">run_id</span><span class="w"> </span><span class="n">FK</span><span class="w"> </span><span class="n">runs</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="k">DELETE</span><span class="w"> </span><span class="k">SET</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">nullable</span><span class="p">,</span><span class="w">  </span><span class="c1">-- the member&#39;s current run</span>
+<a id="__codelineno-55-20" name="__codelineno-55-20" href="#__codelineno-55-20"></a><span class="w">  </span><span class="n">active</span><span class="w"> </span><span class="n">bool</span><span class="p">,</span><span class="w">                           </span><span class="c1">-- true while the rollout is not terminal</span>
+<a id="__codelineno-55-21" name="__codelineno-55-21" href="#__codelineno-55-21"></a><span class="w">  </span><span class="n">approved_tier</span><span class="w"> </span><span class="nb">text</span><span class="w"> </span><span class="k">nullable</span><span class="p">,</span><span class="w">           </span><span class="c1">-- what the last approval saw of the environment (§21.5):</span>
+<a id="__codelineno-55-22" name="__codelineno-55-22" href="#__codelineno-55-22"></a><span class="w">  </span><span class="n">approved_protected</span><span class="w"> </span><span class="n">bool</span><span class="w"> </span><span class="k">nullable</span><span class="p">,</span><span class="w">      </span><span class="c1">--   its tier, `protected`, and whether four-eyes applied</span>
+<a id="__codelineno-55-23" name="__codelineno-55-23" href="#__codelineno-55-23"></a><span class="w">  </span><span class="n">approved_four_eyes</span><span class="w"> </span><span class="n">bool</span><span class="w"> </span><span class="k">nullable</span><span class="p">,</span><span class="w">      </span><span class="c1">--   to it (§2.4) — set by every approval</span>
+<a id="__codelineno-55-24" name="__codelineno-55-24" href="#__codelineno-55-24"></a><span class="w">  </span><span class="k">PRIMARY</span><span class="w"> </span><span class="k">KEY</span><span class="w"> </span><span class="p">(</span><span class="n">rollout_id</span><span class="p">,</span><span class="w"> </span><span class="n">environment_id</span><span class="p">)</span>
+<a id="__codelineno-55-25" name="__codelineno-55-25" href="#__codelineno-55-25"></a><span class="p">)</span>
+<a id="__codelineno-55-26" name="__codelineno-55-26" href="#__codelineno-55-26"></a>
+<a id="__codelineno-55-27" name="__codelineno-55-27" href="#__codelineno-55-27"></a><span class="c1">-- One active rollout per environment.</span>
+<a id="__codelineno-55-28" name="__codelineno-55-28" href="#__codelineno-55-28"></a><span class="k">CREATE</span><span class="w"> </span><span class="k">UNIQUE</span><span class="w"> </span><span class="k">INDEX</span><span class="w"> </span><span class="n">one_active_rollout_per_env</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">env_rollout_members</span><span class="w"> </span><span class="p">(</span><span class="n">environment_id</span><span class="p">)</span><span class="w"> </span><span class="k">WHERE</span><span class="w"> </span><span class="n">active</span><span class="p">;</span>
 </code></pre></div>
 <p><code>runs</code> gains <code>rollout_id uuid FK nullable</code> (<code>ON DELETE SET NULL</code>), and <code>triggered_by</code> gains the value
 <code>rollout</code> (§3.5). <code>trigger_user_id</code> of a rollout run is the rollout's <strong>creator</strong>, so four-eyes (§2.4)
@@ -6947,10 +7018,10 @@ context <code>{from, previous_reason}</code>; the human action behind it is audi
 <code>run.discarded</code>, <code>rollout.approved</code>). A change of reason while paused is audited <code>rollout.paused</code>
 again, with the new and the previous reason, and notified (<code>rollout_paused</code>, §21.7).</p>
 <h3 id="214-lifecycle">21.4 Lifecycle<a class="headerlink" href="#214-lifecycle" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-55-1" name="__codelineno-55-1" href="#__codelineno-55-1"></a>create ──▶ awaiting_approval ──approve──▶ running ⇄ paused ──▶ succeeded | failed
-<a id="__codelineno-55-2" name="__codelineno-55-2" href="#__codelineno-55-2"></a>                 │                          │    ▲                              │
-<a id="__codelineno-55-3" name="__codelineno-55-3" href="#__codelineno-55-3"></a>                 │                          │    └──────────── retry ───────────┘
-<a id="__codelineno-55-4" name="__codelineno-55-4" href="#__codelineno-55-4"></a>                 └──────── cancel ──────────┴──▶ canceled
+<div class="highlight"><pre><span></span><code><a id="__codelineno-56-1" name="__codelineno-56-1" href="#__codelineno-56-1"></a>create ──▶ awaiting_approval ──approve──▶ running ⇄ paused ──▶ succeeded | failed
+<a id="__codelineno-56-2" name="__codelineno-56-2" href="#__codelineno-56-2"></a>                 │                          │    ▲                              │
+<a id="__codelineno-56-3" name="__codelineno-56-3" href="#__codelineno-56-3"></a>                 │                          │    └──────────── retry ───────────┘
+<a id="__codelineno-56-4" name="__codelineno-56-4" href="#__codelineno-56-4"></a>                 └──────── cancel ──────────┴──▶ canceled
 </code></pre></div>
 <ol>
 <li><strong>Create</strong> — <code>POST /api/v1/rollouts {space_id?, env_name | environment_ids}</code> (<code>writer</code>;
@@ -7088,12 +7159,12 @@ commit pushed after the approval therefore reaches a stack only if that stack's 
 had not started yet; the gate still judges that plan, and the approval never confirms a change to
 existing infrastructure.</p>
 <h3 id="217-api-live-updates-notifications">21.7 API, live updates, notifications<a class="headerlink" href="#217-api-live-updates-notifications" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-56-1" name="__codelineno-56-1" href="#__codelineno-56-1"></a>POST /api/v1/spaces/{space_id}/environment-clones                      # §21.2
-<a id="__codelineno-56-2" name="__codelineno-56-2" href="#__codelineno-56-2"></a>POST /api/v1/rollouts            { space_id?, env_name | environment_ids }  # → the detail (preview)
-<a id="__codelineno-56-3" name="__codelineno-56-3" href="#__codelineno-56-3"></a>GET  /api/v1/rollouts ?space_id=&amp;state=        # summaries: state, members, done
-<a id="__codelineno-56-4" name="__codelineno-56-4" href="#__codelineno-56-4"></a>GET  /api/v1/rollouts/{id}                     # detail
-<a id="__codelineno-56-5" name="__codelineno-56-5" href="#__codelineno-56-5"></a>POST /api/v1/rollouts/{id}/approve | /retry | /cancel   # → the detail
-<a id="__codelineno-56-6" name="__codelineno-56-6" href="#__codelineno-56-6"></a>WS   sub: rollout:{id}                         # membership-gated; signal {kind: rollout_event, rollout_id}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-57-1" name="__codelineno-57-1" href="#__codelineno-57-1"></a>POST /api/v1/spaces/{space_id}/environment-clones                      # §21.2
+<a id="__codelineno-57-2" name="__codelineno-57-2" href="#__codelineno-57-2"></a>POST /api/v1/rollouts            { space_id?, env_name | environment_ids }  # → the detail (preview)
+<a id="__codelineno-57-3" name="__codelineno-57-3" href="#__codelineno-57-3"></a>GET  /api/v1/rollouts ?space_id=&amp;state=        # summaries: state, members, done
+<a id="__codelineno-57-4" name="__codelineno-57-4" href="#__codelineno-57-4"></a>GET  /api/v1/rollouts/{id}                     # detail
+<a id="__codelineno-57-5" name="__codelineno-57-5" href="#__codelineno-57-5"></a>POST /api/v1/rollouts/{id}/approve | /retry | /cancel   # → the detail
+<a id="__codelineno-57-6" name="__codelineno-57-6" href="#__codelineno-57-6"></a>WS   sub: rollout:{id}                         # membership-gated; signal {kind: rollout_event, rollout_id}
 </code></pre></div>
 <p>The detail: the rollout (state, <code>pause_reason</code>, creator, approver, approval expiry) and per member:
 stack/env names, tier, <code>protected</code>, level, status, run id and state, plan summary, <code>auto_confirmed</code>
@@ -7118,22 +7189,22 @@ them to the rollout page:
 <h3 id="218-audit-taxonomy-additions-extends-62">21.8 Audit taxonomy additions (extends §6.2)<a class="headerlink" href="#218-audit-taxonomy-additions-extends-62" title="Permanent link">&para;</a></h3>
 <p>The exhaustive list (each a <code>target_kind=rollout</code> event, except <code>environment.cloned</code> — the space —
 and the run ones — the run); a clone's per-item events are the existing actions (§21.2, §6.2):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-57-1" name="__codelineno-57-1" href="#__codelineno-57-1"></a>environment.cloned          # §21.2 summary (target: the space)
-<a id="__codelineno-57-2" name="__codelineno-57-2" href="#__codelineno-57-2"></a>rollout.created             # user; context: name, environments
-<a id="__codelineno-57-3" name="__codelineno-57-3" href="#__codelineno-57-3"></a>rollout.approved            # user; context: environments {id: {tier, protected, four_eyes}},
-<a id="__codelineno-57-4" name="__codelineno-57-4" href="#__codelineno-57-4"></a>                            #   expires_at, re_approval
-<a id="__codelineno-57-5" name="__codelineno-57-5" href="#__codelineno-57-5"></a>rollout.paused              # system; context: reason, previous_reason, from — on every pause and
-<a id="__codelineno-57-6" name="__codelineno-57-6" href="#__codelineno-57-6"></a>                            #   change of reason
-<a id="__codelineno-57-7" name="__codelineno-57-7" href="#__codelineno-57-7"></a>rollout.resumed             # system; paused → running; context: from, previous_reason
-<a id="__codelineno-57-8" name="__codelineno-57-8" href="#__codelineno-57-8"></a>rollout.retried             # user
-<a id="__codelineno-57-9" name="__codelineno-57-9" href="#__codelineno-57-9"></a>rollout.canceled            # user
-<a id="__codelineno-57-10" name="__codelineno-57-10" href="#__codelineno-57-10"></a>rollout.succeeded / rollout.failed                    # system
-<a id="__codelineno-57-11" name="__codelineno-57-11" href="#__codelineno-57-11"></a>run.triggered               # system, target the member run; context via=rollout, rollout_id,
-<a id="__codelineno-57-12" name="__codelineno-57-12" href="#__codelineno-57-12"></a>                            #   environment_id, commit
-<a id="__codelineno-57-13" name="__codelineno-57-13" href="#__codelineno-57-13"></a>run.confirmed               # system, target the member run; context via=rollout, rollout_id,
-<a id="__codelineno-57-14" name="__codelineno-57-14" href="#__codelineno-57-14"></a>                            #   approved_by, approved_by_email (§21.5)
-<a id="__codelineno-57-15" name="__codelineno-57-15" href="#__codelineno-57-15"></a>run.canceled                # user (the canceller), target each member run a cancel stops;
-<a id="__codelineno-57-16" name="__codelineno-57-16" href="#__codelineno-57-16"></a>                            #   context via=rollout, rollout_id
+<div class="highlight"><pre><span></span><code><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a>environment.cloned          # §21.2 summary (target: the space)
+<a id="__codelineno-58-2" name="__codelineno-58-2" href="#__codelineno-58-2"></a>rollout.created             # user; context: name, environments
+<a id="__codelineno-58-3" name="__codelineno-58-3" href="#__codelineno-58-3"></a>rollout.approved            # user; context: environments {id: {tier, protected, four_eyes}},
+<a id="__codelineno-58-4" name="__codelineno-58-4" href="#__codelineno-58-4"></a>                            #   expires_at, re_approval
+<a id="__codelineno-58-5" name="__codelineno-58-5" href="#__codelineno-58-5"></a>rollout.paused              # system; context: reason, previous_reason, from — on every pause and
+<a id="__codelineno-58-6" name="__codelineno-58-6" href="#__codelineno-58-6"></a>                            #   change of reason
+<a id="__codelineno-58-7" name="__codelineno-58-7" href="#__codelineno-58-7"></a>rollout.resumed             # system; paused → running; context: from, previous_reason
+<a id="__codelineno-58-8" name="__codelineno-58-8" href="#__codelineno-58-8"></a>rollout.retried             # user
+<a id="__codelineno-58-9" name="__codelineno-58-9" href="#__codelineno-58-9"></a>rollout.canceled            # user
+<a id="__codelineno-58-10" name="__codelineno-58-10" href="#__codelineno-58-10"></a>rollout.succeeded / rollout.failed                    # system
+<a id="__codelineno-58-11" name="__codelineno-58-11" href="#__codelineno-58-11"></a>run.triggered               # system, target the member run; context via=rollout, rollout_id,
+<a id="__codelineno-58-12" name="__codelineno-58-12" href="#__codelineno-58-12"></a>                            #   environment_id, commit
+<a id="__codelineno-58-13" name="__codelineno-58-13" href="#__codelineno-58-13"></a>run.confirmed               # system, target the member run; context via=rollout, rollout_id,
+<a id="__codelineno-58-14" name="__codelineno-58-14" href="#__codelineno-58-14"></a>                            #   approved_by, approved_by_email (§21.5)
+<a id="__codelineno-58-15" name="__codelineno-58-15" href="#__codelineno-58-15"></a>run.canceled                # user (the canceller), target each member run a cancel stops;
+<a id="__codelineno-58-16" name="__codelineno-58-16" href="#__codelineno-58-16"></a>                            #   context via=rollout, rollout_id
 </code></pre></div>
 <h3 id="219-invariants-preserved">21.9 Invariants preserved<a class="headerlink" href="#219-invariants-preserved" title="Permanent link">&para;</a></h3>
 <ul>
@@ -7340,10 +7411,10 @@ accepted on the WebSocket, the worker API or the state backend. An unknown, revo
 or a disabled account, gets the same <strong>401</strong>. <code>last_used_at</code> is a hint (written at most once a
 minute, outside the request's transaction), not an audit record.</p>
 <p><strong>API</strong> (instance admin):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a>GET|POST /api/v1/service-accounts                      # {name, role: reader|writer}
-<a id="__codelineno-58-2" name="__codelineno-58-2" href="#__codelineno-58-2"></a>GET|POST /api/v1/service-accounts/{id}/tokens          # POST {name, expires_in_days} → token, once
-<a id="__codelineno-58-3" name="__codelineno-58-3" href="#__codelineno-58-3"></a>DELETE   /api/v1/service-accounts/{id}/tokens/{tid}    # revoke
-<a id="__codelineno-58-4" name="__codelineno-58-4" href="#__codelineno-58-4"></a>PATCH    /api/v1/users/{id} {disabled: true}           # disable the account: every token stops
+<div class="highlight"><pre><span></span><code><a id="__codelineno-59-1" name="__codelineno-59-1" href="#__codelineno-59-1"></a>GET|POST /api/v1/service-accounts                      # {name, role: reader|writer}
+<a id="__codelineno-59-2" name="__codelineno-59-2" href="#__codelineno-59-2"></a>GET|POST /api/v1/service-accounts/{id}/tokens          # POST {name, expires_in_days} → token, once
+<a id="__codelineno-59-3" name="__codelineno-59-3" href="#__codelineno-59-3"></a>DELETE   /api/v1/service-accounts/{id}/tokens/{tid}    # revoke
+<a id="__codelineno-59-4" name="__codelineno-59-4" href="#__codelineno-59-4"></a>PATCH    /api/v1/users/{id} {disabled: true}           # disable the account: every token stops
 </code></pre></div>
 <p><strong>Audit</strong>: <code>service_account.created</code>, <code>api_token.created</code>, <code>api_token.revoked</code> (context: token id,
 name, display prefix — never the token); every action taken with a token is audited as usual, with

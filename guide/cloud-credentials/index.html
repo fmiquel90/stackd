@@ -809,10 +809,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#3-test-it" class="md-nav__link">
+  <a href="#3-generate-the-aws-side" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Test it
+        3. Generate the AWS side
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-test-the-plan-roles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Test the plan roles
       
     </span>
   </a>
@@ -1331,10 +1342,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#3-test-it" class="md-nav__link">
+  <a href="#3-generate-the-aws-side" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Test it
+        3. Generate the AWS side
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-test-the-plan-roles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Test the plan roles
       
     </span>
   </a>
@@ -1474,7 +1496,9 @@ audited (<code>oidc_key.rotated</code>, <code>oidc_key.retired</code>).</p>
 <h2 id="1-configure-the-cloud-provider-aws">1. Configure the cloud provider (AWS)<a class="headerlink" href="#1-configure-the-cloud-provider-aws" title="Permanent link">&para;</a></h2>
 <p>On the AWS account, create an <strong>IAM OIDC identity provider</strong> trusting the Stackd issuer — its URL
 is <code>STACKD_PUBLIC_URL</code> (the token's <code>iss</code>), its audience (client ID) <code>sts.amazonaws.com</code> — then the
-roles each run will assume. No Terraform module for this ships with Stackd yet.</p>
+roles each run will assume. No Terraform module for this ships with Stackd yet, but once the
+integration is attached (step 2) Stackd <strong>generates</strong> the provider ARNs and every trust policy for
+you (step 3).</p>
 <p>Use a separate role per phase:</p>
 <ul>
 <li><code>plan_role_arn</code> → a <strong>ReadOnly</strong> role (plus access to the state backend).</li>
@@ -1500,6 +1524,13 @@ roles each run will assume. No Terraform module for this ships with Stackd yet.<
 double lock. The AWS-side <code>tier</code> filter is the second half of the apply guard: even
 if the API were bypassed, STS refuses to mint prod-write credentials for a non-prod
 token. Keep <code>tier</code> and <code>phase</code> fixed in every condition.</p>
+</div>
+<div class="admonition warning">
+<p class="admonition-title">One apply role per tier</p>
+<p>A role shared by environments of several tiers needs one <code>sub</code> value per tier
+(<code>run:dev:*:plan</code>, <code>run:staging:*:plan</code>). That is fine for a read-only plan role. An
+<strong>apply</strong> role shared across tiers lets a lower tier's apply token assume it — the tier
+lock is gone for that role. Give each tier its own apply role.</p>
 </div>
 <h2 id="2-attach-a-cloud-integration-to-the-environment">2. Attach a cloud integration to the environment<a class="headerlink" href="#2-attach-a-cloud-integration-to-the-environment" title="Permanent link">&para;</a></h2>
 <p>A <code>cloud-integration</code> is configured <strong>per environment</strong> (so each region can point at a
@@ -1598,25 +1629,83 @@ command) writes it with its <strong>apply</strong> role.</p>
 two roles with the usual trust conditions (<code>tier</code> and <code>phase</code> pinned). The plan role gets
 <code>s3:ListBucket</code> on the bucket, <code>s3:GetObject</code> on the state key, and <code>s3:PutObject</code> /
 <code>s3:DeleteObject</code> on <code>&lt;key&gt;.tflock</code> (or read/write on the DynamoDB lock table); the apply role also
-<code>s3:PutObject</code> on the state key. With SSE-KMS, add <code>kms:Decrypt</code> (and, for the apply role,
-<code>kms:GenerateDataKey</code>) on the bucket's key.</p>
-<h2 id="3-test-it">3. Test it<a class="headerlink" href="#3-test-it" title="Permanent link">&para;</a></h2>
-<p>A built-in <strong>AssumeRole test</strong> verifies the trust chain without launching a run:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$PROD</span>/cloud-integration/test<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span>
+<code>s3:PutObject</code> on the state key. With SSE-KMS, add <code>kms:Decrypt</code> and <code>kms:GenerateDataKey</code> (a plan
+writes the lock object, encrypted too) on the bucket's key, and <code>kms:Encrypt</code> for the apply role.
+Stackd generates these policies as templates — see the next step.</p>
+<h2 id="3-generate-the-aws-side">3. Generate the AWS side<a class="headerlink" href="#3-generate-the-aws-side" title="Permanent link">&para;</a></h2>
+<p>Stackd knows the issuer, the <code>sub</code> format and every role of the integration, so it generates the
+IAM documents rather than leave you to write them:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$PROD</span>/cloud-integration/aws-setup<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span>
 </code></pre></div>
-<p>It (admin-only) signs a probe <code>plan</code> token and attempts the <code>AssumeRoleWithWebIdentity</code> on the
-<strong>plan role</strong> end to end — a fast way to catch a missing identity provider, a too-narrow <code>sub</code>
-condition, or an unreachable issuer. It returns the assumed role's ARN, or a <code>422</code> with the STS
-error. The apply role is not exercised: its trust policy is only tested by a real apply. Nor are
-the named profiles' roles: a plan job is their first test.</p>
+<p>In the UI: the environment's <strong>Settings → Cloud integration (OIDC) → AWS setup</strong> section, readable
+by every member once an integration is saved. It holds:</p>
+<ul>
+<li>the <strong>issuer</strong> and the <strong>audience</strong> to give the IAM OIDC identity provider;</li>
+<li>one <strong>provider ARN per AWS account</strong> that holds a role — the default roles' account, each named
+  profile's, the state bucket's — <code>arn:aws:iam::&lt;account&gt;:oidc-provider/&lt;issuer host and path&gt;</code>
+  (<code>arn:aws-us-gov:</code> or <code>arn:aws-cn:</code> when the role ARN says so);</li>
+<li>one <strong>trust policy per role</strong>, ready to paste: the provider of the role's account as
+  <code>Federated</code> principal, <code>aud = sts.amazonaws.com</code>, and <code>sub = run:&lt;the env's tier&gt;:*:plan</code> or
+  <code>:apply</code> — the tier and the phase pinned, only the stack a wildcard;</li>
+<li>with a state backend identity, the <strong>permission policy templates</strong> of its plan and apply roles,
+  with <code>&lt;STATE_BUCKET&gt;</code>, <code>&lt;KEY_PREFIX&gt;</code>, <code>&lt;KMS_KEY_ARN&gt;</code> and <code>&lt;LOCK_TABLE_ARN&gt;</code> placeholders —
+  Stackd does not know the bucket nor the key (they are in your repo's backend file). In the UI,
+  type them in the fields above the templates to fill the placeholders; nothing you type is sent
+  or saved. The DynamoDB lock table (legacy <code>dynamodb_table</code>) and SSE-KMS statements are
+  optional: add them only if your backend uses them;</li>
+<li><strong>warnings</strong>: a role used both as a plan and an apply role (plan tokens, a pull request's
+  included, could then assume a write role), an issuer that is not HTTPS, a state backend identity
+  on an environment whose state Stackd manages.</li>
+</ul>
+<p>The walkthrough, per environment:</p>
+<ol>
+<li><strong>Configure the integration</strong> (step 2): default plan and apply roles, the named profiles, the
+   state backend identity. Save.</li>
+<li><strong>Create the OIDC identity providers</strong>: open <strong>AWS setup</strong>, and in <strong>each account listed</strong>
+   create an IAM OIDC identity provider with the issuer as its URL and <code>sts.amazonaws.com</code> as its
+   audience. Its ARN must be the one listed.</li>
+<li><strong>Create or update the roles</strong>: paste each role's trust policy as its trust relationship, and
+   give it its permissions — for the state roles, the filled-in templates.</li>
+<li><strong>Test the plan roles</strong> (step 4). Fix what STS refuses, test again.</li>
+</ol>
+<h2 id="4-test-the-plan-roles">4. Test the plan roles<a class="headerlink" href="#4-test-the-plan-roles" title="Permanent link">&para;</a></h2>
+<p>A built-in <strong>AssumeRole test</strong> verifies the trust chain without launching a run:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$PROD</span>/cloud-integration/test<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span>
+</code></pre></div>
+<p>It (admin-only) signs one probe <code>plan</code> token and attempts the <code>AssumeRoleWithWebIdentity</code> on
+<strong>every plan role</strong>: the default one, then each named profile's — the state backend identity's
+included, flagged — each through the STS endpoint of its own region (else the integration's). A
+fast way to catch a missing identity provider in one account, a too-narrow <code>sub</code> condition, or an
+unreachable issuer. The answer is always a <code>200</code> with one result per role:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="p">{</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="nt">&quot;ok&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span><span class="nt">&quot;results&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">    </span><span class="p">{</span><span class="nt">&quot;target&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;default&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;state_backend&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">     </span><span class="nt">&quot;role_arn&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;arn:aws:iam::111111111111:role/stackd-prod-plan&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;region&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;eu-west-1&quot;</span><span class="p">,</span>
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="w">     </span><span class="nt">&quot;ok&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;assumed_role&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;arn:aws:sts::111111111111:assumed-role/stackd-prod-plan/stackd-test-…&quot;</span><span class="p">},</span>
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="w">    </span><span class="p">{</span><span class="nt">&quot;target&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;tfstates&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;state_backend&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="w">     </span><span class="nt">&quot;role_arn&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;arn:aws:iam::222222222222:role/stackd-tfstates-plan&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;region&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;eu-west-1&quot;</span><span class="p">,</span>
+<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="w">     </span><span class="nt">&quot;ok&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;error&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;An error occurred (AccessDenied) when calling the AssumeRoleWithWebIdentity operation: …&quot;</span><span class="p">}</span>
+<a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a><span class="w">  </span><span class="p">]</span>
+<a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a><span class="p">}</span>
+</code></pre></div>
+<p><code>ok</code> is true only when every plan role was assumed; one refusal never stops the others, and its
+<code>error</code> is the STS message as is. The <strong>Test plan roles</strong> button shows the same table.</p>
+<div class="admonition note">
+<p class="admonition-title">Apply roles are never tested</p>
+<p>Testing an apply role would take signing an <strong>apply</strong>-phase token outside an apply job —
+precisely what the double lock forbids. The UI lists them as "not testable from the UI
+(requires an apply-phase token)": a real apply is their first test, so check their trust
+policies against the generated ones.</p>
+</div>
 <h2 id="what-the-agent-injects">What the agent injects<a class="headerlink" href="#what-the-agent-injects" title="Permanent link">&para;</a></h2>
 <p>When a <code>cloud_integration</code> is set, the worker exports, <strong>to tofu and to platform hooks only</strong>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>AWS_WEB_IDENTITY_TOKEN_FILE = &lt;path to the token file, outside the checkout&gt;
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>AWS_ROLE_ARN                = &lt;plan_role_arn | apply_role_arn for this phase&gt;
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>AWS_ROLE_SESSION_NAME       = stackd-&lt;run_id&gt;
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>AWS_REGION                  = &lt;region, when the integration sets one&gt;
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>AWS_CONFIG_FILE             = &lt;path to a generated AWS config file, beside the token file&gt;
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>AWS_SHARED_CREDENTIALS_FILE = /dev/null
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>AWS_WEB_IDENTITY_TOKEN_FILE = &lt;path to the token file, outside the checkout&gt;
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>AWS_ROLE_ARN                = &lt;plan_role_arn | apply_role_arn for this phase&gt;
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>AWS_ROLE_SESSION_NAME       = stackd-&lt;run_id&gt;
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>AWS_REGION                  = &lt;region, when the integration sets one&gt;
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>AWS_CONFIG_FILE             = &lt;path to a generated AWS config file, beside the token file&gt;
+<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a>AWS_SHARED_CREDENTIALS_FILE = /dev/null
 </code></pre></div>
 <p>The generated config file has a <code>[default]</code> section with the phase's default role, and one
 <code>[profile &lt;name&gt;]</code> section per named profile, each with <code>role_arn</code>, <code>web_identity_token_file</code>

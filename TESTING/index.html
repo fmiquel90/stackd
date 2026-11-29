@@ -1809,7 +1809,7 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 </tr>
 <tr>
 <td><code>test_oidc.py</code> (6)</td>
-<td>Issuer metadata + JWKS; the plan token's <code>sub</code>; apply uses the apply role; AssumeRole against moto STS; with a cloud integration a static AWS credential never reaches the job, without one it is passed as before.</td>
+<td>Issuer metadata + JWKS; the plan token's <code>sub</code>; apply uses the apply role; the plan role test against moto STS; with a cloud integration a static AWS credential never reaches the job, without one it is passed as before.</td>
 </tr>
 <tr>
 <td><code>test_oidc_profiles.py</code> (17)</td>
@@ -1818,6 +1818,10 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <tr>
 <td><code>test_oidc_state_profile.py</code> (4)</td>
 <td>The state backend identity (SPECS §10.6): <code>state_profile</code> stored, returned and audited, cleared when omitted; one that is not a key of <code>profiles</code> → 422, nothing written; a <code>profile</code> in the env's inline backend config conflicts both ways (<code>PUT</code> of the integration, <code>PATCH</code> of the env → 422); the claim carries it for an unmanaged backend only.</td>
+</tr>
+<tr>
+<td><code>test_oidc_aws_setup.py</code> (7)</td>
+<td>The AWS side of an integration (SPECS §10.3, moto STS): the test tries every plan role — default then each profile, the state one flagged, each in its own region (else the integration's, else the partition's) — reports a refused one with the STS error verbatim without stopping the others, always a 200, never assumes an apply role, admin only; the generated documents pin the env's tier and the role's phase in every trust policy, give one OIDC provider per (partition, account) including <code>aws-us-gov</code>, one trust policy per distinct role, the state profile's permission templates with placeholders and optional DynamoDB/KMS statements, and warn on a role in both phases, an http issuer, an unused state profile; readable by any member, 404 without an integration.</td>
 </tr>
 <tr>
 <td><code>test_oidc_kms.py</code> (16)</td>
@@ -2230,12 +2234,12 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>The webhook secret field follows the API's writer gate: shown to a writer, hidden from a reader; a deploy key goes in a multi-line field and is sent whole, a stored one is never filled back and is omitted when left blank; a token stays a password input.</td>
 </tr>
 <tr>
-<td><code>src/components/cloudIntegrationModel.test.ts</code> (19)</td>
-<td>The cloud integration form (SPECS §10, §10.6): the API object round-trips (profiles sorted, the state profile followed through a rename, values trimmed); the API's rules mirrored per field — role ARN, region, session duration, profile name (charset, length, <code>default</code>, duplicates), at most 50 profiles; a state profile next to a backend config <code>profile</code> refused.</td>
+<td><code>src/components/cloudIntegrationModel.test.ts</code> (21)</td>
+<td>The cloud integration form (SPECS §10, §10.6): the API object round-trips (profiles sorted, the state profile followed through a rename, values trimmed); the API's rules mirrored per field — role ARN, region, session duration, profile name (charset, length, <code>default</code>, duplicates), at most 50 profiles; a state profile next to a backend config <code>profile</code> refused; the apply roles listed as untested, the state one flagged; template placeholders filled only when given, JSON-escaped.</td>
 </tr>
 <tr>
-<td><code>src/components/CloudPanel.test.tsx</code> (11)</td>
-<td>The cloud integration panel (DESIGN §5.8): empty state with "Configure OIDC" for an admin only, read-only with its reason for others, the shadowed-credentials warning; the state profile edited above the other profiles of an unmanaged env, a one-line note for managed state; an invalid field blocks Save with its error under it; Save sends the whole object and shows the API's 422; Test plan role shows the assumed role or the STS error; removal needs the typed env name.</td>
+<td><code>src/components/CloudPanel.test.tsx</code> (14)</td>
+<td>The cloud integration panel (DESIGN §5.8): empty state with "Configure OIDC" for an admin only, read-only with its reason for others, the shadowed-credentials warning; the state profile edited above the other profiles of an unmanaged env, a one-line note for managed state; an invalid field blocks Save with its error under it; Save sends the whole object and shows the API's 422; Test plan roles shows a row per plan role (assumed role or STS error, the state backend marked) and every apply role as not testable, or why the test could not run; removal needs the typed env name; the AWS setup section is fetched on first open for any reader (providers, trust policies, warnings, notes, copy buttons) and its state template inputs only substitute placeholders, never sent.</td>
 </tr>
 <tr>
 <td><code>src/api/stream.test.tsx</code> (7)</td>

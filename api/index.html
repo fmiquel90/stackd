@@ -1351,7 +1351,7 @@ exhaustive list):</p>
 </tr>
 <tr>
 <td>Cloud</td>
-<td><code>GET/PUT/DELETE /environments/{id}/cloud-integration</code> (default plan/apply roles, region, <code>profiles</code>: named AWS profiles → roles, <code>state_profile</code>: the one an unmanaged backend's <code>init</code> uses, §10.6) + <code>POST …/cloud-integration/test</code> (AssumeRole test)</td>
+<td><code>GET/PUT/DELETE /environments/{id}/cloud-integration</code> (default plan/apply roles, region, <code>profiles</code>: named AWS profiles → roles, <code>state_profile</code>: the one an unmanaged backend's <code>init</code> uses, §10.6) + <code>POST …/cloud-integration/test</code> (admin; AssumeRole of every plan role — default and each profile's, never an apply role — always <code>200 {ok, results: [{target, state_backend, role_arn, region, ok, assumed_role \| error}]}</code>) + <code>GET …/cloud-integration/aws-setup</code> (the IAM documents, §10.3: issuer, audience, an OIDC provider ARN per account, a trust policy per role with tier and phase pinned, the state profile's permission templates, warnings)</td>
 </tr>
 <tr>
 <td>Notifications</td>
