@@ -1517,7 +1517,9 @@ imported back (<a href="../../SPECS/">SPECS §22</a>).</p>
 configuration</strong> downloads the document; <strong>Import configuration…</strong> reads a <code>.json</code> file, runs a
 <strong>dry run</strong> and shows its report (what would be created or updated, secrets to fill, what would be
 skipped and why), and only then offers <strong>Apply import</strong>. A worker pool the import creates shows
-its agent token once, in that dialog.</p>
+its agent token once, in that dialog. An on-demand pool's wake-up API key is never exported: the
+import creates the pool <code>manual</code>, with the rest of its launch configuration (warning
+<code>worker_pool_wakeup_key_required</code>) — enter the key on the pool, then switch it to on-demand.</p>
 <p><strong>Over the API</strong> (scripts, a scheduled export with a <a href="../../api/#authentication">service account</a>):</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># export (space admin)</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>curl<span class="w"> </span>-s<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$STACKD</span><span class="s2">/api/v1/spaces/</span><span class="nv">$SPACE_ID</span><span class="s2">/export&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span>&gt;<span class="w"> </span>space-prod.json

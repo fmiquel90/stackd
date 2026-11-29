@@ -1499,8 +1499,9 @@ apply…</em>): off by default on every tier. Elsewhere it is skipped, and the r
 <code>skipped: this tier does not allow repo hooks at the apply stages</code>. Platform hooks always run.</p>
 <p>Repo hooks never get secrets or cloud credentials, on any tier: a hook that needs them belongs on
 the platform side. On the <a href="../workers-and-scaling/#runners"><code>docker</code> runner</a> each hook runs in its
-own container and a repo hook sees the checkout only; on the <code>local</code> runner (dev) hooks run as the
-worker's own user (<a href="../../SPECS/">SPECS §8.3</a>).</p>
+own container and a repo hook sees the checkout only; on the <code>isolated</code> runner each hook runs as a
+fresh unprivileged uid, and a repo hook gets the checkout only; on the <code>local</code> runner (dev) hooks
+run as the worker's own user (<a href="../../SPECS/">SPECS §8.3</a>).</p>
 <h2 id="managing-platform-hooks">Managing platform hooks<a class="headerlink" href="#managing-platform-hooks" title="Permanent link">&para;</a></h2>
 <p>Platform hooks are managed in the UI (a stack's <strong>Settings → Hooks</strong>, an environment's
 <strong>Settings</strong> tab → <strong>Hooks</strong>) or over the API, scoped to a stack or an environment (<code>writer</code>,

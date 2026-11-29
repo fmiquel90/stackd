@@ -1716,7 +1716,7 @@
 <tr>
 <td><code>STACKD_RUNNER</code></td>
 <td><code>local</code></td>
-<td><code>local</code> or <code>docker</code>, see <a href="#runners">Runners</a>; any other value refuses to start</td>
+<td><code>local</code>, <code>docker</code> or <code>isolated</code>, see <a href="#runners">Runners</a>; any other value refuses to start</td>
 </tr>
 <tr>
 <td><code>STACKD_POOL_TOKEN</code> / <code>STACKD_POOL_TOKEN_FILE</code></td>
@@ -1795,6 +1795,7 @@ can't read the pool token from its environment.</p>
 <p>Every job runs in its own workspace, removed when the job ends. <code>STACKD_RUNNER</code> picks how its commands run:</p>
 <ul>
 <li><strong><code>docker</code></strong> (required when the API runs with <code>STACKD_ENV=production</code>): every tofu command and every hook runs in <strong>its own fresh container</strong> of a runner image (see <code>deploy/images/</code>), removed as soon as the command exits — nothing a command starts survives it. Containers drop all capabilities, run unprivileged on a read-only root filesystem, and get none of the worker's environment but its proxy and locale settings. Repo hooks see the checkout only: not the OIDC token file, not the saved plan.</li>
+<li><strong><code>isolated</code></strong> (a host without a Docker daemon, such as AWS Fargate): every tofu command and every hook runs as <strong>a fresh unprivileged uid</strong>, with its own <code>HOME</code> and <code>TMPDIR</code>; once it exits, every process of that uid is killed — nothing a command starts survives it — and what it left in <code>/tmp</code> is removed. The workspace is handed to that uid for the command only: the OIDC token file and the other secret files are readable by it alone, and repo hooks get the checkout only. The agent's environment and memory are out of the commands' reach, but they share its kernel and network. The agent must run as root (or with <code>CAP_CHOWN</code>, <code>CAP_DAC_OVERRIDE</code>, <code>CAP_FOWNER</code>, <code>CAP_KILL</code>, <code>CAP_SETGID</code>, <code>CAP_SETUID</code>) on Linux, under an init (<code>docker run --init</code>, ECS <code>initProcessEnabled</code>), else it refuses to start. tofu and terraform are the binaries on its <code>PATH</code>, as on <code>local</code>. A production API refuses it for now.</li>
 <li><strong><code>local</code></strong> (trusted dev only): each command is a subprocess of the agent, as its own OS user. A job is then isolated neither from the agent's own process nor from the other jobs of its worker: keep <code>STACKD_MAX_CONCURRENT_JOBS=1</code>. A production API refuses such a worker.</li>
 </ul>
 <table>
@@ -1853,21 +1854,37 @@ can't read the pool token from its environment.</p>
 </tr>
 </tbody>
 </table>
+<table>
+<thead>
+<tr>
+<th>Setting (<code>isolated</code> runner)</th>
+<th>Default</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>STACKD_ISOLATED_UID_RANGE</code></td>
+<td><code>20000-29999</code></td>
+<td>the uids the commands run as, one per command (the gid is the same number). Give each agent of a host its own range, outside the host's accounts and with at least <code>STACKD_MAX_CONCURRENT_JOBS</code> uids. No <code>/etc/passwd</code> entry is needed — except for ssh: a deploy key can't be used by <code>init</code>'s ssh module downloads unless the range is listed there</td>
+</tr>
+</tbody>
+</table>
 <div class="admonition warning">
 <p class="admonition-title">The worker's host is privileged</p>
 <p>Access to the Docker socket is root-equivalent on that host: give the worker a dedicated VM, ideally with rootless Docker. If the agent itself runs in a container, mount <code>STACKD_WORKSPACE_ROOT</code> at the <strong>same path</strong> on the host and in the agent's container: the job containers mount it by host path.</p>
 </div>
 <h3 id="provider-plugin-cache">Provider plugin cache<a class="headerlink" href="#provider-plugin-cache" title="Permanent link">&para;</a></h3>
-<p>Without a cache, every job's <code>init</code> downloads every provider it uses (hundreds of MB for a big stack). Set <code>STACKD_PLUGIN_CACHE_DIR</code> to a directory of the worker's host to share them between its jobs (both runners):</p>
+<p>Without a cache, every job's <code>init</code> downloads every provider it uses (hundreds of MB for a big stack). Set <code>STACKD_PLUGIN_CACHE_DIR</code> to a directory of the worker's host to share them between its jobs (every runner):</p>
 <ul>
 <li>tofu's cache is its <code>providers/</code> subdirectory, created on first use. Keep the directory <strong>outside</strong> <code>STACKD_WORKSPACE_ROOT</code>, and, when the agent runs in a container, mount it at the <strong>same path</strong> on the host and in the agent's container (the job containers mount it by host path), e.g. <code>/var/lib/stackd/plugin-cache</code> (see <code>deploy/production/worker.compose.yml</code>).</li>
-<li>Only <code>init</code> writes it — the one command that installs providers and runs no repo code. Every other tofu command and platform hook gets it read-only; repo hooks don't see it.</li>
+<li>Only <code>init</code> writes it — the one command that installs providers and runs no repo code. Every other tofu command and platform hook gets it read-only; repo hooks don't see it (on the <code>isolated</code> runner, they can read it).</li>
 <li>A cached provider is used only when the job's dependency lock file (<code>.terraform.lock.hcl</code>) records its checksum; otherwise tofu downloads it from the registry, as without a cache. Commit your lock files to benefit from the cache. <code>TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE</code> is never passed to <code>init</code>.</li>
 <li>Terraform's cache is not safe for concurrent installs: the jobs' <code>init</code>s take turns (a lock file next to the cache), so with <code>STACKD_MAX_CONCURRENT_JOBS</code> &gt; 1 an <code>init</code> may wait for another. Workers on one host may share the directory; workers on different hosts must not (no network filesystem).</li>
 </ul>
 <div class="admonition warning">
 <p class="admonition-title">Fargate</p>
-<p>The <code>docker</code> runner launches containers; <strong>AWS Fargate does not allow this</strong>. A worker on Fargate can only use the <code>local</code> runner, which a production API refuses.</p>
+<p>The <code>docker</code> runner launches containers; <strong>AWS Fargate does not allow this</strong>. A worker on Fargate uses the <code>isolated</code> runner, which a production API refuses for now.</p>
 </div>
 <h2 id="dedicate-a-pool-with-labels">Dedicate a pool with labels<a class="headerlink" href="#dedicate-a-pool-with-labels" title="Permanent link">&para;</a></h2>
 <p>Labels route work to workers. A run is eligible for a worker only when <code>env.labels &lt;@ worker.labels</code> (the environment's labels are a subset of the worker's). A worker's labels are its pool's <code>labels</code> plus its own <code>STACKD_WORKER_LABELS</code> (the pool's value wins on a key both set: pool labels are set by an admin, a worker's are declared by its host), worked out each time it registers. To dedicate workers to production, label both the prod environments and a prod-only pool with <code>tier: prod</code>, and give the general pools a different <code>tier</code> label (e.g. <code>tier: general</code>) — their workers then never pick up prod runs, whatever they declare. Put such a boundary on the <strong>pool</strong>: a worker's own labels are self-declared by its host, and only fill keys its pool leaves unset.</p>

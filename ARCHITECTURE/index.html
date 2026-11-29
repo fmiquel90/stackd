@@ -1577,7 +1577,8 @@ the <code>one_active_run_per_env</code> unique index). What's worth knowing:</p>
   purge as separate tasks — so slow receivers or repos never delay worker-loss detection.</li>
 <li>📊 <strong>No built-in autoscaler</strong>, but <code>/api/v1/health</code> and <code>/api/v1/queue</code> expose the signals an
   external one (ECS target-tracking, KEDA) can drive; <code>/metrics</code> serves Prometheus gauges. On Fargate, mind the
-  runner execution model (no DinD).</li>
+  runner execution model (no DinD): there, the <code>isolated</code> runner runs each command as a fresh
+  unprivileged uid instead of a container (SPECS §7.4).</li>
 </ul>
 
 

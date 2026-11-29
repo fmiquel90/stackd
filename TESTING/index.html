@@ -1697,7 +1697,9 @@ is a stand-in script, except in the one test that runs the real OpenTofu when <c
 <code>PATH</code> (skipped otherwise). The docker-runner tests (<code>test_docker_runner.py</code>, <code>test_docker_job.py</code>)
 run real containers on the host's Docker daemon — <code>alpine:3.20</code> and the test image built from
 <code>worker/tests/docker/tofu-test.Dockerfile</code> (<code>stackd-test/tofu:1.12.2</code>, DEV §5) — and are skipped
-without them; the spec-only ones need no daemon.</p>
+without them; the spec-only ones need no daemon. The isolated-runner tests that run commands as
+other uids (<code>test_isolated_runner.py</code>) need root on Linux and are skipped otherwise; CI runs them in
+a <code>sudo</code> step.</p>
 <hr />
 <h2 id="4-test-map-what-each-file-covers">4. Test map (what each file covers)<a class="headerlink" href="#4-test-map-what-each-file-covers" title="Permanent link">&para;</a></h2>
 <p>One line per file. The test names are descriptive: <code>uv run pytest --collect-only -q</code> lists them
@@ -1829,7 +1831,7 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 </tr>
 <tr>
 <td><code>test_production_runner.py</code> (4)</td>
-<td>A production API refuses a non-<code>docker</code> worker at registration and at claim; development accepts the <code>local</code> runner; production settings refuse dev-grade values (SPECS §7.4, §13).</td>
+<td>A production API refuses a non-<code>docker</code> worker at registration and at claim; development accepts the <code>local</code> and <code>isolated</code> runners; production settings refuse dev-grade values (SPECS §7.4, §13).</td>
 </tr>
 <tr>
 <td><code>test_worker_tools.py</code> (4)</td>
@@ -2076,7 +2078,11 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 </tr>
 <tr>
 <td><code>test_runner_setting.py</code> (5)</td>
-<td><code>STACKD_RUNNER</code> only <code>local</code> or <code>docker</code> (no silent fallback); <code>docker</code> needs runner images; the runner is declared on every registration.</td>
+<td><code>STACKD_RUNNER</code> only <code>local</code>, <code>docker</code> or <code>isolated</code> (no silent fallback); <code>docker</code> needs runner images; the runner is declared on every registration.</td>
+</tr>
+<tr>
+<td><code>test_isolated_runner.py</code> (39)</td>
+<td>The <code>isolated</code> runner (SPECS §7.4): the uid range and its leases (round-robin, a uid whose sweep failed never reused), the capability check and the refusal to start, what each command is handed (the workspace, the checkout only for a repo hook, the cache for <code>init</code>) and taken back, chown walks that follow no link and skip hard links, the sweep before and after each command, a swapped working dir failing the job; <code>no_new_privs</code> inherited (Linux). As root on Linux (CI: a <code>sudo</code> step): a fresh uid per command with private HOME/TMPDIR, nothing it starts outlives it (a <code>setsid</code> daemon included, one holding the output pipe neither), the agent's env and memory out of reach, a secret file readable by its command only, <code>/tmp</code> leftovers removed, timeout, another uid kept out of the checkout.</td>
 </tr>
 <tr>
 <td><code>test_worker_labels.py</code> (8)</td>
