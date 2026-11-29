@@ -32,6 +32,8 @@ from app.notifications.schemas import ALLOWED_STATES
 from app.oidc.profiles import CloudIntegrationSpec, backend_profile_conflict
 from app.stacks.paths import normalize_trigger_paths
 from app.stacks.schemas import _check_tool_version
+from app.workers.schemas import check_tools
+from app.workers.wakeup import check_wakeup_url
 
 FORMAT: Literal["stackd.config"] = "stackd.config"
 FORMAT_VERSION: Literal[1] = 1
@@ -259,6 +261,21 @@ class SecretSourceDoc(_Doc):
 class WorkerPoolDoc(_Doc):
     name: str = Field(min_length=1)
     labels: dict[str, Any] | None = None
+    # The launch configuration (§7.6) — never the wake-up API key, re-entered on the target.
+    launch_mode: Literal["manual", "on_demand"] = "manual"
+    wakeup_url: str | None = None
+    max_launches: int = Field(default=5, ge=1, le=100)
+    tools: dict[str, list[str]] | None = None
+
+    @field_validator("wakeup_url")
+    @classmethod
+    def _wakeup_url(cls, v: str | None) -> str | None:
+        return None if v is None else check_wakeup_url(v)
+
+    @field_validator("tools")
+    @classmethod
+    def _tools(cls, v: dict[str, list[str]] | None) -> dict[str, list[str]] | None:
+        return check_tools(v)
 
 
 class SourceDoc(_Doc):

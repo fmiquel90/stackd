@@ -436,12 +436,27 @@ async def export_space(session: AsyncSession, space: Space) -> ConfigDocument:
         secret_sources=[
             SecretSourceDoc(name=s.name, provider=s.provider, config=s.config) for s in sources
         ],
-        worker_pools=[WorkerPoolDoc(name=p.name, labels=p.labels) for p in pools],
+        worker_pools=[
+            WorkerPoolDoc(
+                name=p.name,
+                labels=p.labels,
+                launch_mode=p.launch_mode,
+                wakeup_url=p.wakeup_url,
+                max_launches=p.max_launches,
+                tools=p.tools,
+            )
+            for p in pools
+        ],
         variable_sets=set_docs,
         stacks=stack_docs,
         dependencies=dep_docs,
         missing_secrets=[
             *({"secret_source": s.name, "item": "bootstrap_secret"} for s in sources),
+            *(
+                {"worker_pool": p.name, "item": "wakeup_api_key"}
+                for p in pools
+                if p.wakeup_api_key_enc is not None
+            ),
             *missing,
         ],
     )

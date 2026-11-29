@@ -426,6 +426,18 @@ workers: id, pool_id, name, status(idle|busy|offline), labels jsonb,
 
 `offline` if heartbeat > 60 s — of silence while the API could hear it: a stretch in which the scheduler itself could not run (an API restart, a DB outage) is not counted, since heartbeats could not land either (§7.5); run whose job is executing on an offline worker (`preparing`, `planning`, `checking`, `applying`, `running`) → `failed (worker_lost)` once claimed more than 120 s ago (`stackd_worker_lost_seconds`; the job's claim time, not the time the worker went silent) — **except a job holding apply credentials** (an `applying` run, or a mutating command run §4.3), reclaimed only after the apply window = apply budget + grace (`apply_reclaim_window_seconds` = `stackd_apply_timeout_seconds` + `stackd_apply_lost_grace_seconds`, default 15 min + 5 min) so a healthy long apply is never failed mid-flight and two workers can't write the same env's state concurrently (§4.2). Its state token and apply OIDC token are minted for that same window (§10.2/§11.2), so by the time it is reclaimed they have expired. **A live worker that no longer runs the job** (a claim response lost to an API restart or a proxy error, terminal reports that never got through): its heartbeat lists the ids of the jobs it is running (§7.1), and each heartbeat that leaves out one of its executing runs — counted only once that run's claim is older than `stackd_worker_lost_seconds`, so a claim response still in flight or a beat sent before the claim never counts — increments `runs.unlisted_heartbeats` (a heartbeat listing it resets it). After **2** such heartbeats in a row the scheduler fails the run `failed (job_not_running)`, with the same claim-age cutoffs as `worker_lost` — a job holding apply credentials waits for the apply window, so two agents sharing a worker name, say, can never write the env's state concurrently. A `cancel_job` answered `running_here: false` by the run's worker (§4.1) ends it the same way at once, under the same cutoffs. An agent that sends no job ids (one predating the listing) is only reaped once offline. `unconfirmed` and `confirmed` runs are **never** reclaimed: their plan job is over and they wait on a human or on the apply claim. The apply needs nothing from the plan worker: any worker takes it past the affinity window (§7.2), clones the run's pinned commit and applies the **saved plan** it downloads from the API (§7.3) — never a re-plan. Workers are disposable, losing the plan worker must not fail them. Targeting by labels (dedicated prod pool recommended): `workers.labels` holds the worker's **effective** labels, computed at each registration — those the worker sends (`STACKD_WORKER_LABELS`, §7.1), then the pool's `labels` on top: the pool's win on a key both set, since they are set by an admin while the worker's are self-declared by its host (a worker of a `tier: dev` pool cannot claim itself into prod runs) — and the claim matches an environment's labels against them (§7.2).
 
+#### On-demand pools (§7.6)
+
+```
+worker_pools (cont.): launch_mode text NOT NULL DEFAULT 'manual' (manual|on_demand),
+         wakeup_url text nullable, wakeup_api_key_enc bytea nullable (AES-256-GCM, write-only),
+         max_launches int NOT NULL DEFAULT 5 (1..100), tools jsonb nullable
+CHECK launch_mode = 'manual'
+      OR (wakeup_url IS NOT NULL AND wakeup_api_key_enc IS NOT NULL AND tools IS NOT NULL)
+```
+
+A `manual` pool only has the workers its operators start. An `on_demand` pool is also woken up through its launcher when a run needs a worker (§7.6). `tools` has the shape of `workers.tools` (`{"opentofu": ["1.12.2"]}`, exact versions, keys `opentofu`/`terraform`): what a launched worker will be able to run, declared ahead because the launch is decided before that worker registers. The API refuses (422) an `on_demand` pool without `wakeup_url`, the key, or a non-empty `tools`. `wakeup_url` is absolute http(s) with no credentials, query or fragment — https on a public host in production (the notification targets' egress rule, §13). The key is encrypted with `app/crypto.py` (§13) and never returned: the API exposes `wakeup_api_key_set`; a write without it keeps the stored key, an explicit `null` clears it (the pool must then be `manual`). Switching back to `manual` keeps the rest of the configuration.
+
 ### 3.8 Dependencies, outputs and mocks
 
 ```sql
@@ -789,6 +801,8 @@ cloud_integration.created / cloud_integration.updated / cloud_integration.delete
                                   # created/updated: context profiles (their names, §10.6)
 oidc_key.rotated / oidc_key.retired            # issuer signing key (§3.11)
 worker_pool.created / worker_pool.deleted
+worker_pool.updated                            # launch config (§7.6): context fields + new values;
+                                               #   the key only as "changed"/"cleared", never its value
 worker.rejected                                # a non-docker runner refused in production (§7.4)
 worker.diagnostics_requested                   # read-only debug bundle (cf. §observability)
 user.role_changed / user.apply_tier_changed / user.destroy_permission_changed / user.disabled
@@ -1329,6 +1343,27 @@ The loop ticks every 10 s. The every-tick tasks run in turn, each with its own s
 **Single-execution guarantee**: each task takes a dedicated **PG advisory lock** (`pg_try_advisory_lock(<task_key>)`) before running; a replica that does not obtain the lock skips its tick. The lock is session-level, so it is taken and released on a **dedicated connection** held for the task's whole run, separate from the task's own DB session — the tasks commit mid-way, which returns the session's connection to the pool, and an unlock through it could land on another connection and leak the lock. No permanently elected leader (no external dependency), no double execution. The tasks are **idempotent** anyway (re-running a staleness computation or an archive breaks nothing) — the advisory lock mainly avoids redundant work and races on the `worker_lost` transitions.
 
 **Advisory-lock keys** (one per lock, never shared — two holders of the same key would skip each other's work): 74001 `worker_lost`, 74002 notification outbox, 74003 VCS outbox, 74004 drift, 74005 head poll, 74006 OIDC key retirement, 74007 OIDC key management (the issuer's rotation lock, §3.11), 74008 rollout approval expiry, 74009 log archiving, 74010 retention purge. A new lock takes the next free key and is added here.
+
+### 7.6 On-demand workers
+
+An `on_demand` pool (§3.7) gets **one disposable worker per job**, started in the customer's AWS account when a run needs it — ECS Fargate first, Lambda MicroVMs as a second compute later. Event-driven, and **Stackd holds no AWS right**.
+
+**Flow**
+
+1. A claimable run matches an `on_demand` pool and no idle worker of that pool can take it → the scheduler creates a `worker_launches` row (`pending`) and sends a wake-up `POST {wakeup_url}/launches/{launch_id}` (header `x-api-key`; nothing secret in it).
+2. API Gateway (customer account) → Step Functions `StartExecution(name = launch_id)`, a direct service integration, no Lambda; idempotent on the name.
+3. The workflow → `POST /worker/v1/launches/{id}/token` (Bearer pool token, held by an EventBridge connection) → a single-use registration token.
+4. The workflow → `POST /worker/v1/launches/{id}/status {state: launched, external_id}`, then `ecs:runTask.sync` (`TimeoutSeconds` > the apply window) with the token and the launch id as container overrides; on error `{state: failed, error}`.
+5. The Fargate task: the agent with `STACKD_ONE_SHOT=true` registers with the launch token (consumed), claims one job, runs it, deregisters, exits.
+6. The job's cloud credentials come from OIDC as for any job (§10). The task role is empty.
+
+Stackd re-emits the wake-up while a launch is `pending` and fails it after a timeout — there is no reconcile component in the customer's account.
+
+**Launch lifecycle**: `pending` (row created, wake-up sent and re-sent) → `launched` (the launcher reported its task) → `registered` (a worker registered with the launch token) → `done` (that worker went offline: it deregistered, or stopped heartbeating). `failed` from `pending` or `launched`, with a reason: `wakeup_unanswered` (still `pending` past the wake-up timeout), `worker_never_registered` (`launched` but no registration past the register timeout), or the error the launcher reported.
+
+**What Stackd holds**: the launcher's URL and **wake-up key** (encrypted, write-only, §3.7) — the key only lets a caller start a launch for one of the pool's launch ids, nothing else. No AWS credential, no role to assume. The **pool token stays in the customer's account** (the EventBridge connection): the launcher, not Stackd, exchanges it for a launch's registration token. The wake-up request goes out under the notification targets' egress rules in production (https, public host, the vetted address pinned, no redirect followed). `POST /api/v1/worker-pools/{id}/wakeup-probe` (admin) checks the launcher: `GET {wakeup_url}/probe` with the key, 5 s, no redirect followed → `{ok, status, error}` (never the response body nor the key); the launcher's probe validates the key and starts nothing.
+
+**To be specified**: the `worker_launches` table and the launcher protocol (`/worker/v1/launches/{id}/token|status`, launch-token registration) — #80; the `launch_workers` scheduler task (demand, wake-up retries, timeouts, queue reasons, metrics) — #81; the one-shot agent and the production runner gate for it — #82.
 
 ---
 
@@ -2050,6 +2085,8 @@ GET /api/v1/tiers ; POST /api/v1/tiers ; PATCH|DELETE /api/v1/tiers/{id}
 
 # Workers & execution queue
 GET|POST /api/v1/worker-pools ; DELETE /api/v1/worker-pools/{id}       # admin
+PATCH /api/v1/worker-pools/{id}    # admin: launch config (§3.7, §7.6) — key write-only
+POST /api/v1/worker-pools/{id}/wakeup-probe  # admin: GET {wakeup_url}/probe → {ok, status, error}
 GET /api/v1/workers
 GET /api/v1/queue          # runs in progress + waiting, with computed blocking reason
                            # (env_locked|active_run|claim_backoff|apply_affinity_hold|
@@ -3193,7 +3230,7 @@ JSON (the API's own format; it converts to YAML losslessly). Every object is ide
 |---|---|---|---|
 | `tiers` | name | the tiers the space uses (`requires_four_eyes`, `repo_hooks_at_apply`, `position`) | — |
 | `secret_sources` | name | `provider`, `config` (non-sensitive) | the bootstrap credential |
-| `worker_pools` | name | `labels` | the pool token (stored hashed anyway) |
+| `worker_pools` | name | `labels`, the launch config (`launch_mode`, `wakeup_url`, `max_launches`, `tools`, §7.6) | the pool token (stored hashed anyway), the wake-up API key |
 | `variable_sets` | name | `description`, `auto_attach`, `selector`, `variables`, `attachments` (to a stack, an env or a tier, by name) | — |
 | `stacks` | name | repo, `repo_auth_kind`, `project_root`, `trigger_paths`, tool, `labels`, `variables`, platform `hooks`, `notification_targets`, `environments`; `has_repo_secret` / `has_webhook_secret` flags | the repo token / deploy key, the webhook secret |
 | `stacks[].environments` | name in the stack | the settings of §3.2 (`tier`, `branch`, `autodeploy`, `protected`, four-eyes, `managed_state`, `allow_*_apply`, unmanaged backend config, `var_files`, `drift_check_enabled`, `labels`, `position`), `variables`, `hooks`, `notification_targets`, `cloud_integration` (named `profiles` and `state_profile` included, §10.6) | operational columns: `locked`, head/staleness (§9.6), drift status (§19) |
@@ -3253,8 +3290,11 @@ deleted** (a deletion stays an explicit act through the API). All or nothing, in
   **worker pools** and a change to a **secret source's `config`** (PATCH …/secret-sources is
   instance admin, §15) need the instance admin role; for a space admin they are skipped
   (`instance_admin_required`), never forced. A created pool's token is returned once in
-  `worker_pool_tokens` (never in a dry run); an existing pool's labels are not changed (warning),
-  and a pool name taken by another space is skipped.
+  `worker_pool_tokens` (never in a dry run); an existing pool's labels and launch config are not
+  changed (warnings `worker_pool_labels_differ`, `worker_pool_launch_config_differs`), and a pool
+  name taken by another space is skipped. The wake-up key is never in a document: an `on_demand`
+  pool is created `manual` with the rest of its launch config, and a `worker_pool_wakeup_key_required`
+  warning — re-enter the key, then switch it to `on_demand` (§7.6).
 - **Platform hooks** are matched by (stage, name) on their stack/env, **notification targets** by
   name; a name held twice on the target is ambiguous → skipped.
 - A notification URL is SSRF-checked (DNS included) only when it is written (new or changed): an

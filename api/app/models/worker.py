@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Enum, ForeignKey, String
+from sqlalchemy import CheckConstraint, Enum, ForeignKey, Integer, LargeBinary, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -14,6 +14,15 @@ from app.enums import WorkerStatus
 
 class WorkerPool(Base):
     __tablename__ = "worker_pools"
+    __table_args__ = (
+        CheckConstraint("launch_mode IN ('manual', 'on_demand')", name="launch_mode"),
+        CheckConstraint("max_launches BETWEEN 1 AND 100", name="max_launches_range"),
+        CheckConstraint(
+            "launch_mode = 'manual' OR (wakeup_url IS NOT NULL"
+            " AND wakeup_api_key_enc IS NOT NULL AND tools IS NOT NULL)",
+            name="on_demand_config",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = pk_uuid()
     space_id: Mapped[uuid.UUID] = mapped_column(
@@ -22,6 +31,19 @@ class WorkerPool(Base):
     name: Mapped[str] = mapped_column(String, unique=True)
     labels: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), default=None)
     token_hash: Mapped[str] = mapped_column(String)  # SHA-256 of the pool registration token
+    # On-demand launches (§7.6): `manual` pools only get the workers their operators start;
+    # `on_demand` ones are woken up through `wakeup_url` when a run needs a worker.
+    launch_mode: Mapped[str] = mapped_column(String, default="manual", server_default="manual")
+    wakeup_url: Mapped[str | None] = mapped_column(String, default=None)
+    wakeup_api_key_enc: Mapped[bytes | None] = mapped_column(
+        LargeBinary, default=None
+    )  # write-only
+    max_launches: Mapped[int] = mapped_column(Integer, default=5, server_default="5")
+    # What a launched worker will be able to run, declared ahead of its registration — same shape
+    # as `workers.tools` (§7.4).
+    tools: Mapped[dict[str, list[str]] | None] = mapped_column(
+        JSONB(none_as_null=True), default=None
+    )
     created_at: Mapped[datetime] = created_at_col()
 
 

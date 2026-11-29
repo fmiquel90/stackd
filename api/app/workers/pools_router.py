@@ -3,7 +3,7 @@ from __future__ import annotations
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.audit import record_audit
 from app.auth.deps import CurrentUser, require_role
 from app.config import get_settings
+from app.crypto import encrypt
 from app.db import get_session
 from app.enums import ACTIVE_STATES, AuditActorKind, Role, RunState, WorkerStatus
 from app.errors import ProblemException
@@ -20,31 +21,61 @@ from app.models.run import Run
 from app.models.stack import Stack
 from app.models.worker import Worker, WorkerPool
 from app.models.worker_command import WorkerCommand
+from app.notifications.dispatcher import ensure_url_safe
+from app.ratelimit import rate_limit
 from app.security import hash_token
 from app.spaces import accessible_space_ids, resolve_target_space
 from app.workers.schemas import (
     PoolCreate,
     PoolCreated,
     PoolOut,
+    PoolUpdate,
     QueueEntry,
+    WakeupProbeOut,
     WorkerOut,
+    check_launch_config,
 )
 from app.workers.tools import can_run
+from app.workers.wakeup import probe
 
 router = APIRouter(prefix="/api/v1", tags=["worker-admin"])
 DbSession = Annotated[AsyncSession, Depends(get_session)]
 Admin = Depends(require_role(Role.admin))
 
 
+_LAUNCH_FIELDS = ("launch_mode", "wakeup_url", "max_launches", "tools")
+
+
+async def _check_production_egress(wakeup_url: str | None) -> None:
+    # A production API only calls public hosts (§13): refused at save time too, not only at the
+    # first wake-up.
+    if wakeup_url is not None and get_settings().is_production:
+        await ensure_url_safe(wakeup_url, loc=("body", "wakeup_url"))
+
+
 @router.post("/worker-pools", response_model=PoolCreated, status_code=201, dependencies=[Admin])
 async def create_pool(body: PoolCreate, user: CurrentUser, session: DbSession) -> PoolCreated:
     space_id = await resolve_target_space(session, user, body.space_id, min_role=Role.admin)
+    await _check_production_egress(body.wakeup_url)
     token = secrets.token_urlsafe(32)
     pool = WorkerPool(
-        space_id=space_id, name=body.name, labels=body.labels, token_hash=hash_token(token)
+        space_id=space_id,
+        name=body.name,
+        labels=body.labels,
+        token_hash=hash_token(token),
+        launch_mode=body.launch_mode,
+        wakeup_url=body.wakeup_url,
+        wakeup_api_key_enc=encrypt(body.wakeup_api_key) if body.wakeup_api_key else None,
+        max_launches=body.max_launches,
+        tools=body.tools,
     )
     session.add(pool)
     await session.flush()
+    context: dict[str, Any] = {"name": pool.name, "launch_mode": pool.launch_mode}
+    if pool.launch_mode == "on_demand":
+        context.update(wakeup_url=pool.wakeup_url, max_launches=pool.max_launches, tools=pool.tools)
+    if body.wakeup_api_key:
+        context["wakeup_api_key"] = "set"
     await record_audit(
         session,
         action="worker_pool.created",
@@ -53,21 +84,87 @@ async def create_pool(body: PoolCreate, user: CurrentUser, session: DbSession) -
         actor_email=user.email,
         target_kind="worker_pool",
         target_id=pool.id,
-        context={"name": pool.name},
+        context=context,
     )
     await session.commit()
     await session.refresh(pool)
     # Token returned once — only its hash is stored.
-    return PoolCreated(
-        id=pool.id, name=pool.name, labels=pool.labels, created_at=pool.created_at, token=token
-    )
+    return PoolCreated(**PoolOut.of(pool).model_dump(), token=token)
 
 
 @router.get("/worker-pools", response_model=list[PoolOut], dependencies=[Admin])
-async def list_pools(session: DbSession) -> list[WorkerPool]:
-    return list(
-        (await session.execute(select(WorkerPool).order_by(WorkerPool.name))).scalars().all()
+async def list_pools(session: DbSession) -> list[PoolOut]:
+    pools = (await session.execute(select(WorkerPool).order_by(WorkerPool.name))).scalars()
+    return [PoolOut.of(p) for p in pools]
+
+
+async def _get_pool(session: AsyncSession, pool_id: uuid.UUID) -> WorkerPool:
+    pool = await session.get(WorkerPool, pool_id)
+    if pool is None:
+        raise ProblemException(404, "Pool not found", None)
+    return pool
+
+
+@router.patch("/worker-pools/{pool_id}", response_model=PoolOut, dependencies=[Admin])
+async def update_pool(
+    pool_id: uuid.UUID, body: PoolUpdate, user: CurrentUser, session: DbSession
+) -> PoolOut:
+    """Edit the launch configuration (§7.6). Audited with the changed fields — the key only as
+    `changed`/`cleared`, never its value."""
+    pool = await _get_pool(session, pool_id)
+    sent = body.model_fields_set
+    new = {f: getattr(body, f) if f in sent else getattr(pool, f) for f in _LAUNCH_FIELDS}
+    key_cleared = "wakeup_api_key" in sent and body.wakeup_api_key is None
+    key_set = body.wakeup_api_key is not None or (
+        pool.wakeup_api_key_enc is not None and not key_cleared
     )
+    try:
+        check_launch_config(new["launch_mode"], new["wakeup_url"], key_set, new["tools"])
+    except ValueError as exc:
+        raise ProblemException(422, "Incomplete launch configuration", str(exc)) from exc
+    if "wakeup_url" in sent:
+        await _check_production_egress(new["wakeup_url"])
+
+    changes: dict[str, Any] = {f: new[f] for f in _LAUNCH_FIELDS if new[f] != getattr(pool, f)}
+    for f, v in changes.items():
+        setattr(pool, f, v)
+    if body.wakeup_api_key is not None:
+        pool.wakeup_api_key_enc = encrypt(body.wakeup_api_key)
+        changes["wakeup_api_key"] = "changed"
+    elif key_cleared and pool.wakeup_api_key_enc is not None:
+        pool.wakeup_api_key_enc = None
+        changes["wakeup_api_key"] = "cleared"
+    if changes:
+        await record_audit(
+            session,
+            action="worker_pool.updated",
+            actor_kind=AuditActorKind.user,
+            actor_id=user.id,
+            actor_email=user.email,
+            target_kind="worker_pool",
+            target_id=pool.id,
+            context={"name": pool.name, "fields": sorted(changes), **changes},
+        )
+        await session.commit()
+        await session.refresh(pool)
+    return PoolOut.of(pool)
+
+
+@router.post(
+    "/worker-pools/{pool_id}/wakeup-probe",
+    response_model=WakeupProbeOut,
+    dependencies=[Admin, Depends(rate_limit("wakeup_probe", per_minute=10, burst=5))],
+)
+async def wakeup_probe(pool_id: uuid.UUID, session: DbSession) -> WakeupProbeOut:
+    """`GET {wakeup_url}/probe` with the pool's key (§7.6): the launcher answers and accepts the
+    key, without starting anything. Always a 200 carrying the outcome; never the key nor the
+    launcher's response body."""
+    pool = await _get_pool(session, pool_id)
+    if pool.wakeup_url is None or pool.wakeup_api_key_enc is None:
+        raise ProblemException(409, "Wake-up not configured", "Set wakeup_url and wakeup_api_key.")
+    # No DB transaction held across the outbound call.
+    await session.commit()
+    return WakeupProbeOut(**await probe(pool))
 
 
 @router.delete("/worker-pools/{pool_id}", status_code=204, dependencies=[Admin])
