@@ -45,8 +45,10 @@ sequenceDiagram
    the pool — deregisters and exits. With no job within 120 s it exits anyway.
 
 Stackd fails a launch still `pending` after 5 minutes (`wakeup_unanswered`) or `launched` but never
-registered after 10 minutes (`worker_never_registered`). The pool's recent launches and their
-errors are listed in Stackd (`GET /api/v1/worker-pools/{id}/launches`).
+registered after 10 minutes (`worker_never_registered`). The pool's recent launches are listed in
+Stackd (`GET /api/v1/worker-pools/{id}/launches`, the pool's **Launches** on the Workers page, kept
+live over the WebSocket): `error` is why a launch failed, `last_wakeup_error` what the last wake-up
+got back (`HTTP 403`, `timeout`…) — the cause a `wakeup_unanswered` failure reports.
 
 ## Set it up
 
@@ -120,6 +122,9 @@ curl -s -X PATCH https://stackd.example.com/api/v1/worker-pools/$POOL_ID \
   does not have would get a worker that cannot run it.
 - `max_launches` caps the workers of the pool starting or running at once.
 - The key is write-only: Stackd stores it encrypted and never returns it.
+- A production Stackd (`STACKD_ENV=production`) takes an https `wakeup_url` on a public host only.
+- An on-demand pool needs the URL, the key and `tools`: a request that leaves one out is refused
+  (422) with one `errors[]` entry per missing field (`"loc": ["body", "tools"]`…).
 
 ### 5. Probe the launcher
 
