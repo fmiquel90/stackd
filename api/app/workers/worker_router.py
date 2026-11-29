@@ -71,7 +71,13 @@ from app.workers.claim import (
     is_transient_db_error,
 )
 from app.workers.launch_scheduler import launch_wait_seconds
-from app.workers.launches import issue_token, mark_failed, mark_launched, mark_registered
+from app.workers.launches import (
+    issue_token,
+    mark_done,
+    mark_failed,
+    mark_launched,
+    mark_registered,
+)
 from app.workers.reaping import fail_lost_job, reclaimable
 from app.workers.schemas import (
     CommandResultIn,
@@ -105,18 +111,27 @@ _PHASE_TO_STATE = {
 }
 
 
-# The only runner a production API accepts (§7.4): one ephemeral, hardened container per command.
-# `local` runs every command as the agent's own OS user — trusted dev only. `isolated` (one fresh
-# uid per command, no Docker daemon) is refused too until it is allowed for one-shot workers.
+# The runners a production API accepts (§7.4). `docker`: one ephemeral, hardened container per
+# command. `isolated` (one fresh uid per command, no Docker daemon) only on a one-shot worker — one
+# registered with a launch token, whose task is disposable per job (§7.6): nothing a command leaves
+# behind outlives that job. `local` runs every command as the agent's own OS user: trusted dev only.
 PRODUCTION_RUNNER = "docker"
+ONE_SHOT_RUNNER = "isolated"
+
+
+def _runner_allowed(runner: str | None, *, one_shot: bool) -> bool:
+    if not get_settings().is_production:
+        return True
+    return runner == PRODUCTION_RUNNER or (one_shot and runner == ONE_SHOT_RUNNER)
 
 
 def _runner_refused(runner: str | None) -> ProblemException:
     return ProblemException(
         403,
         "Runner not allowed",
-        f"STACKD_ENV=production accepts only the `{PRODUCTION_RUNNER}` runner; this worker "
-        f"declared `{runner or 'none'}`. Set STACKD_RUNNER={PRODUCTION_RUNNER} on the worker.",
+        f"STACKD_ENV=production accepts the `{PRODUCTION_RUNNER}` runner, and `{ONE_SHOT_RUNNER}` "
+        f"from a one-shot worker only; this worker declared `{runner or 'none'}`. Set "
+        f"STACKD_RUNNER={PRODUCTION_RUNNER} on the worker.",
         code="runner_not_allowed",
     )
 
@@ -124,7 +139,7 @@ def _runner_refused(runner: str | None) -> ProblemException:
 @router.post("/register", response_model=RegisterOut)
 async def register(body: RegisterIn, request: Request, session: DbSession) -> RegisterOut:
     pool, launch_token = await pool_for_registration(request, session)
-    if get_settings().is_production and body.runner != PRODUCTION_RUNNER:
+    if not _runner_allowed(body.runner, one_shot=launch_token is not None):
         # Audited and committed before refusing: an operator sees which worker tried. Once per
         # (pool, worker name) and hour — whatever runner it declares — the agent keeps retrying,
         # the audit must not grow by one row per attempt.
@@ -385,8 +400,12 @@ async def heartbeat(
 async def deregister(worker: CurrentWorker, session: DbSession) -> Response:
     """A clean agent exit (§7.1): the worker is offline at once, not 60 s of silence later — the
     affinity hold no longer waits for it (§7.2). Idempotent. Its runs are left alone: one still
-    executing here is reaped by the usual `worker_lost` rules (§3.7)."""
-    if worker.status != WorkerStatus.offline:
+    executing here is reaped by the usual `worker_lost` rules (§3.7). A one-shot worker's launch
+    is `done` in the same transaction (§7.6)."""
+    launch_done = worker.launch_id is not None and (
+        await mark_done(session, worker.launch_id) is not None
+    )
+    if worker.status != WorkerStatus.offline or launch_done:
         worker.status = WorkerStatus.offline
         await session.commit()
         _log.info(
@@ -395,6 +414,7 @@ async def deregister(worker: CurrentWorker, session: DbSession) -> Response:
                 "event": "worker.deregistered",
                 "worker_id": str(worker.id),
                 "worker_name": worker.name,
+                "launch_id": str(worker.launch_id) if worker.launch_id else None,
             },
         )
     return Response(status_code=204)
@@ -452,7 +472,7 @@ async def claim(worker: CurrentWorker, session: DbSession, wait: int = 0) -> dic
     settings = get_settings()
     # A worker registered before the API switched to production (its token is still valid) must
     # not take a job either: the runner is checked where the job is handed out.
-    if settings.is_production and worker.runner != PRODUCTION_RUNNER:
+    if not _runner_allowed(worker.runner, one_shot=worker.launch_id is not None):
         raise _runner_refused(worker.runner)
     affinity = settings.stackd_apply_affinity_seconds
     worker_id = worker.id

@@ -114,8 +114,13 @@ class ApiClient:
         labels: dict | None = None,
         runner: str | None = None,
         tools: dict[str, list[str]] | None = None,
+        *,
+        renewable: bool = True,
     ) -> str:
-        self._pool_token, self._name, self._labels = pool_token, name, labels
+        """`renewable=False`: a one-shot worker's registration (§7.6), with a single-use launch
+        token — a later 401 is final, never answered by registering again."""
+        self._pool_token = pool_token if renewable else None
+        self._name, self._labels = name, labels
         if runner is not None:
             self._runner = runner
         if tools is not None:

@@ -388,6 +388,134 @@ async def test_refused_registration_keeps_the_token(
     assert r.status_code == 200, r.text
 
 
+async def test_deregister_marks_the_launch_done(client: httpx.AsyncClient) -> None:
+    """A one-shot worker's clean exit (§7.6) ends its launch in the same transaction."""
+    pool_id, pool = await _pool(client)
+    launch_id = await _launch(pool_id)
+    r = await _register(client, await _token(client, pool, launch_id))
+    assert r.status_code == 200, r.text
+    wh = {"Authorization": f"Bearer {r.json()['worker_token']}"}
+
+    assert (await client.post("/worker/v1/deregister", headers=wh)).status_code == 204
+    row = await _row(launch_id)
+    assert row.state == LaunchState.done and row.finished_at is not None
+    async with SessionLocal() as s:
+        worker = await s.get(Worker, uuid.UUID(r.json()["worker_id"]))
+        assert worker is not None and worker.status == "offline"
+
+    # Idempotent: a repeat changes nothing.
+    assert (await client.post("/worker/v1/deregister", headers=wh)).status_code == 204
+    again = await _row(launch_id)
+    assert again.state == LaunchState.done and again.finished_at == row.finished_at
+
+
+async def test_deregister_ends_the_launch_of_a_worker_already_offline(
+    client: httpx.AsyncClient,
+) -> None:
+    """A one-shot worker marked offline by its silence before its deregistration arrives still
+    ends its launch."""
+    pool_id, pool = await _pool(client)
+    launch_id = await _launch(pool_id)
+    r = await _register(client, await _token(client, pool, launch_id))
+    wh = {"Authorization": f"Bearer {r.json()['worker_token']}"}
+    async with SessionLocal() as s:
+        await s.execute(
+            update(Worker)
+            .where(Worker.id == uuid.UUID(r.json()["worker_id"]))
+            .values(status="offline")
+        )
+        await s.commit()
+    assert (await client.post("/worker/v1/deregister", headers=wh)).status_code == 204
+    assert (await _row(launch_id)).state == LaunchState.done
+
+
+# Production runner gate (§7.4): `docker` from any worker; `isolated` only from a one-shot worker
+# (registered with a launch token — its task is disposable per job); `local` never.
+_GATE = [
+    ("pool", "docker", True),
+    ("pool", "isolated", False),
+    ("pool", "local", False),
+    ("launch", "docker", True),
+    ("launch", "isolated", True),
+    ("launch", "local", False),
+]
+_NO_RUN = {"opentofu": ["0.0.1"]}  # a version no run of the suite uses: the claim takes nothing
+
+
+@pytest.mark.parametrize(("kind", "runner", "allowed"), _GATE)
+async def test_production_runner_gate(
+    client: httpx.AsyncClient,
+    production: Callable[[], None],
+    kind: str,
+    runner: str,
+    allowed: bool,
+) -> None:
+    pool_id, pool = await _pool(client)
+    token = pool
+    if kind == "launch":
+        token = {"Authorization": f"Bearer {await _token(client, pool, await _launch(pool_id))}"}
+    production()
+
+    r = await client.post(
+        "/worker/v1/register",
+        headers=token,
+        json={"name": _name(f"gate-{kind}"), "runner": runner, "tools": _NO_RUN},
+    )
+    if not allowed:
+        assert r.status_code == 403, r.text
+        assert r.json()["code"] == "runner_not_allowed"
+        async with SessionLocal() as s:
+            rejected = (
+                (
+                    await s.execute(
+                        select(AuditEvent).where(
+                            AuditEvent.action == "worker.rejected",
+                            AuditEvent.target_id == uuid.UUID(pool_id),
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+        assert [(e.context or {}).get("runner") for e in rejected] == [runner]
+        return
+    assert r.status_code == 200, r.text
+    wh = {"Authorization": f"Bearer {r.json()['worker_token']}"}
+    claim = await client.post("/worker/v1/jobs/claim", headers=wh)
+    assert claim.status_code == 204, claim.text
+
+
+async def test_claim_rechecks_the_runner_against_the_token_kind(
+    client: httpx.AsyncClient, production: Callable[[], None]
+) -> None:
+    """Workers registered before the API switched to production keep valid tokens: the claim
+    applies the same gate — an `isolated` worker may claim only if it is a one-shot one."""
+    pool_id, pool = await _pool(client)
+    pooled = await client.post(
+        "/worker/v1/register",
+        headers=pool,
+        json={"name": _name("pooled-isolated"), "runner": "isolated", "tools": _NO_RUN},
+    )
+    one_shot = await client.post(
+        "/worker/v1/register",
+        headers={"Authorization": f"Bearer {await _token(client, pool, await _launch(pool_id))}"},
+        json={"name": _name("one-shot-isolated"), "runner": "isolated", "tools": _NO_RUN},
+    )
+    assert pooled.status_code == 200 and one_shot.status_code == 200
+    production()
+
+    r = await client.post(
+        "/worker/v1/jobs/claim",
+        headers={"Authorization": f"Bearer {pooled.json()['worker_token']}"},
+    )
+    assert r.status_code == 403 and r.json()["code"] == "runner_not_allowed"
+    r = await client.post(
+        "/worker/v1/jobs/claim",
+        headers={"Authorization": f"Bearer {one_shot.json()['worker_token']}"},
+    )
+    assert r.status_code == 204, r.text
+
+
 def test_launches_migrate_down_and_up(_database: str) -> None:
     import asyncio
 

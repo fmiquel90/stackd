@@ -1,5 +1,6 @@
-"""A production API runs jobs on the `docker` runner only (SPECS §7.4), and refuses to start on
-dev-grade settings (§13)."""
+"""A production API runs jobs on the `docker` runner (SPECS §7.4) — `isolated` only on a one-shot
+worker, tested with the launch tokens (test_worker_launches.py) — and refuses to start on dev-grade
+settings (§13)."""
 
 from __future__ import annotations
 
