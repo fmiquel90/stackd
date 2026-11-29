@@ -5,7 +5,15 @@ import { useSpaces } from "@/app/SpaceContext";
 import { RunStateBadge, StateBadge } from "@/identity/StateBadge";
 import { age, formatDuration } from "@/lib/time";
 import { Banner, EmptyState, Input, Skeleton, Table, Td, Th } from "@/ui/primitives";
-import { blockerOf, matches, STUCK_AFTER_S, useQueueRows, waitedSeconds, type QueueRow } from "./queueModel";
+import {
+  blockerOf,
+  matches,
+  STUCK_AFTER_S,
+  useQueueRows,
+  waitedSeconds,
+  type Blocker,
+  type QueueRow,
+} from "./queueModel";
 import { shortId } from "@/lib/ids";
 
 // The execution queue (DESIGN §5.5) — "why isn't my run starting?". Two machine groups and a single
@@ -48,6 +56,32 @@ function State({ row }: { row: QueueRow }) {
     <RunStateBadge run={row.run} compact />
   ) : (
     <StateBadge state={row.entry.state as RunState} outcome={null} compact />
+  );
+}
+
+/** Why a waiting run has not started: a glyph, the reason in words, an error verbatim, where to look. */
+export function BlockerReason({ blocker: b }: { blocker: Blocker }) {
+  return (
+    <span className="text-[13px]">
+      {b.icon && (
+        <b.icon size={13} strokeWidth={1.5} aria-hidden className="mr-1 inline align-[-2px] text-muted" />
+      )}
+      {b.text}
+      {b.error && (
+        <>
+          {" — "}
+          <span className="font-data text-[12px] break-words text-st-failed">{b.error}</span>
+        </>
+      )}
+      {b.link && (
+        <>
+          {" → "}
+          <Link to={b.link.to} className="link font-data text-[12px]">
+            {b.link.label}
+          </Link>
+        </>
+      )}
+    </span>
   );
 }
 
@@ -162,30 +196,7 @@ export function QueuePage() {
     },
     {
       header: "Why it has not started",
-      cell: (r) => {
-        const b = blockerOf(r, rows, onlineWorkers, now);
-        return (
-          <span className="text-[13px]">
-            {b.icon && (
-              <b.icon
-                size={13}
-                strokeWidth={1.5}
-                aria-hidden
-                className="mr-1 inline align-[-2px] text-muted"
-              />
-            )}
-            {b.text}
-            {b.link && (
-              <>
-                {" → "}
-                <Link to={b.link.to} className="link font-data text-[12px]">
-                  {b.link.label}
-                </Link>
-              </>
-            )}
-          </span>
-        );
-      },
+      cell: (r) => <BlockerReason blocker={blockerOf(r, rows, onlineWorkers, now)} />,
     },
   ];
 

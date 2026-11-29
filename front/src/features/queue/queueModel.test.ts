@@ -79,6 +79,25 @@ describe("queue model", () => {
     );
   });
 
+  it("says an on-demand worker is being started, with the last wake-up failure if any", () => {
+    const r = row({ blocking_reason: "launching", launch_error: null });
+    const b = blockerOf(r, [r], 0);
+    expect(b.text).toBe("starting an on-demand worker");
+    expect(b.error).toBeUndefined();
+    expect(b.icon).toBeDefined();
+    expect(b.link).toEqual({ to: "/workers", label: "workers" });
+    const failing = row({ blocking_reason: "launching", launch_error: "HTTP 403" });
+    expect(blockerOf(failing, [failing], 0).error).toBe("last wake-up failed: HTTP 403");
+  });
+
+  it("says the on-demand launch failed, with its error verbatim", () => {
+    const r = row({ blocking_reason: "launch_failed", launch_error: "worker_never_registered" });
+    const b = blockerOf(r, [r], 0);
+    expect(b.text).toBe("the on-demand worker launch failed");
+    expect(b.error).toBe("worker_never_registered");
+    expect(b.icon).toBeDefined();
+  });
+
   it("filters on stack/env, worker and pool, every term must match", () => {
     const r = row(
       {},
