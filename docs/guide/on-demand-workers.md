@@ -48,7 +48,12 @@ Stackd fails a launch still `pending` after 5 minutes (`wakeup_unanswered`) or `
 registered after 10 minutes (`worker_never_registered`). The pool's recent launches are listed in
 Stackd (`GET /api/v1/worker-pools/{id}/launches`, the pool's **Launches** on the Workers page, kept
 live over the WebSocket): `error` is why a launch failed, `last_wakeup_error` what the last wake-up
-got back (`HTTP 403`, `timeout`…) — the cause a `wakeup_unanswered` failure reports.
+got back (`HTTP 403`, `timeout`…) — the cause a `wakeup_unanswered` failure reports. A pool whose
+launches keep failing backs off rather than calling its launcher forever (see
+[Troubleshooting](#troubleshooting)).
+
+When two on-demand pools can both take a run (their labels and tools overlap), only one launches a
+worker for it: the first by name. The other takes the run over only if that launch fails.
 
 ## Set it up
 
@@ -148,6 +153,32 @@ The worker task has **no IAM role**: the commands of a job (tofu, hooks — repo
 the task's network, and could otherwise read the task's credentials from the metadata endpoint.
 Give your environments a cloud integration whose roles trust Stackd's OIDC issuer, exactly as for
 any other worker: [Cloud credentials](cloud-credentials.md).
+
+## Troubleshooting
+
+**The queue shows `launch_failed`.** The pool's launches are failing and the pool is **backing
+off**: after a failed launch, Stackd starts no new one for 1 minute, then doubles the wait with each
+consecutive failure (2, 4, 8, 16 minutes, then every 30 minutes), and launches one worker at a time
+until one registers. The queue shows the run as `launch_failed` with the last launch's error while
+the pool waits, and `launching` while its one retry is under way. The API logs
+`scheduler.launch_backoff` once per failure (pool, failure count, until when, the error). The
+waits are `STACKD_LAUNCH_BACKOFF_BASE_SECONDS` (60) and `STACKD_LAUNCH_BACKOFF_MAX_SECONDS` (1800).
+
+Read the error in the queue or the pool's **Launches**:
+
+- `wakeup_unanswered: HTTP 403` — a wrong wake-up key. `HTTP 404`, a timeout or a connection
+  error — a wrong `wakeup_url` or a launcher that is down. **Test wake-up** confirms the fix.
+- `wakeup_unanswered: no launch reported after N wake-up(s)` — API Gateway accepted the wake-ups
+  but the workflow never reported back: look at the Step Functions execution named after the
+  launch id (the pool token in the EventBridge connection, the task definition, the subnets).
+- `worker_never_registered` — the task started but the worker never registered: its logs in
+  CloudWatch (the image, the network path to Stackd, the token's 10-minute life).
+- Another error — the one the workflow reported (`ecs:RunTask` refused, no capacity…).
+
+**Fixing the pool's launch settings resets the backoff**: any change saved with **Launch
+settings…** (or a `PATCH` of `launch_mode`, `wakeup_url`, the key, `max_launches` or `tools`)
+makes the next pass launch for the whole demand at once, without waiting. A worker registering
+resets it too.
 
 ## Limits
 

@@ -1,12 +1,14 @@
 """The `launch_workers` scheduler task (SPECS §7.5, §7.6): the demand of an `on_demand` pool (the
 claim's own filters, minus idle workers and launches under way, capped at `max_launches`), the
 wake-up and its re-emission, the timeouts, a registered worker gone offline, the one-shot worker
-cleanup, the queue's `launching`/`launch_failed` reasons (§12), the launch metrics, the isolation of
-a slow launcher and the advisory lock."""
+cleanup, the backoff after consecutive failed launches, one launch per run across overlapping pools,
+the queue's `launching`/`launch_failed` reasons (§12), the launch metrics, the isolation of a slow
+launcher and the advisory lock."""
 
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -47,13 +49,14 @@ async def _pool(
     *,
     tools: dict[str, list[str]] | None = None,
     max_launches: int = 5,
+    name: str | None = None,
 ) -> tuple[WorkerPool, dict[str, str]]:
     admin = await login(client, "admin")
     r = await client.post(
         "/api/v1/worker-pools",
         headers=admin,
         json={
-            "name": f"od-{lane}",
+            "name": name or f"od-{lane}",
             "labels": {"lane": lane},
             "launch_mode": "on_demand",
             "wakeup_url": _url(lane),
@@ -535,7 +538,7 @@ async def test_queue_reports_launching_and_launch_failed(
     assert entry["blocking_reason"] == "launch_failed"
     assert entry["launch_error"] == "RunTask: no capacity"
 
-    # Past 15 minutes the failure no longer stands: a new launch is due.
+    # Once the pool's backoff is over (60 s after a first failure), a new launch is due.
     async with SessionLocal() as s:
         await s.execute(
             update(WorkerLaunch)
@@ -677,3 +680,165 @@ async def test_a_failing_pool_does_not_hold_back_the_others(
     await _pass()
     assert await _launches(broken) == []  # rolled back
     assert len(await _launches(ok)) == 1
+
+
+async def _fail(
+    launch_id: uuid.UUID, at: datetime, error: str = "wakeup_unanswered: HTTP 403"
+) -> None:
+    async with SessionLocal() as s:
+        failed = await mark_failed(s, launch_id, error, actor_kind=AuditActorKind.system)
+        assert failed is not None
+        await s.execute(
+            update(WorkerLaunch).where(WorkerLaunch.id == launch_id).values(finished_at=at)
+        )
+        await s.commit()
+
+
+async def test_consecutive_failures_back_the_pool_off(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    _launcher(monkeypatch, _accepted)
+    lane = _lane()
+    pool, pool_token = await _pool(client, lane)
+    for _ in range(3):
+        await _run(client, await _env(client, {"lane": lane}))
+    await _pass()
+    first = await _launches(pool)
+    assert len(first) == 3
+
+    # In the past, so that the registration below (stamped with the real time) comes after.
+    t1 = datetime.now(UTC) - timedelta(hours=1)
+    for launch in first:
+        await _fail(launch.id, t1)
+    # 3 consecutive failures: 60 s * 2^2 = 240 s without a new launch, logged once.
+    with caplog.at_level(logging.WARNING, logger="stackd.scheduler"):
+        for seconds in (0, 10, 120, 239):
+            assert _mine(await _pass(t1 + timedelta(seconds=seconds)), pool) == []
+    logged = [r for r in caplog.records if getattr(r, "event", None) == "scheduler.launch_backoff"]
+    assert [(r.pool, r.failures, r.error) for r in logged] == [
+        (pool.name, 3, "wakeup_unanswered: HTTP 403")
+    ]
+    assert len(await _launches(pool)) == 3
+
+    # Past it, one launch at a time until one registers, whatever the demand.
+    await _pass(t1 + timedelta(seconds=241))
+    await _pass(t1 + timedelta(seconds=251))
+    probe = [x for x in await _launches(pool) if x.state == LaunchState.pending]
+    assert len(probe) == 1
+
+    # That one fails too: 4 failures, 480 s.
+    t2 = t1 + timedelta(seconds=300)
+    await _fail(probe[0].id, t2)
+    await _pass(t2 + timedelta(seconds=479))
+    assert len(await _launches(pool)) == 4
+    await _pass(t2 + timedelta(seconds=481))
+    (pending,) = [x for x in await _launches(pool) if x.state == LaunchState.pending]
+
+    # Its worker registers: the pool is healthy again and launches for the whole demand.
+    await _register(client, await _token(client, pool_token, pending.id))
+    await _pass()
+    assert len([x for x in await _launches(pool) if x.state == LaunchState.pending]) == 2
+
+
+def test_backoff_delay_doubles_up_to_the_cap() -> None:
+    delays = [launch_scheduler.backoff_delay(n).total_seconds() for n in (1, 2, 3, 5, 6, 100)]
+    assert delays == [60, 120, 240, 960, 1800, 1800]
+
+
+async def test_a_launch_config_change_resets_the_backoff(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _launcher(monkeypatch, _accepted)
+    lane = _lane()
+    pool, _ = await _pool(client, lane)
+    for _ in range(2):
+        await _run(client, await _env(client, {"lane": lane}))
+    await _pass()
+    now = datetime.now(UTC)
+    for launch in await _launches(pool):
+        await _fail(launch.id, now)
+    await _pass()
+    assert len(await _launches(pool)) == 2
+
+    admin = await login(client, "admin")
+    r = await client.patch(
+        f"/api/v1/worker-pools/{pool.id}", headers=admin, json={"wakeup_api_key": "wk-fixed-0123"}
+    )
+    assert r.status_code == 200, r.text
+    # The failures under the previous key no longer count: launches for the whole demand at once.
+    await _pass()
+    assert len([x for x in await _launches(pool) if x.state == LaunchState.pending]) == 2
+
+
+async def test_queue_reports_launch_failed_while_backing_off(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.config import get_settings
+
+    lane = _lane()
+    pool, _ = await _pool(client, lane)
+    run_id = await _run(client, await _env(client, {"lane": lane}))
+    _launcher(monkeypatch, _accepted)
+    await _pass()
+    (launch,) = await _launches(pool)
+    # A long backoff: the failure still stands 20 minutes on.
+    monkeypatch.setattr(get_settings(), "stackd_launch_backoff_base_seconds", 3600)
+    monkeypatch.setattr(get_settings(), "stackd_launch_backoff_max_seconds", 7200)
+    await _fail(launch.id, datetime.now(UTC) - timedelta(minutes=20), "RunTask: AccessDenied")
+    entry = await _queue(client, run_id)
+    assert entry["blocking_reason"] == "launch_failed"
+    assert entry["launch_error"] == "RunTask: AccessDenied"
+
+    # Once the backoff is over, a launch is due.
+    async with SessionLocal() as s:
+        await s.execute(
+            update(WorkerLaunch)
+            .where(WorkerLaunch.id == launch.id)
+            .values(finished_at=datetime.now(UTC) - timedelta(minutes=61))
+        )
+        await s.commit()
+    entry = await _queue(client, run_id)
+    assert entry["blocking_reason"] == "launching" and entry["launch_error"] is None
+
+
+async def test_overlapping_pools_launch_one_worker_per_run(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _launcher(monkeypatch, _accepted)
+    lane = _lane()
+    second, _ = await _pool(client, lane, name=f"od-b-{lane}")
+    first, _ = await _pool(client, lane, name=f"od-a-{lane}")
+    run_id = await _run(client, await _env(client, {"lane": lane}))
+
+    # Both pools can take it: the first by name launches, the other leaves it out.
+    await _pass()
+    await _pass()
+    (launch,) = await _launches(first)
+    assert launch.run_id == run_id
+    assert await _launches(second) == []
+
+    # The first pool backs off after its launch failed: the run is left to the other one.
+    await _fail(launch.id, datetime.now(UTC))
+    await _pass()
+    (other,) = await _launches(second)
+    assert other.run_id == run_id and other.state == LaunchState.pending
+    assert len(await _launches(first)) == 1
+
+
+async def test_deregistration_counts_the_launch_done_once(client: httpx.AsyncClient) -> None:
+    lane = _lane()
+    pool, pool_token = await _pool(client, lane)
+    async with SessionLocal() as s:
+        launch = await create_launch(s, pool, None)
+        await s.commit()
+    _, worker = await _register(client, await _token(client, pool_token, launch.id))
+
+    before = _sample("stackd_worker_launches_total", pool=pool.name, outcome="done")
+    assert (await client.post("/worker/v1/deregister", headers=worker)).status_code == 204
+    assert _sample("stackd_worker_launches_total", pool=pool.name, outcome="done") == before + 1
+    # A repeat, and the scheduler seeing the worker offline, count nothing more.
+    assert (await client.post("/worker/v1/deregister", headers=worker)).status_code == 204
+    await _pass()
+    (done,) = await _launches(pool)
+    assert done.state == LaunchState.done
+    assert _sample("stackd_worker_launches_total", pool=pool.name, outcome="done") == before + 1
