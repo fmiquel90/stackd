@@ -335,6 +335,7 @@ async def test_outbox_dispatchers_never_delay_the_tick(
         "archive_run_logs",
         "purge_retention",
         "poll_branch_heads",
+        "launch_workers",
     ):
         monkeypatch.setattr(tasks, name, noop)
     monkeypatch.setattr(tasks, "dispatch_pending", hung("notifications"))
