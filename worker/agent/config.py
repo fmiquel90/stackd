@@ -6,11 +6,12 @@ from dataclasses import dataclass, field
 from agent.docker_engine import DEFAULT_PULL_TIMEOUT_SECONDS
 from agent.docker_runner import DockerLimits
 from agent.drain import DEFAULT_DRAIN_TIMEOUT_SECONDS
+from agent.isolation import DEFAULT_UID_RANGE, parse_uid_range
 from agent.registry_auth import load_auths
 from agent.tools import parse_runner_images, probe_local, tools_from_images
 
 
-RUNNERS = frozenset({"local", "docker"})
+RUNNERS = frozenset({"local", "docker", "isolated"})
 _SIZE_UNITS = {"k": 1024, "m": 1024**2, "g": 1024**3}
 
 
@@ -71,7 +72,8 @@ class Settings:
     api_url: str
     pool_token: str
     worker_name: str
-    runner: str  # "local" (dev) | "docker" (prod)
+    # "local" (dev) | "docker" (prod) | "isolated" (no Docker daemon: one uid per command)
+    runner: str
     heartbeat_interval: int
     poll_wait: int
     workspace_root: str
@@ -92,6 +94,8 @@ class Settings:
     registry_auth_file: str | None = None
     # STACKD_DOCKER_PULL_TIMEOUT_SECONDS: a runner image pull past it fails the job
     docker_pull_timeout_seconds: int = DEFAULT_PULL_TIMEOUT_SECONDS
+    # isolated runner (§7.4): STACKD_ISOLATED_UID_RANGE, the uids its commands run as (inclusive)
+    isolated_uid_range: tuple[int, int] = DEFAULT_UID_RANGE
 
     def __post_init__(self) -> None:
         # A typo must not fall back to `local` silently: that runner has no isolation (§7.4).
@@ -100,6 +104,11 @@ class Settings:
         if self.runner == "docker" and not self.runner_images:
             # Without images the worker could run nothing: refuse to start rather than register.
             raise ValueError("STACKD_RUNNER=docker needs STACKD_RUNNER_IMAGES (pinned by digest)")
+        first, last = self.isolated_uid_range
+        if self.runner == "isolated" and last - first + 1 < self.max_concurrent_jobs:
+            raise ValueError(
+                "STACKD_ISOLATED_UID_RANGE has fewer uids than STACKD_MAX_CONCURRENT_JOBS"
+            )
         if self.registry_auth_file is not None:
             # A wrong path or a broken file refuses to start, rather than surfacing as a failed
             # pull on the first run that needs a missing image.
@@ -138,11 +147,12 @@ class Settings:
                     or DEFAULT_PULL_TIMEOUT_SECONDS
                 ),
             ),
+            isolated_uid_range=parse_uid_range(os.environ.get("STACKD_ISOLATED_UID_RANGE", "")),
         )
 
     def available_tools(self) -> dict[str, list[str]]:
         """The tool versions this worker can run (§7.4): its runner images' on the docker runner,
-        the binaries on PATH on the local one."""
+        the binaries on PATH on the local and isolated ones."""
         if self.runner == "docker":
             return tools_from_images(self.runner_images)
         return probe_local()

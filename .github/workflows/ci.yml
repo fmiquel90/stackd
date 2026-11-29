@@ -90,6 +90,9 @@ jobs:
           docker build -f tests/docker/tofu-test.Dockerfile -t stackd-test/tofu:1.12.2 tests/docker
       - name: Tests (pytest)
         run: uv run pytest -q
+      # The isolated runner's tests (SPECS §7.4) run commands as other uids: they need root.
+      - name: Tests needing root (isolated runner)
+        run: sudo .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_isolated_runner.py
 
   # The production images (docs/guide/installing.md) must keep building: no push, build only.
   # Also asserts the dev login module is absent from the API image (DEV §3).

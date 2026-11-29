@@ -119,8 +119,9 @@ apply…*): off by default on every tier. Elsewhere it is skipped, and the run s
 
 Repo hooks never get secrets or cloud credentials, on any tier: a hook that needs them belongs on
 the platform side. On the [`docker` runner](workers-and-scaling.md#runners) each hook runs in its
-own container and a repo hook sees the checkout only; on the `local` runner (dev) hooks run as the
-worker's own user ([SPECS §8.3](../SPECS.md)).
+own container and a repo hook sees the checkout only; on the `isolated` runner each hook runs as a
+fresh unprivileged uid, and a repo hook gets the checkout only; on the `local` runner (dev) hooks
+run as the worker's own user ([SPECS §8.3](../SPECS.md)).
 
 ## Managing platform hooks
 
