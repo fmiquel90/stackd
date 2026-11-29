@@ -104,7 +104,8 @@ _PHASE_TO_STATE = {
 
 
 # The only runner a production API accepts (§7.4): one ephemeral, hardened container per command.
-# `local` runs every command as the agent's own OS user — trusted dev only.
+# `local` runs every command as the agent's own OS user — trusted dev only. `isolated` (one fresh
+# uid per command, no Docker daemon) is refused too until it is allowed for one-shot workers.
 PRODUCTION_RUNNER = "docker"
 
 
