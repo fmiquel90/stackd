@@ -106,7 +106,8 @@ _PHASE_TO_STATE = {
 
 
 # The only runner a production API accepts (§7.4): one ephemeral, hardened container per command.
-# `local` runs every command as the agent's own OS user — trusted dev only.
+# `local` runs every command as the agent's own OS user — trusted dev only. `isolated` (one fresh
+# uid per command, no Docker daemon) is refused too until it is allowed for one-shot workers.
 PRODUCTION_RUNNER = "docker"
 
 
@@ -378,6 +379,25 @@ async def heartbeat(
         commands.append({"id": str(c.id), "type": c.type, "payload": c.payload})
     await session.commit()
     return HeartbeatOut(commands=commands)
+
+
+@router.post("/deregister", status_code=204)
+async def deregister(worker: CurrentWorker, session: DbSession) -> Response:
+    """A clean agent exit (§7.1): the worker is offline at once, not 60 s of silence later — the
+    affinity hold no longer waits for it (§7.2). Idempotent. Its runs are left alone: one still
+    executing here is reaped by the usual `worker_lost` rules (§3.7)."""
+    if worker.status != WorkerStatus.offline:
+        worker.status = WorkerStatus.offline
+        await session.commit()
+        _log.info(
+            "worker deregistered",
+            extra={
+                "event": "worker.deregistered",
+                "worker_id": str(worker.id),
+                "worker_name": worker.name,
+            },
+        )
+    return Response(status_code=204)
 
 
 @router.post("/commands/{command_id}/result")

@@ -43,7 +43,7 @@ When a run is claimed, the API builds its job: variables, [external secrets](ext
 
 ### Apply affinity
 
-After a plan is confirmed, the originating worker is **preferred** for the apply for ~60s (`STACKD_APPLY_AFFINITY_SECONDS`). Past that delay (a dead or saturated worker), any compatible worker takes it. No workspace is reused either way: the apply worker clones the run's **pinned commit**, downloads the **saved plan** from the API and runs `tofu apply plan.tfplan`. It never re-plans: without a usable saved plan the run fails, and you trigger a new plan. See [Runs & approvals](runs-and-approvals.md#what-gets-applied-is-what-was-reviewed).
+After a plan is confirmed, the originating worker is **preferred** for the apply for ~60s (`STACKD_APPLY_AFFINITY_SECONDS`). Past that delay (a dead or saturated worker), any compatible worker takes it — at once if the plan's worker is already `offline`, e.g. it exited cleanly after a drain, which deregisters it. No workspace is reused either way: the apply worker clones the run's **pinned commit**, downloads the **saved plan** from the API and runs `tofu apply plan.tfplan`. It never re-plans: without a usable saved plan the run fails, and you trigger a new plan. See [Runs & approvals](runs-and-approvals.md#what-gets-applied-is-what-was-reviewed).
 
 ### Worker loss
 
@@ -129,7 +129,7 @@ STACKD_POOL_TOKEN=$POOL_TOKEN \
 | Variable | Default | What it does |
 |---|---|---|
 | `STACKD_API_URL` | `http://api:8000` | where the worker reaches the API |
-| `STACKD_RUNNER` | `local` | `local` or `docker`, see [Runners](#runners); any other value refuses to start |
+| `STACKD_RUNNER` | `local` | `local`, `docker` or `isolated`, see [Runners](#runners); any other value refuses to start |
 | `STACKD_POOL_TOKEN` / `STACKD_POOL_TOKEN_FILE` | — | the pool token, or a file holding it |
 | `STACKD_WORKER_NAME` | the host name | the worker's name in the UI |
 | `STACKD_WORKER_LABELS` | — | the worker's labels, comma-separated `key=value` (`tier=prod,region=eu-west-3`); added to its pool's, see [labels](#dedicate-a-pool-with-labels). A malformed value refuses to start |
@@ -155,6 +155,7 @@ can't read the pool token from its environment.
 Every job runs in its own workspace, removed when the job ends. `STACKD_RUNNER` picks how its commands run:
 
 - **`docker`** (required when the API runs with `STACKD_ENV=production`): every tofu command and every hook runs in **its own fresh container** of a runner image (see `deploy/images/`), removed as soon as the command exits — nothing a command starts survives it. Containers drop all capabilities, run unprivileged on a read-only root filesystem, and get none of the worker's environment but its proxy and locale settings. Repo hooks see the checkout only: not the OIDC token file, not the saved plan.
+- **`isolated`** (a host without a Docker daemon, such as AWS Fargate): every tofu command and every hook runs as **a fresh unprivileged uid**, with its own `HOME` and `TMPDIR`; once it exits, every process of that uid is killed — nothing a command starts survives it — and what it left in `/tmp` is removed. The workspace is handed to that uid for the command only: the OIDC token file and the other secret files are readable by it alone, and repo hooks get the checkout only. The agent's environment and memory are out of the commands' reach, but they share its kernel and network. The agent must run as root (or with `CAP_CHOWN`, `CAP_DAC_OVERRIDE`, `CAP_FOWNER`, `CAP_KILL`, `CAP_SETGID`, `CAP_SETUID`) on Linux, under an init (`docker run --init`, ECS `initProcessEnabled`), else it refuses to start. tofu and terraform are the binaries on its `PATH`, as on `local`. A production API refuses it for now.
 - **`local`** (trusted dev only): each command is a subprocess of the agent, as its own OS user. A job is then isolated neither from the agent's own process nor from the other jobs of its worker: keep `STACKD_MAX_CONCURRENT_JOBS=1`. A production API refuses such a worker.
 
 | Setting (`docker` runner) | Default | Purpose |
@@ -169,20 +170,24 @@ Every job runs in its own workspace, removed when the job ends. `STACKD_RUNNER` 
 | `STACKD_DOCKER_PULL_TIMEOUT_SECONDS` | `600` | a runner image pull past it fails the job |
 | `STACKD_REGISTRY_AUTH_FILE` | unset | a Docker `config.json` whose `auths` entry for the image's registry authenticates the pull of a runner image from a private registry (credential helpers not supported), see [Installing](installing.md#6-runner-images) |
 
+| Setting (`isolated` runner) | Default | Purpose |
+|---|---|---|
+| `STACKD_ISOLATED_UID_RANGE` | `20000-29999` | the uids the commands run as, one per command (the gid is the same number). Give each agent of a host its own range, outside the host's accounts and with at least `STACKD_MAX_CONCURRENT_JOBS` uids. No `/etc/passwd` entry is needed — except for ssh: a deploy key can't be used by `init`'s ssh module downloads unless the range is listed there |
+
 !!! warning "The worker's host is privileged"
     Access to the Docker socket is root-equivalent on that host: give the worker a dedicated VM, ideally with rootless Docker. If the agent itself runs in a container, mount `STACKD_WORKSPACE_ROOT` at the **same path** on the host and in the agent's container: the job containers mount it by host path.
 
 ### Provider plugin cache
 
-Without a cache, every job's `init` downloads every provider it uses (hundreds of MB for a big stack). Set `STACKD_PLUGIN_CACHE_DIR` to a directory of the worker's host to share them between its jobs (both runners):
+Without a cache, every job's `init` downloads every provider it uses (hundreds of MB for a big stack). Set `STACKD_PLUGIN_CACHE_DIR` to a directory of the worker's host to share them between its jobs (every runner):
 
 - tofu's cache is its `providers/` subdirectory, created on first use. Keep the directory **outside** `STACKD_WORKSPACE_ROOT`, and, when the agent runs in a container, mount it at the **same path** on the host and in the agent's container (the job containers mount it by host path), e.g. `/var/lib/stackd/plugin-cache` (see `deploy/production/worker.compose.yml`).
-- Only `init` writes it — the one command that installs providers and runs no repo code. Every other tofu command and platform hook gets it read-only; repo hooks don't see it.
+- Only `init` writes it — the one command that installs providers and runs no repo code. Every other tofu command and platform hook gets it read-only; repo hooks don't see it (on the `isolated` runner, they can read it).
 - A cached provider is used only when the job's dependency lock file (`.terraform.lock.hcl`) records its checksum; otherwise tofu downloads it from the registry, as without a cache. Commit your lock files to benefit from the cache. `TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE` is never passed to `init`.
 - Terraform's cache is not safe for concurrent installs: the jobs' `init`s take turns (a lock file next to the cache), so with `STACKD_MAX_CONCURRENT_JOBS` > 1 an `init` may wait for another. Workers on one host may share the directory; workers on different hosts must not (no network filesystem).
 
 !!! warning "Fargate"
-    The `docker` runner launches containers; **AWS Fargate does not allow this**. A worker on Fargate can only use the `local` runner, which a production API refuses.
+    The `docker` runner launches containers; **AWS Fargate does not allow this**. A worker on Fargate uses the `isolated` runner, which a production API refuses for now.
 
 ## Dedicate a pool with labels
 
