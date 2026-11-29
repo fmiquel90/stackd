@@ -537,6 +537,7 @@ async def _clone(
                     region=ci.region,
                     session_duration=ci.session_duration,
                     profiles=dict(ci.profiles or {}),
+                    state_profile=ci.state_profile,
                 )
             )
             await record_audit(
@@ -545,7 +546,11 @@ async def _clone(
                 **actor,
                 target_kind="environment",
                 target_id=env.id,
-                context={"cloned_from": str(t.ref.id), "profiles": sorted(ci.profiles or {})},
+                context={
+                    "cloned_from": str(t.ref.id),
+                    "profiles": sorted(ci.profiles or {}),
+                    "state_profile": ci.state_profile,
+                },
             )
 
     # Dependency edges (§21.2): an incoming edge of a reference env is re-created on its clone,

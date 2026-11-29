@@ -15,7 +15,7 @@ from app.auth.deps import CurrentUser, require_role
 from app.aws import client_config
 from app.config import get_settings
 from app.db import get_session
-from app.enums import AuditActorKind, CloudProvider, JobPhase, Role, TriggeredBy
+from app.enums import AuditActorKind, JobPhase, Role, TriggeredBy
 from app.errors import ProblemException
 from app.ids import uuid7
 from app.models.environment import Environment
@@ -30,7 +30,7 @@ from app.oidc.issuer import (
     sign_workload_token,
 )
 from app.oidc.precedence import SHADOWED_WARNING, split_shadowed
-from app.oidc.profiles import CloudProfiles
+from app.oidc.profiles import CloudIntegrationSpec, backend_profile_conflict
 from app.oidc.profiles import stored as stored_profiles
 from app.spaces import guard_env_id
 from app.variables.resolution import resolve_variables
@@ -50,15 +50,6 @@ async def openid_config() -> dict:
 async def get_jwks(session: DbSession) -> dict:
     await ensure_active_key(session)  # the issuer always publishes a key (AWS fetches it)
     return await jwks(session)
-
-
-class CloudIntegrationIn(BaseModel):
-    provider: CloudProvider = CloudProvider.aws
-    plan_role_arn: str
-    apply_role_arn: str
-    region: str | None = None
-    session_duration: int = 3600
-    profiles: CloudProfiles = {}
 
 
 async def _warnings(session: AsyncSession, env_id: uuid.UUID) -> list[dict]:
@@ -91,6 +82,7 @@ def _out(ci: CloudIntegration, warnings: list[dict] | None = None) -> dict:
         "region": ci.region,
         "session_duration": ci.session_duration,
         "profiles": dict(sorted((ci.profiles or {}).items())),
+        "state_profile": ci.state_profile,
     }
 
 
@@ -109,10 +101,14 @@ async def get_integration(env_id: uuid.UUID, user: CurrentUser, session: DbSessi
 
 @cloud_router.put("/{env_id}/cloud-integration", dependencies=[Admin])
 async def put_integration(
-    env_id: uuid.UUID, body: CloudIntegrationIn, user: CurrentUser, session: DbSession
+    env_id: uuid.UUID, body: CloudIntegrationSpec, user: CurrentUser, session: DbSession
 ) -> dict:
-    if await session.get(Environment, env_id) is None:
+    env = await session.get(Environment, env_id)
+    if env is None:
         raise ProblemException(404, "Environment not found", None)
+    conflict = backend_profile_conflict(env.backend_config, body.state_profile)
+    if conflict:
+        raise ProblemException(422, "Conflicting backend profile", conflict)
     ci = (
         await session.execute(
             select(CloudIntegration).where(CloudIntegration.environment_id == env_id)
@@ -128,6 +124,7 @@ async def put_integration(
     ci.region = body.region
     ci.session_duration = body.session_duration
     ci.profiles = stored_profiles(body.profiles)
+    ci.state_profile = body.state_profile
     await record_audit(
         session,
         action=action,
@@ -136,7 +133,7 @@ async def put_integration(
         actor_email=user.email,
         target_kind="environment",
         target_id=env_id,
-        context={"profiles": sorted(body.profiles)},
+        context={"profiles": sorted(body.profiles), "state_profile": body.state_profile},
     )
     await session.commit()
     await session.refresh(ci)

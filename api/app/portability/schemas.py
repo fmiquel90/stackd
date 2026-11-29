@@ -16,7 +16,6 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.enums import (
-    CloudProvider,
     HookOnFailure,
     HookStage,
     NotificationKind,
@@ -30,7 +29,7 @@ from app.enums import (
 from app.environments.var_files import check_var_files
 from app.notifications.dispatcher import check_url_syntax
 from app.notifications.schemas import ALLOWED_STATES
-from app.oidc.profiles import CloudProfiles
+from app.oidc.profiles import CloudIntegrationSpec, backend_profile_conflict
 from app.stacks.paths import normalize_trigger_paths
 from app.stacks.schemas import _check_tool_version
 
@@ -104,13 +103,8 @@ class NotificationTargetDoc(_Doc):
         return v
 
 
-class CloudIntegrationDoc(_Doc):
-    provider: CloudProvider = CloudProvider.aws
-    plan_role_arn: str = Field(min_length=1)
-    apply_role_arn: str = Field(min_length=1)
-    region: str | None = None
-    session_duration: int = 3600
-    profiles: CloudProfiles = {}
+class CloudIntegrationDoc(CloudIntegrationSpec):
+    model_config = ConfigDict(extra="forbid")
 
 
 class EnvironmentDoc(_Doc):
@@ -139,6 +133,14 @@ class EnvironmentDoc(_Doc):
     @classmethod
     def _var_files(cls, v: list[str]) -> list[str]:
         return check_var_files(v)
+
+    @model_validator(mode="after")
+    def _one_backend_profile(self) -> EnvironmentDoc:
+        state_profile = self.cloud_integration.state_profile if self.cloud_integration else None
+        conflict = backend_profile_conflict(self.backend_config, state_profile)
+        if conflict:
+            raise ValueError(conflict)
+        return self
 
 
 class StackDoc(_Doc):
