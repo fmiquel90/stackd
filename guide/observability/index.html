@@ -1440,6 +1440,16 @@ the network layer.</p>
 <td>periodic task runs that raised or overran their time budget (each also logged as <code>scheduler.task_failed</code>)</td>
 </tr>
 <tr>
+<td><code>stackd_worker_launches_total{pool,outcome}</code></td>
+<td>counter</td>
+<td>on-demand worker launches by outcome: <code>launched</code>, <code>registered</code>, <code>done</code>, <code>failed_wakeup_unanswered</code>, <code>failed_worker_never_registered</code>, <code>failed_launcher</code> — a rising <code>failed_*</code> is worth an alert</td>
+</tr>
+<tr>
+<td><code>stackd_worker_launch_seconds</code></td>
+<td>histogram</td>
+<td>how long the run that motivated an on-demand launch waited for its worker to register</td>
+</tr>
+<tr>
 <td><code>stackd_outbox_dead_letters_total{outbox}</code></td>
 <td>counter</td>
 <td><code>notification</code> / <code>vcs</code> outbox rows abandoned after their last attempt (each also logged at error level as <code>notification.dead_lettered</code> / <code>vcs.dead_lettered</code>) — worth an alert</td>

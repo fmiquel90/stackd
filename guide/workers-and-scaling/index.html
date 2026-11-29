@@ -943,6 +943,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#on-demand-pools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        On-demand pools
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#database-connections" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1526,6 +1537,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#on-demand-pools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        On-demand pools
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#database-connections" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1902,9 +1924,11 @@ can't read the pool token from its environment.</p>
 <p>There is <strong>no built-in autoscaler</strong>, but the signals you need are exposed:</p>
 <ul>
 <li><code>GET /api/v1/health</code> — DB, workers (online/total + last heartbeat), runs active/queued, recent errors.</li>
-<li><code>GET /api/v1/queue</code> — waiting runs and <em>why</em> they wait (<code>active_run</code> | <code>env_locked</code> | <code>claim_backoff</code> | <code>no_compatible_worker</code> | <code>apply_affinity_hold</code>). <code>claim_backoff</code> is a run whose job could not be prepared for a transient reason (database, KMS); it is retried at <code>claimable_after</code> (up to 5 min apart, after <code>claim_attempts</code> failures) while the runs behind it keep moving.</li>
+<li><code>GET /api/v1/queue</code> — waiting runs and <em>why</em> they wait (<code>active_run</code> | <code>env_locked</code> | <code>claim_backoff</code> | <code>no_compatible_worker</code> | <code>apply_affinity_hold</code> | <code>launching</code> | <code>launch_failed</code>). <code>claim_backoff</code> is a run whose job could not be prepared for a transient reason (database, KMS); it is retried at <code>claimable_after</code> (up to 5 min apart, after <code>claim_attempts</code> failures) while the runs behind it keep moving.</li>
 </ul>
 <p>A <code>no_compatible_worker</code> backlog means no online worker carries the environment's labels or can run the stack's <code>tool_version</code> — not a capacity problem: adding generic workers will not help; you need workers with the right labels or tool versions. See <a href="../observability/">Observability</a> for the Workers &amp; health page.</p>
+<h3 id="on-demand-pools">On-demand pools<a class="headerlink" href="#on-demand-pools" title="Permanent link">&para;</a></h3>
+<p>A pool in <code>on_demand</code> launch mode gets workers started for it, one disposable worker per job: every 10 s, Stackd counts the runs a worker of the pool could take (the environment's labels covered by the pool's, the stack's <code>tool_version</code> in the pool's <code>tools</code>), subtracts the pool's idle workers and the launches already under way, and asks the pool's launcher for the rest — up to <code>max_launches</code> at once — with a <code>POST {wakeup_url}/launches/{id}</code> carrying the pool's wake-up key, re-sent every 30 s until the launcher reports the task started. A launch the launcher never acknowledges fails after 5 min (<code>wakeup_unanswered</code>), one whose worker never registers after 10 min (<code>worker_never_registered</code>). Meanwhile the queue shows such a run as <code>launching</code> (with the last wake-up error, if any), or <code>launch_failed</code> with the error when the pool's latest launch failed in the last 15 minutes, rather than <code>no_compatible_worker</code>; the pool's launches list (<code>GET /api/v1/worker-pools/{id}/launches</code>) has the detail. The timings are settings: <code>STACKD_LAUNCH_INTERVAL_SECONDS</code>, <code>STACKD_LAUNCH_WAKEUP_RETRY_SECONDS</code>, <code>STACKD_LAUNCH_WAKEUP_TIMEOUT_SECONDS</code>, <code>STACKD_LAUNCH_REGISTER_TIMEOUT_SECONDS</code>; one-shot worker rows are deleted after <code>STACKD_LAUNCH_WORKER_RETENTION_SECONDS</code> (24 h) offline.</p>
 <h3 id="database-connections">Database connections<a class="headerlink" href="#database-connections" title="Permanent link">&para;</a></h3>
 <p>A worker waiting on its claim long-poll holds <strong>no</strong> database connection: the API ends the claim's transaction before each 2 s wait (and caps <code>?wait=</code> at <code>STACKD_CLAIM_MAX_WAIT_SECONDS</code>, default 30). Idle workers therefore cost a few milliseconds of a connection every 2 s each, not a connection each. Size each API process's pool for the requests it serves <strong>at once</strong>:</p>
 <ul>

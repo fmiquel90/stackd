@@ -1382,7 +1382,7 @@ exhaustive list):</p>
 </tr>
 <tr>
 <td>Workers</td>
-<td><code>GET/POST /worker-pools</code>, <code>PATCH/DELETE /worker-pools/{id}</code>, <code>POST /worker-pools/{id}/wakeup-probe</code>, <code>GET /worker-pools/{id}/launches</code> (recent on-demand launches, <code>limit</code> ≤ 200) (admin), <code>GET /workers</code> (<code>launch_id</code> set on a one-shot worker), <code>GET /queue</code>, <code>GET/POST /workers/{id}/diagnostics</code> (admin)</td>
+<td><code>GET/POST /worker-pools</code>, <code>PATCH/DELETE /worker-pools/{id}</code>, <code>POST /worker-pools/{id}/wakeup-probe</code>, <code>GET /worker-pools/{id}/launches</code> (recent on-demand launches, <code>limit</code> ≤ 200) (admin), <code>GET /workers</code> (<code>launch_id</code> set on a one-shot worker), <code>GET /queue</code> (blocking reasons, incl. <code>launching</code> / <code>launch_failed</code> with <code>launch_error</code> for on-demand pools), <code>GET/POST /workers/{id}/diagnostics</code> (admin)</td>
 </tr>
 <tr>
 <td>Observability</td>
