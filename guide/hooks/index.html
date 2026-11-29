@@ -1522,7 +1522,7 @@ at all: only the clone and <code>init</code> (module downloads) do. Sensitive va
 output.</p>
 <h3 id="repo-hooks-at-the-apply-stages">Repo hooks at the apply stages<a class="headerlink" href="#repo-hooks-at-the-apply-stages" title="Permanent link">&para;</a></h3>
 <p><code>before_apply</code> and <code>after_apply</code> run in the job that holds the apply credentials. A repo hook at
-those stages runs only on a <strong>tier that allows it</strong> (Settings → Tiers → <em>Allow repo hooks at
+those stages runs only on a <strong>tier that allows it</strong> (Settings → Tiers → the tier's <strong>⋯</strong> menu → <em>Allow repo hooks at
 apply…</em>): off by default on every tier. Elsewhere it is skipped, and the run shows a <code>warn</code> check
 <code>skipped: this tier does not allow repo hooks at the apply stages</code>. Platform hooks always run.</p>
 <p>Repo hooks never get secrets or cloud credentials, on any tier: a hook that needs them belongs on

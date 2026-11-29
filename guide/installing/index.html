@@ -1893,8 +1893,7 @@ the tier catalog — never the dev demo data), starts the <code>api</code> once 
 administrator(s): they become <code>admin</code> at their first sign-in, everyone else <code>reader</code> (SPECS §2.1).
 Without it, the <strong>first user to sign in becomes <code>admin</code></strong> — then sign in right after the first
 start, before announcing the URL. Then promote the others in
-<strong>Settings → Users</strong> (role, allowed tiers, destroy right) and scope them per space with the space
-members. Only accounts of the <code>STACKD_ALLOWED_DOMAINS</code> Workspace domains can sign in at all.</p>
+<strong>Settings → Users</strong> (role, allowed tiers, destroy right) and scope them per space under <strong>Settings → Space → Members</strong>. Only accounts of the <code>STACKD_ALLOWED_DOMAINS</code> Workspace domains can sign in at all.</p>
 <p>For automation (CI triggering plans, scheduled configuration exports), create a <strong>service
 account</strong> and an expiring API token (<strong>Settings → Service accounts</strong>) rather than using a
 person's session — see <a href="../../api/#authentication">API › Authentication</a>. It reads and plans; it
