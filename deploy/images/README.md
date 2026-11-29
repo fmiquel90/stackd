@@ -1,4 +1,4 @@
-# Runner images (OpenTofu / Terraform)
+# Runner images (OpenTofu / Terraform) and the Fargate worker image
 
 Minimal, hardened images that carry **one IaC tool + git + jq**, built for Stackd's prod `docker`
 runner, where the worker executes each job's commands (tofu and hooks) inside one of these
@@ -83,4 +83,43 @@ host (`docker pull <ref>@sha256:…`), which the agent then finds locally.
 docker run --rm stackd/opentofu:1.12.2                    # → OpenTofu v1.12.2
 docker run --rm stackd/terraform:1.14.9                     # → Terraform v1.14.9
 docker run --rm stackd/opentofu:1.12.2 git --version
+```
+
+## Fargate worker image (`worker-fargate.Dockerfile`)
+
+The image an [on-demand pool](../../docs/guide/on-demand-workers.md) launches on AWS Fargate
+(SPECS §7.6), through `deploy/terraform/aws-ondemand-workers`. Fargate has no Docker daemon, so
+this one is not a runner image: it carries the **agent and OpenTofu** together, and the agent runs
+every command itself with the `isolated` runner (one fresh unprivileged uid per command, §7.4).
+
+- OpenTofu is fetched and verified **exactly as in `opentofu.Dockerfile`** (Sigstore signature of
+  the checksum file, then the checksum), version pinned by `--build-arg OPENTOFU_VERSION`; jq
+  likewise. The agent's virtualenv is built as in `worker/Dockerfile` (same pinned Python and uv
+  images — keep them in step).
+- git, openssh-client and ca-certificates for the clone and `init`'s module downloads.
+- `/etc/passwd` and `/etc/group` list the isolated uid range (`--build-arg
+  ISOLATED_UID_RANGE`, default `20000-29999`, which must match `STACKD_ISOLATED_UID_RANGE` if you set
+  it): no home, no shell. The runner needs no entry, but ssh refuses to run for a uid it cannot look
+  up, so a deploy key would fail in `init` without them.
+- Runs as **root** (the isolated runner hands files to each command's uid and takes them back), with
+  `STACKD_RUNNER=isolated` and `STACKD_ONE_SHOT=true` as defaults: it refuses to start without a
+  `STACKD_LAUNCH_TOKEN`, which the launcher passes per task. Run it under an init (ECS
+  `initProcessEnabled`, which the module sets).
+- The build context is the repository root; `worker-fargate.Dockerfile.dockerignore` keeps it to
+  `worker/`'s agent and lock file.
+
+```bash
+docker buildx build -f deploy/images/worker-fargate.Dockerfile \
+  --build-arg OPENTOFU_VERSION=1.12.2 \
+  --platform linux/amd64 -t <registry>/stackd/worker-fargate:1.12.2 --push .
+```
+
+Build it for the task's `cpu_architecture` (`linux/amd64` for `X86_64`, `linux/arm64` for
+`ARM64`), push it, and give the module its digest. The on-demand pool's `tools` must name the baked
+OpenTofu version exactly (`{"opentofu": ["1.12.2"]}`): a launch is decided before the worker
+registers. CI builds it (no push) on every PR.
+
+```bash
+docker run --rm <image> tofu version                 # → OpenTofu v1.12.2
+docker run --rm <image> getent passwd 20000          # → stackd-20000:x:20000:20000::/nonexistent:…
 ```

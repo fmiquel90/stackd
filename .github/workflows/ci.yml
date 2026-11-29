@@ -101,11 +101,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        component: [api, front, worker]
+        include:
+          - { component: api, file: api/Dockerfile, context: api }
+          - { component: front, file: front/Dockerfile, context: front }
+          - { component: worker, file: worker/Dockerfile, context: worker }
+          # The on-demand Fargate worker (agent + OpenTofu, isolated runner), SPECS §7.6.
+          - { component: worker-fargate, file: deploy/images/worker-fargate.Dockerfile, context: . }
     steps:
       - uses: actions/checkout@v6
       - name: Build ${{ matrix.component }} image
-        run: docker build -f ${{ matrix.component }}/Dockerfile -t stackd/${{ matrix.component }}:ci ${{ matrix.component }}
+        run: docker build -f ${{ matrix.file }} -t stackd/${{ matrix.component }}:ci ${{ matrix.context }}
+      - name: The Fargate worker image carries tofu and the isolated uids
+        if: matrix.component == 'worker-fargate'
+        run: |
+          docker run --rm stackd/worker-fargate:ci tofu version
+          docker run --rm stackd/worker-fargate:ci sh -c 'getent passwd 20000 && getent passwd 29999 && test "$(id -u)" = 0'
+          # ssh looks the uid up before anything else ("No user exists for uid" otherwise).
+          out="$(docker run --rm stackd/worker-fargate:ci setpriv --reuid=20000 --regid=20000 \
+            --clear-groups ssh -o BatchMode=yes -p 1 x@127.0.0.1 2>&1 || true)"
+          echo "$out"
+          grep -q 'Connection refused' <<<"$out"
       - name: The API image has no dev login
         if: matrix.component == 'api'
         run: |
@@ -114,6 +129,24 @@ jobs:
           # failing to import) makes this step fail too, instead of passing for the wrong reason.
           docker run --rm stackd/api:ci python -c \
             'import importlib.util, sys; sys.exit(importlib.util.find_spec("app.auth.dev") is not None)'
+
+  # The on-demand workers module (docs/guide/on-demand-workers.md): formatted, valid, and its
+  # `tofu test` suite green — the AWS provider is mocked, no account involved.
+  terraform-ondemand-module:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy/terraform/aws-ondemand-workers
+    steps:
+      - uses: actions/checkout@v6
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: 1.12.2
+          tofu_wrapper: false
+      - run: tofu fmt -check -recursive
+      - run: tofu init -backend=false -input=false
+      - run: tofu validate
+      - run: tofu test
 
   front:
     runs-on: ubuntu-latest
