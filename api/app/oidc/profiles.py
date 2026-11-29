@@ -29,8 +29,12 @@ _ROLE_ARN = r"^arn:aws[a-z-]*:iam::\d{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$"
 _REGION = r"^[a-z]{2}(-[a-z]+)+-\d+$"
 # The generated file's [default] section mirrors the integration's default role.
 RESERVED_PROFILE_NAMES = frozenset({"default"})
+# AssumeRoleWithWebIdentity's own DurationSeconds bounds.
+MIN_SESSION_SECONDS = 900
+MAX_SESSION_SECONDS = 43200
 
 RoleArn = Annotated[str, StringConstraints(pattern=_ROLE_ARN)]
+Region = Annotated[str, StringConstraints(pattern=_REGION)]
 
 
 def _not_reserved(name: str) -> str:
@@ -49,7 +53,7 @@ class CloudProfile(BaseModel):
 
     plan_role_arn: RoleArn
     apply_role_arn: RoleArn
-    region: Annotated[str, StringConstraints(pattern=_REGION)] | None = None
+    region: Region | None = None
 
 
 CloudProfiles = Annotated[dict[ProfileName, CloudProfile], Field(max_length=MAX_PROFILES)]
@@ -60,10 +64,10 @@ class CloudIntegrationSpec(BaseModel):
     one model, so the route and an import refuse the same values."""
 
     provider: CloudProvider = CloudProvider.aws
-    plan_role_arn: str = Field(min_length=1)
-    apply_role_arn: str = Field(min_length=1)
-    region: str | None = None
-    session_duration: int = 3600
+    plan_role_arn: RoleArn
+    apply_role_arn: RoleArn
+    region: Region | None = None
+    session_duration: int = Field(default=3600, ge=MIN_SESSION_SECONDS, le=MAX_SESSION_SECONDS)
     profiles: CloudProfiles = {}
     # The state backend identity (§10.6): one of `profiles`, appended last to an unmanaged
     # backend's `init` as `-backend-config=profile=<name>`.

@@ -240,7 +240,9 @@ async def export_space(session: AsyncSession, space: Space) -> ConfigDocument:
                         for n in scoped(AttachmentTarget.environment, env.id, notifications)
                     ],
                     cloud_integration=(
-                        CloudIntegrationDoc(
+                        # Not re-validated: a row written before the default roles, region and
+                        # session duration were checked still exports, and its import says why.
+                        CloudIntegrationDoc.model_construct(
                             provider=ci.provider,
                             plan_role_arn=ci.plan_role_arn,
                             apply_role_arn=ci.apply_role_arn,

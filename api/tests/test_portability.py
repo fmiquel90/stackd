@@ -12,6 +12,7 @@ from app.crypto import decrypt
 from app.db import SessionLocal
 from app.models.audit import AuditEvent
 from app.models.environment import Environment
+from app.models.oidc import CloudIntegration
 from app.models.variable import Variable
 from tests.conftest_phase2 import login
 
@@ -304,6 +305,36 @@ async def test_round_trip_into_a_new_space(client: httpx.AsyncClient) -> None:
             "cloud_integration.created",
             "space.config_imported",
         } <= actions
+
+
+async def test_an_integration_stored_before_validation_still_exports(
+    client: httpx.AsyncClient,
+) -> None:
+    """A row written before the default roles and session duration were checked exports as is;
+    importing it then says what to fix (§22.3), rather than the export failing."""
+    admin = await login(client, "admin")
+    ids = await _world(client, admin, f"legacy-{uuid.uuid4().hex[:6]}")
+    async with SessionLocal() as s:
+        ci = (
+            await s.execute(
+                select(CloudIntegration).where(
+                    CloudIntegration.environment_id == uuid.UUID(ids["network_prod"])
+                )
+            )
+        ).scalar_one()
+        ci.plan_role_arn = "legacy-plan"
+        ci.session_duration = 60
+        await s.commit()
+
+    doc = await _export(client, admin, ids["space"])
+    network = next(st for st in doc["stacks"] if st["name"] == "network")
+    prod = next(e for e in network["environments"] if e["name"] == "prod")
+    assert prod["cloud_integration"]["plan_role_arn"] == "legacy-plan"
+    assert prod["cloud_integration"]["session_duration"] == 60
+
+    target = await _space(client, admin, f"legacy-dst-{uuid.uuid4().hex[:6]}")
+    r = await _import(client, admin, target, doc, dry_run=True)
+    assert r.status_code == 422, r.text
 
 
 async def test_import_is_idempotent_and_merges(client: httpx.AsyncClient) -> None:
