@@ -308,11 +308,74 @@ export interface EnvOutput {
   sensitive: boolean;
 }
 
+export type LaunchMode = "manual" | "on_demand";
+/** Tool → exact versions an on-demand pool's launched worker has (`{"opentofu": ["1.12.2"]}`). */
+export type PoolTools = Partial<Record<Tool, string[]>>;
+
 export interface WorkerPool {
   id: string;
   name: string;
   labels: Record<string, unknown> | null;
+  /** SPECS §7.6: an `on_demand` pool gets one disposable worker per job, started through `wakeup_url`. */
+  launch_mode: LaunchMode;
+  wakeup_url: string | null;
+  /** The wake-up key is write-only: only whether one is stored. */
+  wakeup_api_key_set: boolean;
+  max_launches: number;
+  tools: PoolTools | null;
   created_at: string;
+}
+
+/** The launch fields of `POST /worker-pools` and `PATCH /worker-pools/{id}` (a field left out is kept). */
+export interface PoolLaunchConfig {
+  launch_mode?: LaunchMode;
+  wakeup_url?: string | null;
+  /** Omitted = keep the stored key; `null` = clear it (the pool must end up manual). */
+  wakeup_api_key?: string | null;
+  max_launches?: number;
+  tools?: PoolTools | null;
+}
+
+/** `POST /worker-pools/{id}/wakeup-probe`: `GET {wakeup_url}/probe` with the key — never its body. */
+export interface WakeupProbe {
+  ok: boolean;
+  status: number | null;
+  error: string | null;
+}
+
+export type LaunchState = "pending" | "launched" | "registered" | "done" | "failed";
+
+/** An on-demand worker launch (SPECS §7.6), as the pool's admins see it. */
+export interface WorkerLaunch {
+  id: string;
+  state: LaunchState;
+  /** The run that motivated it (informational: the worker claims whatever it can). */
+  run_id: string | null;
+  wakeups: number;
+  created_at: string;
+  launched_at: string | null;
+  registered_at: string | null;
+  finished_at: string | null;
+  /** The launcher's handle, e.g. the ECS task ARN. */
+  external_id: string | null;
+  worker_id: string | null;
+  /** `failed`: why; `pending`: the last wake-up's failure, if any. */
+  error: string | null;
+}
+
+/** `GET /workers`. */
+export interface Worker {
+  id: string;
+  pool_id: string;
+  name: string;
+  status: string;
+  labels: Record<string, unknown> | null;
+  version: string | null;
+  runner: string | null;
+  tools: Record<string, unknown> | null;
+  last_heartbeat_at: string | null;
+  /** Set on a one-shot worker: the on-demand launch it registered for (SPECS §7.6). */
+  launch_id: string | null;
 }
 
 // Pool creation returns the agent token in cleartext exactly once — never retrievable again.
@@ -401,6 +464,8 @@ export interface QueueEntry {
   state: string;
   worker_id: string | null;
   blocking_reason: string | null;
+  /** `launch_failed`: the failed launch's error; `launching`: its last wake-up failure, if any (SPECS §7.6). */
+  launch_error?: string | null;
   /** Claim backoff (SPECS §7.2): not claimed before this, after `claim_attempts` transient failures. */
   claimable_after: string | null;
   claim_attempts: number;

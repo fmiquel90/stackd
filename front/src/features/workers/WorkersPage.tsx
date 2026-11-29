@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { observability, pools, workers } from "@/api/resources";
-import type { HealthWorker, LogEntry, PoolCreated } from "@/api/types";
+import { observability, workers } from "@/api/resources";
+import type { HealthWorker, LogEntry, Worker } from "@/api/types";
 import { useIsAdmin } from "@/auth/session";
 import { relative } from "@/lib/time";
 import { Button } from "@/ui/Button";
@@ -10,7 +10,6 @@ import { Dialog, DialogContent } from "@/ui/overlays";
 import {
   Badge,
   Banner,
-  CopyButton,
   EmptyState,
   Field,
   Input,
@@ -20,9 +19,9 @@ import {
   Td,
   Th,
 } from "@/ui/primitives";
-import { TypeNameDialog } from "@/ui/TypeNameDialog";
 import { cn } from "@/ui/cn";
 import { shortId } from "@/lib/ids";
+import { PoolsPanel } from "./PoolsPanel";
 
 // Workers & platform health (DESIGN §5.9). Telemetry is neutral: only a failing check or an error is
 // red; "ok" is not green (green means a run succeeded, §3.6).
@@ -61,12 +60,57 @@ function Labels({ labels }: { labels: Record<string, unknown> | null }) {
   );
 }
 
+/**
+ * A worker started on demand for one job (SPECS §7.6). For an admin it opens its pool's launches;
+ * `/health` names the pool but not its id, `/workers` gives both the launch and the pool id.
+ */
+export function OneShotBadge({
+  worker,
+  onLaunches,
+}: {
+  worker: Worker;
+  onLaunches?: (poolId: string) => void;
+}) {
+  const title = `Started on demand for a single job (launch ${shortId(worker.launch_id!)}): it exits after it.`;
+  const badge = (
+    <Badge glyph="↯" title={onLaunches ? undefined : title} className={onLaunches ? undefined : "ml-2"}>
+      one-shot
+    </Badge>
+  );
+  return onLaunches ? (
+    <button
+      type="button"
+      title={`${title} Show the pool's launches.`}
+      className="ml-2 inline-flex min-h-6 items-center align-middle"
+      onClick={() => onLaunches(worker.pool_id)}
+    >
+      {badge}
+      <span className="sr-only">: show the pool&apos;s launches</span>
+    </button>
+  ) : (
+    badge
+  );
+}
+
 export function WorkersPage() {
   const isAdmin = useIsAdmin();
   const [params, setParams] = useSearchParams();
   const [diag, setDiag] = useState<HealthWorker | null>(null);
   const health = useQuery({ queryKey: ["health"], queryFn: observability.health, refetchInterval: 5000 });
+  // Only for `launch_id` and `pool_id`, which `/health` does not carry.
+  const list = useQuery({ queryKey: ["workers"], queryFn: workers.list, refetchInterval: 5000 });
+  const byId = new Map((list.data ?? []).map((w) => [w.id, w]));
   const h = health.data;
+  const setParam = (key: string, value: string | null) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        return next;
+      },
+      { replace: true },
+    );
 
   return (
     <div className="flex flex-col gap-4">
@@ -129,7 +173,15 @@ export function WorkersPage() {
                       <tbody>
                         {items.map((w) => (
                           <tr key={w.id}>
-                            <Td className="whitespace-nowrap font-data text-[12px]">{w.name}</Td>
+                            <Td className="whitespace-nowrap font-data text-[12px]">
+                              {w.name}
+                              {byId.get(w.id)?.launch_id && (
+                                <OneShotBadge
+                                  worker={byId.get(w.id)!}
+                                  onLaunches={isAdmin ? (poolId) => setParam("launches", poolId) : undefined}
+                                />
+                              )}
+                            </Td>
                             <Td
                               className={cn(
                                 "whitespace-nowrap font-data text-[12px]",
@@ -169,11 +221,7 @@ export function WorkersPage() {
                                   >
                                     Diagnostics
                                   </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    onClick={() => setParams({ worker: w.id }, { replace: true })}
-                                  >
+                                  <Button size="sm" variant="ghost" onClick={() => setParam("worker", w.id)}>
                                     Logs
                                   </Button>
                                 </span>
@@ -191,12 +239,16 @@ export function WorkersPage() {
         </>
       )}
 
-      {isAdmin && <PoolsPanel />}
       {isAdmin && (
-        <PlatformLogs
-          workerId={params.get("worker") ?? ""}
-          onWorker={(v) => setParams(v ? { worker: v } : {}, { replace: true })}
+        <PoolsPanel
+          expanded={params.get("launches")}
+          onExpand={(poolId) => setParam("launches", poolId)}
+          workerName={(id) => h?.workers.items.find((w) => w.id === id)?.name}
+          onWorkerLogs={(id) => setParam("worker", id)}
         />
+      )}
+      {isAdmin && (
+        <PlatformLogs workerId={params.get("worker") ?? ""} onWorker={(v) => setParam("worker", v || null)} />
       )}
 
       <Dialog open={!!diag} onOpenChange={(v) => !v && setDiag(null)}>
@@ -266,89 +318,6 @@ function Diagnostics({ workerId }: { workerId: string }) {
         )}
       </div>
     </div>
-  );
-}
-
-/** Admin pool management; a new pool's agent token is shown once (hashed at rest, never again). */
-function PoolsPanel() {
-  const qc = useQueryClient();
-  const { data } = useQuery({ queryKey: ["worker-pools"], queryFn: pools.list });
-  const [name, setName] = useState("");
-  const [created, setCreated] = useState<PoolCreated | null>(null);
-  const create = useMutation({
-    mutationFn: () => pools.create({ name }),
-    onSuccess: (p) => {
-      setCreated(p);
-      setName("");
-      qc.invalidateQueries({ queryKey: ["worker-pools"] });
-    },
-  });
-  return (
-    <section aria-labelledby="pools-title" className="flex flex-col gap-2">
-      <h2 id="pools-title" className="text-section font-semibold">
-        Worker pools
-      </h2>
-      {created && (
-        <Banner
-          tone="decision"
-          title={`Agent token for ${created.name} — copy it now, it will not be shown again.`}
-          action={
-            <Button size="sm" variant="ghost" onClick={() => setCreated(null)}>
-              I copied it
-            </Button>
-          }
-        >
-          <span className="flex items-center gap-1">
-            <code className="truncate rounded-base border border-line bg-sunken px-2 py-1 font-data text-[12px]">
-              {created.token}
-            </code>
-            <CopyButton value={created.token} label="Copy the agent token" />
-          </span>
-        </Banner>
-      )}
-      <ul className="flex flex-col gap-1">
-        {(data ?? []).map((p) => (
-          <li
-            key={p.id}
-            className="flex items-center justify-between gap-3 rounded-base border border-line bg-surface px-3 py-2"
-          >
-            <span className="font-data text-[13px]">{p.name}</span>
-            <TypeNameDialog
-              trigger={
-                <Button size="sm" variant="ghost">
-                  Delete…
-                </Button>
-              }
-              title={`Delete pool ${p.name}`}
-              consequence="Its agents can no longer register or claim jobs with the pool token."
-              name={p.name}
-              confirmLabel={`Delete ${p.name}`}
-              onConfirm={() =>
-                pools.remove(p.id).then(() => qc.invalidateQueries({ queryKey: ["worker-pools"] }))
-              }
-            />
-          </li>
-        ))}
-        {data && data.length === 0 && <li className="text-muted">No pool yet.</li>}
-      </ul>
-      <form
-        className="flex items-end gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          create.mutate();
-        }}
-      >
-        <Field label="New pool">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="prod-aws" required />
-        </Field>
-        <Button type="submit" variant="primary" loading={create.isPending} disabled={!name}>
-          Create pool
-        </Button>
-      </form>
-      {create.isError && (
-        <p className="font-data text-[12px] text-st-failed">{(create.error as Error).message}</p>
-      )}
-    </section>
   );
 }
 

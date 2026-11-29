@@ -236,6 +236,14 @@ A `no_compatible_worker` backlog means no online worker carries the environment'
 
 A pool in `on_demand` launch mode gets workers started for it, one disposable worker per job: every 10 s, Stackd counts the runs a worker of the pool could take (the environment's labels covered by the pool's, the stack's `tool_version` in the pool's `tools`), subtracts the pool's idle workers and the launches already under way, and asks the pool's launcher for the rest — up to `max_launches` at once — with a `POST {wakeup_url}/launches/{id}` carrying the pool's wake-up key, re-sent every 30 s until the launcher reports the task started. A launch the launcher never acknowledges fails after 5 min (`wakeup_unanswered`), one whose worker never registers after 10 min (`worker_never_registered`). Meanwhile the queue shows such a run as `launching` (with the last wake-up error, if any), or `launch_failed` with the error when the pool's latest launch failed in the last 15 minutes, rather than `no_compatible_worker`; the pool's launches list (`GET /api/v1/worker-pools/{id}/launches`) has the detail. The timings are settings: `STACKD_LAUNCH_INTERVAL_SECONDS`, `STACKD_LAUNCH_WAKEUP_RETRY_SECONDS`, `STACKD_LAUNCH_WAKEUP_TIMEOUT_SECONDS`, `STACKD_LAUNCH_REGISTER_TIMEOUT_SECONDS`; one-shot worker rows are deleted after `STACKD_LAUNCH_WORKER_RETENTION_SECONDS` (24 h) offline.
 
+In the UI (admin, **Workers → Worker pools**):
+
+1. **Create** the pool with the launch mode **On demand**, or open an existing pool's **Launch settings…** and switch it. Fill in the wake-up URL (the launcher's base URL: https in production, no query string), the wake-up API key, max launches and the OpenTofu/Terraform versions a launched worker has (exact releases, comma-separated). The key is write-only: once saved it shows as **set**, and **Replace key** takes a new one — it is never displayed. Copy the pool token shown once at creation into the launcher's side.
+2. **Test wake-up** (in Launch settings, once the URL and key are saved) calls the launcher's `/probe` with the key and shows the HTTP status or the error; it starts nothing.
+3. **Launches** on the pool's row lists its recent launches: state, when each step happened, wake-ups sent, the task id (copyable), the worker and the run that motivated it, and the error of a failed one. A worker started this way carries a **one-shot** badge in the workers list; it opens its pool's launches.
+
+Switching a pool back to **Manual** stops new launches and keeps its launch settings for later; the key can be removed then.
+
 ### Database connections
 
 A worker waiting on its claim long-poll holds **no** database connection: the API ends the claim's transaction before each 2 s wait (and caps `?wait=` at `STACKD_CLAIM_MAX_WAIT_SECONDS`, default 30). Idle workers therefore cost a few milliseconds of a connection every 2 s each, not a connection each. Size each API process's pool for the requests it serves **at once**:

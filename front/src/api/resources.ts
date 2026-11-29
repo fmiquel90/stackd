@@ -14,6 +14,7 @@ import type {
   LogEntry,
   MentionableUser,
   PoolCreated,
+  PoolLaunchConfig,
   RunComment,
   QueueEntry,
   RepoAuthKind,
@@ -32,6 +33,9 @@ import type {
   Variable,
   VariableKind,
   VariableSet,
+  WakeupProbe,
+  Worker,
+  WorkerLaunch,
   WorkerPool,
 } from "./types";
 
@@ -337,9 +341,15 @@ export const queue = {
 // Worker pools (§7) — admin-only. Creating one mints the agent token (returned once, in cleartext).
 export const pools = {
   list: () => api<WorkerPool[]>("/worker-pools"),
-  create: (body: { name: string; labels?: Record<string, unknown> | null }) =>
+  create: (body: { name: string; labels?: Record<string, unknown> | null } & PoolLaunchConfig) =>
     api<PoolCreated>("/worker-pools", { body }),
+  /** Edits the launch configuration only (SPECS §7.6). */
+  update: (id: string, body: PoolLaunchConfig) =>
+    api<WorkerPool>(`/worker-pools/${id}`, { method: "PATCH", body }),
   remove: (id: string) => api<void>(`/worker-pools/${id}`, { method: "DELETE" }),
+  /** Rate-limited by the API (429). */
+  probe: (id: string) => api<WakeupProbe>(`/worker-pools/${id}/wakeup-probe`, { method: "POST" }),
+  launches: (id: string, limit = 20) => api<WorkerLaunch[]>(`/worker-pools/${id}/launches?limit=${limit}`),
 };
 
 // In-app notification center (§17) — the current user's inbox.
@@ -379,6 +389,7 @@ export interface Diagnostics {
 }
 
 export const workers = {
+  list: () => api<Worker[]>("/workers"),
   requestDiagnostics: (id: string) =>
     api<{ command_id: string }>(`/workers/${id}/diagnostics`, { method: "POST" }),
   diagnostics: (id: string) => api<Diagnostics>(`/workers/${id}/diagnostics`),
