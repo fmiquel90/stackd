@@ -1254,7 +1254,7 @@
 <li><strong><code>/api/v1</code></strong> — the human/automation API (auth, spaces, stacks, environments, variables, runs,
   rollouts, hooks, dependencies, notifications, audit, state management, workers, health, logs).</li>
 <li><strong><code>/worker/v1</code></strong> — the worker (agent) API: register, heartbeat, claim, events, logs, artifacts
-  (including the saved plan the apply job downloads), command results. Workers authenticate with a
+  (including the saved plan the apply job downloads), command results, deregister (a clean exit). Workers authenticate with a
   pool/worker token; humans never call this.</li>
 </ul>
 <p>Outside these prefixes: the Terraform HTTP state backend (<code>/state/v1/{env_id}</code>, used by tofu with

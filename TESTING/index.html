@@ -1940,6 +1940,10 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td><code>in_flight</code> drives busy/idle; a bodyless heartbeat keeps the worker online.</td>
 </tr>
 <tr>
+<td><code>test_worker_deregister.py</code> (5)</td>
+<td><code>POST /worker/v1/deregister</code> (SPECS §7.1) marks the worker offline, idempotently, with a worker token only, leaving its runs alone; the apply affinity hold (§7.2) waits for an online plan worker (the claim and the queue) but not for a deregistered one.</td>
+</tr>
+<tr>
 <td><code>test_worker_register.py</code> (3)</td>
 <td>Re-registering under the same name reuses the worker row; a worker's effective labels are its pool's plus its own (its own win per key); a labelled environment's run is claimed only by a worker carrying its labels — its own or its pool's — never by an unlabelled one.</td>
 </tr>
@@ -2055,8 +2059,8 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>Stopping a job (SPECS §4.1): SIGINT stops the tool, one ignoring it is killed after the grace period; a stop between two commands starts no next one; past the point of no return a stop no longer applies; a command completing despite the signal is not a stop; the registry finds the job (an early cancel remembered); a canceled job is reported <code>job_canceled</code>, not failed.</td>
 </tr>
 <tr>
-<td><code>test_drain.py</code> (17)</td>
-<td>Graceful drain on SIGTERM/SIGINT (SPECS §7.1): first signal drains, second forces; no claim once draining, a job claimed during the signal still runs, a full slot still notices the drain; in-flight jobs finish then exit 0, the claim in flight awaited; past the timeout or on a second signal the cancel path stops the jobs (a job registered after it too), reported <code>job_failed</code> <code>worker_shutdown</code> — <code>job_canceled</code> when the API also asked; a job that never ends is abandoned; <code>run()</code> end to end with real signals: drained → 0 with the job's report and heartbeats during the drain, timeout and second signal → 1.</td>
+<td><code>test_drain.py</code> (20)</td>
+<td>Graceful drain on SIGTERM/SIGINT (SPECS §7.1): first signal drains, second forces; no claim once draining, a job claimed during the signal still runs, a full slot still notices the drain; in-flight jobs finish then exit 0, the claim in flight awaited; past the timeout or on a second signal the cancel path stops the jobs (a job registered after it too), reported <code>job_failed</code> <code>worker_shutdown</code> — <code>job_canceled</code> when the API also asked; a job that never ends is abandoned; <code>run()</code> end to end with real signals: drained → 0 with the job's report and heartbeats during the drain, then a deregistration after the last heartbeat — a failing one never blocks the exit, one short call —, timeout and second signal → 1 without one.</td>
 </tr>
 <tr>
 <td><code>test_registry_auth.py</code> (32)</td>

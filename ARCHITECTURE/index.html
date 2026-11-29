@@ -1483,7 +1483,7 @@ the job at its stage; a failing <code>after_apply</code> check fails the run aft
 its outputs are recorded, nothing cascades. At the apply stages, repo hooks run only on a tier with
 <code>repo_hooks_at_apply</code> (off by default); otherwise each is skipped with a <code>warn</code> check.</p>
 <p><strong>Apply affinity.</strong> A confirmed run is reserved for the worker that planned it for 60 s, then any
-compatible worker takes it. Nothing is carried over in the workspace: the apply always starts from a
+compatible worker takes it — at once if that worker is offline (a clean exit deregisters it). Nothing is carried over in the workspace: the apply always starts from a
 fresh clone of the pinned commit and the saved plan from the API.</p>
 <p><strong>Clone and provider downloads.</strong> A pinned commit is fetched alone (<code>git init</code> + one shallow fetch
 of that SHA, no clone of the default branch first); each git command has a time budget and is
