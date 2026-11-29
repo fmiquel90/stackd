@@ -302,4 +302,5 @@ the `one_active_run_per_env` unique index). What's worth knowing:
 - 📊 **No built-in autoscaler**, but `/api/v1/health` and `/api/v1/queue` expose the signals an
   external one (ECS target-tracking, KEDA) can drive; `/metrics` serves Prometheus gauges. On Fargate, mind the
   runner execution model (no DinD): there, the `isolated` runner runs each command as a fresh
-  unprivileged uid instead of a container (SPECS §7.4).
+  unprivileged uid instead of a container (SPECS §7.4) — accepted in production on one-shot
+  workers only, one disposable task per job (SPECS §7.6).
