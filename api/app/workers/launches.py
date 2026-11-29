@@ -1,7 +1,9 @@
 """On-demand worker launches (SPECS §7.6).
 
 A launch's state only changes here, each move an atomic `UPDATE … WHERE state IN (…)` guarded on
-its from-states: a lost race changes nothing and returns None. Lifecycle:
+its from-states: a lost race changes nothing and returns None. Every change a pool's admins see (a
+new launch, a move, a wake-up's outcome) sends a `launch_event` on the pool's WS channel in the same
+transaction (§5.3). Lifecycle:
 
     pending → launched → registered → done
     pending | launched → failed
@@ -11,13 +13,14 @@ Nothing here commits: the caller owns the transaction (the audit of a failure is
 
 from __future__ import annotations
 
+import json
 import secrets
 import uuid
 from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, select, update
+from sqlalchemy import ColumnElement, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import record_audit
@@ -36,6 +39,23 @@ def is_launch_token(raw: str) -> bool:
     return raw.startswith(LAUNCH_TOKEN_PREFIX)
 
 
+async def _signal(session: AsyncSession, launch: WorkerLaunch) -> None:
+    """WS fan-out (§5.3) on `pool_<id>`, delivered at commit: subscribers re-read the launches."""
+    payload = json.dumps(
+        {
+            "kind": "launch_event",
+            "launch_id": str(launch.id),
+            "pool_id": str(launch.pool_id),
+            "state": launch.state,
+        }
+    )
+    await session.execute(
+        text("SELECT pg_notify(:chan, :payload)").bindparams(
+            chan=f"pool_{launch.pool_id}", payload=payload
+        )
+    )
+
+
 async def create_launch(
     session: AsyncSession, pool: WorkerPool, run_id: uuid.UUID | None
 ) -> WorkerLaunch:
@@ -44,6 +64,7 @@ async def create_launch(
     launch = WorkerLaunch(pool_id=pool.id, run_id=run_id, state=LaunchState.pending)
     session.add(launch)
     await session.flush()
+    await _signal(session, launch)
     return launch
 
 
@@ -61,7 +82,10 @@ async def _move(
         .returning(WorkerLaunch)
         .execution_options(populate_existing=True)
     )
-    return (await session.execute(stmt)).scalar_one_or_none()
+    launch = (await session.execute(stmt)).scalar_one_or_none()
+    if launch is not None:
+        await _signal(session, launch)
+    return launch
 
 
 async def issue_token(
@@ -203,11 +227,18 @@ async def stamp_wakeups(
 async def record_wakeup_error(
     session: AsyncSession, launch_id: uuid.UUID, error: str | None
 ) -> None:
-    """The outcome of a `pending` launch's last wake-up: its failure (`HTTP 403`, a timeout…), or
-    None once the launcher accepted one. Listed with the launch, shown by the queue (`launching`),
-    and the cause of a `wakeup_unanswered` failure."""
-    await session.execute(
-        update(WorkerLaunch)
-        .where(WorkerLaunch.id == launch_id, WorkerLaunch.state == LaunchState.pending.value)
-        .values(error=None if error is None else error[:ERROR_MAX])
-    )
+    """The outcome of a `pending` launch's last wake-up, in `last_wakeup_error`: its failure
+    (`HTTP 403`, a timeout…), or None once the launcher accepted one. Listed with the launch, shown
+    by the queue (`launching`), and the cause of a `wakeup_unanswered` failure; `error` stays for
+    the terminal reason."""
+    launch = (
+        await session.execute(
+            update(WorkerLaunch)
+            .where(WorkerLaunch.id == launch_id, WorkerLaunch.state == LaunchState.pending.value)
+            .values(last_wakeup_error=None if error is None else error[:ERROR_MAX])
+            .returning(WorkerLaunch)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if launch is not None:
+        await _signal(session, launch)

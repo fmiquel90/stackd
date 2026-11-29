@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { RunState } from "@/api/types";
 import { useSpaces } from "@/app/SpaceContext";
+import { useIsAdmin } from "@/auth/session";
+import { useAllPoolLaunchSignals } from "@/features/workers/launchSignals";
 import { RunStateBadge, StateBadge } from "@/identity/StateBadge";
 import { age, formatDuration } from "@/lib/time";
 import { Banner, EmptyState, Input, Skeleton, Table, Td, Th } from "@/ui/primitives";
@@ -137,6 +139,9 @@ export function QueuePage() {
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
   const { rows, loading, error, onlineWorkers } = useQueueRows();
+  // `launching` / `launch_failed` follow the on-demand launches: an admin's queue re-reads on their
+  // signals; everyone keeps the queue's poll.
+  useAllPoolLaunchSignals(useIsAdmin());
   const now = new Date();
   const shown = rows.filter((r) => matches(r, q));
   const executing = shown.filter((r) => r.group === "executing");

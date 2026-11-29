@@ -119,6 +119,17 @@ async def test_create_refuses_an_invalid_launch_config(
     admin = await login(client, "admin")
     r = await _create(client, admin, **body)
     assert r.status_code == 422, r.text
+    assert all(e["loc"][0] == "body" and len(e["loc"]) >= 2 for e in r.json()["errors"])
+
+
+async def test_create_locates_each_missing_field(client: httpx.AsyncClient) -> None:
+    admin = await login(client, "admin")
+    r = await _create(client, admin, launch_mode="on_demand", wakeup_url=URL)
+    assert r.status_code == 422, r.text
+    assert [e["loc"] for e in r.json()["errors"]] == [
+        ["body", "wakeup_api_key"],
+        ["body", "tools"],
+    ]
 
 
 async def test_update_rules_and_audit(client: httpx.AsyncClient) -> None:
@@ -129,7 +140,13 @@ async def test_update_rules_and_audit(client: httpx.AsyncClient) -> None:
     # Switching to on_demand needs the whole config.
     r = await client.patch(url, headers=admin, json={"launch_mode": "on_demand"})
     assert r.status_code == 422
-    assert "wakeup_url" in r.json()["detail"] and "tools" in r.json()["detail"]
+    assert r.headers["content-type"] == "application/problem+json"
+    # One field error per missing field, located like a body validator's (§1, RFC 9457).
+    assert [(e["loc"], e["type"]) for e in r.json()["errors"]] == [
+        (["body", "wakeup_url"], "missing"),
+        (["body", "wakeup_api_key"], "missing"),
+        (["body", "tools"], "missing"),
+    ]
 
     r = await client.patch(url, headers=admin, json=ON_DEMAND)
     assert r.status_code == 200, r.text
@@ -143,6 +160,7 @@ async def test_update_rules_and_audit(client: httpx.AsyncClient) -> None:
     # Clearing the key of an on_demand pool is refused; clearing it on the way to manual is not.
     r = await client.patch(url, headers=admin, json={"wakeup_api_key": None})
     assert r.status_code == 422
+    assert [e["loc"] for e in r.json()["errors"]] == [["body", "wakeup_api_key"]]
     r = await client.patch(
         url, headers=admin, json={"launch_mode": "manual", "wakeup_api_key": None}
     )

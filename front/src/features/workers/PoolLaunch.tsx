@@ -10,6 +10,7 @@ import {
   MAX_LAUNCHES_MIN,
   TOOLS,
   launchFormFrom,
+  serverFieldErrors,
   updatePayload,
   validateLaunchForm,
   type FormErrors,
@@ -64,6 +65,7 @@ export function LaunchFields({
   touched,
   onTouch,
   keySet,
+  production,
 }: {
   form: LaunchForm;
   onChange: (patch: Partial<LaunchForm>) => void;
@@ -73,6 +75,8 @@ export function LaunchFields({
   onTouch: (name: string) => void;
   /** Whether the saved pool holds a key (false for a new pool). */
   keySet: boolean;
+  /** The API runs in production: the wake-up URL must be https. */
+  production: boolean;
 }) {
   const uid = useId();
   const shown = (name: string) => touched.has("*") || touched.has(name);
@@ -125,7 +129,8 @@ export function LaunchFields({
               <>
                 The launcher&apos;s base URL: Stackd sends{" "}
                 <span className="font-data">POST …/launches/{"{id}"}</span> and the test{" "}
-                <span className="font-data">GET …/probe</span>. https in production; no query string.
+                <span className="font-data">GET …/probe</span>.{" "}
+                {production ? "https: this API runs in production" : "https in production"}; no query string.
               </>
             }
             errors={errors}
@@ -305,15 +310,41 @@ export function ProbeResult({ result }: { result: WakeupProbe }) {
   );
 }
 
+/**
+ * A refused save: the API's field errors are shown under their fields (`withServerErrors`), so the
+ * banner only points at them — unless some error has no launch field to go under.
+ */
+export function SaveError({ error, title }: { error: unknown; title: string }) {
+  if (!error) return null;
+  if (serverFieldErrors(error).rest) return <ProblemBanner error={error} title={title} />;
+  return (
+    <p role="alert" className="text-[12px] text-st-failed">
+      <span aria-hidden>✕ </span>
+      {title}: see the fields marked above.
+    </p>
+  );
+}
+
+/** The client-side errors, plus the API's field errors of the last refused save, shown at once. */
+export function withServerErrors(
+  client: FormErrors,
+  touched: Set<string>,
+  saveError: unknown,
+): { errors: FormErrors; touched: Set<string> } {
+  const server = serverFieldErrors(saveError).fields;
+  if (!Object.keys(server).length) return { errors: client, touched };
+  return { errors: { ...server, ...client }, touched: new Set([...touched, ...Object.keys(server)]) };
+}
+
 /** The launch settings of an existing pool (admin): edit, save, then test the saved wake-up. */
-export function PoolLaunchEditor({ pool }: { pool: WorkerPool }) {
+export function PoolLaunchEditor({ pool, production }: { pool: WorkerPool; production: boolean }) {
   const qc = useQueryClient();
   const [form, setForm] = useState<LaunchForm>(() => launchFormFrom(pool));
   const [touched, setTouched] = useState<Set<string>>(() => new Set());
   const touch = (name: string) => setTouched((t) => (t.has(name) ? t : new Set(t).add(name)));
   const change = (patch: Partial<LaunchForm>) => setForm((f) => ({ ...f, ...patch }));
-  const errors = validateLaunchForm(form, { keySet: pool.wakeup_api_key_set });
-  const invalid = Object.keys(errors).length;
+  const clientErrors = validateLaunchForm(form, { keySet: pool.wakeup_api_key_set, production });
+  const invalid = Object.keys(clientErrors).length;
   const payload = updatePayload(form, pool);
   const dirty = Object.keys(payload).length > 0;
 
@@ -337,6 +368,7 @@ export function PoolLaunchEditor({ pool }: { pool: WorkerPool }) {
       : "wakeup_url" in payload || "wakeup_api_key" in payload
         ? "Save first: the test uses the saved URL and key."
         : null;
+  const shown = withServerErrors(clientErrors, touched, save.error);
 
   return (
     <form
@@ -354,10 +386,11 @@ export function PoolLaunchEditor({ pool }: { pool: WorkerPool }) {
           change(p);
           save.reset();
         }}
-        errors={errors}
-        touched={touched}
+        errors={shown.errors}
+        touched={shown.touched}
         onTouch={touch}
         keySet={pool.wakeup_api_key_set}
+        production={production}
       />
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" variant="primary" loading={save.isPending} disabled={!dirty}>
@@ -383,7 +416,7 @@ export function PoolLaunchEditor({ pool }: { pool: WorkerPool }) {
           Save is blocked: {invalid} {invalid === 1 ? "field" : "fields"} to fill in or fix.
         </p>
       )}
-      {save.error && <ProblemBanner error={save.error} title="The API refused the launch settings" />}
+      <SaveError error={save.error} title="The API refused the launch settings" />
       {probe.data && <ProbeResult result={probe.data} />}
       {probe.error && <ProblemBanner error={probe.error} title="The wake-up test could not run" />}
     </form>

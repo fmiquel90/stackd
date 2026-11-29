@@ -57,6 +57,9 @@ async def _check_production_egress(wakeup_url: str | None) -> None:
 
 @router.post("/worker-pools", response_model=PoolCreated, status_code=201, dependencies=[Admin])
 async def create_pool(body: PoolCreate, user: CurrentUser, session: DbSession) -> PoolCreated:
+    check_launch_config(
+        body.launch_mode, body.wakeup_url, body.wakeup_api_key is not None, body.tools
+    )
     space_id = await resolve_target_space(session, user, body.space_id, min_role=Role.admin)
     await _check_production_egress(body.wakeup_url)
     token = secrets.token_urlsafe(32)
@@ -120,10 +123,7 @@ async def update_pool(
     key_set = body.wakeup_api_key is not None or (
         pool.wakeup_api_key_enc is not None and not key_cleared
     )
-    try:
-        check_launch_config(new["launch_mode"], new["wakeup_url"], key_set, new["tools"])
-    except ValueError as exc:
-        raise ProblemException(422, "Incomplete launch configuration", str(exc)) from exc
+    check_launch_config(new["launch_mode"], new["wakeup_url"], key_set, new["tools"])
     if "wakeup_url" in sent:
         await _check_production_egress(new["wakeup_url"])
 

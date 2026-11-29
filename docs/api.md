@@ -85,9 +85,9 @@ exhaustive list):
 | Audit | `GET /audit` (filters), `GET /audit/export` (CSV, streamed) — both admin-only |
 | Webhooks | `POST /webhooks/github` |
 | OIDC issuer | outside `/api/v1`: `GET /.well-known/openid-configuration`, `GET /oidc/jwks`; signing keys (admin): `GET /oidc/keys`, `POST /oidc/keys/rotate` |
-| Workers | `GET/POST /worker-pools`, `PATCH/DELETE /worker-pools/{id}`, `POST /worker-pools/{id}/wakeup-probe`, `GET /worker-pools/{id}/launches` (recent on-demand launches, `limit` ≤ 200) (admin), `GET /workers` (`launch_id` set on a one-shot worker), `GET /queue` (blocking reasons, incl. `launching` / `launch_failed` with `launch_error` for on-demand pools), `GET/POST /workers/{id}/diagnostics` (admin) |
-| Observability | `GET /health`, `GET /logs` (admin); outside `/api/v1`: `GET /healthz`, `GET /metrics` |
-| WebSocket | `GET /api/v1/ws` — live run/environment updates and your own notification feed |
+| Workers | `GET/POST /worker-pools`, `PATCH/DELETE /worker-pools/{id}` (an incomplete on-demand config is a 422 with one `errors[]` entry per missing field), `POST /worker-pools/{id}/wakeup-probe`, `GET /worker-pools/{id}/launches` (recent on-demand launches, `limit` ≤ 200; `error` the failure reason, `last_wakeup_error` the last wake-up's failure) (admin), `GET /workers` (`launch_id` set on a one-shot worker), `GET /queue` (blocking reasons, incl. `launching` / `launch_failed` with `launch_error` for on-demand pools), `GET/POST /workers/{id}/diagnostics` (admin) |
+| Observability | `GET /health` (`env` — `production` on a production API —, workers with their `pool_id` and, on a one-shot worker, `launch_id`), `GET /logs` (admin); outside `/api/v1`: `GET /healthz`, `GET /metrics` |
+| WebSocket | `GET /api/v1/ws` — live run/environment/rollout updates, your own notification feed, and (admin) a pool's on-demand launches (`pool:<id>` → `launch_event`) |
 
 ## See also
 

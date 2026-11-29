@@ -183,7 +183,10 @@ async def test_demand_follows_the_claim_filters_and_wakes_launches_up(
     )
     for req in seen:
         assert req.method == "POST" and req.headers["x-api-key"] == KEY and req.content == b""
-    assert all(launch.error is None for launch in await _launches(pool))
+    assert all(
+        launch.error is None and launch.last_wakeup_error is None
+        for launch in await _launches(pool)
+    )
 
     # The launches under way serve the demand: the next pass creates and wakes up nothing.
     assert _mine(await _pass(), pool) == []
@@ -293,7 +296,8 @@ async def test_unanswered_wakeup_fails_with_the_last_error(
     _launcher(monkeypatch, refused)
     await send_wakeups(_mine(await _pass(), pool))
     (launch,) = await _launches(pool)
-    assert launch.state == LaunchState.pending and launch.error == "HTTP 403"
+    assert launch.state == LaunchState.pending and launch.last_wakeup_error == "HTTP 403"
+    assert launch.error is None  # the terminal reason only
 
     before = _sample(
         "stackd_worker_launches_total", pool=pool.name, outcome="failed_wakeup_unanswered"

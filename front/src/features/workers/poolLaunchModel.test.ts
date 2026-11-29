@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
-import type { WorkerPool } from "@/api/types";
+import { ApiError } from "@/api/client";
+import type { WorkerLaunch, WorkerPool } from "@/api/types";
 import {
   createPayload,
   launchFormFrom,
   parseVersions,
+  serverFieldErrors,
   updatePayload,
   validateLaunchForm,
   type LaunchForm,
 } from "./poolLaunchModel";
-import { launchPollMs, shortExternalId } from "./PoolLaunches";
+import { launchErrorText, shortExternalId } from "./PoolLaunches";
 
 const ON_DEMAND: WorkerPool = {
   id: "p1",
@@ -52,6 +54,25 @@ describe("pool launch form", () => {
     expect(err("https://u:p@launcher.example.com")).toMatch(/No credentials/);
     expect(err("https://launcher.example.com/prod?stage=1")).toMatch(/query string/);
     expect(err("http://launcher:8080")).toBeUndefined();
+  });
+
+  it("requires https when the API runs in production", () => {
+    const err = (wakeupUrl: string, production: boolean) =>
+      validateLaunchForm(onDemandForm({ wakeupUrl }), { keySet: false, production }).wakeup_url;
+    expect(err("http://launcher.example.com", true)).toBe("Use https: this API runs in production.");
+    expect(err("https://launcher.example.com", true)).toBeUndefined();
+    expect(err("http://launcher.example.com", false)).toBeUndefined();
+  });
+
+  it("locates the API's 422 field errors on the launch fields", () => {
+    const refused = (loc: (string | number)[]) =>
+      serverFieldErrors(new ApiError(422, "Validation error", undefined, [{ loc, msg: "Value error, bad" }]));
+    expect(refused(["body", "wakeup_url"])).toEqual({ fields: { wakeup_url: "bad" }, rest: false });
+    expect(refused(["body", "tools"])).toEqual({ fields: { tools: "bad" }, rest: false });
+    expect(refused(["body", "name"])).toEqual({ fields: {}, rest: true });
+    expect(refused(["body"])).toEqual({ fields: {}, rest: true });
+    expect(serverFieldErrors(new ApiError(409, "Conflict"))).toEqual({ fields: {}, rest: true });
+    expect(serverFieldErrors(null)).toEqual({ fields: {}, rest: false });
   });
 
   it("accepts exact versions only, as the API does", () => {
@@ -135,11 +156,15 @@ describe("pool launch form", () => {
 });
 
 describe("launches list", () => {
-  it("polls faster while a launch is still moving", () => {
-    const l = (state: "pending" | "done") => ({ state }) as never;
-    expect(launchPollMs([l("done"), l("pending")])).toBe(5_000);
-    expect(launchPollMs([l("done")])).toBe(30_000);
-    expect(launchPollMs(undefined)).toBe(30_000);
+  it("shows the terminal error, else a pending launch's last wake-up failure", () => {
+    const l = (state: WorkerLaunch["state"], error: string | null, last: string | null) =>
+      ({ state, error, last_wakeup_error: last }) as WorkerLaunch;
+    expect(launchErrorText(l("pending", null, "HTTP 403"))).toBe("last wake-up: HTTP 403");
+    expect(launchErrorText(l("pending", null, null))).toBeNull();
+    expect(launchErrorText(l("failed", "wakeup_unanswered: HTTP 403", "HTTP 403"))).toBe(
+      "wakeup_unanswered: HTTP 403",
+    );
+    expect(launchErrorText(l("launched", null, "timeout"))).toBeNull();
   });
 
   it("reads a task ARN by its task id", () => {

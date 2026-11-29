@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
+from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.enums import LaunchState, Tool, WorkerStatus
@@ -56,7 +57,8 @@ class LaunchOut(BaseModel):
     finished_at: datetime | None
     external_id: str | None
     worker_id: uuid.UUID | None
-    error: str | None
+    error: str | None  # `failed`: why
+    last_wakeup_error: str | None  # the last wake-up's failure; None once one was accepted
 
 
 class RegisterOut(BaseModel):
@@ -130,7 +132,8 @@ def check_tools(v: dict[str, list[str]] | None) -> dict[str, list[str]] | None:
 def check_launch_config(
     launch_mode: str, wakeup_url: str | None, key_set: bool, tools: dict[str, list[str]] | None
 ) -> None:
-    """An on-demand pool needs everything a launch uses (§7.6) — the DB CHECK's rule, as a 422."""
+    """An on-demand pool needs everything a launch uses (§7.6) — the DB CHECK's rule, as a 422
+    validation problem with one `errors[]` entry per missing field, located at `body.<field>`."""
     if launch_mode != "on_demand":
         return
     present = {
@@ -140,7 +143,17 @@ def check_launch_config(
     }
     missing = [name for name, ok in present.items() if not ok]
     if missing:
-        raise ValueError(f"launch_mode on_demand requires {', '.join(missing)}")
+        raise RequestValidationError(
+            [
+                {
+                    "type": "missing",
+                    "loc": ("body", name),
+                    "msg": "Field required when launch_mode is on_demand",
+                    "input": None,
+                }
+                for name in missing
+            ]
+        )
 
 
 class _LaunchConfig(BaseModel):
@@ -171,13 +184,6 @@ class PoolCreate(_LaunchConfig):
     wakeup_api_key: str | None = None  # write-only (§7.6)
     max_launches: int = Field(default=5, ge=1, le=100)
     tools: dict[str, list[str]] | None = None
-
-    @model_validator(mode="after")
-    def _complete(self) -> PoolCreate:
-        check_launch_config(
-            self.launch_mode, self.wakeup_url, self.wakeup_api_key is not None, self.tools
-        )
-        return self
 
 
 class PoolUpdate(_LaunchConfig):

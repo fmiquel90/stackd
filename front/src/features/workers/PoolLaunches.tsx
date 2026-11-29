@@ -6,20 +6,21 @@ import type { WorkerLaunch } from "@/api/types";
 import { shortId } from "@/lib/ids";
 import { Badge, CopyButton, RelativeTime, Skeleton, Table, Td, Th } from "@/ui/primitives";
 import { ProblemBanner } from "@/ui/ProblemBanner";
-import { ACTIVE_LAUNCH, LAUNCH_STATE } from "./poolLaunchModel";
+import { launchesKey } from "./launchSignals";
+import { LAUNCH_STATE } from "./poolLaunchModel";
 
-// A pool's recent on-demand launches (DESIGN §5.9, SPECS §7.6). No WebSocket channel carries them:
-// the list polls while it is open — every 5 s while a launch is still moving, every 30 s otherwise
-// (a new launch can start at any scheduler pass). Closed, it does not poll at all.
+// A pool's recent on-demand launches (DESIGN §5.9, SPECS §7.6). Its pool's `launch_event` signals
+// re-read it (`usePoolLaunchSignals`, mounted by the pools panel); a slow poll covers a socket
+// that is down, as on the other live pages.
 
 const LIMIT = 20;
-const ACTIVE_POLL_MS = 5_000;
-const IDLE_POLL_MS = 30_000;
+const FALLBACK_POLL_MS = 60_000;
 
-export const launchesKey = (poolId: string) => ["worker-pool-launches", poolId] as const;
-
-export function launchPollMs(launches: WorkerLaunch[] | undefined): number {
-  return launches?.some((l) => ACTIVE_LAUNCH.includes(l.state)) ? ACTIVE_POLL_MS : IDLE_POLL_MS;
+/** What the Error column says: the terminal error, else a pending launch's last wake-up failure. */
+export function launchErrorText(l: WorkerLaunch): string | null {
+  if (l.error) return l.error;
+  if (l.state === "pending" && l.last_wakeup_error) return `last wake-up: ${l.last_wakeup_error}`;
+  return null;
 }
 
 /** A task ARN reads by its last segment (the task id); anything else is cut in the middle. */
@@ -73,7 +74,7 @@ export function PoolLaunches({
   const { data, error, isLoading } = useQuery({
     queryKey: launchesKey(poolId),
     queryFn: () => pools.launches(poolId, LIMIT),
-    refetchInterval: (q) => launchPollMs(q.state.data),
+    refetchInterval: FALLBACK_POLL_MS,
   });
   useEffect(() => {
     // Opened from a one-shot worker's badge, the list may be far below: bring it into view.
@@ -159,10 +160,8 @@ export function PoolLaunches({
                     )}
                   </Td>
                   <Td className="max-w-[320px] align-top">
-                    {l.error ? (
-                      <span className="font-data break-words text-st-failed">
-                        {l.state === "pending" ? `last wake-up: ${l.error}` : l.error}
-                      </span>
+                    {launchErrorText(l) ? (
+                      <span className="font-data break-words text-st-failed">{launchErrorText(l)}</span>
                     ) : (
                       <span className="text-muted">—</span>
                     )}
