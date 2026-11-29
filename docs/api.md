@@ -82,7 +82,7 @@ exhaustive list):
 | Audit | `GET /audit` (filters), `GET /audit/export` (CSV, streamed) — both admin-only |
 | Webhooks | `POST /webhooks/github` |
 | OIDC issuer | outside `/api/v1`: `GET /.well-known/openid-configuration`, `GET /oidc/jwks`; signing keys (admin): `GET /oidc/keys`, `POST /oidc/keys/rotate` |
-| Workers | `GET/POST /worker-pools`, `DELETE /worker-pools/{id}` (admin), `GET /workers`, `GET /queue`, `GET/POST /workers/{id}/diagnostics` (admin) |
+| Workers | `GET/POST /worker-pools`, `PATCH/DELETE /worker-pools/{id}`, `POST /worker-pools/{id}/wakeup-probe` (admin), `GET /workers`, `GET /queue`, `GET/POST /workers/{id}/diagnostics` (admin) |
 | Observability | `GET /health`, `GET /logs` (admin); outside `/api/v1`: `GET /healthz`, `GET /metrics` |
 | WebSocket | `GET /api/v1/ws` — live run/environment updates and your own notification feed |
 

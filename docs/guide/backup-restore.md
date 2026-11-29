@@ -122,7 +122,9 @@ imported back ([SPECS §22](../SPECS.md)).
 configuration** downloads the document; **Import configuration…** reads a `.json` file, runs a
 **dry run** and shows its report (what would be created or updated, secrets to fill, what would be
 skipped and why), and only then offers **Apply import**. A worker pool the import creates shows
-its agent token once, in that dialog.
+its agent token once, in that dialog. An on-demand pool's wake-up API key is never exported: the
+import creates the pool `manual`, with the rest of its launch configuration (warning
+`worker_pool_wakeup_key_required`) — enter the key on the pool, then switch it to on-demand.
 
 **Over the API** (scripts, a scheduled export with a [service account](../api.md#authentication)):
 
