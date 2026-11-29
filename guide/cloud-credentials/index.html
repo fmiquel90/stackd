@@ -1575,7 +1575,7 @@ different role or even a different AWS account). The resource is CRUD over:</p>
 <a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="s1">}&#39;</span>
 </code></pre></div>
 <p>Writing or deleting it is admin-only and audited (<code>cloud_integration.created</code>, <code>.updated</code>,
-<code>.deleted</code>); <code>session_duration</code> defaults to 3600 s and is capped per phase as above. AWS is the MVP
+<code>.deleted</code>); <code>session_duration</code> defaults to 3600 s, must be between 900 and 43200 s (the STS bounds), and is capped per phase as above. AWS is the MVP
 target; GCP and Azure come later.</p>
 <h3 id="named-aws-profiles">Named AWS profiles<a class="headerlink" href="#named-aws-profiles" title="Permanent link">&para;</a></h3>
 <p>Terraform written for people who sign in with AWS SSO usually <strong>names its profiles</strong>: a provider

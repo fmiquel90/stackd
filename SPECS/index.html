@@ -5853,7 +5853,7 @@ Audited as <code>run.promoted</code> (context: from env/run, target env, commit)
 <a id="__codelineno-41-9" name="__codelineno-41-9" href="#__codelineno-41-9"></a><span class="w">  </span><span class="nt">&quot;exp&quot;</span><span class="p">:</span><span class="w"> </span><span class="err">&lt;</span><span class="kc">n</span><span class="err">ow</span><span class="w"> </span><span class="err">+</span><span class="w"> </span><span class="err">mi</span><span class="kc">n</span><span class="err">(sessio</span><span class="kc">n</span><span class="err">_dura</span><span class="kc">t</span><span class="err">io</span><span class="kc">n</span><span class="p">,</span><span class="w"> </span><span class="err">max</span><span class="w"> </span><span class="err">dura</span><span class="kc">t</span><span class="err">io</span><span class="kc">n</span><span class="w"> </span><span class="err">o</span><span class="kc">f</span><span class="w"> </span><span class="kc">t</span><span class="err">he</span><span class="w"> </span><span class="err">phase)&gt;</span>
 <a id="__codelineno-41-10" name="__codelineno-41-10" href="#__codelineno-41-10"></a><span class="p">}</span>
 </code></pre></div>
-<p><code>iss</code> is <code>STACKD_PUBLIC_URL</code>; the token is RS256, its header carries the signing key's <code>kid</code>. <code>session_duration</code> is the integration's (default 3600 s). For the <code>plan</code> phase the phase cap is 30 min. For the <code>apply</code> phase — an apply, or a mutating command run (§4.3) — the phase cap is the apply window (<code>apply_reclaim_window_seconds</code>, §3.7), so the cloud credentials never outlive the job's worker-lost reclaim cutoff.</p>
+<p><code>iss</code> is <code>STACKD_PUBLIC_URL</code>; the token is RS256, its header carries the signing key's <code>kid</code>. <code>session_duration</code> is the integration's (default 3600 s, 900 to 43200 s — AssumeRoleWithWebIdentity's own bounds, 422 otherwise). For the <code>plan</code> phase the phase cap is 30 min. For the <code>apply</code> phase — an apply, or a mutating command run (§4.3) — the phase cap is the apply window (<code>apply_reclaim_window_seconds</code>, §3.7), so the cloud credentials never outlive the job's worker-lost reclaim cutoff.</p>
 <blockquote>
 <p>The tier segment in the <code>sub</code> (<code>run:&lt;tier&gt;:...</code>) is what materializes the <strong>double lock</strong> of §2.4: Stackd refuses the confirmation on the API side <em>and</em> the AWS trust policy refuses the AssumeRole if the tier does not match. A prod write role is only assumable by a prod-tier token.</p>
 </blockquote>
@@ -5934,8 +5934,8 @@ API's:</p>
   <code>&lt;LOCK_TABLE_ARN&gt;</code>, and SSE-KMS on <code>&lt;KMS_KEY_ARN&gt;</code> (the actions above).</li>
 <li><strong>Warnings</strong>: <code>role_shared_by_plan_and_apply</code> (plan tokens could assume a write role),
   <code>issuer_not_https</code> (AWS only trusts an HTTPS issuer), <code>state_profile_unused</code> (managed state:
-  <code>init</code> does not use it), <code>invalid_role_arn</code> (a default role that is not an IAM role ARN — no
-  trust policy for it). <strong>Notes</strong>: the multi-tier rule above, and that apply roles cannot be tested.</li>
+  <code>init</code> does not use it), <code>invalid_role_arn</code> (a default role stored before default roles were
+  validated that is not an IAM role ARN — no trust policy for it). <strong>Notes</strong>: the multi-tier rule above, and that apply roles cannot be tested.</li>
 </ul>
 <p><strong>Test</strong> — <code>POST /api/v1/environments/{id}/cloud-integration/test</code> (admin) signs one plan-phase
 workload token for the env (§10.2) and tries <code>AssumeRoleWithWebIdentity</code> with it on <strong>every plan
@@ -5979,7 +5979,10 @@ so that code runs unchanged — and the same code keeps working by hand, on the 
   422 otherwise): at most <strong>50</strong> profiles; a name matches <code>^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$</code>
   (it becomes an INI section header: no space, bracket or newline) and is not <code>default</code> (reserved,
   below); each role is an IAM role ARN, <code>^arn:aws[a-z-]*:iam::\d{12}:role/[A-Za-z0-9+=,.@_/-]+$</code>;
-  a region matches <code>^[a-z]{2}(-[a-z]+)+-\d+$</code>.</li>
+  a region matches <code>^[a-z]{2}(-[a-z]+)+-\d+$</code>.
+  The integration's <strong>default</strong> plan/apply roles follow the same role ARN rule and its region the
+  same region rule — they are mirrored into the <code>[default]</code> section. A row stored before these
+  checks still exports as is (§22.2); importing it is refused with the reason.</li>
 <li><strong>Claim</strong> (§7.2): <code>cloud_credentials.profiles</code> gives each profile the role of the job's credential
   phase — the plan role for a plan-phase job, the apply role for an apply-phase one: the same
   rule, from the same <code>cred_phase</code>, as the default role (§10.2). There is one workload token per
