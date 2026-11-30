@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import Anser from "anser";
+import { VirtuosoMockContext } from "react-virtuoso";
 import type { LogChunk } from "@/api/types";
 import { mergeChunks } from "@/lib/logModel";
 import { LogViewer } from "./LogViewer";
@@ -32,5 +33,25 @@ describe("LogViewer — search", () => {
     // Only the 50 new lines were stripped.
     expect(strip.mock.calls.length - afterFirstSearch).toBe(50);
     strip.mockRestore();
+  });
+});
+
+describe("LogViewer — shortcuts", () => {
+  it("does not swallow viewer keys typed in a field rendered inside it (inline comments)", () => {
+    render(
+      <VirtuosoMockContext.Provider value={{ viewportHeight: 400, itemHeight: 20 }}>
+        <LogViewer
+          chunks={mergeChunks([], [chunk(0, 1)])}
+          live={false}
+          className="h-[400px]"
+          renderAfterLine={() => <textarea aria-label="Comment" />}
+        />
+      </VirtuosoMockContext.Provider>,
+    );
+    const ta = screen.getByLabelText("Comment");
+    for (const key of ["e", "f", "t", "w", "n", "N", "/"]) {
+      expect(fireEvent.keyDown(ta, { key })).toBe(true); // true = not default-prevented
+    }
+    expect(screen.getByRole("region", { name: "Run logs" })).not.toHaveClass("fixed");
   });
 });

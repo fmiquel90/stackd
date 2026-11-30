@@ -139,7 +139,10 @@ export function LogViewer({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).tagName === "INPUT" || e.metaKey || e.ctrlKey || e.altKey) {
+    // Fields inside the viewer (search box, inline comment composers) own their keystrokes.
+    const el = e.target as HTMLElement;
+    const typing = el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
+    if (typing || e.metaKey || e.ctrlKey || e.altKey) {
       if ((e.metaKey || e.ctrlKey) && e.key === "f") {
         e.preventDefault();
         searchRef.current?.focus();
