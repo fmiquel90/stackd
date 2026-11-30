@@ -90,7 +90,9 @@ export function AttentionZone({
                               <RelativeTime value={run.created_at} />
                             </span>
                           )}
-                          <span className="min-w-0 flex-1 truncate text-[12px] text-muted">{it.reason}</span>
+                          {/* Never truncated: who must act is the point of the row. Short of room
+                              (a phone), it takes its own line and wraps. */}
+                          <span className="min-w-0 flex-1 basis-56 text-[12px] text-muted">{it.reason}</span>
                           {it.stalePlan && (
                             <span className="font-data text-[12px] text-muted">↑ stale plan</span>
                           )}

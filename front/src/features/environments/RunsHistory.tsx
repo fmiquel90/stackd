@@ -62,7 +62,9 @@ export function RunsHistory({
             </option>
           ))}
         </NativeSelect>
-        <span className="font-data text-[12px] text-muted">{filtered.length} runs</span>
+        <span className="font-data text-[12px] text-muted">
+          {filtered.length} {filtered.length === 1 ? "run" : "runs"}
+        </span>
       </label>
       {filtered.length === 0 ? (
         <EmptyState title="No run of this kind yet." />

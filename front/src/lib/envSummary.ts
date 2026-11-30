@@ -76,3 +76,16 @@ export function severity(s: EnvSummary): number {
   if (s.primary) return 4;
   return 5;
 }
+
+/** The env page's drift line when no drift is flagged (DESIGN §5.8). `unknown` is not `in_sync`:
+ *  the scheduler stamps `last_drift_checked_at` even when it had nothing to compare against (no
+ *  applied run yet), so the check time is shown only next to a real "in sync" result. */
+export function driftCheckText(env: Environment): { text: string; checkedAt: string | null } {
+  const inSync = env.drift_status === "in_sync";
+  const text = !env.drift_check_enabled
+    ? "Drift detection off"
+    : inSync
+      ? "No drift detected"
+      : "Drift not checked yet";
+  return { text, checkedAt: inSync ? env.last_drift_checked_at : null };
+}

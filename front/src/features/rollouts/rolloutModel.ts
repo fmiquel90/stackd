@@ -49,11 +49,11 @@ export function byLevel(members: RolloutMember[]): RolloutMember[][] {
   return levels.filter(Boolean).map((l) => [...l].sort((a, b) => a.stack_name.localeCompare(b.stack_name)));
 }
 
-/** `+2 ~1 -0` for a member's plan, or null before it planned. */
+/** `+2 ~1 −0` for a member's plan (U+2212, as `formatCounts`), or null before it planned. */
 export function summaryText(m: RolloutMember): string | null {
   const s = m.plan_summary;
   if (!s) return null;
-  const parts = [`+${s.add ?? 0}`, `~${s.change ?? 0}`, `-${s.destroy ?? 0}`];
+  const parts = [`+${s.add ?? 0}`, `~${s.change ?? 0}`, `−${s.destroy ?? 0}`];
   if (s.import) parts.push(`⇣${s.import}`);
   // Any other kind of action (forget, a newer tool's counters), by name: the gate refuses them.
   for (const [k, n] of Object.entries(s))
