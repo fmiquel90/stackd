@@ -2193,7 +2193,7 @@ Goal: a self-hostable Terraform orchestration platform with multi-environment st
 <li>[x] <strong>OIDC issuer</strong>: <code>/.well-known/openid-configuration</code>, JWKS (RS256 keys, rotation), signing of workload tokens at claim time</li>
 <li>[x] <code>CloudIntegration</code> model per environment: provider <code>aws</code>, <code>plan_role_arn</code>, <code>apply_role_arn</code> (see SPECS §10)</li>
 <li>[x] Agent: token writing, export of <code>AWS_WEB_IDENTITY_TOKEN_FILE</code>/<code>AWS_ROLE_ARN</code> (or explicit AssumeRoleWithWebIdentity + export of the 3 variables if compatibility is needed)</li>
-<li>[ ] Documentation + provided Terraform module: create the AWS Identity Provider + example roles with trust policies filtered on the claims — <em>status: documentation done (docs/guide/cloud-credentials.md); the Terraform module is not in the repo yet</em></li>
+<li>[ ] Documentation + provided Terraform module: create the AWS Identity Provider + example roles with trust policies filtered on the claims — <em>status: documentation done (docs/guide/cloud-credentials.md); no Terraform module for the OIDC provider and roles yet (<code>deploy/terraform/</code> only ships <code>aws-ondemand-workers</code>, Phase 8)</em></li>
 <li>[x] UI: integration config per env, "dynamic credentials" vs "static variables" indicator, AssumeRole test</li>
 <li>[x] Audit: <code>cloud_integration.created/updated</code>, assumed role traced in the run context</li>
 </ul>
@@ -2222,14 +2222,14 @@ Goal: a self-hostable Terraform orchestration platform with multi-environment st
 <h3 id="phase-8-on-demand-workers-post-mvp-epic-76">Phase 8 — On-demand workers (post-MVP, epic #76)<a class="headerlink" href="#phase-8-on-demand-workers-post-mvp-epic-76" title="Permanent link">&para;</a></h3>
 <p>One disposable worker per job, started in the customer's AWS account when a run needs it (SPECS §7.6): Stackd sends a wake-up to a launcher the customer deploys (API Gateway → Step Functions → ECS Fargate) and <strong>holds no AWS right</strong> — only the launcher's wake-up key; the pool token stays in the customer's account. ECS Fargate first; Lambda MicroVMs as a second compute once spiked. Wave 1 ships in parallel from <code>main</code>; the rest stacks on it.</p>
 <ul>
-<li>[ ] <strong>#77 deregister + affinity</strong> — <code>POST /worker/v1/deregister</code> (a clean agent exit marks the worker offline at once); the apply affinity hold (§7.2) is skipped when the plan's worker is offline</li>
-<li>[ ] <strong>#78 isolated runner</strong> — <code>STACKD_RUNNER=isolated</code> for hosts without Docker: every command as a fresh unprivileged uid, own HOME/TMPDIR, process group killed at its end</li>
-<li>[ ] <strong>#79 pool launch configuration</strong> — <code>worker_pools.launch_mode</code>/<code>wakeup_url</code>/<code>wakeup_api_key_enc</code>/<code>max_launches</code>/<code>tools</code> (+ CHECKs), pools API (key write-only), <code>POST /worker-pools/{id}/wakeup-probe</code>, audit; this phase and SPECS §7.6</li>
-<li>[ ] <strong>#80 launches + launcher protocol</strong> (on #79) — <code>worker_launches</code>, <code>workers.launch_id</code>, <code>/worker/v1/launches/{id}/token|status</code>, registration with a single-use launch token</li>
-<li>[ ] <strong>#81 scheduler, queue reasons, metrics</strong> (on #80) — the <code>launch_workers</code> task (demand, wake-up and its retries, timeouts), queue reasons <code>launching</code>/<code>launch_failed</code>, launch metrics and audit</li>
-<li>[ ] <strong>#82 one-shot agent + production gate</strong> (on #80) — <code>STACKD_ONE_SHOT</code>: register with the launch token, run one job, deregister, exit; production accepts <code>isolated</code> only from a one-shot worker</li>
-<li>[ ] <strong>#83 front</strong> (on #81) — on-demand pool settings (key write-only, probe), recent launches, the new queue reasons</li>
-<li>[ ] <strong>#84 Fargate image + Terraform module + guide</strong> (on #82) — the Fargate worker image, <code>deploy/terraform/aws-ondemand-workers</code> (outputs <code>wakeup_url</code>, <code>wakeup_api_key</code>), the user guide</li>
+<li>[x] <strong>#77 deregister + affinity</strong> — <code>POST /worker/v1/deregister</code> (a clean agent exit marks the worker offline at once); the apply affinity hold (§7.2) is skipped when the plan's worker is offline</li>
+<li>[x] <strong>#78 isolated runner</strong> — <code>STACKD_RUNNER=isolated</code> for hosts without Docker: every command as a fresh unprivileged uid, own HOME/TMPDIR, process group killed at its end</li>
+<li>[x] <strong>#79 pool launch configuration</strong> — <code>worker_pools.launch_mode</code>/<code>wakeup_url</code>/<code>wakeup_api_key_enc</code>/<code>max_launches</code>/<code>tools</code> (+ CHECKs), pools API (key write-only), <code>POST /worker-pools/{id}/wakeup-probe</code>, audit; this phase and SPECS §7.6</li>
+<li>[x] <strong>#80 launches + launcher protocol</strong> (on #79) — <code>worker_launches</code>, <code>workers.launch_id</code>, <code>/worker/v1/launches/{id}/token|status</code>, registration with a single-use launch token</li>
+<li>[x] <strong>#81 scheduler, queue reasons, metrics</strong> (on #80) — the <code>launch_workers</code> task (demand, wake-up and its retries, timeouts), queue reasons <code>launching</code>/<code>launch_failed</code>, launch metrics and audit</li>
+<li>[x] <strong>#82 one-shot agent + production gate</strong> (on #80) — <code>STACKD_ONE_SHOT</code>: register with the launch token, run one job, deregister, exit; production accepts <code>isolated</code> only from a one-shot worker</li>
+<li>[x] <strong>#83 front</strong> (on #81) — on-demand pool settings (key write-only, probe), recent launches, the new queue reasons</li>
+<li>[x] <strong>#84 Fargate image + Terraform module + guide</strong> (on #82) — the Fargate worker image, <code>deploy/terraform/aws-ondemand-workers</code> (outputs <code>wakeup_url</code>, <code>wakeup_api_key</code>), the user guide</li>
 <li>[ ] <strong>#85 spike: Lambda MicroVMs</strong> — a second <code>compute</code> for the module; needs an AWS test account</li>
 </ul>
 <p><strong>Deliverable: a run on an on-demand pool starts a Fargate task in the customer's account, which registers, runs that one job and exits — no long-running worker, no AWS credential in Stackd.</strong></p>

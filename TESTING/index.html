@@ -1998,6 +1998,10 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td>LISTEN connection supervision: after <code>pg_terminate_backend</code> or a half-open connection (a frozen TCP relay) the hub signals a resync, reconnects and the existing subscriptions receive notifications again; subscriber queues are bounded and keep the newest; a socket's repeated subscription is deduplicated (one copy per signal, tagged with its <code>sub</code>), an <code>unsub</code> releases the channel and its slot under the cap, the distinct-channel cap closes with 1008 and unsubscribes, a lost hub connection closes sockets with 1012, a missing auth message times out with 4401.</td>
 </tr>
 <tr>
+<td><code>test_s3_resilience.py</code> (16)</td>
+<td>Object storage failures (SPECS §11): an S3 error is never read as a missing object (no empty-state plan, no "missing saved plan" report), S3 I/O holds no run row lock, every AWS client is built once with bounded timeouts.</td>
+</tr>
+<tr>
 <td><code>test_ws_auth.py</code> (2)</td>
 <td>WebSocket auth only from the first message: a <code>?token=</code> in the URL is never read, a non-auth first message or a bad token closes with 4401.</td>
 </tr>
@@ -2340,11 +2344,7 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 </ul>
 <hr />
 <h2 id="5-counts">5. Counts<a class="headerlink" href="#5-counts" title="Permanent link">&para;</a></h2>
-<p>About <strong>392 API tests</strong> (45 files), <strong>218 worker tests</strong> (22 files, the docker-runner ones
-included), <strong>1 e2e scenario</strong>, and <strong>104 front vitest tests</strong> in 12 files (236 cases once the
-token-contrast <code>it.each</code> expands). Python counts are <code>pytest --collect-only</code> totals, parametrized
-cases included; the front count is a grep of <code>it(</code>/<code>test(</code>/<code>it.each(</code> declarations (as of
-2026-11-05). The numbers move with every change; count them instead of trusting this page:</p>
+<p>The numbers move with every change, so none are recorded here: count them.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nb">cd</span><span class="w"> </span>api<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>--collect-only<span class="w"> </span>-q<span class="w"> </span><span class="p">|</span><span class="w"> </span>tail<span class="w"> </span>-1<span class="w">      </span><span class="c1"># unit + integration</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nb">cd</span><span class="w"> </span>worker<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>--collect-only<span class="w"> </span>-q<span class="w"> </span><span class="p">|</span><span class="w"> </span>tail<span class="w"> </span>-1
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="nb">cd</span><span class="w"> </span>front<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>pnpm<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>vitest<span class="w"> </span>list<span class="w"> </span><span class="p">|</span><span class="w"> </span>wc<span class="w"> </span>-l<span class="w">                 </span><span class="c1"># one line per case</span>
