@@ -202,6 +202,7 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 | `test_worker_launches.py` (28) | On-demand launches (SPECS §7.6): a launch's `stkl_` registration token is issued while pending/launched, rotated (the old one stops working), single use, refused once expired or its launch failed, and kept by a registration the production gate refuses; the one-shot worker gets a row of its own with `launch_id`; the launcher's `launched`/`failed` reports, replays (200) and conflicts (409); a reported failure is audited `worker.launch_failed`; another pool's launch is a 404; the admin launches list (newest first, never a token); pool deletion; the deregistration of a one-shot worker marks its launch `done` (idempotently, also when the worker was already offline); the production runner gate by token kind (SPECS §7.4: `docker` from any worker, `isolated` only with a launch token, `local` never — 403 `runner_not_allowed` audited `worker.rejected`) and its claim-time re-check (`isolated` claims only with a `launch_id`); `/health` carries each worker's `pool_id` and a one-shot worker's `launch_id`; every launch change (creation, each move, a wake-up's outcome) sends a `launch_event` on `pool_<id>` only, and the `pool:<id>` WS subscription is granted to an instance admin only; a wake-up's failure goes to `last_wakeup_error`, never `error` (the terminal reason); the migrations (0051, 0052) down and up. |
 | `test_ws_notify.py` (1) | Each `transition()` emits a `LISTEN/NOTIFY` signal on the run channel. |
 | `test_ws_hub.py` (9) | LISTEN connection supervision: after `pg_terminate_backend` or a half-open connection (a frozen TCP relay) the hub signals a resync, reconnects and the existing subscriptions receive notifications again; subscriber queues are bounded and keep the newest; a socket's repeated subscription is deduplicated (one copy per signal, tagged with its `sub`), an `unsub` releases the channel and its slot under the cap, the distinct-channel cap closes with 1008 and unsubscribes, a lost hub connection closes sockets with 1012, a missing auth message times out with 4401. |
+| `test_s3_resilience.py` (16) | Object storage failures (SPECS §11): an S3 error is never read as a missing object (no empty-state plan, no "missing saved plan" report), S3 I/O holds no run row lock, every AWS client is built once with bounded timeouts. |
 | `test_ws_auth.py` (2) | WebSocket auth only from the first message: a `?token=` in the URL is never read, a non-auth first message or a bad token closes with 4401. |
 | `test_seed.py` (1) | The demo seed is idempotent and yields exactly the DEV §7 graph. |
 
@@ -318,11 +319,7 @@ The tier gate (an approver without `prod`) and staleness stay manual checks (DEV
 
 ## 5. Counts
 
-About **392 API tests** (45 files), **218 worker tests** (22 files, the docker-runner ones
-included), **1 e2e scenario**, and **104 front vitest tests** in 12 files (236 cases once the
-token-contrast `it.each` expands). Python counts are `pytest --collect-only` totals, parametrized
-cases included; the front count is a grep of `it(`/`test(`/`it.each(` declarations (as of
-2026-11-05). The numbers move with every change; count them instead of trusting this page:
+The numbers move with every change, so none are recorded here: count them.
 
 ```bash
 cd api && uv run pytest --collect-only -q | tail -1      # unit + integration

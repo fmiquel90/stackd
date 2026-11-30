@@ -4,6 +4,9 @@ repo_url: https://github.com/fmiquel90/stackd
 repo_name: fmiquel90/stackd
 edit_uri: edit/main/docs/
 
+exclude_docs: |
+  redesign/
+
 extra_css:
   - assets/brand.css
 
