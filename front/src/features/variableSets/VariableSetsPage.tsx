@@ -10,13 +10,14 @@ import { Button } from "@/ui/Button";
 import { ConfirmPopover } from "@/ui/ConfirmPopover";
 import { Dialog, DialogContent, DialogTrigger } from "@/ui/overlays";
 import {
-  Badge,
   Banner,
   Checkbox,
   EmptyState,
   Field,
   Input,
   NativeSelect,
+  PageHeader,
+  Pill,
   Skeleton,
   Tabs,
   TabsContent,
@@ -35,20 +36,24 @@ function ruleOf(set: VariableSet): string {
     .join(", ");
 }
 
-/** How the set reaches environments, in badges — never colour alone. */
+/** How the set reaches environments, in words and neutral pills — never colour alone. */
 function Reach({ set, attachments }: { set: VariableSet; attachments: number | null }) {
   const rule = ruleOf(set);
   return (
     <span className="flex flex-wrap items-center gap-1.5">
-      {set.auto_attach && <Badge>auto-attach · whole space</Badge>}
-      {rule && <Badge className="normal-case tracking-normal">rule: {rule}</Badge>}
+      {set.auto_attach && <Pill>Auto-attach · whole space</Pill>}
+      {rule && (
+        <Pill>
+          Rule <span className="font-data text-[12px] text-primary">{rule}</span>
+        </Pill>
+      )}
       {attachments !== null && (
-        <span className="font-data text-[13px] text-muted">
+        <span className="text-[13px] text-muted tabular-nums">
           {attachments} attachment{attachments === 1 ? "" : "s"}
         </span>
       )}
       {!set.auto_attach && !rule && attachments === 0 && (
-        <span className="font-data text-[13px] text-muted">· reaches no environment yet</span>
+        <span className="text-[13px] text-muted">· reaches no environment yet</span>
       )}
     </span>
   );
@@ -141,16 +146,18 @@ export function VariableSetsPage() {
     })),
   });
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-title font-semibold">Variable sets</h1>
-        <NewSetDialog />
-      </div>
-      <p className="max-w-[720px] text-[13px] text-muted">
-        Shared variables for {current?.name ?? "this space"}. A set reaches an environment through an
-        attachment (stack, environment or tier), a label rule, or auto-attach; the environment&apos;s own
-        values still win.
-      </p>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Variable sets"
+        meta={
+          <span className="max-w-[72ch]">
+            Shared variables for {current?.name ?? "this space"}. A set reaches an environment through an
+            attachment (stack, environment or tier), a label rule, or auto-attach; the environment&apos;s own
+            values still win.
+          </span>
+        }
+        actions={<NewSetDialog />}
+      />
       {error && (
         <Banner tone="failed" role="alert" title="The variable sets could not be loaded.">
           {error.message}
@@ -161,19 +168,15 @@ export function VariableSetsPage() {
       ) : sets.length === 0 ? (
         <EmptyState title="No variable set in this space yet." />
       ) : (
-        <ul className="flex max-w-[960px] flex-col gap-2">
+        <ul className="flex max-w-[960px] flex-col divide-y divide-line border-y border-line">
           {sets.map((s, i) => (
-            <li
-              key={s.id}
-              className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-base border border-line bg-surface px-3 py-2"
-            >
-              <Link
-                to={spacePath(`/variable-sets/${encodeURIComponent(s.name)}`)}
-                className="font-data font-semibold underline-offset-2 hover:underline"
-              >
-                {s.name}
-              </Link>
-              {s.description && <span className="text-[13px] text-muted">{s.description}</span>}
+            <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 py-3">
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <Link to={spacePath(`/variable-sets/${encodeURIComponent(s.name)}`)} className="cell-link">
+                  {s.name}
+                </Link>
+                {s.description && <span className="text-[13px] text-muted">{s.description}</span>}
+              </span>
               <span className="ml-auto">
                 <Reach set={s} attachments={counts[i]?.data?.length ?? null} />
               </span>
@@ -242,7 +245,7 @@ function Attachments({ set }: { set: VariableSet }) {
     .sort((a, b) => a.name.localeCompare(b.name));
 
   return (
-    <div className="flex max-w-[720px] flex-col gap-3">
+    <div className="flex max-w-[720px] flex-col gap-5">
       {isLoading ? (
         <Skeleton className="h-20 w-full" />
       ) : !data?.length ? (
@@ -250,16 +253,13 @@ function Attachments({ set }: { set: VariableSet }) {
           Not attached anywhere{set.auto_attach ? " — auto-attach already reaches every environment" : ""}.
         </p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col divide-y divide-line border-y border-line">
           {data.map((a) => {
             const label = targetLabel(a, names);
             return (
-              <li
-                key={a.id}
-                className="flex items-center gap-3 rounded-base border border-line bg-surface px-3 py-2"
-              >
-                <Badge>{a.target_kind}</Badge>
-                <span className="font-data">{label}</span>
+              <li key={a.id} className="flex items-center gap-3 px-1 py-2.5">
+                <Pill className="min-w-[88px] justify-center capitalize">{a.target_kind}</Pill>
+                <span className="font-medium">{label}</span>
                 <span className="ml-auto">
                   <ConfirmPopover
                     trigger={
@@ -374,9 +374,9 @@ function SetSettings({
     },
   });
   return (
-    <div className="flex max-w-[560px] flex-col gap-6">
+    <div className="flex max-w-[560px] flex-col gap-8">
       <form
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           save.mutate();
@@ -392,8 +392,8 @@ function SetSettings({
           <Checkbox checked={autoAttach} onChange={(e) => setAutoAttach(e.target.checked)} />
           Auto-attach to every stack and environment of the space
         </label>
-        <div className="flex flex-col gap-1">
-          <span className="eyebrow text-muted">Label rule</span>
+        <div className="flex flex-col gap-1.5">
+          <span className="eyebrow">Label rule</span>
           <p className="text-[13px] text-muted">
             Attach automatically to any stack or environment whose labels match all of these.
           </p>
@@ -420,14 +420,11 @@ function SetSettings({
           </Button>
         </div>
       </form>
-      <section
-        aria-labelledby="set-danger"
-        className="flex flex-col gap-2 rounded-base border border-st-failed p-3"
-      >
+      <section aria-labelledby="set-danger" className="flex flex-col gap-2 border-t border-line pt-6">
         <h2 id="set-danger" className="text-section font-semibold">
           Danger zone
         </h2>
-        <p className="text-[13px] text-muted">
+        <p className="text-[14px] text-muted">
           The API refuses while the set is attached anywhere: detach it first.
         </p>
         <div>
@@ -477,12 +474,16 @@ export function VariableSetPage() {
       />
     );
   return (
-    <div className="flex flex-col gap-4">
-      <header className="flex flex-col gap-1">
-        <h1 className="font-data text-title font-semibold">{set.name}</h1>
-        {set.description && <p className="text-muted">{set.description}</p>}
-        <Reach set={set} attachments={attachments.data?.length ?? null} />
-      </header>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title={set.name}
+        meta={
+          <>
+            {set.description && <span className="basis-full">{set.description}</span>}
+            <Reach set={set} attachments={attachments.data?.length ?? null} />
+          </>
+        }
+      />
       <Tabs
         value={tab}
         onValueChange={(v) => {
@@ -497,7 +498,7 @@ export function VariableSetPage() {
           <TabsTrigger value="attachments">Attachments</TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
-        <TabsContent value="variables" className="max-w-[960px] pt-3">
+        <TabsContent value="variables" className="max-w-[960px] pt-5">
           <VariablesEditor
             queryKey={["variable-set-vars", set.id]}
             list={() => variableSets.variables(set.id)}
@@ -506,10 +507,10 @@ export function VariableSetPage() {
             remove={(varId) => variableSets.removeVariable(set.id, varId)}
           />
         </TabsContent>
-        <TabsContent value="attachments" className="pt-3">
+        <TabsContent value="attachments" className="pt-5">
           <Attachments set={set} />
         </TabsContent>
-        <TabsContent value="settings" className="pt-3">
+        <TabsContent value="settings" className="pt-5">
           <SetSettings
             key={set.id}
             set={set}

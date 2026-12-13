@@ -90,15 +90,15 @@ export function ImportConfigDialog({ space }: { space: Space }) {
       >
         <div className="flex flex-col gap-3">
           {!apply.data && (
-            <div className="flex flex-col gap-1">
-              <label htmlFor={inputId} className="eyebrow text-muted">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={inputId} className="eyebrow">
                 Configuration file (.json)
               </label>
               <input
                 id={inputId}
                 type="file"
                 accept=".json,application/json"
-                className="text-ui file:mr-3 file:h-8 file:rounded-base file:border file:border-control file:bg-surface file:px-3 file:text-ui file:text-primary"
+                className="text-ui file:mr-3 file:h-9 file:rounded-base file:border file:border-control file:bg-surface file:px-3 file:text-ui file:text-primary"
                 onChange={(e) => void onFile(e.target.files?.[0])}
               />
             </div>
@@ -114,7 +114,7 @@ export function ImportConfigDialog({ space }: { space: Space }) {
               {overview.source && (
                 <>
                   {" "}
-                  · from space <span className="font-data text-primary">{overview.source}</span>
+                  · from space <span className="font-medium text-primary">{overview.source}</span>
                 </>
               )}
               {overview.exportedAt && (

@@ -7,17 +7,7 @@ import {
   type NotificationKind,
   type NotificationState,
 } from "@/api/resources";
-import {
-  Badge,
-  Button,
-  Card,
-  Checkbox,
-  DeleteButton,
-  Field,
-  ItemTile,
-  Select,
-  TextInput,
-} from "@/components/ui";
+import { Badge, Button, Checkbox, DeleteButton, Field, ItemTile, Select, TextInput } from "@/components/ui";
 
 const STATES: NotificationState[] = ["unconfirmed", "finished", "failed"];
 
@@ -69,9 +59,8 @@ export function NotificationsPanel({ scope, id }: { scope: HookScope; id: string
     }));
 
   return (
-    <Card>
-      <div className="mb-1 text-[14px] font-medium">Notifications</div>
-      <div className="mb-2 text-[13px] text-muted">
+    <div className="flex flex-col">
+      <div className="mb-3 max-w-[72ch] text-[14px] text-muted">
         Outbound webhooks fired on run events — close the approval loop without watching the UI.
       </div>
       <div className="flex flex-col gap-2">
@@ -82,13 +71,13 @@ export function NotificationsPanel({ scope, id }: { scope: HookScope; id: string
                 <span aria-hidden className="font-data text-[13px] text-muted">
                   {t.enabled ? "●" : "○"}
                 </span>
-                <span className="font-data text-[14px] font-medium">{t.name}</span>
+                <span className="text-[14px] font-medium">{t.name}</span>
                 <Badge icon={t.kind === "slack" ? MessageSquare : Webhook}>{t.kind}</Badge>
-                <span className="font-data text-[12px] text-muted">{t.enabled ? "enabled" : "disabled"}</span>
+                <span className="text-[13px] text-muted">{t.enabled ? "Enabled" : "Disabled"}</span>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                {tested[t.id] === "ok" && <span className="text-[13px] text-st-finished">sent ✓</span>}
-                {tested[t.id] === "fail" && <span className="text-[13px] text-st-failed">failed</span>}
+                {tested[t.id] === "ok" && <span className="text-[13px] text-st-finished">Sent ✓</span>}
+                {tested[t.id] === "fail" && <span className="text-[13px] text-st-failed">✕ Failed</span>}
                 <Button onClick={() => sendTest.mutate(t.id)} disabled={sendTest.isPending}>
                   Send a test
                 </Button>
@@ -99,7 +88,7 @@ export function NotificationsPanel({ scope, id }: { scope: HookScope; id: string
               </div>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <span className="font-data text-[12px] text-muted">fires on</span>
+              <span className="text-[13px] text-muted">Fires on</span>
               {t.on_states.map((s) => (
                 <Badge key={s} color={STATE_COLOR[s]}>
                   {s}
@@ -112,7 +101,7 @@ export function NotificationsPanel({ scope, id }: { scope: HookScope; id: string
           </ItemTile>
         ))}
         {data && data.length === 0 && (
-          <span className="font-data text-[13px] text-muted">No notification targets.</span>
+          <span className="text-[14px] text-muted">No notification targets.</span>
         )}
       </div>
       <form
@@ -157,6 +146,6 @@ export function NotificationsPanel({ scope, id }: { scope: HookScope; id: string
           Add target
         </Button>
       </form>
-    </Card>
+    </div>
   );
 }

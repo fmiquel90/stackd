@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type NewSecretSource, type SecretProvider, secretSourcesApi } from "@/api/resources";
-import { Badge, Button, Card, DeleteButton, Field, ItemTile, Select, TextInput } from "@/components/ui";
+import { Badge, Button, DeleteButton, Field, ItemTile, Select, TextInput } from "@/components/ui";
 
 // Per-provider specifics: the credential's name and the reference (locator) format both differ —
 // e.g. Proton Pass uses pass://… while Vault/AWS would use their own. Add an entry per provider.
@@ -48,9 +48,8 @@ export function SecretSourcesPanel({ spaceId }: { spaceId: string }) {
   });
 
   return (
-    <Card>
-      <div className="mb-1 text-[14px] font-medium">Secret sources</div>
-      <div className="mb-2 text-[13px] text-muted">
+    <div className="flex flex-col">
+      <div className="mb-3 max-w-[72ch] text-[14px] text-muted">
         Inject variable values straight from a secrets manager. A variable points at a source via a
         provider-specific reference (for {PROVIDERS[form.provider].label}:{" "}
         <span className="font-data">{PROVIDERS[form.provider].refExample}</span>); the value is fetched live
@@ -62,7 +61,7 @@ export function SecretSourcesPanel({ spaceId }: { spaceId: string }) {
           <ItemTile key={s.id}>
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="font-data text-[14px] font-medium">{s.name}</span>
+                <span className="text-[14px] font-medium">{s.name}</span>
                 <Badge>{PROVIDERS[s.provider]?.label ?? s.provider}</Badge>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -150,10 +149,10 @@ export function SecretSourcesPanel({ spaceId }: { spaceId: string }) {
       </form>
 
       {(create.isError || remove.isError || rotate.isError) && (
-        <div className="mt-2 font-data text-[13px] text-st-failed">
+        <div className="mt-2 text-[13px] text-st-failed">
           {((create.error ?? remove.error ?? rotate.error) as Error).message}
         </div>
       )}
-    </Card>
+    </div>
   );
 }

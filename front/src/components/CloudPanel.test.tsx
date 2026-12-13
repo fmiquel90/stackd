@@ -180,9 +180,9 @@ describe("cloud integration panel (DESIGN §5.8)", () => {
     const results = screen.getByRole("table", { name: "Plan role test results" });
     const stateRow = within(results)
       .getAllByRole("row")
-      .find((r) => r.textContent?.includes("refused"))!;
+      .find((r) => r.textContent?.includes("Refused"))!;
     expect(stateRow).toHaveTextContent("tfstates");
-    expect(stateRow).toHaveTextContent("state backend");
+    expect(stateRow).toHaveTextContent("State backend");
     // Default + two profiles: three apply roles, never assumed.
     expect(
       within(results).getAllByText(/Not testable from the UI \(requires an apply-phase token\)/),

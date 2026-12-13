@@ -8,9 +8,9 @@ import { groupChanges, kindLabel, missingItem, skipReason, warningText } from ".
 
 function Count({ n, label }: { n: number; label: string }) {
   return (
-    <div className="flex flex-col">
-      <dt className="eyebrow text-muted">{label}</dt>
-      <dd className="font-data text-section">{n}</dd>
+    <div className="flex flex-col gap-0.5">
+      <dt className="eyebrow">{label}</dt>
+      <dd className="text-title font-semibold tabular-nums">{n}</dd>
     </div>
   );
 }
@@ -23,12 +23,12 @@ export function ImportReportView({ report }: { report: ImportReport }) {
   const titles = report.dry_run ? OP_TITLE : OP_TITLE_DONE;
   const mappedEnvs = Object.keys(report.id_map.environments).length;
   return (
-    <div className="flex flex-col gap-3" aria-label={report.dry_run ? "Dry run report" : "Import report"}>
-      <dl className="flex flex-wrap gap-x-6 gap-y-2">
-        <Count n={report.summary.created} label={report.dry_run ? "would create" : "created"} />
-        <Count n={report.summary.updated} label={report.dry_run ? "would update" : "updated"} />
-        <Count n={report.summary.unchanged} label="unchanged" />
-        <Count n={report.summary.skipped} label="skipped" />
+    <div className="flex flex-col gap-4" aria-label={report.dry_run ? "Dry run report" : "Import report"}>
+      <dl className="flex flex-wrap gap-x-8 gap-y-2">
+        <Count n={report.summary.created} label={report.dry_run ? "Would create" : "Created"} />
+        <Count n={report.summary.updated} label={report.dry_run ? "Would update" : "Updated"} />
+        <Count n={report.summary.unchanged} label="Unchanged" />
+        <Count n={report.summary.skipped} label="Skipped" />
       </dl>
 
       {report.missing_secrets.length > 0 && (
@@ -79,7 +79,7 @@ export function ImportReportView({ report }: { report: ImportReport }) {
 
       {report.skipped.length > 0 && (
         <section aria-label="Skipped" className="flex flex-col gap-1">
-          <h3 className="eyebrow text-muted">
+          <h3 className="text-[14px] font-semibold">
             Skipped ({report.skipped.length}) — {report.dry_run ? "would not be imported" : "not imported"}
           </h3>
           <ul className="flex flex-col gap-0.5 text-[13px]">
@@ -117,14 +117,14 @@ export function ImportReportView({ report }: { report: ImportReport }) {
         );
         return g.op === "unchanged" ? (
           <details key={g.op} className="flex flex-col gap-1">
-            <summary className="eyebrow cursor-pointer text-muted">
+            <summary className="cursor-pointer text-[14px] font-semibold text-muted">
               {titles[g.op]} ({g.count})
             </summary>
             <div className="mt-1">{body}</div>
           </details>
         ) : (
           <section key={g.op} aria-label={titles[g.op]} className="flex flex-col gap-1">
-            <h3 className="eyebrow text-muted">
+            <h3 className="text-[14px] font-semibold">
               {titles[g.op]} ({g.count})
             </h3>
             {body}

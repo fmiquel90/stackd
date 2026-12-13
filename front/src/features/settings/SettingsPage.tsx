@@ -65,9 +65,9 @@ function Preferences() {
       title="Preferences"
       help="For this tab only: Stackd keeps no preference in your browser, so a reload returns to the defaults."
     >
-      <div className="flex max-w-[560px] flex-col gap-4">
-        <fieldset className="flex flex-col gap-1">
-          <legend className="eyebrow mb-1 text-muted">Theme</legend>
+      <div className="flex max-w-[560px] flex-col gap-6">
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="eyebrow mb-1.5">Theme</legend>
           <div className="flex flex-wrap gap-4">
             {(["system", "dark", "light"] as const).map((t) => (
               <label key={t} className="flex items-center gap-2 text-ui">
@@ -83,8 +83,8 @@ function Preferences() {
             ))}
           </div>
         </fieldset>
-        <fieldset className="flex flex-col gap-1">
-          <legend className="eyebrow mb-1 text-muted">Keyboard</legend>
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="eyebrow mb-1.5">Keyboard</legend>
           <label className="flex items-center gap-2 text-ui">
             <Checkbox checked={keys.enabled} onChange={(e) => keys.setEnabled(e.target.checked)} />
             <span>
@@ -108,11 +108,11 @@ function Deployment() {
   ];
   return (
     <Section id="deployment" title="Deployment" help="This Stackd instance, as its API reports it.">
-      <dl className="grid max-w-[560px] grid-cols-[max-content_1fr] gap-x-6 gap-y-1">
+      <dl className="grid max-w-[560px] grid-cols-[max-content_1fr] gap-x-8 gap-y-2.5">
         {rows.map(([k, v]) => (
           <div key={k} className="contents">
-            <dt className="eyebrow self-center text-muted">{k}</dt>
-            <dd className="font-data text-[13px]">{v ?? "—"}</dd>
+            <dt className="text-muted">{k}</dt>
+            <dd className={k === "Version" ? "font-data text-[13px] leading-[22px]" : ""}>{v ?? "—"}</dd>
           </div>
         ))}
       </dl>
@@ -138,15 +138,15 @@ function SettingsNav({
   return (
     <nav
       aria-label="Settings sections"
-      className="flex flex-col gap-4 max-md:flex-row max-md:flex-wrap max-md:gap-x-6"
+      className="flex flex-col gap-5 max-md:flex-row max-md:flex-wrap max-md:gap-x-6"
     >
       {groups.map((g) => (
         <div key={g.label} className="flex flex-col gap-1">
-          <span className="eyebrow px-2.5 text-muted">{g.label}</span>
+          <span className="eyebrow px-3 pb-0.5">{g.label}</span>
           {g.spacePicker && spaces.length > 1 && space && (
             <NativeSelect
               aria-label="Space"
-              className="mx-2.5 mb-1"
+              className="mx-3 mb-1"
               value={space.name}
               onChange={(e) => onSpace(e.target.value)}
             >
@@ -158,7 +158,7 @@ function SettingsNav({
             </NativeSelect>
           )}
           {g.spacePicker && spaces.length === 1 && space && (
-            <span className="px-2.5 font-data text-[13px] text-muted">{space.name}</span>
+            <span className="px-3 text-[14px] font-medium">{space.name}</span>
           )}
           <ul className="flex flex-col gap-0.5">
             {g.items.map((it) => (
@@ -168,10 +168,10 @@ function SettingsNav({
                   replace
                   aria-current={it.key === active ? "page" : undefined}
                   className={cn(
-                    "flex h-8 items-center rounded-base border-l-2 px-2.5 text-ui",
+                    "flex h-8 items-center rounded-base px-3 text-ui",
                     it.key === active
-                      ? "border-ring bg-raised text-primary"
-                      : "border-transparent text-muted hover:bg-raised hover:text-primary",
+                      ? "bg-raised font-medium text-primary"
+                      : "text-muted hover:bg-raised hover:text-primary",
                   )}
                 >
                   {it.label}
@@ -212,9 +212,9 @@ export function SettingsPage() {
 
   const spaceSection = active === "members" || active === "configuration";
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       <h1 className="text-title font-semibold">Settings</h1>
-      <div className="grid gap-6 md:grid-cols-[200px_minmax(0,1fr)]">
+      <div className="grid gap-x-10 gap-y-6 md:grid-cols-[200px_minmax(0,1fr)]">
         <SettingsNav
           groups={groups}
           active={active}
@@ -235,7 +235,7 @@ export function SettingsPage() {
           {active === "configuration" && space && <SpaceConfiguration key={space.id} space={space} />}
           {active === "deployment" && <Deployment />}
           {!isAdmin && active === "preferences" && (
-            <p className="mt-6 max-w-[720px] text-[13px] text-muted">
+            <p className="mt-8 max-w-[72ch] text-[14px] text-muted">
               Tiers, users and service accounts are managed by instance administrators.
             </p>
           )}

@@ -40,9 +40,9 @@ describe("rollout model", () => {
   });
 
   it("shows a pending member as not started before the approval and at level 0", () => {
-    expect(memberLook(member({ level: 1 }), "awaiting_approval").label).toBe("not started");
-    expect(memberLook(member({ level: 0 }), "running").label).toBe("not started");
-    expect(memberLook(member({ level: 1 }), "running").label).toBe("waiting for its upstreams");
+    expect(memberLook(member({ level: 1 }), "awaiting_approval").label).toBe("Not started");
+    expect(memberLook(member({ level: 0 }), "running").label).toBe("Not started");
+    expect(memberLook(member({ level: 1 }), "running").label).toBe("Waiting for its upstreams");
   });
 
   it("states the approval lifetime the API reports", () => {

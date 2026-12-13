@@ -5,12 +5,12 @@ import { cloudApi, type CloudIntegration } from "@/api/resources";
 import { useIsAdmin } from "@/auth/session";
 import { Button } from "@/ui/Button";
 import {
-  Badge,
   Banner,
   EmptyState,
   Field,
   Input,
   NativeSelect,
+  Pill,
   Skeleton,
   Table,
   Td,
@@ -115,7 +115,7 @@ function CloudReadOnly({ ci, managedState }: { ci: CloudIntegration; managedStat
   const profiles = Object.entries(ci.profiles).sort(([a], [b]) => a.localeCompare(b));
   return (
     <div className="flex flex-col gap-3">
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[14px]">
         <dt className="text-muted">Provider</dt>
         <dd>AWS</dd>
         <dt className="text-muted">Plan role</dt>
@@ -125,11 +125,11 @@ function CloudReadOnly({ ci, managedState }: { ci: CloudIntegration; managedStat
         <dt className="text-muted">Region</dt>
         <dd className="font-data">{ci.region ?? "—"}</dd>
         <dt className="text-muted">Session duration</dt>
-        <dd className="font-data">{ci.session_duration} s</dd>
+        <dd className="tabular-nums">{ci.session_duration} s</dd>
         {!managedState && (
           <>
             <dt className="text-muted">State backend identity</dt>
-            <dd className="font-data">{ci.state_profile ? `profile ${ci.state_profile}` : "none"}</dd>
+            <dd>{ci.state_profile ? `profile ${ci.state_profile}` : "none"}</dd>
           </>
         )}
       </dl>
@@ -151,7 +151,7 @@ function CloudReadOnly({ ci, managedState }: { ci: CloudIntegration; managedStat
                   <Td className="font-data">
                     {name}
                     {name === ci.state_profile && !managedState && (
-                      <Badge className="ml-2">state backend</Badge>
+                      <Pill className="ml-2">State backend</Pill>
                     )}
                   </Td>
                   <Td className="font-data break-all">{p.plan_role_arn}</Td>
@@ -321,8 +321,8 @@ function CloudEditor({
     >
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2 text-[13px]">
-          <span className="eyebrow text-muted">Provider</span>
-          <Badge>AWS</Badge>
+          <span className="eyebrow">Provider</span>
+          <Pill>AWS</Pill>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           {field("plan_role_arn", "Plan role ARN", "Assumed by plan jobs: read-only.")}
@@ -338,7 +338,7 @@ function CloudEditor({
       </div>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="eyebrow mb-1 text-muted">State backend identity</legend>
+        <legend className="eyebrow mb-1.5">State backend identity</legend>
         {managedState ? (
           <StateNote managedState />
         ) : (
@@ -425,7 +425,7 @@ function CloudEditor({
       </fieldset>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="eyebrow mb-1 text-muted">Named AWS profiles</legend>
+        <legend className="eyebrow mb-1.5">Named AWS profiles</legend>
         <p className="text-[13px] text-muted">
           For Terraform that names a profile (<span className="font-data">profile = &quot;…&quot;</span> in a
           provider, a backend or a remote state): each name assumes its own plan or apply role with the
@@ -453,7 +453,7 @@ function CloudEditor({
                       <Td className="align-top">
                         {rowField(r, "name", `${label} name`)}
                         {r.id === form.stateRow && (
-                          <Badge className="mt-1">state backend (unused: managed state)</Badge>
+                          <Pill className="mt-1">State backend (unused: managed state)</Pill>
                         )}
                       </Td>
                       <Td className="align-top">{rowField(r, "plan_role_arn", `${label} plan role ARN`)}</Td>
@@ -512,7 +512,7 @@ function CloudEditor({
               title={`Remove the cloud integration of ${envName}`}
               consequence={
                 <>
-                  Runs on <span className="font-data">{envName}</span> will no longer get OIDC credentials:
+                  Runs on <span className="font-medium">{envName}</span> will no longer get OIDC credentials:
                   they fall back to the static AWS credentials of their variables, else the worker&apos;s own.
                   Its named profiles and state backend identity go with it.
                 </>

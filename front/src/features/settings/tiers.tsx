@@ -5,7 +5,7 @@ import { stacks, tiers } from "@/api/resources";
 import type { TierDef } from "@/api/types";
 import { Button } from "@/ui/Button";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/overlays";
-import { Badge, Banner, Checkbox, Field, Input, Skeleton } from "@/ui/primitives";
+import { Banner, Checkbox, Field, Input, Pill, Skeleton } from "@/ui/primitives";
 import { TypeNameDialog } from "@/ui/TypeNameDialog";
 import { Section } from "./Section";
 
@@ -38,22 +38,25 @@ function TierRow({
     onOpenChange: (v: boolean) => setPending(v ? which : null),
   });
   return (
-    <li className="flex flex-col gap-2 rounded-base border border-line bg-surface px-3 py-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="min-w-[96px] font-data font-semibold">{tier.name}</span>
+    <li className="flex flex-col gap-2 py-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 md:grid md:grid-cols-[8rem_9rem_minmax(0,1fr)_auto]">
+        <span className="font-medium">{tier.name}</span>
         {tier.requires_four_eyes ? (
-          <Badge glyph="◉◉">four-eyes</Badge>
+          <Pill className="justify-self-start">Four-eyes</Pill>
         ) : (
-          <span className="font-data text-[13px] text-muted">single confirmer</span>
+          <span className="text-[13px] text-muted">Single confirmer</span>
         )}
         {tier.repo_hooks_at_apply ? (
-          <Badge glyph={<TriangleAlert size={12} strokeWidth={1.5} />}>repo hooks at apply</Badge>
+          <Pill className="justify-self-start text-st-decision">
+            <TriangleAlert size={12} strokeWidth={1.5} aria-hidden />
+            Repo hooks at apply
+          </Pill>
         ) : (
-          <span className="font-data text-[13px] text-muted">platform hooks only at apply</span>
+          <span className="text-[13px] text-muted">Platform hooks only at apply</span>
         )}
         <span className="ml-auto flex items-center gap-3">
           {usedBy !== null && (
-            <span className="font-data text-[13px] text-muted">
+            <span className="text-[13px] text-muted tabular-nums">
               {usedBy} environment{usedBy === 1 ? "" : "s"}
             </span>
           )}
@@ -175,7 +178,7 @@ export function Tiers({ catalog, loading }: { catalog: TierDef[]; loading: boole
       {loading ? (
         <Skeleton className="h-24 w-full max-w-[720px]" />
       ) : (
-        <ul className="flex max-w-[720px] flex-col gap-2">
+        <ul className="flex max-w-[720px] flex-col divide-y divide-line border-y border-line">
           {ordered.map((t, i) => (
             <TierRow
               key={t.id}
@@ -193,7 +196,7 @@ export function Tiers({ catalog, loading }: { catalog: TierDef[]; loading: boole
         </ul>
       )}
       <form
-        className="flex max-w-[720px] flex-wrap items-end gap-3 border-t border-line pt-3"
+        className="flex max-w-[720px] flex-wrap items-end gap-3 pt-2"
         onSubmit={(e) => {
           e.preventDefault();
           create.mutate();
@@ -208,7 +211,7 @@ export function Tiers({ catalog, loading }: { catalog: TierDef[]; loading: boole
             required
           />
         </Field>
-        <label className="flex h-8 items-center gap-2 text-ui">
+        <label className="flex h-9 items-center gap-2 text-ui">
           <Checkbox checked={fourEyes} onChange={(e) => setFourEyes(e.target.checked)} />
           Require four-eyes
         </label>

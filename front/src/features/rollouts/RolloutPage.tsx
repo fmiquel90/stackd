@@ -7,7 +7,7 @@ import { useEntitySpace, useSpaces } from "@/app/SpaceContext";
 import { Button } from "@/ui/Button";
 import { ConfirmPopover } from "@/ui/ConfirmPopover";
 import { TypeNameDialog } from "@/ui/TypeNameDialog";
-import { Badge, Banner, EmptyState, RelativeTime, Skeleton } from "@/ui/primitives";
+import { Badge, Banner, EmptyState, PageHeader, Pill, RelativeTime, Skeleton } from "@/ui/primitives";
 import { PAUSE_REASON, ROLLOUT_STATE, byLevel, memberLook, progress, summaryText } from "./rolloutModel";
 
 // A rollout (SPECS §21, DESIGN §5.11): the members level by level, why each one waits, and the one
@@ -41,11 +41,17 @@ function ApproveDialog({ r, onDone }: { r: Rollout; onDone: () => void }) {
             destroys, imports or forgets something, consumes a mock or raises a warning, and any environment
             that already has infrastructure, stops for a human confirmation.
           </p>
-          <ul className="font-data text-[13px]">
+          <ul className="flex list-disc flex-col gap-0.5 pl-5 text-[14px]">
             {r.members.map((m) => (
               <li key={m.environment_id}>
-                {m.stack_name}/{m.env_name} · {m.tier}
-                {m.protected ? " · protected" : ""}
+                <span className="font-medium">
+                  {m.stack_name} / {m.env_name}
+                </span>
+                <span className="text-muted">
+                  {" "}
+                  · {m.tier}
+                  {m.protected ? " · protected" : ""}
+                </span>
               </li>
             ))}
           </ul>
@@ -92,33 +98,55 @@ export function RolloutPage() {
   const needsApproval = r.approvable;
 
   return (
-    <div className="flex flex-col gap-4">
-      <header className="flex flex-col gap-1">
-        <h1 className="flex flex-wrap items-center gap-2 text-title font-semibold">
-          Rollout <span className="font-data">{r.name}</span>
-          <Badge tone={state.tone} glyph={state.glyph}>
-            {state.label}
-          </Badge>
-          <span className="font-data text-[13px] font-normal text-muted">{progress(r)}</span>
-        </h1>
-        <p className="flex flex-wrap gap-x-2 text-[13px] text-muted">
-          <span>created by {r.created_by.email}</span>
-          <span>
-            · <RelativeTime value={r.created_at} />
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>Rollout {r.name}</span>
+            <Badge tone={state.tone} glyph={state.glyph} solid={needsApproval}>
+              {state.label}
+            </Badge>
           </span>
-          {r.approved_by && (
+        }
+        meta={
+          <>
+            <span className="tabular-nums">{progress(r)}</span>
+            <span>· created by {r.created_by.email}</span>
             <span>
-              · approved by {r.approved_by.email}
-              {r.approval_expires_at && !over && (
-                <>
-                  {" "}
-                  · approval expires <RelativeTime value={r.approval_expires_at} />
-                </>
-              )}
+              · <RelativeTime value={r.created_at} />
             </span>
-          )}
-        </p>
-      </header>
+            {r.approved_by && (
+              <span>
+                · approved by {r.approved_by.email}
+                {r.approval_expires_at && !over && (
+                  <>
+                    {" "}
+                    · approval expires <RelativeTime value={r.approval_expires_at} />
+                  </>
+                )}
+              </span>
+            )}
+          </>
+        }
+        actions={
+          <>
+            {r.state === "failed" && (
+              <Button loading={retry.isPending} onClick={() => retry.mutate()}>
+                Retry the failed environments
+              </Button>
+            )}
+            {!over && (
+              <ConfirmPopover
+                trigger={<Button variant="ghost">Cancel rollout</Button>}
+                question="Cancel this rollout? Queued and unconfirmed runs are canceled; a run in progress finishes on its own."
+                confirmLabel="Cancel the rollout"
+                onConfirm={() => cancel.mutate()}
+              />
+            )}
+            {needsApproval && r.can_approve.allowed && <ApproveDialog r={r} onDone={invalidate} />}
+          </>
+        }
+      />
 
       {r.state === "paused" && r.pause_reason && (
         <Banner tone="decision" title="Paused">
@@ -131,72 +159,57 @@ export function RolloutPage() {
         </Banner>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        {needsApproval &&
-          (r.can_approve.allowed ? (
-            <ApproveDialog r={r} onDone={invalidate} />
-          ) : (
-            <span className="text-[13px] text-muted">You can&apos;t approve it: {r.can_approve.reason}</span>
-          ))}
-        {r.state === "failed" && (
-          <Button loading={retry.isPending} onClick={() => retry.mutate()}>
-            Retry the failed environments
-          </Button>
-        )}
-        {!over && (
-          <ConfirmPopover
-            trigger={<Button variant="ghost">Cancel rollout</Button>}
-            question="Cancel this rollout? Queued and unconfirmed runs are canceled; a run in progress finishes on its own."
-            confirmLabel="Cancel the rollout"
-            onConfirm={() => cancel.mutate()}
-          />
-        )}
-      </div>
+      {needsApproval && !r.can_approve.allowed && (
+        <p className="text-[14px] text-muted">You can&apos;t approve it: {r.can_approve.reason}</p>
+      )}
       {(retry.error || cancel.error) && (
         <Banner tone="failed" role="alert" title="The API refused">
           {errorText(retry.error ?? cancel.error)}
         </Banner>
       )}
 
-      <ol className="flex flex-wrap gap-3" aria-label="Environments by level">
+      <ol className="flex flex-wrap gap-x-6 gap-y-6 pt-2" aria-label="Environments by level">
         {byLevel(r.members).map((level, i) => (
-          <li key={i} className="flex min-w-[240px] flex-1 flex-col gap-2">
-            <h2 className="text-[13px] font-semibold uppercase text-muted">
+          <li key={i} className="flex min-w-[260px] flex-1 flex-col gap-2">
+            <h2 className="flex items-baseline gap-2 text-section font-semibold">
               Level {i}
-              {i === 0 ? " · no upstream in the rollout" : ""}
+              {i === 0 && (
+                <span className="text-[13px] font-normal text-muted">No upstream in the rollout</span>
+              )}
             </h2>
             <ul className="flex flex-col gap-2">
               {level.map((m) => {
                 const st = memberLook(m, r.state);
                 const sum = summaryText(m);
                 return (
-                  <li key={m.environment_id} className="rounded-base border border-line bg-surface px-3 py-2">
+                  <li
+                    key={m.environment_id}
+                    className="flex flex-col gap-1.5 rounded-base border border-line bg-surface px-4 py-3"
+                  >
                     <div className="flex flex-wrap items-center gap-2">
-                      <Link className="link font-data font-semibold" to={envHref(m.stack_name, m.env_name)}>
-                        {m.stack_name}/{m.env_name}
+                      <Link className="cell-link" to={envHref(m.stack_name, m.env_name)}>
+                        {m.stack_name} / {m.env_name}
                       </Link>
-                      <span className="font-data text-[13px] text-muted">
-                        {m.tier}
-                        {m.protected ? " · protected" : ""}
-                      </span>
+                      <Pill>{m.tier}</Pill>
+                      {m.protected && <Pill>Protected</Pill>}
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px]">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
                       <Badge tone={st.tone} glyph={st.glyph}>
                         {st.label}
                       </Badge>
                       {sum && <span className="font-data">{sum}</span>}
                       {m.run_id && (
-                        <Link className="link" to={`/runs/${m.run_id}`}>
-                          run
+                        <Link className="cell-link text-muted hover:text-primary" to={`/runs/${m.run_id}`}>
+                          View run
                         </Link>
                       )}
                     </div>
-                    {m.waiting_reason && <p className="mt-1 text-[13px]">Why it waits: {m.waiting_reason}</p>}
+                    {m.waiting_reason && <p className="text-[13px]">Why it waits: {m.waiting_reason}</p>}
                     {m.auto_confirmed && (
-                      <p className="mt-1 text-[13px] text-muted">Confirmed under the rollout approval.</p>
+                      <p className="text-[13px] text-muted">Confirmed under the rollout approval.</p>
                     )}
                     {m.expected_mocks.length > 0 && m.status === "pending" && (
-                      <p className="mt-1 text-[13px] text-muted">
+                      <p className="text-[13px] text-muted">
                         Will plan on a mock ({m.expected_mocks.join(", ")}): it will stop for a human.
                       </p>
                     )}
@@ -220,33 +233,30 @@ export function RolloutsPage() {
   });
   if (!space || isLoading) return <Skeleton className="h-40" />;
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-title font-semibold">
-        Rollouts <span className="font-data text-[14px] font-normal text-muted">{space.name}</span>
-      </h1>
+    <div className="flex flex-col gap-6">
+      <PageHeader title="Rollouts" meta={<span>In {space.name}</span>} />
       {!data?.length ? (
-        <EmptyState title="No rollout yet.">
-          Declare an environment with “New environment from…” on the overview, then roll it out.
-        </EmptyState>
+        <div className="max-w-[960px]">
+          <EmptyState title="No rollout yet.">
+            Declare an environment with “New environment from…” on the overview, then roll it out.
+          </EmptyState>
+        </div>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="flex max-w-[960px] flex-col divide-y divide-line border-y border-line">
           {data.map((r) => {
             const st = ROLLOUT_STATE[r.state];
             return (
-              <li
-                key={r.id}
-                className="flex flex-wrap items-center gap-3 rounded-base border border-line bg-surface px-3 py-2"
-              >
-                <Link className="link font-data font-semibold" to={`/rollouts/${r.id}`}>
+              <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 py-3">
+                <Link className="cell-link min-w-[160px]" to={`/rollouts/${r.id}`}>
                   {r.name}
                 </Link>
                 <Badge tone={st.tone} glyph={st.glyph}>
                   {st.label}
                 </Badge>
-                <span className="font-data text-[13px] text-muted">
+                <span className="text-[13px] text-muted tabular-nums">
                   {r.done} / {r.members} done
                 </span>
-                <span className="text-[13px] text-muted">
+                <span className="ml-auto text-[13px] text-muted">
                   <RelativeTime value={r.created_at} />
                 </span>
               </li>

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
 import { hooksApi, type Hook, type HookScope, type HookStage } from "@/api/resources";
-import { Badge, Button, Card, DeleteButton, Field, ItemTile, Select, TextInput } from "@/components/ui";
+import { Badge, Button, DeleteButton, Field, ItemTile, Select, TextInput } from "@/components/ui";
 
 const STAGES: HookStage[] = [
   "before_init",
@@ -45,8 +45,11 @@ export function HooksPanel({ scope, id }: { scope: HookScope; id: string }) {
   });
 
   return (
-    <Card>
-      <div className="mb-2 text-[14px] font-medium">Platform hooks</div>
+    <div className="flex flex-col">
+      <p className="mb-3 max-w-[72ch] text-[14px] text-muted">
+        Platform hooks run in every job of this scope, before or after a stage; a pull request cannot skip
+        them.
+      </p>
       <div className="flex flex-col gap-2">
         {(data ?? []).map((h) =>
           editingId === h.id ? (
@@ -62,9 +65,9 @@ export function HooksPanel({ scope, id }: { scope: HookScope; id: string }) {
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <Badge>{h.stage}</Badge>
-                  <span className="font-data text-[14px] font-medium">{h.name}</span>
+                  <span className="text-[14px] font-medium">{h.name}</span>
                   {/* Configuration, not an outcome: neutral (amber is reserved for decisions). */}
-                  <Badge>on fail: {h.on_failure}</Badge>
+                  <Badge>On fail: {h.on_failure}</Badge>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   <Button onClick={() => setEditingId(h.id)}>
@@ -79,11 +82,7 @@ export function HooksPanel({ scope, id }: { scope: HookScope; id: string }) {
             </ItemTile>
           ),
         )}
-        {data && data.length === 0 && (
-          <span className="font-data text-[13px] text-muted">
-            No platform hooks. These are non-bypassable by a PR.
-          </span>
-        )}
+        {data && data.length === 0 && <span className="text-[14px] text-muted">No platform hook yet.</span>}
       </div>
       <form
         className="mt-3 flex items-end gap-2"
@@ -131,7 +130,7 @@ export function HooksPanel({ scope, id }: { scope: HookScope; id: string }) {
           Add hook
         </Button>
       </form>
-    </Card>
+    </div>
   );
 }
 

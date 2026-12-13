@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { cloudApi, type AwsSetup, type CloudIntegration, type CloudTestReport } from "@/api/resources";
-import { Badge, Banner, CopyButton, Field, Input, Skeleton, Table, Td, Th } from "@/ui/primitives";
+import { Badge, Banner, CopyButton, Field, Input, Pill, Skeleton, Table, Td, Th } from "@/ui/primitives";
 import { ProblemBanner } from "@/ui/ProblemBanner";
 import { STATE_PLACEHOLDERS, policyText, untestedApplyRoles } from "./cloudIntegrationModel";
 
@@ -49,9 +49,9 @@ export function PlanRoleTestResults({ ci, report }: { ci: CloudIntegration; repo
               <tr key={`plan:${r.target}`} className="align-top">
                 <Td className="font-data">
                   {r.target}
-                  {r.state_backend && <Badge className="ml-2">state backend</Badge>}
+                  {r.state_backend && <Pill className="ml-2">State backend</Pill>}
                 </Td>
-                <Td>plan</Td>
+                <Td>Plan</Td>
                 <Td className="font-data break-all">
                   {r.role_arn}
                   <span className="block text-muted">{r.region}</span>
@@ -60,14 +60,14 @@ export function PlanRoleTestResults({ ci, report }: { ci: CloudIntegration; repo
                   {r.ok ? (
                     <div className="flex flex-col gap-1">
                       <Badge tone="finished" glyph="✓" className="self-start">
-                        assumed
+                        Assumed
                       </Badge>
                       <span className="font-data break-all">{r.assumed_role}</span>
                     </div>
                   ) : (
                     <div className="flex flex-col gap-1">
                       <Badge tone="failed" glyph="✗" className="self-start">
-                        refused
+                        Refused
                       </Badge>
                       <span className="font-data break-all">{r.error}</span>
                     </div>
@@ -79,9 +79,9 @@ export function PlanRoleTestResults({ ci, report }: { ci: CloudIntegration; repo
               <tr key={`apply:${r.target}`} className="align-top text-muted">
                 <Td className="font-data">
                   {r.target}
-                  {r.state_backend && <Badge className="ml-2">state backend</Badge>}
+                  {r.state_backend && <Pill className="ml-2">State backend</Pill>}
                 </Td>
-                <Td>apply</Td>
+                <Td>Apply</Td>
                 <Td className="font-data break-all">{r.role_arn}</Td>
                 <Td>{UNTESTABLE}</Td>
               </tr>
@@ -126,7 +126,7 @@ function StateTemplates({ state }: { state: NonNullable<AwsSetup["state_backend"
   const [values, setValues] = useState<Record<string, string>>({});
   return (
     <section className="flex flex-col gap-3">
-      <h4 className="eyebrow text-muted">State backend permissions — profile {state.profile}</h4>
+      <h4 className="text-[14px] font-semibold">State backend permissions — profile {state.profile}</h4>
       <p className="text-[13px] text-muted">
         Templates: Stackd does not know the bucket nor the key, they are in the repo&apos;s backend
         configuration. Fill them here to substitute the placeholders below — nothing you type is saved.
@@ -194,7 +194,7 @@ function AwsSetupBody({ setup }: { setup: AwsSetup }) {
       </dl>
 
       <section className="flex flex-col gap-2">
-        <h4 className="eyebrow text-muted">OIDC identity providers</h4>
+        <h4 className="text-[14px] font-semibold">OIDC identity providers</h4>
         <p className="text-[13px] text-muted">
           One per AWS account holding a role: an IAM OIDC identity provider with the issuer above as its URL
           and <span className="font-data">{setup.audience}</span> as its audience.
@@ -209,21 +209,21 @@ function AwsSetupBody({ setup }: { setup: AwsSetup }) {
       </section>
 
       <section className="flex flex-col gap-3">
-        <h4 className="eyebrow text-muted">Trust policies</h4>
+        <h4 className="text-[14px] font-semibold">Trust policies</h4>
         <p className="text-[13px] text-muted">
-          The tier (<span className="font-data">{setup.tier}</span>) and the phase are pinned in each: only
+          The tier (<span className="font-medium">{setup.tier}</span>) and the phase are pinned in each: only
           the stack segment of the subject is a wildcard.
         </p>
         {setup.roles.map((r) => (
-          <div key={r.role_arn} className="flex flex-col gap-2 rounded-base border border-line p-3">
+          <div key={r.role_arn} className="flex flex-col gap-2 rounded-base border border-line px-4 py-3">
             <div className="flex flex-wrap items-center gap-2 text-[13px]">
               <span className="font-data break-all">{r.role_arn}</span>
               {r.phases.map((p) => (
-                <Badge key={p} tone={r.phases.length > 1 ? "decision" : "neutral"}>
+                <Pill key={p} className={r.phases.length > 1 ? "text-st-decision" : undefined}>
                   {p}
-                </Badge>
+                </Pill>
               ))}
-              {r.state_backend && <Badge>state backend</Badge>}
+              {r.state_backend && <Pill>State backend</Pill>}
             </div>
             <span className="text-[13px] text-muted">Used as: {usedBy(r)}</span>
             <PolicyBlock title={`trust policy of ${r.role_arn}`} text={policyText(r.trust_policy)} />
@@ -255,7 +255,7 @@ export function AwsSetupSection({ envId }: { envId: string }) {
       className="rounded-base border border-line px-3 py-2"
       onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}
     >
-      <summary className="min-h-6 cursor-pointer py-1 eyebrow text-muted">AWS setup</summary>
+      <summary className="min-h-6 cursor-pointer py-1 text-[14px] font-semibold">AWS setup</summary>
       <div className="mt-2 flex flex-col gap-3">
         <p className="text-[13px] text-muted">
           What AWS needs for these roles, generated from the saved integration: the OIDC identity provider of

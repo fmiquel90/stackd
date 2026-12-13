@@ -6,7 +6,8 @@ import type { Role, Space, UserKind } from "@/api/types";
 import { useSession } from "@/auth/session";
 import { Button } from "@/ui/Button";
 import { ConfirmPopover } from "@/ui/ConfirmPopover";
-import { Badge, Banner, Checkbox, NativeSelect, Skeleton } from "@/ui/primitives";
+import { cn } from "@/ui/cn";
+import { Badge, Banner, Checkbox, NativeSelect, Pill, Skeleton } from "@/ui/primitives";
 import { Section } from "./Section";
 import { describeChange, diffUser, type Grant } from "./userChanges";
 
@@ -27,7 +28,12 @@ export function rolesFor(kind: UserKind, scope: "instance" | "space", current: R
 }
 
 export function ServiceAccountBadge() {
-  return <Badge glyph={<Bot size={12} strokeWidth={1.5} />}>service account</Badge>;
+  return (
+    <Pill>
+      <Bot size={12} strokeWidth={1.5} aria-hidden />
+      Service account
+    </Pill>
+  );
 }
 
 function GrantCard({
@@ -59,19 +65,33 @@ function GrantCard({
   const changed = diffUser(grant, draft) !== null;
   return (
     <li
-      className="flex flex-col gap-2 rounded-base border border-line bg-surface px-3 py-2 data-[changed=true]:border-control"
+      // v2.1: one row per person, divided by a rule — identity on the left, grants on the right.
+      // An unsaved row gets a left edge so the pending edits are findable before the save bar.
+      className={cn(
+        "grid gap-x-6 gap-y-3 border-l-2 border-transparent py-4 pl-3 data-[changed=true]:border-ring",
+        actions
+          ? "md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_auto]"
+          : "md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]",
+      )}
       data-changed={changed}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-data font-semibold">{grant.email}</span>
-        {badges}
-        {changed && <span className="font-data text-[13px] text-muted">· unsaved</span>}
-        {actions && <span className="ml-auto">{actions}</span>}
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <span className="font-medium break-all">{grant.email}</span>
+        {(badges || changed) && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {badges}
+            {changed && <span className="text-[13px] text-muted">Unsaved</span>}
+          </div>
+        )}
       </div>
-      <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
-        <label className="flex flex-col gap-1">
-          <span className="eyebrow text-muted">Role</span>
-          <NativeSelect value={role} onChange={(e) => onDraft({ ...draft, role: e.target.value as Role })}>
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+        <label className="flex flex-col gap-1.5">
+          <span className="eyebrow">Role</span>
+          <NativeSelect
+            className="min-w-36"
+            value={role}
+            onChange={(e) => onDraft({ ...draft, role: e.target.value as Role })}
+          >
             {rolesFor(kind, scope, grant.role).map((r) => (
               <option key={r} value={r}>
                 {r}
@@ -80,16 +100,16 @@ function GrantCard({
           </NativeSelect>
         </label>
         {kind === "service" ? (
-          <p className="flex h-8 items-center text-[13px] text-muted">
+          <p className="flex min-h-9 max-w-[40ch] items-center text-[13px] text-muted">
             Never confirms an apply or destroys, whatever its role: no tier to grant.
           </p>
         ) : (
           <>
-            <fieldset className="flex flex-col gap-1">
-              <legend className="eyebrow mb-1 text-muted">Allowed tiers</legend>
-              <div className="flex h-8 flex-wrap items-center gap-3">
+            <fieldset className="flex flex-col gap-1.5">
+              <legend className="eyebrow mb-1.5">Allowed tiers</legend>
+              <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2">
                 {tierNames.map((t) => (
-                  <label key={t} className="flex items-center gap-1.5 font-data text-[13px]">
+                  <label key={t} className="flex items-center gap-1.5 text-ui">
                     <Checkbox
                       checked={allowed.includes(t)}
                       onChange={(e) =>
@@ -104,7 +124,7 @@ function GrantCard({
                 ))}
               </div>
             </fieldset>
-            <label className="flex h-8 items-center gap-1.5 text-ui">
+            <label className="flex min-h-9 items-center gap-1.5 text-ui">
               <Checkbox
                 checked={canDestroy}
                 onChange={(e) => onDraft({ ...draft, can_destroy: e.target.checked })}
@@ -114,7 +134,7 @@ function GrantCard({
           </>
         )}
         {canDisable !== undefined && (
-          <label className="flex h-8 items-center gap-1.5 text-ui">
+          <label className="flex min-h-9 items-center gap-1.5 text-ui">
             <Checkbox
               checked={disabled}
               disabled={!canDisable}
@@ -124,6 +144,7 @@ function GrantCard({
           </label>
         )}
       </div>
+      {actions && <div className="flex items-start md:justify-end">{actions}</div>}
     </li>
   );
 }
@@ -169,12 +190,12 @@ function useStaged<T extends Grant & { id: string }>(
       <div
         role="region"
         aria-label={label}
-        className="sticky bottom-0 flex max-w-[960px] flex-col gap-2 rounded-base border border-control bg-raised p-3 max-md:bottom-16"
+        className="sticky bottom-0 flex max-w-[960px] flex-col gap-3 rounded-base border border-control bg-raised p-4 max-md:bottom-16"
       >
-        <span className="eyebrow text-muted">
+        <span className="font-semibold">
           {lines.length} change{lines.length > 1 ? "s" : ""} to save
         </span>
-        <ul className="font-data text-[13px]">
+        <ul className="flex list-disc flex-col gap-0.5 pl-5 text-[14px]">
           {lines.map((l) => (
             <li key={l}>{l}</li>
           ))}
@@ -222,7 +243,7 @@ export function Users({ tierNames }: { tierNames: string[] }) {
       ) : people.length === 0 ? (
         <p className="text-muted">Nobody here.</p>
       ) : (
-        <ul className="flex max-w-[960px] flex-col gap-2">
+        <ul className="flex max-w-[960px] flex-col divide-y divide-line border-y border-line">
           {people.map((u) => (
             <GrantCard
               key={u.id}
@@ -235,8 +256,8 @@ export function Users({ tierNames }: { tierNames: string[] }) {
               scope="instance"
               badges={
                 <>
-                  {u.id === me?.id && <Badge>you</Badge>}
-                  {u.disabled && <Badge glyph="⊘">disabled</Badge>}
+                  {u.id === me?.id && <Pill>You</Pill>}
+                  {u.disabled && <Badge glyph="⊘">Disabled</Badge>}
                 </>
               }
             />
@@ -307,7 +328,7 @@ export function SpaceMembers({ tierNames, space }: { tierNames: string[]; space:
       ) : rows.length === 0 ? (
         <p className="text-muted">No member in {space.name} yet.</p>
       ) : (
-        <ul className="flex max-w-[960px] flex-col gap-2">
+        <ul className="flex max-w-[960px] flex-col divide-y divide-line border-y border-line">
           {rows.map((m) => (
             <GrantCard
               key={m.user_id}
@@ -348,8 +369,8 @@ export function SpaceMembers({ tierNames, space }: { tierNames: string[]; space:
             add.mutate();
           }}
         >
-          <label className="flex flex-col gap-1">
-            <span className="eyebrow text-muted">Add a member</span>
+          <label className="flex flex-col gap-1.5">
+            <span className="eyebrow">Add a member</span>
             <NativeSelect value={newUser} onChange={(e) => setNewUser(e.target.value)}>
               <option value="">Pick a user or a service account…</option>
               {people.length > 0 && (
