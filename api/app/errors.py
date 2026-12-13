@@ -76,6 +76,11 @@ def register_error_handlers(app: FastAPI) -> None:
                     **e,
                     "ctx": {k: (str(v) if isinstance(v, Exception) else v) for k, v in ctx.items()},
                 }
+            # A custom validator's message reads "Value error, <ours>": the prefix is Pydantic's
+            # wording, not ours, and the front shows `msg` as the field's message.
+            msg = e.get("msg")
+            if isinstance(msg, str) and msg.startswith("Value error, "):
+                e = {**e, "msg": msg.removeprefix("Value error, ")}
             errors.append(e)
         return _problem(
             422,
