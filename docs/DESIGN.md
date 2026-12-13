@@ -2,6 +2,18 @@
 
 > Companion to PLAN.md and SPECS.md. This document locks in the design decisions for the interface: visual direction, tokens, navigation, patterns for the key screens. Goal: that every screen built (by a human or by Claude Code) is consistent without re-litigating the choices.
 
+## UX review fixes (2026-12)
+
+`docs/redesign/UX-REVIEW-v2.1.md` listed what the product got wrong in use; the decisions it raised
+are settled here: **type `stack/env`** to confirm (§5.2); **Discard/Cancel friction** on protected /
+four-eyes envs and on others' runs, shortcuts `Shift+D` / `Shift+X` (§4.3, §5.7); a **mocked plan
+with a real-input plan waiting behind it** is signalled (banners and links on both runs and in the
+attention zone), never superseded automatically; **one label set** for variable-set selection and
+worker routing, explained on the field and warned about when no online worker carries it; and the
+rule **an error is never an empty state** — a query that failed says so with Retry; a cell that could
+not load reads "Couldn't load", never "Never run"; the Plan tab of an unconfirmed run that cannot show
+its plan says "Plan unavailable", and the confirmation repeats it.
+
 ## What changed in v2.1 (visual pass, 2026-12)
 
 v2.1 is a readability pass inspired by Scalr's interface: same information, same tokens, same
@@ -448,7 +460,7 @@ state-changing action without the same friction as the button it mirrors.
 | `r` / `s` | matrix | open the cell's run / toggle the downstream preview |
 | `]` `[` | run page | next / previous run that needs you |
 | `1`…`5` | run page | tabs Plan, Checks, Logs, Inputs, Discussion |
-| `c` / `d` / `x` | run page | Confirm (opens its friction), Discard, Cancel — only when enabled |
+| `c` / `Shift+D` / `Shift+X` | run page | Confirm (opens its friction), Discard, Cancel — only when enabled, each opening the same friction as its button (a bare `d` / `x` acted in one keystroke: changed after the 2026-12 UX review) |
 | `f`, `t`, `w`, `e` | log viewer | full screen, timestamps, wrap, jump to first error |
 | `n` / `N` | log viewer | next / previous search match |
 | `Esc` | overlays | close, focus returns to the trigger |
@@ -576,9 +588,12 @@ Whatever the client computed, when the API refuses an action its `detail` is sho
 one click (the button shows a spinner, double submission impossible). On a **four-eyes env** (as
 above) or **any `destroy`**, Confirm opens a **popover anchored to the button** (a bottom sheet on
 mobile) containing: the plan summary in big mono; the **list of destroyed and replaced addresses**
-(from PlanDiff — never truncated, scrolls if long); the cascade preview; and a text field "Type
-`prod` to confirm". The submit button reads "Confirm apply on prod" / "Confirm destroy on staging" and
-is enabled only when the typed name matches exactly. The popover is a misclick safeguard, not a
+(from PlanDiff — never truncated, scrolls if long); the cascade preview; the stale-plan caveat when
+the plan's commit is behind the branch head; a warning when the plan could not be displayed; and a
+text field "Type `demo-network/prod` to confirm" — **`stack/env` since the 2026-12 UX review**: every
+stack has a `prod`, so the env name alone proved nothing about *which* prod. The submit button reads
+"Confirm apply on demo-network/prod" / "Confirm destroy on …" and is enabled only when the typed text
+matches exactly. An API refusal is shown inside the popover, not behind it. The popover is a misclick safeguard, not a
 permission check (`can_apply` is still evaluated by the API).
 
 **Banners** (between the bar and the tabs, at most one of each, in this order):
@@ -677,7 +692,9 @@ waited more than 2 minutes.
 
 | Action | Confirmation |
 |---|---|
-| Delete a stack, an environment, a worker pool, a variable set, a tier | type the name (dialog) |
+| Delete a stack, an environment, a worker pool, a variable set, a tier | type the name (dialog); the dialog says cloud resources are not destroyed and what goes with it, and refuses up front while a run is active |
+| **Discard** or **Cancel** a run on a protected env, on a four-eyes tier, or a run someone else triggered (2026-12 UX review) | confirmation popover anchored to the button (not typed); elsewhere one click. The terminal headline names who discarded / canceled |
+| Move an environment to a tier that drops four-eyes or widens who may apply; turn **off** managed state on an env that has state | type the env name (dialog stating the effect) |
 | **Turn off** `requires_four_eyes` on a tier, `protected` or `require_second_pair_of_eyes` on an env; turn **on** `allow_mock_apply` / `allow_fallback_apply` on an env or `repo_hooks_at_apply` on a tier | type the tier / env name (dialog that states the consequence: "Members who trigger a prod run will be able to confirm it themselves"); its submit is the amber `decision` button |
 | Remove an environment's cloud integration (admin only; its runs fall back to static credentials) | type the env name |
 | Force-unlock a state (admin only; hidden for others, and offered only while a state lock is held) | type the env name; the dialog shows the lock ID, its holder run (or "no run"), operation, who and since when |
