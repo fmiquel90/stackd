@@ -109,7 +109,7 @@ export function ImportConfigDialog({ space }: { space: Space }) {
             </Banner>
           )}
           {overview && picked && (
-            <p className="text-[12px] text-muted">
+            <p className="text-[13px] text-muted">
               <span className="font-data text-primary">{picked.name}</span>
               {overview.source && (
                 <>
@@ -165,7 +165,7 @@ export function ImportConfigDialog({ space }: { space: Space }) {
             )}
           </div>
           {!dryRun.data && picked && (
-            <p className="text-right text-[12px] text-muted">Apply is offered after a dry run.</p>
+            <p className="text-right text-[13px] text-muted">Apply is offered after a dry run.</p>
           )}
         </div>
       </DialogContent>

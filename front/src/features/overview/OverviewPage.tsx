@@ -110,7 +110,7 @@ export function OverviewPage() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-title font-semibold">
-          Overview <span className="font-data text-[13px] font-normal text-muted">{space.name}</span>
+          Overview <span className="font-data text-[14px] font-normal text-muted">{space.name}</span>
         </h1>
         <div className="ml-auto flex items-center gap-2">
           {canWrite && data.entries.length > 0 && (
@@ -184,18 +184,18 @@ export function OverviewPage() {
         <>
           <AttentionZone items={attention} spaceName={space.name} emailOf={emailOf} />
 
-          <div className="flex flex-wrap items-end gap-2" role="search" aria-label="Filter the matrix">
+          <div className="flex flex-wrap items-center gap-2" role="search" aria-label="Filter the matrix">
             <label className="flex flex-col gap-1">
-              <span className="eyebrow text-muted">Filter</span>
+              <span className="sr-only">Filter</span>
               <Input
                 value={params.get("q") ?? ""}
                 onChange={(e) => set({ q: e.target.value })}
-                placeholder="stack or environment"
-                className="w-56"
+                placeholder="Filter stacks or environments"
+                className="w-72"
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="eyebrow text-muted">State</span>
+              <span className="sr-only">State</span>
               <NativeSelect value={stateFilter} onChange={(e) => set({ state: e.target.value })}>
                 {STATE_FILTERS.map((f) => (
                   <option key={f.value} value={f.value}>
@@ -205,7 +205,7 @@ export function OverviewPage() {
               </NativeSelect>
             </label>
             <label className="flex flex-col gap-1">
-              <span className="eyebrow text-muted">Tier</span>
+              <span className="sr-only">Tier</span>
               <NativeSelect value={tierFilter} onChange={(e) => set({ tier: e.target.value })}>
                 <option value="">All tiers</option>
                 {tierNames.map((t) => (
@@ -215,9 +215,6 @@ export function OverviewPage() {
                 ))}
               </NativeSelect>
             </label>
-            <span className="ml-auto self-center font-data text-[12px] text-muted max-md:hidden">
-              h/j/k/l move · ⏎ open · r run · s downstream
-            </span>
           </div>
 
           {rows.length === 0 ? (
@@ -301,10 +298,10 @@ function SelectionDetails({
       className="flex flex-col gap-2 rounded-base border border-line bg-surface p-3 max-md:hidden"
     >
       <div className="flex flex-wrap items-center gap-3">
-        <Link to={envHref} className="font-data text-[13px] font-semibold hover:underline">
+        <Link to={envHref} className="font-data text-[14px] font-semibold hover:underline">
           {stack.name} / {env.name}
         </Link>
-        <span className="font-data text-[12px] text-muted">
+        <span className="font-data text-[13px] text-muted">
           tier {env.tier} · branch {env.branch}
         </span>
         <ModifierChips modifiers={summary.modifiers} />
@@ -315,14 +312,14 @@ function SelectionDetails({
           {run && (
             <Link
               to={`/runs/${run.id}`}
-              className="inline-flex h-7 items-center rounded-base border border-control px-2.5 text-[12px] hover:bg-raised"
+              className="inline-flex h-7 items-center rounded-base border border-control px-2.5 text-[13px] hover:bg-raised"
             >
               Open run
             </Link>
           )}
           <Link
             to={envHref}
-            className="inline-flex h-7 items-center rounded-base border border-control px-2.5 text-[12px] hover:bg-raised"
+            className="inline-flex h-7 items-center rounded-base border border-control px-2.5 text-[13px] hover:bg-raised"
           >
             Open environment
           </Link>
@@ -333,7 +330,7 @@ function SelectionDetails({
           )}
         </span>
       </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[12px] sm:grid-cols-[auto_1fr_auto_1fr]">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px] sm:grid-cols-[auto_1fr_auto_1fr]">
         <dt className="text-muted">Deployed commit</dt>
         <dd>
           <Sha value={summary.deployedSha} copy />
@@ -370,7 +367,7 @@ function SelectionDetails({
         )}
       </dl>
       {cascadeOn && (
-        <div className="text-[12px]">
+        <div className="text-[13px]">
           <span className="eyebrow mr-2 text-muted">Downstream</span>
           {downstream.length === 0
             ? "nothing — no dependency starts from this environment."
@@ -408,7 +405,7 @@ function MobileList({
     <ul className="flex flex-col gap-3 md:hidden">
       {rows.map((s) => (
         <li key={s.id} className="rounded-base border border-line bg-surface">
-          <div className="border-b border-line px-3 py-2 font-data text-[13px]">{s.name}</div>
+          <div className="border-b border-line px-3 py-2 font-data text-[14px]">{s.name}</div>
           <ul>
             {entries
               .filter((e) => e.stack.id === s.id)
@@ -418,7 +415,7 @@ function MobileList({
                     to={envHref(s.name, e.env.name)}
                     className="flex min-h-11 items-center gap-3 px-2 py-1 hover:bg-raised"
                   >
-                    <span className="w-16 shrink-0 font-data text-[12px]">{e.env.name}</span>
+                    <span className="w-16 shrink-0 font-data text-[13px]">{e.env.name}</span>
                     <EnvCell summary={e.summary} needsYou={!!e.rights?.needsYou} className="min-w-0 flex-1" />
                   </Link>
                 </li>

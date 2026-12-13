@@ -46,7 +46,7 @@ export function HooksPanel({ scope, id }: { scope: HookScope; id: string }) {
 
   return (
     <Card>
-      <div className="mb-2 text-[13px] font-medium">Platform hooks</div>
+      <div className="mb-2 text-[14px] font-medium">Platform hooks</div>
       <div className="flex flex-col gap-2">
         {(data ?? []).map((h) =>
           editingId === h.id ? (
@@ -62,7 +62,7 @@ export function HooksPanel({ scope, id }: { scope: HookScope; id: string }) {
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <Badge>{h.stage}</Badge>
-                  <span className="font-data text-[13px] font-medium">{h.name}</span>
+                  <span className="font-data text-[14px] font-medium">{h.name}</span>
                   {/* Configuration, not an outcome: neutral (amber is reserved for decisions). */}
                   <Badge>on fail: {h.on_failure}</Badge>
                 </div>
@@ -73,14 +73,14 @@ export function HooksPanel({ scope, id }: { scope: HookScope; id: string }) {
                   <DeleteButton label="Delete hook" onClick={() => remove.mutate(h.id)} />
                 </div>
               </div>
-              <div className="font-data mt-2 truncate text-[11px] text-muted" title={h.command}>
+              <div className="font-data mt-2 truncate text-[12px] text-muted" title={h.command}>
                 {h.command}
               </div>
             </ItemTile>
           ),
         )}
         {data && data.length === 0 && (
-          <span className="font-data text-[12px] text-muted">
+          <span className="font-data text-[13px] text-muted">
             No platform hooks. These are non-bypassable by a PR.
           </span>
         )}

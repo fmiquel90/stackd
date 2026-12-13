@@ -93,12 +93,12 @@ export function PoolLaunches({
       ) : error ? (
         <ProblemBanner error={error} title="Could not load the launches" />
       ) : !data?.length ? (
-        <p className="text-[12px] text-muted">
+        <p className="text-[13px] text-muted">
           No launch yet. One starts when a run only this pool can take is waiting.
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <Table className="text-[12px]">
+          <Table className="text-[13px]">
             <thead>
               <tr>
                 <Th>State</Th>

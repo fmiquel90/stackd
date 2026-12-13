@@ -18,7 +18,7 @@ export function Section({
         <h2 id={id} className="text-section font-semibold">
           {title}
         </h2>
-        {help && <p className="max-w-[720px] text-[12px] text-muted">{help}</p>}
+        {help && <p className="max-w-[720px] text-[13px] text-muted">{help}</p>}
       </div>
       {children}
     </section>

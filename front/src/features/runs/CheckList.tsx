@@ -49,13 +49,13 @@ export function CheckList({ checkResults }: { checkResults: Run["check_results"]
                   {c.status}
                 </Badge>
               </Td>
-              <Td className="font-data text-[12px] text-muted">
+              <Td className="font-data text-[13px] text-muted">
                 {c.stage ?? (
                   <span title="Stage not recorded: this run predates per-stage check results">—</span>
                 )}
               </Td>
-              <Td className="font-data text-[12px]">{c.name}</Td>
-              <Td className="font-data text-[12px] whitespace-pre-wrap text-muted">
+              <Td className="font-data text-[13px]">{c.name}</Td>
+              <Td className="font-data text-[13px] whitespace-pre-wrap text-muted">
                 {c.detail}
                 {note && (
                   <span className={note.decision ? "text-st-decision" : "text-muted"}>

@@ -104,7 +104,7 @@ export function CloneNotes({ result }: { result: CloneResult }) {
     }
   const off = result.environments.filter((e) => e.autodeploy_off_reason);
   return (
-    <div className="flex flex-col gap-1 text-[12px]">
+    <div className="flex flex-col gap-1 text-[13px]">
       <p>
         <span className="text-muted">Labels attach: </span>
         {sets.size === 0 ? (
@@ -173,7 +173,7 @@ export function CloneWarnings({ warnings }: { warnings: CloneWarning[] }) {
   if (warnings.length === 0) return null;
   return (
     <Banner tone="info" title="Check before creating">
-      <ul className="flex flex-col gap-1 text-[12px]">
+      <ul className="flex flex-col gap-1 text-[13px]">
         {warnings.map((w) => (
           <li key={`${w.kind}-${w.stack}`}>
             <span className="font-semibold">Warning: </span>
@@ -382,7 +382,7 @@ export function NewEnvironmentDialog({
                 </label>
               ))}
               {selected.length === 0 && withRef.length > 0 && (
-                <p role="alert" className="text-[12px]">
+                <p role="alert" className="text-[13px]">
                   Choose at least one stack.
                 </p>
               )}
@@ -430,7 +430,7 @@ export function NewEnvironmentDialog({
               />
             </Field>
             {parsed.errors.length > 0 && (
-              <ul id="clone-label-errors" role="alert" className="-mt-2 flex flex-col text-[12px]">
+              <ul id="clone-label-errors" role="alert" className="-mt-2 flex flex-col text-[13px]">
                 {parsed.errors.map((m) => (
                   <li key={m}>
                     <span aria-hidden>✕ </span>
@@ -445,18 +445,18 @@ export function NewEnvironmentDialog({
               className="rounded-base border border-line px-3 py-2"
             >
               {!ready ? (
-                <p className="text-[12px] text-muted">
+                <p className="text-[13px] text-muted">
                   Name the environment to see which variable sets its labels attach.
                 </p>
               ) : hint.error ? (
-                <p className="text-[12px]">
+                <p className="text-[13px]">
                   <span className="text-muted">Preview unavailable: </span>
                   {errorText(hint.error)}
                 </p>
               ) : hint.data ? (
                 <CloneNotes result={hint.data} />
               ) : (
-                <p className="text-[12px] text-muted">Checking…</p>
+                <p className="text-[13px] text-muted">Checking…</p>
               )}
             </section>
             {isAdmin && (
@@ -482,10 +482,10 @@ export function NewEnvironmentDialog({
         ) : (
           <div className="flex flex-col gap-3 text-ui">
             <section aria-label="Environments">
-              <h3 className="mb-1 text-[12px] font-semibold uppercase text-muted">
+              <h3 className="mb-1 text-[13px] font-semibold uppercase text-muted">
                 {done ? "Created" : "Will create"}
               </h3>
-              <ul className="font-data text-[12px]">
+              <ul className="font-data text-[13px]">
                 {shown.environments.map((e) =>
                   done ? (
                     <li key={e.id}>
@@ -504,7 +504,7 @@ export function NewEnvironmentDialog({
                   ),
                 )}
               </ul>
-              <p className="mt-1 text-[12px] text-muted">
+              <p className="mt-1 text-[13px] text-muted">
                 With the model&apos;s settings, platform hooks, variable-set attachments, notification targets
                 and non-secret variables — except what would shadow a set its labels attach. Never copied:
                 secret values, mock or fallback apply permissions.
@@ -514,8 +514,8 @@ export function NewEnvironmentDialog({
             <CloneNotes result={shown} />
             {shown.edges.length > 0 && (
               <section aria-label="Dependencies">
-                <h3 className="mb-1 text-[12px] font-semibold uppercase text-muted">Dependencies</h3>
-                <ul className="font-data text-[12px]">
+                <h3 className="mb-1 text-[13px] font-semibold uppercase text-muted">Dependencies</h3>
+                <ul className="font-data text-[13px]">
                   {shown.edges.map((d) => (
                     <li key={`${d.upstream_env_id}-${d.downstream_env_id}`}>
                       {envName(d.upstream_env_id)} → {envName(d.downstream_env_id)}
@@ -529,8 +529,8 @@ export function NewEnvironmentDialog({
             )}
             {(shown.missing_secrets.length > 0 || shown.to_configure.length > 0) && (
               <section aria-label="Left to fill in">
-                <h3 className="mb-1 text-[12px] font-semibold uppercase text-muted">Left to fill in</h3>
-                <ul className="flex flex-col gap-0.5 text-[12px]">
+                <h3 className="mb-1 text-[13px] font-semibold uppercase text-muted">Left to fill in</h3>
+                <ul className="flex flex-col gap-0.5 text-[13px]">
                   {shown.missing_secrets.map((m) => (
                     <li key={`${m.stack}-${m.name}`}>
                       <span aria-hidden>☐ </span>

@@ -49,8 +49,8 @@ export function SecretSourcesPanel({ spaceId }: { spaceId: string }) {
 
   return (
     <Card>
-      <div className="mb-1 text-[13px] font-medium">Secret sources</div>
-      <div className="mb-2 text-[12px] text-muted">
+      <div className="mb-1 text-[14px] font-medium">Secret sources</div>
+      <div className="mb-2 text-[13px] text-muted">
         Inject variable values straight from a secrets manager. A variable points at a source via a
         provider-specific reference (for {PROVIDERS[form.provider].label}:{" "}
         <span className="font-data">{PROVIDERS[form.provider].refExample}</span>); the value is fetched live
@@ -62,7 +62,7 @@ export function SecretSourcesPanel({ spaceId }: { spaceId: string }) {
           <ItemTile key={s.id}>
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="font-data text-[13px] font-medium">{s.name}</span>
+                <span className="font-data text-[14px] font-medium">{s.name}</span>
                 <Badge>{PROVIDERS[s.provider]?.label ?? s.provider}</Badge>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -103,8 +103,8 @@ export function SecretSourcesPanel({ spaceId }: { spaceId: string }) {
             )}
           </ItemTile>
         ))}
-        {!data && <span className="text-[12px] text-muted">Loading…</span>}
-        {data && data.length === 0 && <span className="text-[12px] text-muted">No secret source yet.</span>}
+        {!data && <span className="text-[13px] text-muted">Loading…</span>}
+        {data && data.length === 0 && <span className="text-[13px] text-muted">No secret source yet.</span>}
       </div>
 
       <form
@@ -150,7 +150,7 @@ export function SecretSourcesPanel({ spaceId }: { spaceId: string }) {
       </form>
 
       {(create.isError || remove.isError || rotate.isError) && (
-        <div className="mt-2 font-data text-[12px] text-st-failed">
+        <div className="mt-2 font-data text-[13px] text-st-failed">
           {((create.error ?? remove.error ?? rotate.error) as Error).message}
         </div>
       )}

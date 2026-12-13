@@ -154,14 +154,14 @@ function TokenRow({ account, token }: { account: ServiceAccount; token: ApiToken
   return (
     <tr>
       <Td className="font-data">{token.name}</Td>
-      <Td className="font-data text-[12px]">{token.prefix}…</Td>
+      <Td className="font-data text-[13px]">{token.prefix}…</Td>
       <Td>
         <TokenStatusBadge token={token} />
       </Td>
-      <Td className="text-[12px]">
+      <Td className="text-[13px]">
         <RelativeTime value={token.revoked_at ?? token.expires_at} />
       </Td>
-      <Td className="text-[12px]">
+      <Td className="text-[13px]">
         <RelativeTime value={token.last_used_at} />
       </Td>
       <Td className="text-right">
@@ -308,7 +308,7 @@ export function TokensDialog({ account }: { account: ServiceAccount }) {
               >
                 Create token
               </Button>
-              <span id={`${account.id}-days-help`} className="basis-full text-[12px] text-muted">
+              <span id={`${account.id}-days-help`} className="basis-full text-[13px] text-muted">
                 {TOKEN_DAYS.min} to {TOKEN_DAYS.max} days.
               </span>
             </form>
@@ -375,7 +375,7 @@ function AccountRow({ account }: { account: ServiceAccount }) {
         <span className="font-data font-semibold">{account.name}</span>
         <RoleEditor key={account.role} account={account} />
         {account.disabled && <Badge glyph="⊘">disabled</Badge>}
-        <span className="font-data text-[12px] text-muted">
+        <span className="font-data text-[13px] text-muted">
           · {account.active_tokens} active token{account.active_tokens === 1 ? "" : "s"} · created{" "}
           <RelativeTime value={account.created_at} />
         </span>
@@ -404,7 +404,7 @@ function AccountRow({ account }: { account: ServiceAccount }) {
           )}
         </span>
       </div>
-      <span className="font-data text-[12px] text-muted">{account.email}</span>
+      <span className="font-data text-[13px] text-muted">{account.email}</span>
       {setDisabled.isError && <ProblemBanner error={setDisabled.error} />}
     </li>
   );

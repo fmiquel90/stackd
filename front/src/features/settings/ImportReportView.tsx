@@ -37,11 +37,11 @@ export function ImportReportView({ report }: { report: ImportReport }) {
           role="status"
           title={`${report.missing_secrets.length} secret${report.missing_secrets.length === 1 ? "" : "s"} to fill before runs flow`}
         >
-          <p className="text-[12px]">
+          <p className="text-[13px]">
             A document never carries a secret. Set these through the stack and environment settings
             {report.dry_run ? " once imported" : ""}; new environments keep autodeploy off meanwhile.
           </p>
-          <ul className="mt-1 flex flex-col gap-0.5 text-[12px]">
+          <ul className="mt-1 flex flex-col gap-0.5 text-[13px]">
             {report.missing_secrets.map((m, i) => (
               <li key={i}>
                 <span className="font-data break-all">{m.path}</span> — {missingItem(m)}
@@ -65,7 +65,7 @@ export function ImportReportView({ report }: { report: ImportReport }) {
           tone="info"
           title={`${report.warnings.length} warning${report.warnings.length === 1 ? "" : "s"}`}
         >
-          <ul className="flex flex-col gap-0.5 text-[12px]">
+          <ul className="flex flex-col gap-0.5 text-[13px]">
             {report.warnings.map((w, i) => (
               <li key={i}>
                 {w.path && <span className="font-data break-all">{w.path}</span>}
@@ -82,7 +82,7 @@ export function ImportReportView({ report }: { report: ImportReport }) {
           <h3 className="eyebrow text-muted">
             Skipped ({report.skipped.length}) — {report.dry_run ? "would not be imported" : "not imported"}
           </h3>
-          <ul className="flex flex-col gap-0.5 text-[12px]">
+          <ul className="flex flex-col gap-0.5 text-[13px]">
             {report.skipped.map((s, i) => (
               <li key={i}>
                 <span className="text-muted">{kindLabel(s.kind)}</span>{" "}
@@ -98,10 +98,10 @@ export function ImportReportView({ report }: { report: ImportReport }) {
           <div className="flex flex-col gap-2">
             {g.kinds.map((k) => (
               <div key={k.kind} className="flex flex-col gap-0.5">
-                <span className="text-[12px] text-muted">
+                <span className="text-[13px] text-muted">
                   {k.items.length} {kindLabel(k.kind, k.items.length)}
                 </span>
-                <ul className="flex flex-col gap-0.5 font-data text-[12px]">
+                <ul className="flex flex-col gap-0.5 font-data text-[13px]">
                   {k.items.map((c) => (
                     <li key={c.path} className="break-all">
                       {c.path}
@@ -133,7 +133,7 @@ export function ImportReportView({ report }: { report: ImportReport }) {
       })}
 
       {!report.dry_run && mappedEnvs > 0 && (
-        <p className="flex items-center gap-1 text-[12px] text-muted">
+        <p className="flex items-center gap-1 text-[13px] text-muted">
           Managed state does not move with an import: to bring an environment&apos;s state, use an import
           session with the id map (source id → new id).
           <CopyButton value={JSON.stringify(report.id_map, null, 2)} label="Copy the id map" />

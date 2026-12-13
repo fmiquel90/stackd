@@ -55,10 +55,10 @@ export function PoolsPanel({
             <li key={p.id} className="rounded-base border border-line bg-surface">
               <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
                 <span className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="font-data text-[13px]">{p.name}</span>
+                  <span className="font-data text-[14px]">{p.name}</span>
                   <Badge glyph={onDemand ? "↯" : undefined}>{onDemand ? "on demand" : "manual"}</Badge>
                   {onDemand && (
-                    <span className="font-data text-[12px] text-muted">
+                    <span className="font-data text-[13px] text-muted">
                       {toolsSummary(p)} · max {p.max_launches}
                     </span>
                   )}
@@ -163,13 +163,13 @@ function NewPool({ production }: { production: boolean }) {
           }
         >
           <span className="flex items-center gap-1">
-            <code className="truncate rounded-base border border-line bg-sunken px-2 py-1 font-data text-[12px]">
+            <code className="truncate rounded-base border border-line bg-sunken px-2 py-1 font-data text-[13px]">
               {created.token}
             </code>
             <CopyButton value={created.token} label="Copy the agent token" />
           </span>
           {created.launch_mode === "on_demand" && (
-            <span className="mt-1 block text-[12px]">
+            <span className="mt-1 block text-[13px]">
               The launcher exchanges this token for each launch&apos;s registration token: store it on its
               side. Test the wake-up from the pool&apos;s Launch settings.
             </span>

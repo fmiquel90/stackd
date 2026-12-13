@@ -94,7 +94,7 @@ export function StackPage({ stackId }: { stackId: string }) {
       <header className="flex flex-wrap items-center gap-3">
         <div className="min-w-0">
           <h1 className="text-title font-semibold">{s.name}</h1>
-          <p className="font-data text-[12px] break-all text-muted">
+          <p className="font-data text-[13px] break-all text-muted">
             {s.repo_url}
             {s.project_root && s.project_root !== "." ? ` · ${s.project_root}` : ""} · {s.tool}{" "}
             {s.tool_version}
@@ -105,7 +105,7 @@ export function StackPage({ stackId }: { stackId: string }) {
       <Tabs value={tab} onValueChange={(v) => setParam({ tab: v === "environments" ? null : v, sub: null })}>
         <TabsList>
           <TabsTrigger value="environments">
-            Environments <span className="font-data text-[12px] text-muted">{envList.length}</span>
+            Environments <span className="font-data text-[13px] text-muted">{envList.length}</span>
           </TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
@@ -145,7 +145,7 @@ export function StackPage({ stackId }: { stackId: string }) {
                         <Td>
                           <Link
                             to={`${base}/envs/${encodeURIComponent(e.name)}`}
-                            className="cell-link font-data text-[13px]"
+                            className="cell-link font-data text-[14px]"
                           >
                             {e.name}
                           </Link>
@@ -153,8 +153,8 @@ export function StackPage({ stackId }: { stackId: string }) {
                         <Td className="min-w-[220px]">
                           <EnvCell summary={summary} needsYou={needsYouOn(summary.primary, e, tierDef, me)} />
                         </Td>
-                        <Td className="font-data text-[12px]">{e.tier}</Td>
-                        <Td className="font-data text-[12px] max-md:hidden">{e.branch}</Td>
+                        <Td className="font-data text-[13px]">{e.tier}</Td>
+                        <Td className="font-data text-[13px] max-md:hidden">{e.branch}</Td>
                         <Td className="max-md:hidden">
                           <Sha value={summary.deployedSha} />
                         </Td>
@@ -193,7 +193,7 @@ export function StackPage({ stackId }: { stackId: string }) {
             {sub === "general" && <StackGeneralPanel stackId={stackId} />}
             {sub === "variables" && (
               <div className="flex flex-col gap-2">
-                <p className="text-[12px] text-muted">
+                <p className="text-[13px] text-muted">
                   Common to every environment of this stack; an environment variable of the same name
                   overrides it.
                 </p>

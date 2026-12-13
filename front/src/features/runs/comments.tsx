@@ -32,7 +32,7 @@ function AnchorChip({ anchor }: { anchor: CommentAnchor }) {
           anchor.line_end && anchor.line_end !== anchor.line_start ? `–${anchor.line_end}` : ""
         }`;
   return (
-    <div className="mb-1 flex items-center gap-1 rounded-base border border-line bg-sunken px-2 py-1 font-data text-[11px]">
+    <div className="mb-1 flex items-center gap-1 rounded-base border border-line bg-sunken px-2 py-1 font-data text-[12px]">
       <CornerDownRight size={12} strokeWidth={1.75} aria-hidden className="text-muted" />
       <span>{label}</span>
       {anchor.snippet && <span className="truncate text-muted"> · {anchor.snippet}</span>}
@@ -149,7 +149,7 @@ export function CommentComposer({
           placeholder={placeholder}
           rows={parentId ? 1 : 2}
           autoFocus={autoFocus}
-          className="w-full rounded-base border border-control bg-base px-2 py-1.5 font-data text-[12px] text-primary placeholder:text-muted"
+          className="w-full rounded-base border border-control bg-base px-2 py-1.5 font-data text-[13px] text-primary placeholder:text-muted"
         />
         {query !== null && matches.length > 0 && (
           <ul
@@ -167,12 +167,12 @@ export function CommentComposer({
                     insert(u);
                   }}
                   className={cn(
-                    "flex w-full flex-col items-start rounded-base px-2 py-1 text-left text-[12px]",
+                    "flex w-full flex-col items-start rounded-base px-2 py-1 text-left text-[13px]",
                     i === active && "bg-surface",
                   )}
                 >
                   <span className="font-data">@{localPart(u.email)}</span>
-                  {u.display_name && <span className="text-[11px] text-muted">{u.display_name}</span>}
+                  {u.display_name && <span className="text-[12px] text-muted">{u.display_name}</span>}
                 </button>
               </li>
             ))}
@@ -217,7 +217,7 @@ export function CommentThread({
   const [replying, setReplying] = useState(false);
 
   const line = (c: RunComment) => (
-    <div key={c.id} className="flex items-start justify-between gap-2 text-[12px]">
+    <div key={c.id} className="flex items-start justify-between gap-2 text-[13px]">
       <div>
         <span className="font-data text-muted">
           {c.author_email ?? "unknown"} · <RelativeTime value={c.created_at} />

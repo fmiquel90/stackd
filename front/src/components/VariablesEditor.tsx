@@ -76,7 +76,7 @@ export function VariablesEditor({
           <section key={kind} className="flex flex-col gap-2" aria-label={KIND_META[kind].heading}>
             <div>
               <h3 className="eyebrow text-muted">{KIND_META[kind].heading}</h3>
-              <p className="text-[12px] text-muted">{KIND_META[kind].help}</p>
+              <p className="text-[13px] text-muted">{KIND_META[kind].help}</p>
             </div>
             {vars.map((v) =>
               editingId === v.id ? (
@@ -91,7 +91,7 @@ export function VariablesEditor({
                 <ItemTile key={v.id}>
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      <span className="font-data text-[13px] font-medium">{v.name}</span>
+                      <span className="font-data text-[14px] font-medium">{v.name}</span>
                       <Badge>{KIND_META[v.kind].reference(v.name)}</Badge>
                       {v.hcl && <Badge>hcl</Badge>}
                       {v.sensitive && <Badge color="var(--color-mock)">sensitive</Badge>}
@@ -105,7 +105,7 @@ export function VariablesEditor({
                       <DeleteButton label={`Delete ${v.name}`} onClick={() => removeMut.mutate(v.id)} />
                     </div>
                   </div>
-                  <div className="font-data mt-2 truncate text-[12px] text-muted">
+                  <div className="font-data mt-2 truncate text-[13px] text-muted">
                     {v.sensitive ? "•••" : (v.value ?? "")}
                   </div>
                 </ItemTile>
@@ -115,7 +115,7 @@ export function VariablesEditor({
         );
       })}
       {data && data.length === 0 && (
-        <span className="font-data text-[12px] text-muted">No variables yet.</span>
+        <span className="font-data text-[13px] text-muted">No variables yet.</span>
       )}
 
       <form
@@ -141,7 +141,7 @@ export function VariablesEditor({
               </label>
             ))}
           </div>
-          <span className="text-[12px] text-muted">{KIND_META[form.kind].help}</span>
+          <span className="text-[13px] text-muted">{KIND_META[form.kind].help}</span>
         </fieldset>
         <Field label="Name">
           <TextInput
@@ -168,12 +168,12 @@ export function VariablesEditor({
         <Button type="submit" disabled={addMut.isPending}>
           Add {KIND_META[form.kind].label.toLowerCase()}
         </Button>
-        <span id={`${uid}-reference`} className="font-data w-full text-[12px] text-muted">
+        <span id={`${uid}-reference`} className="font-data w-full text-[13px] text-muted">
           Used as <span className="text-primary">{KIND_META[form.kind].reference(form.name)}</span>
         </span>
       </form>
       {(addMut.isError || removeMut.isError || updateMut.isError) && (
-        <div className="font-data text-[12px] text-st-failed">
+        <div className="font-data text-[13px] text-st-failed">
           {((addMut.error ?? removeMut.error ?? updateMut.error) as Error).message}
         </div>
       )}
@@ -221,7 +221,7 @@ function EditRow({
           onSave(body);
         }}
       >
-        <span className="font-data pb-1.5 text-[13px] font-medium">{variable.name}</span>
+        <span className="font-data pb-1.5 text-[14px] font-medium">{variable.name}</span>
         <span className="pb-1.5">
           <Badge>{KIND_META[variable.kind].reference(variable.name)}</Badge>
         </span>
@@ -245,7 +245,7 @@ function EditRow({
           Cancel
         </Button>
       </form>
-      {error && <div className="font-data mt-2 text-[12px] text-st-failed">{error}</div>}
+      {error && <div className="font-data mt-2 text-[13px] text-st-failed">{error}</div>}
     </ItemTile>
   );
 }

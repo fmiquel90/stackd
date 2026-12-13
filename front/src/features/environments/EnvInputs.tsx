@@ -46,8 +46,8 @@ export function EnvInputs({ envId, canWrite }: { envId: string; canWrite: boolea
             <tbody>
               {resolved.data.map((v) => (
                 <tr key={`${v.kind}:${v.name}`}>
-                  <Td className="font-data text-[12px]">{v.injected_name}</Td>
-                  <Td className="font-data text-[12px] break-all text-muted">
+                  <Td className="font-data text-[13px]">{v.injected_name}</Td>
+                  <Td className="font-data text-[13px] break-all text-muted">
                     {v.sensitive || v.value === null ? "•••" : v.value}
                   </Td>
                   <Td>
@@ -68,7 +68,7 @@ export function EnvInputs({ envId, canWrite }: { envId: string; canWrite: boolea
           {canWrite && (
             <span className="flex items-center gap-2">
               {r && (
-                <span className="font-data text-[12px] text-muted" role="status">
+                <span className="font-data text-[13px] text-muted" role="status">
                   {r.created.length} created{r.skipped.length ? `, ${r.skipped.length} already set` : ""} ·{" "}
                   {r.required_total} required
                 </span>
@@ -79,13 +79,13 @@ export function EnvInputs({ envId, canWrite }: { envId: string; canWrite: boolea
             </span>
           )}
         </div>
-        <p className="text-[12px] text-muted">
+        <p className="text-[13px] text-muted">
           Specific to this environment — overrides the stack-level variable of the same name. Discover inputs
           reads the repository's root module and scaffolds its required variables here with empty
           placeholders.
         </p>
         {discover.isError && (
-          <p className="font-data text-[12px] text-st-failed">{(discover.error as Error).message}</p>
+          <p className="font-data text-[13px] text-st-failed">{(discover.error as Error).message}</p>
         )}
         <VariablesEditor
           queryKey={["env-vars", envId]}
@@ -123,8 +123,8 @@ export function EnvOutputs({ envId }: { envId: string }) {
         <tbody>
           {data.map((o) => (
             <tr key={o.name}>
-              <Td className="font-data text-[12px]">{o.name}</Td>
-              <Td className="font-data text-[12px] break-all text-muted">
+              <Td className="font-data text-[13px]">{o.name}</Td>
+              <Td className="font-data text-[13px] break-all text-muted">
                 {o.sensitive ? (
                   <span title="Sensitive outputs are never stored nor propagated">••• sensitive</span>
                 ) : (

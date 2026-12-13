@@ -134,7 +134,7 @@ export function WorkersPage() {
             <h2 id="workers-title" className="text-section font-semibold">
               Workers
             </h2>
-            <p className="text-[12px] text-muted">
+            <p className="text-[13px] text-muted">
               Grouped by pool. A run goes to a worker whose labels cover the environment's labels.
             </p>
             {h.workers.items.length === 0 ? (
@@ -145,8 +145,8 @@ export function WorkersPage() {
               groupByPool(h.workers.items).map(([pool, items]) => (
                 <div key={pool ?? "(no pool)"} className="rounded-base border border-line bg-surface">
                   <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-                    <span className="font-data text-[13px] font-semibold">{pool ?? "(no pool)"}</span>
-                    <span className="font-data text-[12px] text-muted">
+                    <span className="font-data text-[14px] font-semibold">{pool ?? "(no pool)"}</span>
+                    <span className="font-data text-[13px] text-muted">
                       {items.filter((w) => w.online).length}/{items.length} online
                     </span>
                     <Labels labels={items[0]?.pool_labels ?? null} />
@@ -167,7 +167,7 @@ export function WorkersPage() {
                       <tbody>
                         {items.map((w) => (
                           <tr key={w.id}>
-                            <Td className="whitespace-nowrap font-data text-[12px]">
+                            <Td className="whitespace-nowrap font-data text-[13px]">
                               {w.name}
                               {w.launch_id && (
                                 <OneShotBadge
@@ -178,21 +178,21 @@ export function WorkersPage() {
                             </Td>
                             <Td
                               className={cn(
-                                "whitespace-nowrap font-data text-[12px]",
+                                "whitespace-nowrap font-data text-[13px]",
                                 w.online ? "text-primary" : "text-st-failed",
                               )}
                             >
                               <span aria-hidden>{w.online ? "● " : "✕ "}</span>
                               {w.online ? "online" : "offline"}
                             </Td>
-                            <Td className="font-data text-[12px] text-muted">
+                            <Td className="font-data text-[13px] text-muted">
                               {w.last_heartbeat_at ? relative(w.last_heartbeat_at) : "never"}
                             </Td>
                             <Td>
                               <Labels labels={w.labels} />
                             </Td>
                             <Td
-                              className="font-data text-[12px] text-muted"
+                              className="font-data text-[13px] text-muted"
                               title={
                                 w.runner === "local"
                                   ? "Commands run as the agent's own user: trusted dev only"
@@ -203,7 +203,7 @@ export function WorkersPage() {
                             >
                               {w.runner ?? "—"}
                             </Td>
-                            <Td className="font-data text-[12px] text-muted">{w.version ?? "—"}</Td>
+                            <Td className="font-data text-[13px] text-muted">{w.version ?? "—"}</Td>
                             {isAdmin && (
                               <Td>
                                 <span className="flex gap-1">
@@ -282,14 +282,14 @@ function Diagnostics({ workerId }: { workerId: string }) {
   const envNames = (r.env_var_names ?? []) as string[];
   if (data?.status !== "done")
     return (
-      <p className="font-data text-[12px] text-muted" role="status">
+      <p className="font-data text-[13px] text-muted" role="status">
         {data?.status === "failed"
           ? "The worker could not run the bundle."
           : "Waiting for the worker's next heartbeat…"}
       </p>
     );
   return (
-    <div className="flex flex-col gap-2 font-data text-[12px]">
+    <div className="flex flex-col gap-2 font-data text-[13px]">
       <div>
         platform {String(r.platform)} · python {String(r.python)} · runner {String(r.runner)}
       </div>
@@ -368,13 +368,13 @@ function PlatformLogs({ workerId, onWorker }: { workerId: string; onWorker: (v: 
         <Field label="Search">
           <Input value={q} onChange={(e) => setQ(e.target.value)} />
         </Field>
-        <span className="pb-2 font-data text-[12px] text-muted">{data?.total ?? 0} matches</span>
+        <span className="pb-2 font-data text-[13px] text-muted">{data?.total ?? 0} matches</span>
       </div>
       <div
         tabIndex={0}
         role="region"
         aria-label="Platform log entries"
-        className="max-h-[460px] overflow-auto rounded-base border border-line bg-sunken p-2 font-data text-[12px] leading-[18px]"
+        className="max-h-[460px] overflow-auto rounded-base border border-line bg-sunken p-2 font-data text-[13px] leading-[18px]"
       >
         {(data?.items ?? []).map((e, i) => (
           <div key={`${e.ts}-${i}`} className="whitespace-pre-wrap">

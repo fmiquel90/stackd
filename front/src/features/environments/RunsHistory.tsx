@@ -62,7 +62,7 @@ export function RunsHistory({
             </option>
           ))}
         </NativeSelect>
-        <span className="font-data text-[12px] text-muted">
+        <span className="font-data text-[13px] text-muted">
           {filtered.length} {filtered.length === 1 ? "run" : "runs"}
         </span>
       </label>
@@ -87,11 +87,11 @@ export function RunsHistory({
               {filtered.slice(0, limit).map((r) => (
                 <tr key={r.id} className="hover:bg-raised">
                   <Td>
-                    <Link to={`/runs/${r.id}`} className="cell-link font-data text-[12px]">
+                    <Link to={`/runs/${r.id}`} className="cell-link font-data text-[13px]">
                       {shortId(r.id)}
                     </Link>
                   </Td>
-                  <Td className="font-data text-[12px] text-muted">{KIND_LABEL[kindOf(r)]}</Td>
+                  <Td className="font-data text-[13px] text-muted">{KIND_LABEL[kindOf(r)]}</Td>
                   <Td>
                     <RunStateBadge run={r} />
                   </Td>
@@ -101,17 +101,17 @@ export function RunsHistory({
                   <Td>
                     <Sha value={r.commit_sha} />
                   </Td>
-                  <Td className="font-data text-[12px] text-muted">
+                  <Td className="font-data text-[13px] text-muted">
                     {r.triggered_by === "manual"
                       ? (emailOf(r.trigger_user_id) ?? "user")
                       : r.triggered_by === "schedule"
                         ? "drift check"
                         : r.triggered_by}
                   </Td>
-                  <Td className="text-[12px]">
+                  <Td className="text-[13px]">
                     <RelativeTime value={r.created_at} />
                   </Td>
-                  <Td className="font-data text-[12px] text-muted max-md:hidden">
+                  <Td className="font-data text-[13px] text-muted max-md:hidden">
                     {r.finished_at
                       ? formatDuration(
                           (new Date(r.finished_at).getTime() - new Date(r.created_at).getTime()) / 1000,

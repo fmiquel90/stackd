@@ -27,7 +27,7 @@ export function toPlanOptions(targets: string, replace: string): PlanOptions | n
 }
 
 const TEXTAREA =
-  "min-h-16 w-full rounded-base border border-control bg-base px-2 py-1.5 font-data text-[12px] text-primary placeholder:text-muted";
+  "min-h-16 w-full rounded-base border border-control bg-base px-2 py-1.5 font-data text-[13px] text-primary placeholder:text-muted";
 
 /** "Advanced options" disclosure of the trigger-run UI. `allowReplace=false` for a destroy run. */
 export function PlanOptionsFields({
@@ -74,7 +74,7 @@ export function PlanOptionsFields({
             />
           </Field>
         )}
-        <p className="text-[12px] text-muted">
+        <p className="text-[13px] text-muted">
           A run with options always stops for a human confirmation, even on an autodeploy environment.
         </p>
       </div>
@@ -98,7 +98,7 @@ export function PlanOptionsChips({ options }: { options: PlanOptions | null | un
             {g.label}
           </Badge>
           {g.addrs.map((a) => (
-            <span key={a} className="font-data text-[12px] text-primary">
+            <span key={a} className="font-data text-[13px] text-primary">
               {a}
             </span>
           ))}

@@ -41,7 +41,7 @@ function ApproveDialog({ r, onDone }: { r: Rollout; onDone: () => void }) {
             destroys, imports or forgets something, consumes a mock or raises a warning, and any environment
             that already has infrastructure, stops for a human confirmation.
           </p>
-          <ul className="font-data text-[12px]">
+          <ul className="font-data text-[13px]">
             {r.members.map((m) => (
               <li key={m.environment_id}>
                 {m.stack_name}/{m.env_name} · {m.tier}
@@ -49,7 +49,7 @@ function ApproveDialog({ r, onDone }: { r: Rollout; onDone: () => void }) {
               </li>
             ))}
           </ul>
-          <p className="text-[12px] text-muted">
+          <p className="text-[13px] text-muted">
             Tiers: {tiers}. Your approval is recorded as the confirmer.
           </p>
         </div>
@@ -99,9 +99,9 @@ export function RolloutPage() {
           <Badge tone={state.tone} glyph={state.glyph}>
             {state.label}
           </Badge>
-          <span className="font-data text-[12px] font-normal text-muted">{progress(r)}</span>
+          <span className="font-data text-[13px] font-normal text-muted">{progress(r)}</span>
         </h1>
-        <p className="flex flex-wrap gap-x-2 text-[12px] text-muted">
+        <p className="flex flex-wrap gap-x-2 text-[13px] text-muted">
           <span>created by {r.created_by.email}</span>
           <span>
             · <RelativeTime value={r.created_at} />
@@ -136,7 +136,7 @@ export function RolloutPage() {
           (r.can_approve.allowed ? (
             <ApproveDialog r={r} onDone={invalidate} />
           ) : (
-            <span className="text-[12px] text-muted">You can&apos;t approve it: {r.can_approve.reason}</span>
+            <span className="text-[13px] text-muted">You can&apos;t approve it: {r.can_approve.reason}</span>
           ))}
         {r.state === "failed" && (
           <Button loading={retry.isPending} onClick={() => retry.mutate()}>
@@ -161,7 +161,7 @@ export function RolloutPage() {
       <ol className="flex flex-wrap gap-3" aria-label="Environments by level">
         {byLevel(r.members).map((level, i) => (
           <li key={i} className="flex min-w-[240px] flex-1 flex-col gap-2">
-            <h2 className="text-[12px] font-semibold uppercase text-muted">
+            <h2 className="text-[13px] font-semibold uppercase text-muted">
               Level {i}
               {i === 0 ? " · no upstream in the rollout" : ""}
             </h2>
@@ -175,12 +175,12 @@ export function RolloutPage() {
                       <Link className="link font-data font-semibold" to={envHref(m.stack_name, m.env_name)}>
                         {m.stack_name}/{m.env_name}
                       </Link>
-                      <span className="font-data text-[12px] text-muted">
+                      <span className="font-data text-[13px] text-muted">
                         {m.tier}
                         {m.protected ? " · protected" : ""}
                       </span>
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px]">
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px]">
                       <Badge tone={st.tone} glyph={st.glyph}>
                         {st.label}
                       </Badge>
@@ -191,12 +191,12 @@ export function RolloutPage() {
                         </Link>
                       )}
                     </div>
-                    {m.waiting_reason && <p className="mt-1 text-[12px]">Why it waits: {m.waiting_reason}</p>}
+                    {m.waiting_reason && <p className="mt-1 text-[13px]">Why it waits: {m.waiting_reason}</p>}
                     {m.auto_confirmed && (
-                      <p className="mt-1 text-[12px] text-muted">Confirmed under the rollout approval.</p>
+                      <p className="mt-1 text-[13px] text-muted">Confirmed under the rollout approval.</p>
                     )}
                     {m.expected_mocks.length > 0 && m.status === "pending" && (
-                      <p className="mt-1 text-[12px] text-muted">
+                      <p className="mt-1 text-[13px] text-muted">
                         Will plan on a mock ({m.expected_mocks.join(", ")}): it will stop for a human.
                       </p>
                     )}
@@ -222,7 +222,7 @@ export function RolloutsPage() {
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-title font-semibold">
-        Rollouts <span className="font-data text-[13px] font-normal text-muted">{space.name}</span>
+        Rollouts <span className="font-data text-[14px] font-normal text-muted">{space.name}</span>
       </h1>
       {!data?.length ? (
         <EmptyState title="No rollout yet.">
@@ -243,10 +243,10 @@ export function RolloutsPage() {
                 <Badge tone={st.tone} glyph={st.glyph}>
                   {st.label}
                 </Badge>
-                <span className="font-data text-[12px] text-muted">
+                <span className="font-data text-[13px] text-muted">
                   {r.done} / {r.members} done
                 </span>
-                <span className="text-[12px] text-muted">
+                <span className="text-[13px] text-muted">
                   <RelativeTime value={r.created_at} />
                 </span>
               </li>

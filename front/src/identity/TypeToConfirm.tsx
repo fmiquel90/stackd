@@ -55,7 +55,7 @@ export function TypeToConfirm({
         <div className="text-section font-semibold">
           Confirm {verb} on <span className="font-data">{name}</span>
         </div>
-        <div className="text-[12px] text-muted">Required because: {because.join(" · ")}</div>
+        <div className="text-[13px] text-muted">Required because: {because.join(" · ")}</div>
       </div>
       {counts && <PlanCountsBig counts={counts} />}
       {(destroyed.length > 0 || replaced.length > 0) && (
@@ -68,7 +68,7 @@ export function TypeToConfirm({
           {destroyed.length > 0 && (
             <>
               <div className="eyebrow text-st-failed">− Destroyed · {destroyed.length}</div>
-              <ul className="mb-1 font-data text-[12px]">
+              <ul className="mb-1 font-data text-[13px]">
                 {destroyed.map((a) => (
                   <li key={a} className="break-all">
                     {a}
@@ -80,7 +80,7 @@ export function TypeToConfirm({
           {replaced.length > 0 && (
             <>
               <div className="eyebrow text-st-failed">± Replaced · {replaced.length}</div>
-              <ul className="font-data text-[12px]">
+              <ul className="font-data text-[13px]">
                 {replaced.map((a) => (
                   <li key={a} className="break-all">
                     {a}
@@ -92,7 +92,7 @@ export function TypeToConfirm({
         </div>
       )}
       {cascade.length > 0 && (
-        <div className="text-[12px]">
+        <div className="text-[13px]">
           <div className="eyebrow mb-0.5 text-muted">This {verb} can trigger</div>
           <ul className="font-data">
             {cascade.map((c) => (
@@ -110,7 +110,7 @@ export function TypeToConfirm({
         </div>
       )}
       <label htmlFor={inputId} className="flex flex-col gap-1">
-        <span className="text-[12px]">
+        <span className="text-[13px]">
           Type <span className="font-data font-semibold">{name}</span> to confirm
         </span>
         <Input

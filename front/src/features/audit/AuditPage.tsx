@@ -253,7 +253,7 @@ function AuditJournal() {
           />
           Show sign-ins
         </label>
-        <span className="font-data text-[12px] text-muted" aria-live="polite">
+        <span className="font-data text-[13px] text-muted" aria-live="polite">
           {shown.length} event{shown.length === 1 ? "" : "s"}
           {hiddenSignIns > 0 && ` · ${hiddenSignIns} sign-in${hiddenSignIns === 1 ? "" : "s"} hidden`}
         </span>
@@ -323,14 +323,14 @@ function AuditJournal() {
 
 function When({ at }: { at: string }) {
   return (
-    <time dateTime={at} title={relative(at)} className="font-data text-[12px] whitespace-nowrap">
+    <time dateTime={at} title={relative(at)} className="font-data text-[13px] whitespace-nowrap">
       {isoLocal(at)}
     </time>
   );
 }
 
 function Actor({ e }: { e: AuditEvent }) {
-  return <span className="font-data text-[12px]">{e.actor_email ?? e.actor_kind}</span>;
+  return <span className="font-data text-[13px]">{e.actor_email ?? e.actor_kind}</span>;
 }
 
 function Action({ e }: { e: AuditEvent }) {
@@ -341,7 +341,7 @@ function TargetCell({ e, lookup }: { e: AuditEvent; lookup: Lookup }) {
   const t = targetOf(e, lookup);
   if (!t) return <span className="text-muted">—</span>;
   return (
-    <span className="font-data text-[12px]">
+    <span className="font-data text-[13px]">
       {t.to ? (
         <Link to={t.to} className="cell-link">
           {t.label}
@@ -357,7 +357,7 @@ function TargetCell({ e, lookup }: { e: AuditEvent; lookup: Lookup }) {
 function Context({ e, lookup }: { e: AuditEvent; lookup: Lookup }) {
   const parts = contextSummary(e, targetOf(e, lookup));
   if (!parts.length) return <span className="text-muted">—</span>;
-  return <span className="font-data text-[12px] text-muted">{parts.join(" · ")}</span>;
+  return <span className="font-data text-[13px] text-muted">{parts.join(" · ")}</span>;
 }
 
 function EventRow({ e, lookup }: { e: AuditEvent; lookup: Lookup }) {

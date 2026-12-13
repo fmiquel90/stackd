@@ -7,7 +7,7 @@ import { formatCounts, outcomeOf, planCounts } from "@/lib/runOutcome";
 import { relative } from "@/lib/time";
 import { Button } from "@/ui/Button";
 import { Dialog, DialogTrigger, Popover, PopoverContent, PopoverTrigger, SheetContent } from "@/ui/overlays";
-import { Banner, Kbd } from "@/ui/primitives";
+import { Banner } from "@/ui/primitives";
 import { MOBILE, useMediaQuery } from "@/ui/useMediaQuery";
 import { cn } from "@/ui/cn";
 import { ModifierChips, RunStateBadge } from "./StateBadge";
@@ -149,7 +149,6 @@ export function RunActionBar(props: RunActionBarProps) {
       onClick={rights.highRisk ? undefined : props.onConfirm}
     >
       {run.type === "destroy" ? "Confirm destroy" : "Confirm apply"}
-      {!mobile && <Kbd>c</Kbd>}
     </Button>
   );
 
@@ -204,71 +203,89 @@ export function RunActionBar(props: RunActionBarProps) {
     ] as const
   ).filter(([, r]) => r.visible && r.reasons.length);
 
+  // v2.1: one headline, one quiet line of context, the details on demand. Nothing is removed — the
+  // four-eyes rule, your standing and the cascade sit under "Details", and a refused action still
+  // states its reason in plain sight below the bar.
+  const fourEyesLine =
+    rights.fourEyes.required && run.type !== "proposed"
+      ? run.confirmed_by_user_id
+        ? `Four-eyes · triggered by ${triggerer ?? (rights.fourEyes.triggererId ? "a user" : run.triggered_by)}, confirmed by ${confirmer ?? "a user"}`
+        : rights.fourEyes.triggererId
+          ? `Four-eyes · ${triggerer ?? "a user"} triggered it, someone else must confirm`
+          : `Four-eyes · triggered by ${run.triggered_by}`
+      : triggerer || run.confirmed_by_user_id
+        ? `Triggered by ${triggerer ?? run.triggered_by}${
+            run.confirmed_by_user_id && outcomeOf(run) !== "applied" && outcomeOf(run) !== "destroyed"
+              ? ` · confirmed by ${confirmer ?? "a user"}`
+              : ""
+          }`
+        : null;
+  const standing = pendingRun
+    ? rights.confirm.reasons.length
+      ? "you cannot confirm"
+      : "you can confirm"
+    : null;
+  const hasDetails = pendingRun || (rights.fourEyes.required && run.type !== "proposed");
+
   return (
     <section
       aria-label="Decision"
       className={cn(
-        "flex flex-col gap-2 border-b border-line px-4 py-3",
-        pendingRun && rights.needsYou ? "bg-tint-decision" : "bg-raised",
+        "flex flex-col gap-2 border-b border-line bg-base px-6 py-4",
+        pendingRun && rights.needsYou && "border-l-[3px] border-l-st-decision",
         props.className,
       )}
     >
-      <div className="flex items-start justify-between gap-x-6 gap-y-2">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+      <div className="flex items-center justify-between gap-x-6 gap-y-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1" aria-live="polite">
             <RunStateBadge
               run={run}
               decision={pendingRun ? (rights.needsYou ? "needsYou" : "waiting") : undefined}
             />
             <ModifierChips modifiers={{ mocked: run.used_mocks, fallback: run.used_secret_fallback }} />
-            <span className="font-semibold">{stateSentence(run, rights, whoMayConfirm, confirmer)}</span>
+            <span className="text-[16px] font-semibold">
+              {stateSentence(run, rights, whoMayConfirm, confirmer)}
+            </span>
           </div>
-          {rights.fourEyes.required && run.type !== "proposed" && (
-            <div className="text-[12px]">
-              <span className="eyebrow mr-1 text-muted">Four-eyes</span>({rights.fourEyes.because.join(", ")}
-              ):{" "}
-              {run.confirmed_by_user_id
-                ? `triggered by ${triggerer ?? (rights.fourEyes.triggererId ? "a user" : run.triggered_by)} · confirmed by ${confirmer ?? "a user"}.`
-                : rights.fourEyes.triggererId
-                  ? `${triggerer ?? "a user"} triggered this run — someone else must confirm it.`
-                  : `triggered by ${run.triggered_by} — any authorized approver may confirm.`}
-            </div>
+          {(fourEyesLine || standing || cascade.length > 0) && (
+            <p className="text-[14px] text-muted">
+              {[
+                fourEyesLine,
+                standing,
+                cascade.length > 0
+                  ? `can trigger ${cascade.map((c) => c.label).join(", ")}${
+                      cascade.every((c) => c.likelihood !== "will_plan") ? " if outputs change" : ""
+                    }`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
           )}
-          {!rights.fourEyes.required && (triggerer || run.confirmed_by_user_id) && (
-            <div className="text-[12px] text-muted">
-              Triggered by {triggerer ?? run.triggered_by}
-              {/* The state sentence already names the confirmer of an applied or destroyed run. */}
-              {run.confirmed_by_user_id && outcomeOf(run) !== "applied" && outcomeOf(run) !== "destroyed"
-                ? ` · confirmed by ${confirmer ?? "a user"}`
-                : ""}
-            </div>
-          )}
-          {pendingRun && (
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px]">
-              <div>
-                You ({me.email} · {me.role} · {me.allowed_tiers.join(" ") || "no tiers"}){" "}
-                {rights.confirm.reasons.length ? "cannot confirm." : "can confirm."}
-                {props.instanceCaveat && (
-                  <span className="text-muted"> Based on your instance permissions.</span>
+          {hasDetails && (
+            <details className="text-[14px] text-muted">
+              <summary className="w-fit select-none hover:text-primary">Details</summary>
+              <div className="mt-2 flex flex-col gap-1 border-l border-line pl-3">
+                {rights.fourEyes.required && run.type !== "proposed" && (
+                  <div>Four-eyes applies: {rights.fourEyes.because.join(", ")}.</div>
                 )}
+                {pendingRun && (
+                  <div>
+                    You: {me.email} · {me.role} · tiers {me.allowed_tiers.join(", ") || "none"}.
+                    {props.instanceCaveat && " Based on your instance permissions."}
+                  </div>
+                )}
+                {cascade.map((c) => (
+                  <div key={c.label}>
+                    <span className="font-data text-primary">{c.label}</span>{" "}
+                    {c.likelihood === "will_plan"
+                      ? "will plan after this apply"
+                      : `plans if ${c.outputs?.join(", ") || "outputs"} change`}
+                  </div>
+                ))}
               </div>
-              {cascade.length > 0 && (
-                <div>
-                  <span className="eyebrow mr-1 text-muted">Can trigger</span>
-                  {cascade.map((c, i) => (
-                    <span key={c.label} className="font-data">
-                      {i > 0 && ", "}
-                      {c.label}
-                      <span className="text-muted">
-                        {c.likelihood === "will_plan"
-                          ? " (will plan)"
-                          : ` (if ${c.outputs?.join(", ") || "outputs"} change)`}
-                      </span>
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
+            </details>
           )}
         </div>
 
@@ -297,22 +314,21 @@ export function RunActionBar(props: RunActionBarProps) {
                 props.onCancel();
               }}
             >
-              {cancelLabel(rights.cancelKind, !!run.cancel_requested_at, stopArmed)}{" "}
-              {!mobile && !stopArmed && <Kbd>x</Kbd>}
+              {cancelLabel(rights.cancelKind, !!run.cancel_requested_at, stopArmed)}
             </Button>
           )}
           {rights.discard.visible && (
             <Button
               data-action="discard"
               aria-keyshortcuts="d"
-              variant="secondary"
+              variant="ghost"
               size={mobile ? "touch" : "md"}
               disabled={rights.discard.reasons.length > 0}
               aria-describedby={rights.discard.reasons.length ? `${rid}-discard` : undefined}
               loading={pending.discard}
               onClick={props.onDiscard}
             >
-              Discard {!mobile && <Kbd>d</Kbd>}
+              Discard
             </Button>
           )}
           {confirmControl}
@@ -327,17 +343,16 @@ export function RunActionBar(props: RunActionBarProps) {
             </Button>
           )}
           {(props.prevDecision || props.nextDecision) && !mobile && (
-            <span className="ml-2 flex items-center gap-1 border-l border-line pl-2">
+            <span className="ml-1 flex items-center border-l border-line pl-2">
               <DecisionLink
                 to={props.prevDecision}
                 label="Previous run that needs you"
-                icon={<ChevronLeft size={14} aria-hidden />}
+                icon={<ChevronLeft size={16} aria-hidden />}
               />
-              <span className="eyebrow text-muted">needs you</span>
               <DecisionLink
                 to={props.nextDecision}
                 label="Next run that needs you"
-                icon={<ChevronRight size={14} aria-hidden />}
+                icon={<ChevronRight size={16} aria-hidden />}
               />
             </span>
           )}
@@ -345,7 +360,7 @@ export function RunActionBar(props: RunActionBarProps) {
       </div>
 
       {unavailable.length > 0 && (
-        <ul className="text-[12px] text-muted">
+        <ul className="text-[13px] text-muted">
           {unavailable.map(([action, r, key]) => (
             <Reason key={key} id={`${rid}-${key}`} action={action} reasons={r.reasons} />
           ))}

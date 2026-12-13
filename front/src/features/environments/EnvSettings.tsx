@@ -25,7 +25,7 @@ export const parseVarFiles = (text: string) =>
     .filter(Boolean);
 
 const TEXTAREA =
-  "min-h-16 w-full rounded-base border border-control bg-base px-2 py-1.5 font-data text-[12px] text-primary placeholder:text-muted disabled:cursor-not-allowed disabled:border-dashed disabled:text-muted";
+  "min-h-16 w-full rounded-base border border-control bg-base px-2 py-1.5 font-data text-[13px] text-primary placeholder:text-muted disabled:cursor-not-allowed disabled:border-dashed disabled:text-muted";
 
 /** Changes that weaken a safety control, with what they mean (DESIGN §5.7). */
 function weakenings(env: Environment, f: Form, fourEyesTier: boolean): string[] {
@@ -166,7 +166,7 @@ export function EnvSettings({
             label="drift detection"
           />
           {fourEyesTier && (
-            <p className="text-[12px] text-muted">Tier {form.tier} requires four-eyes on its own.</p>
+            <p className="text-[13px] text-muted">Tier {form.tier} requires four-eyes on its own.</p>
           )}
         </fieldset>
 
@@ -229,7 +229,7 @@ export function EnvSettings({
           </Banner>
         )}
         {save.isSuccess && !save.isPending && (
-          <p role="status" className="text-[12px] text-muted">
+          <p role="status" className="text-[13px] text-muted">
             Saved.
           </p>
         )}
@@ -268,7 +268,7 @@ export function EnvSettings({
           <h2 id="danger-title" className="text-section font-semibold">
             Danger zone
           </h2>
-          <p className="text-[12px] text-muted">
+          <p className="text-[13px] text-muted">
             Deleting the environment removes its runs and its state history. This cannot be undone.
           </p>
           <div>

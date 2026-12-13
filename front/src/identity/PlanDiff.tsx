@@ -10,13 +10,13 @@ import { cn } from "@/ui/cn";
 // shown verbatim above the groups (planParse never drops a line).
 
 const ACTION: Record<PlanAction, { label: string; glyph: string; text: string }> = {
-  destroy: { label: "DESTROY", glyph: "−", text: "text-df-destroy" },
-  replace: { label: "REPLACE", glyph: "±", text: "text-df-replace" },
-  create: { label: "CREATE", glyph: "+", text: "text-df-create" },
-  update: { label: "UPDATE", glyph: "~", text: "text-df-update" },
-  read: { label: "READ", glyph: "<=", text: "text-df-read" },
-  move: { label: "MOVE", glyph: "→", text: "text-df-read" },
-  other: { label: "OTHER", glyph: "·", text: "text-df-read" },
+  destroy: { label: "Destroy", glyph: "−", text: "text-df-destroy" },
+  replace: { label: "Replace", glyph: "±", text: "text-df-replace" },
+  create: { label: "Create", glyph: "+", text: "text-df-create" },
+  update: { label: "Update", glyph: "~", text: "text-df-update" },
+  read: { label: "Read", glyph: "<=", text: "text-df-read" },
+  move: { label: "Move", glyph: "→", text: "text-df-read" },
+  other: { label: "Other", glyph: "·", text: "text-df-read" },
 };
 
 const ALWAYS_OPEN: PlanAction[] = ["destroy", "replace"];
@@ -81,7 +81,7 @@ function Highlight({ text, query, address }: { text: string; query: string; addr
 
 function Body({ lines, query }: { lines: string[]; query: string }) {
   return (
-    <pre className="overflow-x-auto rounded-base bg-sunken px-3 py-2 font-data text-[12px] leading-[18px]">
+    <pre className="overflow-x-auto rounded-base bg-sunken px-3 py-2 font-data text-[13px] leading-[18px]">
       {lines.map((l, i) => (
         <div key={i} className={lineClass(l)}>
           <Highlight text={l || " "} query={query} />
@@ -127,11 +127,11 @@ function ResourceRow({
         <span className="min-w-0 font-data [overflow-wrap:anywhere]">
           <Highlight text={r.address} query={query} address />
         </span>
-        <span className="min-w-0 truncate text-[12px] text-muted max-sm:hidden">{hint(r)}</span>
+        <span className="min-w-0 truncate text-[13px] text-muted max-sm:hidden">{hint(r)}</span>
         <span className="sr-only">{a.label.toLowerCase()}</span>
       </span>
       {/* < 640 px the hint takes its own line under the address instead of squeezing it. */}
-      <span className="truncate pl-6 text-[12px] text-muted sm:hidden">{hint(r)}</span>
+      <span className="truncate pl-6 text-[13px] text-muted sm:hidden">{hint(r)}</span>
     </span>
   );
   if (open) {
@@ -142,7 +142,7 @@ function ResourceRow({
           {action}
         </div>
         {r.notes.length > 0 && (
-          <div className="pl-6 font-data text-[12px] text-muted">{r.notes.join(" ")}</div>
+          <div className="pl-6 font-data text-[13px] text-muted">{r.notes.join(" ")}</div>
         )}
         {r.body.length > 0 && <Body lines={r.body} query={query} />}
       </li>
@@ -170,7 +170,7 @@ function ResourceRow({
           </span>
         </summary>
         <div className="mt-1 flex flex-col gap-1.5 pl-6">
-          {r.notes.length > 0 && <div className="font-data text-[12px] text-muted">{r.notes.join(" ")}</div>}
+          {r.notes.length > 0 && <div className="font-data text-[13px] text-muted">{r.notes.join(" ")}</div>}
           <Body lines={r.body} query={query} />
         </div>
       </details>
@@ -228,7 +228,7 @@ export function PlanDiff({ lines, counts, query, onQueryChange, resourceAction, 
             className="w-64"
           />
           {q && (
-            <span className="font-data text-[12px] text-muted" aria-live="polite">
+            <span className="font-data text-[13px] text-muted" aria-live="polite">
               {matchCount} match{matchCount === 1 ? "" : "es"}
             </span>
           )}
@@ -248,7 +248,7 @@ export function PlanDiff({ lines, counts, query, onQueryChange, resourceAction, 
         return (
           <section key={action} aria-label={`${a.label.toLowerCase()} ${resources.length}`}>
             <h3 className="eyebrow mb-1 flex items-center gap-2 border-b border-line pb-1">
-              <span aria-hidden className={cn("font-data text-[13px]", a.text)}>
+              <span aria-hidden className={cn("font-data text-[14px]", a.text)}>
                 {a.glyph}
               </span>
               <span className={a.text}>{a.label}</span>
@@ -307,11 +307,11 @@ export function PlanDiff({ lines, counts, query, onQueryChange, resourceAction, 
         </details>
       )}
 
-      {plan.summary && <div className="font-data text-[12px] text-muted">{plan.summary}</div>}
+      {plan.summary && <div className="font-data text-[13px] text-muted">{plan.summary}</div>}
 
       {plan.preamble.some((l) => l.trim()) && (
         <details>
-          <summary className="min-h-6 cursor-pointer py-1 text-[12px] text-muted">
+          <summary className="min-h-6 cursor-pointer py-1 text-[13px] text-muted">
             Plan legend (as printed by the tool)
           </summary>
           <Body lines={plan.preamble.filter((l) => l.trim())} query="" />

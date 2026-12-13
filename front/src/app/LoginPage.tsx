@@ -40,7 +40,7 @@ export function LoginPage() {
                     type="button"
                     disabled={devLogin.isPending}
                     onClick={() => devLogin.mutate(p.key)}
-                    className="flex h-10 w-full items-center justify-between gap-3 rounded-base border border-line bg-raised px-3 font-data text-[12px] hover:border-control disabled:cursor-wait disabled:border-dashed"
+                    className="flex h-10 w-full items-center justify-between gap-3 rounded-base border border-line bg-raised px-3 font-data text-[13px] hover:border-control disabled:cursor-wait disabled:border-dashed"
                   >
                     <span>{p.email}</span>
                     <span className="text-muted">{p.role}</span>

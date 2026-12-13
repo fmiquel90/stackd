@@ -44,11 +44,11 @@ function bar(me = ALICE, run = makeRun()) {
 describe("StateBadge", () => {
   it("never says only 'finished': applied and no changes read differently (gap 4)", () => {
     const { rerender } = render(<RunStateBadge run={makeRun({ state: "finished", confirmed_at: "x" })} />);
-    expect(screen.getByText("APPLIED")).toBeInTheDocument();
+    expect(screen.getByText("Applied")).toBeInTheDocument();
     rerender(
       <RunStateBadge run={makeRun({ state: "finished", plan_summary: { add: 0, change: 0, destroy: 0 } })} />,
     );
-    expect(screen.getByText("NO CHANGES")).toBeInTheDocument();
+    expect(screen.getByText("No changes")).toBeInTheDocument();
   });
   it("says where a run failed", () => {
     render(
@@ -59,11 +59,11 @@ describe("StateBadge", () => {
         })}
       />,
     );
-    expect(screen.getByText("FAILED at Check")).toBeInTheDocument();
+    expect(screen.getByText("Failed at check")).toBeInTheDocument();
   });
   it("labels the personal decision signal in text", () => {
     render(<RunStateBadge run={makeRun()} decision="needsYou" />);
-    expect(screen.getByText("· NEEDS YOU")).toBeInTheDocument();
+    expect(screen.getByText("· needs you")).toBeInTheDocument();
   });
 });
 
@@ -80,9 +80,7 @@ describe("RunActionBar", () => {
     bar(ALICE);
     expect(screen.getByRole("button", { name: /Confirm apply/ })).toBeEnabled();
     expect(screen.getByText("Waiting for your decision.")).toBeInTheDocument();
-    expect(
-      screen.getByText(/bob@dev.local triggered this run — someone else must confirm it/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/bob@dev.local triggered it, someone else must confirm/)).toBeInTheDocument();
   });
   it("does not offer confirm or discard on a finished run", () => {
     bar(ALICE, makeRun({ state: "finished", confirmed_at: "x", confirmed_by_user_id: "user-alice" }));
@@ -144,7 +142,7 @@ describe("EnvCell", () => {
       },
     });
     const { rerender } = render(<EnvCell summary={summarizeEnv(changed, [run])} />);
-    const chip = screen.getByText("OUTSIDE");
+    const chip = screen.getByText("Outside");
     expect(chip.closest("[title]")?.getAttribute("title")).toMatch(/changed outside Stackd/);
     expect(chip.parentElement?.textContent).toContain("⇄");
     rerender(<EnvCell summary={summarizeEnv(makeEnv(), [run])} />);

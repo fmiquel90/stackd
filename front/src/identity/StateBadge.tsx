@@ -6,7 +6,7 @@ import { failedSegment } from "@/lib/phases";
 import { Badge, type Tone } from "@/ui/primitives";
 import { cn } from "@/ui/cn";
 
-// The state language of DESIGN §3.2: glyph + uppercase mono label + colour, never colour alone.
+// The state language of DESIGN §3.2: glyph + label + colour, never colour alone.
 
 export type DecisionForm = "needsYou" | "waiting";
 
@@ -19,31 +19,31 @@ interface Look {
 }
 
 const RUNNING: Partial<Record<RunState, string>> = {
-  preparing: "PREPARING",
-  planning: "PLANNING",
-  checking: "CHECKING",
-  confirmed: "APPLYING · STARTING",
-  applying: "APPLYING",
-  running: "RUNNING",
+  preparing: "Preparing",
+  planning: "Planning",
+  checking: "Checking",
+  confirmed: "Applying · starting",
+  applying: "Applying",
+  running: "Running",
 };
 
 const OUTCOME: Record<Outcome, Look> = {
-  applied: { label: "APPLIED", glyph: "✓", tone: "finished" },
-  no_changes: { label: "NO CHANGES", glyph: "=", tone: "finished" },
-  destroyed: { label: "DESTROYED", glyph: "✓", tone: "finished" },
-  planned: { label: "PLANNED", glyph: "◇", tone: "finished" },
-  executed: { label: "EXECUTED", glyph: "✓", tone: "finished" },
-  failed: { label: "FAILED", glyph: "✕", tone: "failed" },
-  failed_during_apply: { label: "FAILED DURING APPLY", glyph: "✕", tone: "failed" },
-  discarded: { label: "DISCARDED", glyph: "⊘", tone: "queued", struck: true },
-  canceled: { label: "CANCELED", glyph: "⊘", tone: "queued", struck: true },
+  applied: { label: "Applied", glyph: "✓", tone: "finished" },
+  no_changes: { label: "No changes", glyph: "=", tone: "finished" },
+  destroyed: { label: "Destroyed", glyph: "✓", tone: "finished" },
+  planned: { label: "Planned", glyph: "◇", tone: "finished" },
+  executed: { label: "Executed", glyph: "✓", tone: "finished" },
+  failed: { label: "Failed", glyph: "✕", tone: "failed" },
+  failed_during_apply: { label: "Failed during apply", glyph: "✕", tone: "failed" },
+  discarded: { label: "Discarded", glyph: "⊘", tone: "queued", struck: true },
+  canceled: { label: "Canceled", glyph: "⊘", tone: "queued", struck: true },
 };
 
 export function lookOf(state: RunState, outcome: Outcome | null): Look {
   if (outcome) return OUTCOME[outcome];
-  if (state === "queued") return { label: "QUEUED", glyph: "○", tone: "queued" };
-  if (state === "unconfirmed") return { label: "UNCONFIRMED", glyph: "⏸", tone: "decision" };
-  return { label: RUNNING[state] ?? state.toUpperCase(), glyph: "◐", tone: "running", pulse: true };
+  if (state === "queued") return { label: "Queued", glyph: "○", tone: "queued" };
+  if (state === "unconfirmed") return { label: "Unconfirmed", glyph: "⏸", tone: "decision" };
+  return { label: RUNNING[state] ?? state, glyph: "◐", tone: "running", pulse: true };
 }
 
 const SEGMENT_LABEL = {
@@ -80,7 +80,7 @@ export function StateBadge({
 }: StateBadgeProps) {
   const look = lookOf(state, outcome);
   let label = look.label;
-  if (!compact && failedAt && outcome === "failed") label = `FAILED at ${failedAt}`;
+  if (!compact && failedAt && outcome === "failed") label = `Failed at ${failedAt.toLowerCase()}`;
   const showCounts =
     !compact && counts && (outcome === "applied" || outcome === "planned" || outcome === "destroyed");
   const needsYou = state === "unconfirmed" && decision === "needsYou";
@@ -93,9 +93,9 @@ export function StateBadge({
       >
         {/* Compact cells say only "NEEDS YOU": the personal signal is the one that must fit. */}
         {!(needsYou && compact) && <span className={look.struck ? "line-through" : undefined}>{label}</span>}
-        {needsYou && <span>{compact ? "NEEDS YOU" : "· NEEDS YOU"}</span>}
+        {needsYou && <span>{compact ? "Needs you" : "· needs you"}</span>}
       </Badge>
-      {showCounts && <span className="font-data text-[12px] text-muted">{formatCounts(counts)}</span>}
+      {showCounts && <span className="font-data text-[13px] text-muted">{formatCounts(counts)}</span>}
     </span>
   );
 }
@@ -143,13 +143,13 @@ export function ModifierChips({
   if (modifiers.mocked)
     chips.push(
       <Badge key="mock" tone="mock" glyph="◆" title="Mocked inputs: this plan is not real">
-        {compact ? "MOCK" : "MOCKED"}
+        {compact ? "Mock" : "Mocked"}
       </Badge>,
     );
   if (modifiers.fallback)
     chips.push(
       <Badge key="fb" tone="decision" glyph="◈" title="A secret came from a fallback, not the real source">
-        FALLBACK
+        Fallback
       </Badge>,
     );
   if (modifiers.stale) {
@@ -166,7 +166,7 @@ export function ModifierChips({
               : "The branch is ahead of the deployed commit"
         }
         className={cn(
-          "font-data text-[12px] text-muted",
+          "font-data text-[13px] text-muted",
           attenuated && "underline decoration-dotted underline-offset-2",
         )}
       >
@@ -186,19 +186,19 @@ export function ModifierChips({
             : "Real infrastructure diverged from the last applied state"
         }
       >
-        {modifiers.drift === "error" ? "DRIFT CHECK FAILED" : "DRIFT"}
+        {modifiers.drift === "error" ? "Drift check failed" : "Drift"}
       </Badge>,
     );
   if (modifiers.outOfBand)
     chips.push(
       <Badge key="oob" glyph="⇄" title="The state was changed outside Stackd since its last observation">
-        {compact ? "OUTSIDE" : "CHANGED OUTSIDE"}
+        {compact ? "Outside" : "Changed outside"}
       </Badge>,
     );
   if (modifiers.locked)
     chips.push(
       <Badge key="lock" glyph="⚿" title="State is locked">
-        LOCKED
+        Locked
       </Badge>,
     );
   if (modifiers.pr)

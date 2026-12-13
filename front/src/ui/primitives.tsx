@@ -22,7 +22,7 @@ import { isoLocal, relative } from "@/lib/time";
 
 // On phones: 44 px tall (touch target) and 16 px text, below which iOS zooms into a focused field.
 const CONTROL =
-  "h-8 rounded-base border border-control bg-base px-2 font-data text-ui text-primary placeholder:text-muted disabled:cursor-not-allowed disabled:border-dashed disabled:text-muted max-md:h-11 max-md:text-[16px]";
+  "h-9 rounded-base border border-control bg-base px-3 font-sans text-ui text-primary placeholder:text-muted disabled:cursor-not-allowed disabled:border-dashed disabled:text-muted max-md:h-11 max-md:text-[16px]";
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input(
   { className, ...rest },
@@ -56,7 +56,7 @@ export function Field({ label, help, children }: { label: string; help?: ReactNo
     <label className="flex flex-col gap-1">
       <span className="eyebrow text-muted">{label}</span>
       {children}
-      {help && <span className="text-[12px] text-muted">{help}</span>}
+      {help && <span className="text-[13px] text-muted">{help}</span>}
     </label>
   );
 }
@@ -169,14 +169,17 @@ export function Badge({
   return (
     <span
       title={title}
+      data-badge=""
       className={cn(
-        "eyebrow inline-flex h-5 shrink-0 items-center gap-1 rounded-badge border px-1.5 whitespace-nowrap",
-        solid ? TONE_SOLID[tone] : TONE_TEXT[tone],
+        // v2.1: no box. An outlined badge is just a coloured glyph + word; only the solid form (the
+        // personal "needs you" signal) is a filled pill, so it is the one thing that stands out.
+        "inline-flex h-6 shrink-0 items-center gap-1.5 text-[13px] leading-none font-medium whitespace-nowrap",
+        solid ? cn("rounded-badge border px-2.5", TONE_SOLID[tone]) : TONE_TEXT[tone],
         className,
       )}
     >
       {glyph && (
-        <span aria-hidden className="font-data text-[12px] leading-none">
+        <span aria-hidden className="font-data text-[14px] leading-none">
           {glyph}
         </span>
       )}
@@ -191,7 +194,7 @@ export type BannerTone = "info" | "decision" | "failed" | "mock";
 
 const BANNER: Record<BannerTone, { cls: string; icon: ReactNode }> = {
   info: {
-    cls: "bg-surface border-control",
+    cls: "bg-raised border-transparent",
     icon: <Info size={16} strokeWidth={1.5} className="text-muted" aria-hidden />,
   },
   decision: {
@@ -257,7 +260,7 @@ export function Kbd({ children }: { children: ReactNode }) {
     // Visual hint only: the control carries the shortcut in aria-keyshortcuts (not in its name).
     <kbd
       aria-hidden
-      className="inline-flex h-5 min-w-5 items-center justify-center rounded-badge border border-current px-1 font-data text-[11px] font-normal"
+      className="inline-flex h-5 min-w-5 items-center justify-center rounded-badge border border-current px-1 font-data text-[12px] font-normal"
     >
       {children}
     </kbd>

@@ -31,11 +31,11 @@ function EnvName({ row }: { row: QueueRow }) {
       {row.stack.name} <span className="text-muted">/</span> {row.env.name}
     </>
   );
-  if (!space) return <span className="font-data text-[12px]">{label}</span>;
+  if (!space) return <span className="font-data text-[13px]">{label}</span>;
   return (
     <Link
       to={`/s/${encodeURIComponent(space.name)}/stacks/${encodeURIComponent(row.stack.name)}/envs/${encodeURIComponent(row.env.name)}`}
-      className="font-data text-[12px] underline-offset-2 hover:underline"
+      className="font-data text-[13px] underline-offset-2 hover:underline"
     >
       {label}
     </Link>
@@ -45,10 +45,10 @@ function EnvName({ row }: { row: QueueRow }) {
 function RunCell({ row }: { row: QueueRow }) {
   return (
     <span className="inline-flex items-baseline gap-2 md:flex md:flex-col md:gap-0">
-      <Link to={`/runs/${row.entry.run_id}`} className="cell-link font-data text-[12px]">
+      <Link to={`/runs/${row.entry.run_id}`} className="cell-link font-data text-[13px]">
         {shortId(row.entry.run_id)}
       </Link>
-      {row.run && <span className="font-data text-[11px] text-muted">{row.run.type}</span>}
+      {row.run && <span className="font-data text-[12px] text-muted">{row.run.type}</span>}
     </span>
   );
 }
@@ -64,7 +64,7 @@ function State({ row }: { row: QueueRow }) {
 /** Why a waiting run has not started: a glyph, the reason in words, an error verbatim, where to look. */
 export function BlockerReason({ blocker: b }: { blocker: Blocker }) {
   return (
-    <span className="text-[13px]">
+    <span className="text-[14px]">
       {b.icon && (
         <b.icon size={13} strokeWidth={1.5} aria-hidden className="mr-1 inline align-[-2px] text-muted" />
       )}
@@ -72,13 +72,13 @@ export function BlockerReason({ blocker: b }: { blocker: Blocker }) {
       {b.error && (
         <>
           {" — "}
-          <span className="font-data text-[12px] break-words text-st-failed">{b.error}</span>
+          <span className="font-data text-[13px] break-words text-st-failed">{b.error}</span>
         </>
       )}
       {b.link && (
         <>
           {" → "}
-          <Link to={b.link.to} className="link font-data text-[12px]">
+          <Link to={b.link.to} className="link font-data text-[13px]">
             {b.link.label}
           </Link>
         </>
@@ -158,12 +158,12 @@ export function QueuePage() {
         r.worker ? (
           <Link
             to={`/workers?worker=${encodeURIComponent(r.worker.name)}`}
-            className="cell-link font-data text-[12px]"
+            className="cell-link font-data text-[13px]"
           >
             {r.worker.name}
           </Link>
         ) : (
-          <span className="font-data text-[12px] text-muted">
+          <span className="font-data text-[13px] text-muted">
             {r.entry.worker_id ? shortId(r.entry.worker_id) : "—"}
           </span>
         ),
@@ -173,7 +173,7 @@ export function QueuePage() {
       cell: (r) => {
         const since = r.run?.claimed_at ?? r.run?.created_at;
         return (
-          <span className="font-data text-[12px] text-muted">
+          <span className="font-data text-[13px] text-muted">
             {since ? formatDuration((now.getTime() - new Date(since).getTime()) / 1000) : "—"}
           </span>
         );
@@ -189,10 +189,10 @@ export function QueuePage() {
       header: "Waiting for",
       cell: (r) => {
         const waited = waitedSeconds(r, now);
-        if (waited === null) return <span className="font-data text-[12px] text-muted">—</span>;
+        if (waited === null) return <span className="font-data text-[13px] text-muted">—</span>;
         const long = waited >= STUCK_AFTER_S;
         return (
-          <span className={long ? "font-data text-[12px] text-primary" : "font-data text-[12px] text-muted"}>
+          <span className={long ? "font-data text-[13px] text-primary" : "font-data text-[13px] text-muted"}>
             {age(r.run!.created_at, now)}
             {long && <span className="text-muted"> · over 2 min</span>}
           </span>
@@ -248,7 +248,7 @@ export function QueuePage() {
           <section aria-labelledby="q-exec" className="flex flex-col gap-2">
             <h2 id="q-exec" className="text-section font-semibold">
               Executing{" "}
-              <span className="font-data text-[12px] font-normal text-muted">{executing.length}</span>
+              <span className="font-data text-[13px] font-normal text-muted">{executing.length}</span>
             </h2>
             {executing.length === 0 ? (
               <p className="text-muted">No run is executing{q ? " for this filter" : ""}.</p>
@@ -260,7 +260,7 @@ export function QueuePage() {
           <section aria-labelledby="q-wait" className="flex flex-col gap-2">
             <h2 id="q-wait" className="text-section font-semibold">
               Waiting for a worker{" "}
-              <span className="font-data text-[12px] font-normal text-muted">{waiting.length}</span>
+              <span className="font-data text-[13px] font-normal text-muted">{waiting.length}</span>
             </h2>
             {waiting.length === 0 ? (
               rows.length === 0 && !q ? (

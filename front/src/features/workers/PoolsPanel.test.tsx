@@ -323,8 +323,8 @@ describe("recent launches", () => {
     expect(screen.getByRole("button", { name: "Launches of aws" })).toHaveAttribute("aria-expanded", "true");
     expect(await screen.findByText("wakeup_unanswered: HTTP 403")).toBeInTheDocument();
     expect(mocks.launches).toHaveBeenCalledWith("p1", 20);
-    expect(screen.getByText("failed", { selector: ".eyebrow" })).toBeInTheDocument();
-    expect(screen.getByText("registered", { selector: ".eyebrow" })).toBeInTheDocument();
+    expect(screen.getByText("failed", { selector: "[data-badge]" })).toBeInTheDocument();
+    expect(screen.getByText("registered", { selector: "[data-badge]" })).toBeInTheDocument();
     expect(screen.getByText("…/0123456789abcdef")).toHaveAttribute(
       "title",
       "arn:aws:ecs:eu-west-1:123456789012:task/stackd/0123456789abcdef",

@@ -23,7 +23,7 @@ import {
 
 function FieldError({ id, message }: { id: string; message?: string }) {
   return message ? (
-    <span id={id} className="text-[12px] text-st-failed">
+    <span id={id} className="text-[13px] text-st-failed">
       {message}
     </span>
   ) : null;
@@ -114,7 +114,7 @@ export function LaunchFields({
             />
             <span className="flex flex-col">
               <span>{label}</span>
-              <span className="text-[12px] text-muted">{help}</span>
+              <span className="text-[13px] text-muted">{help}</span>
             </span>
           </label>
         ))}
@@ -172,7 +172,7 @@ export function LaunchFields({
             )}
           </Checked>
           <div className="flex flex-col gap-2">
-            <span className="text-[12px] text-muted">
+            <span className="text-[13px] text-muted">
               Tool versions a launched worker has — exact releases, comma-separated. A run goes to the pool
               only when its stack&apos;s version is listed.
             </span>
@@ -202,7 +202,7 @@ export function LaunchFields({
         </div>
       ) : (
         keySet && (
-          <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
+          <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
             {form.keyAction === "clear" ? (
               <>
                 <span>The stored wake-up key will be removed on save.</span>
@@ -248,7 +248,7 @@ function KeyField({
         <span className="eyebrow text-muted">Wake-up API key</span>
         <div className="flex flex-wrap items-center gap-2">
           <Badge glyph="●">{form.keyAction === "clear" ? "removed on save" : "set"}</Badge>
-          <span className="text-[12px] text-muted">Write-only: a stored key is never shown.</span>
+          <span className="text-[13px] text-muted">Write-only: a stored key is never shown.</span>
           <Button size="sm" onClick={() => onChange({ keyAction: "set", key: "" })}>
             Replace key
           </Button>
@@ -318,7 +318,7 @@ export function SaveError({ error, title }: { error: unknown; title: string }) {
   if (!error) return null;
   if (serverFieldErrors(error).rest) return <ProblemBanner error={error} title={title} />;
   return (
-    <p role="alert" className="text-[12px] text-st-failed">
+    <p role="alert" className="text-[13px] text-st-failed">
       <span aria-hidden>✕ </span>
       {title}: see the fields marked above.
     </p>
@@ -405,14 +405,14 @@ export function PoolLaunchEditor({ pool, production }: { pool: WorkerPool; produ
           Test wake-up
         </Button>
         {save.isSuccess && !dirty && (
-          <span role="status" className="text-[12px] text-muted">
+          <span role="status" className="text-[13px] text-muted">
             Saved.
           </span>
         )}
       </div>
-      {probeBlocked && <p className="text-[12px] text-muted">{probeBlocked}</p>}
+      {probeBlocked && <p className="text-[13px] text-muted">{probeBlocked}</p>}
       {touched.has("*") && invalid > 0 && (
-        <p className="text-[12px] text-muted">
+        <p className="text-[13px] text-muted">
           Save is blocked: {invalid} {invalid === 1 ? "field" : "fields"} to fill in or fix.
         </p>
       )}

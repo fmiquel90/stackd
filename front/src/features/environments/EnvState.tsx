@@ -18,15 +18,15 @@ function LockHolder({ lock }: { lock: StateLock }) {
     <>
       held by{" "}
       {lock.run_id ? (
-        <Link to={`/runs/${lock.run_id}`} className="link font-data text-[12px]">
+        <Link to={`/runs/${lock.run_id}`} className="link font-data text-[13px]">
           run {shortId(lock.run_id)}
         </Link>
       ) : (
         <span>no run (an import session, or a lock taken before holder runs were recorded)</span>
       )}
-      {operation && <span className="font-data text-[12px] text-muted"> · {operation}</span>}
-      {lock.who && <span className="font-data text-[12px] text-muted"> · {lock.who}</span>} since{" "}
-      <RelativeTime value={lock.locked_at} className="text-[12px]" />
+      {operation && <span className="font-data text-[13px] text-muted"> · {operation}</span>}
+      {lock.who && <span className="font-data text-[13px] text-muted"> · {lock.who}</span>} since{" "}
+      <RelativeTime value={lock.locked_at} className="text-[13px]" />
     </>
   );
 }
@@ -68,7 +68,7 @@ export function EnvState({ env, isAdmin }: { env: Environment; isAdmin: boolean 
         {lock.isLoading ? (
           <Skeleton className="h-5 w-64" />
         ) : (
-          <span className="text-[12px]">
+          <span className="text-[13px]">
             State lock:{" "}
             {held ? (
               <>
@@ -119,9 +119,9 @@ export function EnvState({ env, isAdmin }: { env: Environment; isAdmin: boolean 
           <tbody>
             {data.map((v) => (
               <tr key={v.id}>
-                <Td className="font-data text-[12px]">{v.serial}</Td>
-                <Td className="font-data text-[12px] text-muted">{v.size_bytes} B</Td>
-                <Td className="font-data text-[12px]">
+                <Td className="font-data text-[13px]">{v.serial}</Td>
+                <Td className="font-data text-[13px] text-muted">{v.size_bytes} B</Td>
+                <Td className="font-data text-[13px]">
                   {v.created_by_run_id ? (
                     <Link to={`/runs/${v.created_by_run_id}`} className="cell-link">
                       run {shortId(v.created_by_run_id)}
@@ -130,7 +130,7 @@ export function EnvState({ env, isAdmin }: { env: Environment; isAdmin: boolean 
                     "—"
                   )}
                 </Td>
-                <Td className="text-[12px]">
+                <Td className="text-[13px]">
                   <RelativeTime value={v.created_at} />
                 </Td>
               </tr>

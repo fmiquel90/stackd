@@ -26,7 +26,7 @@ export function OneTimeSecret({ label, value, hint }: { label: string; value: st
         />
         <CopyButton value={value} label={`Copy ${label.toLowerCase()}`} />
       </span>
-      <span className="mt-1 block text-[12px] text-muted">
+      <span className="mt-1 block text-[13px] text-muted">
         Stackd stores only its hash: once this is closed, it is gone.{hint ? ` ${hint}` : ""}
       </span>
     </Banner>

@@ -1,10 +1,8 @@
 import { forwardRef, type ReactNode } from "react";
 import type { EnvSummary } from "@/lib/envSummary";
-import { buildSegments } from "@/lib/phases";
 import { formatCounts, planCounts } from "@/lib/runOutcome";
 import { age } from "@/lib/time";
 import { cn } from "@/ui/cn";
-import { PhaseRail } from "./PhaseRail";
 import { ModifierChips, RunStateBadge } from "./StateBadge";
 
 // One environment in the overview matrix, the stack page and the graph node (DESIGN §5.1). It renders
@@ -50,7 +48,6 @@ export const EnvCell = forwardRef<HTMLDivElement, EnvCellProps>(function EnvCell
       data-selected={selected || undefined}
       className={cn(
         "flex min-w-[180px] flex-col gap-1 rounded-base border-l-2 px-2 py-1.5",
-        needsYou ? "bg-tint-decision" : "bg-transparent",
         selected ? "border-ring" : downstream ? "border-dashed border-ring" : "border-transparent",
         className,
       )}
@@ -58,8 +55,8 @@ export const EnvCell = forwardRef<HTMLDivElement, EnvCellProps>(function EnvCell
       {title}
       {run ? (
         <>
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <PhaseRail variant="mini" segments={buildSegments(run)} label={label} />
+          {/* v2.1: one encoding per state — the badge. The mini rail stays on run lists. */}
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" aria-label={label}>
             <RunStateBadge
               run={run}
               compact
@@ -67,23 +64,23 @@ export const EnvCell = forwardRef<HTMLDivElement, EnvCellProps>(function EnvCell
             />
           </span>
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <time dateTime={run.finished_at ?? run.created_at} className="font-data text-[12px] text-muted">
+            <time dateTime={run.finished_at ?? run.created_at} className="font-data text-[13px] text-muted">
               {age(run.finished_at ?? run.created_at, now)}
             </time>
             {pending && counts && (
-              <span className="font-data text-[12px] text-muted">{formatCounts(counts)}</span>
+              <span className="font-data text-[13px] text-muted">{formatCounts(counts)}</span>
             )}
             <ModifierChips modifiers={summary.modifiers} compact />
           </span>
         </>
       ) : (
         <span className="flex flex-wrap items-center gap-1.5">
-          <span className="font-data text-[12px] text-muted">never run</span>
+          <span className="font-data text-[13px] text-muted">never run</span>
           <ModifierChips modifiers={summary.modifiers} compact />
         </span>
       )}
       {downstream && (
-        <span className="font-data text-[11px] text-muted">
+        <span className="font-data text-[12px] text-muted">
           {downstream === "will_plan" ? "↳ will plan" : "↳ plans if outputs change"}
         </span>
       )}

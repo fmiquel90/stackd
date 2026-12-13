@@ -54,7 +54,7 @@ function EnvNode({ data }: NodeProps) {
         summary={entry.summary}
         needsYou={!!entry.rights?.needsYou}
         title={
-          <span className="font-data text-[12px] font-semibold">
+          <span className="font-data text-[13px] font-semibold">
             {entry.stack.name} / {entry.env.name}
             <span className="ml-1 font-normal text-muted">· {entry.env.tier}</span>
           </span>
@@ -211,7 +211,7 @@ export function GraphPage() {
         </Button>
         {canWrite && <LinkStacksDialog stackOptions={data.stacks} />}
       </div>
-      <p className="text-[12px] text-muted">
+      <p className="text-[13px] text-muted">
         Edges name the outputs they pass. <span className="text-mocked">◆ mock</span> = the downstream's
         current run used a mock value; ◇ = a mock is defined but unused.
       </p>
@@ -298,7 +298,7 @@ function AdjacencyList({
                 <Td>
                   <button
                     type="button"
-                    className="cell-link font-data text-[12px]"
+                    className="cell-link font-data text-[13px]"
                     onClick={() => onNode(i.edge.upstream)}
                   >
                     {name(i.edge.upstream)}
@@ -307,19 +307,19 @@ function AdjacencyList({
                 <Td>
                   <button
                     type="button"
-                    className="cell-link font-data text-[12px]"
+                    className="cell-link font-data text-[13px]"
                     onClick={() => onNode(i.edge.downstream)}
                   >
                     {name(i.edge.downstream)}
                   </button>
                 </Td>
-                <Td className="font-data text-[12px]">
+                <Td className="font-data text-[13px]">
                   {i.outputs.length
                     ? i.outputs.map((o, k) => `${o} → ${i.inputs[k]}`).join(", ")
                     : `${i.edge.references} reference(s)`}
                 </Td>
-                <Td className="font-data text-[12px] text-muted">{i.edge.policy}</Td>
-                <Td className="font-data text-[12px]">
+                <Td className="font-data text-[13px] text-muted">{i.edge.policy}</Td>
+                <Td className="font-data text-[13px]">
                   {i.mockConsumed ? (
                     <span className="text-mocked">◆ consumed</span>
                   ) : i.mockDefined ? (
@@ -394,7 +394,7 @@ function NodeDrawer({
       <section>
         <h3 className="eyebrow mb-1 text-muted">Receives from</h3>
         {inbound.length ? (
-          <ul className="font-data text-[12px]">
+          <ul className="font-data text-[13px]">
             {inbound.map((i) => (
               <li key={i.edge.id}>
                 {name(i.edge.upstream)}{" "}
@@ -404,13 +404,13 @@ function NodeDrawer({
             ))}
           </ul>
         ) : (
-          <p className="text-[12px] text-muted">No upstream dependency.</p>
+          <p className="text-[13px] text-muted">No upstream dependency.</p>
         )}
       </section>
       <section>
         <h3 className="eyebrow mb-1 text-muted">Feeds</h3>
         {outbound.length ? (
-          <ul className="font-data text-[12px]">
+          <ul className="font-data text-[13px]">
             {outbound.map((i) => (
               <li key={i.edge.id}>
                 {name(i.edge.downstream)}{" "}
@@ -421,7 +421,7 @@ function NodeDrawer({
             ))}
           </ul>
         ) : (
-          <p className="text-[12px] text-muted">Nothing depends on this environment.</p>
+          <p className="text-[13px] text-muted">Nothing depends on this environment.</p>
         )}
       </section>
       <section>

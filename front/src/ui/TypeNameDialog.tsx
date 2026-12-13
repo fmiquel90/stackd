@@ -70,7 +70,7 @@ export function TypeNameDialog({
         >
           <div className="text-primary">{consequence}</div>
           <label htmlFor={id} className="flex flex-col gap-1">
-            <span className="text-[12px]">
+            <span className="text-[13px]">
               Type <span className="font-data font-semibold">{name}</span> to confirm
             </span>
             <Input

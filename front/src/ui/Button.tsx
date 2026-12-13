@@ -23,7 +23,7 @@ const DISABLED =
 
 const SIZE: Record<ButtonSize, string> = {
   // Phones get taller targets (DESIGN §7): md matches the 44 px fields, sm stays compact for rows.
-  sm: "h-7 px-2.5 text-[12px] gap-1.5 max-md:h-8",
+  sm: "h-7 px-2.5 text-[13px] gap-1.5 max-md:h-8",
   md: "h-8 px-3 text-ui gap-2 max-md:h-11",
   touch: "h-11 px-4 text-ui gap-2", // 44 px: the on-call mobile path (DESIGN §7)
 };

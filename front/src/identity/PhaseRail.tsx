@@ -22,14 +22,23 @@ const LOOK: Record<SegmentStatus, { glyph: string; text: string; word: string; m
 export interface PhaseRailProps {
   segments: Segment[];
   variant?: "vertical" | "horizontal" | "mini";
-  /** Vertical/horizontal: clicking a segment opens its logs (DESIGN §2.2). */
+  /** Vertical/horizontal: clicking a segment shows its evidence (plan, checks, logs). */
   onSelect?: (segment: Segment) => void;
+  /** v2.1: the segment whose evidence is on screen — the rail is the page's navigation. */
+  selected?: Segment["key"] | null;
   /** Mini: accessible summary, e.g. "Unconfirmed, needs your decision, plan +2 ~1 −0". */
   label?: string;
   className?: string;
 }
 
-export function PhaseRail({ segments, variant = "vertical", onSelect, label, className }: PhaseRailProps) {
+export function PhaseRail({
+  segments,
+  variant = "vertical",
+  onSelect,
+  selected,
+  label,
+  className,
+}: PhaseRailProps) {
   if (variant === "mini") {
     return (
       <span
@@ -41,7 +50,7 @@ export function PhaseRail({ segments, variant = "vertical", onSelect, label, cla
           <span key={s.key} className={cn("h-1 w-2.5 rounded-[1px]", LOOK[s.status].mini)} />
         ))}
         {segments.some((s) => s.status === "failed") && (
-          <span aria-hidden className="ml-0.5 font-data text-[11px] leading-none text-st-failed">
+          <span aria-hidden className="ml-0.5 font-data text-[12px] leading-none text-st-failed">
             ✕
           </span>
         )}
@@ -53,11 +62,10 @@ export function PhaseRail({ segments, variant = "vertical", onSelect, label, cla
   return (
     <ol
       aria-label="Run phases"
-      className={cn(horizontal ? "flex items-start gap-1 overflow-x-auto" : "flex flex-col", className)}
+      className={cn(horizontal ? "flex items-start gap-1 overflow-x-auto" : "flex flex-col gap-1", className)}
     >
-      {segments.map((s, i) => {
+      {segments.map((s) => {
         const look = LOOK[s.status];
-        const last = i === segments.length - 1;
         const content = (
           <>
             <span
@@ -83,7 +91,7 @@ export function PhaseRail({ segments, variant = "vertical", onSelect, label, cla
             <span className="sr-only">: {look.word}</span>
             {s.meta && (
               // Breaks only between the parts ("<1s · +1 ~0 −0"), never inside the counts.
-              <span className="block font-data text-[12px] text-muted">
+              <span className="block font-data text-[13px] text-muted">
                 {s.meta.split(" · ").map((part, j) => (
                   <span key={j} className="whitespace-nowrap">
                     {j > 0 && " · "}
@@ -99,37 +107,49 @@ export function PhaseRail({ segments, variant = "vertical", onSelect, label, cla
             key={s.key}
             className={cn(
               "relative",
-              horizontal ? "min-w-20 flex-1 border-t-2 pt-1.5" : "flex gap-3 pb-4 last:pb-0",
+              horizontal ? "min-w-20 flex-1 border-t-2 pt-1.5" : "",
               horizontal && segmentBorder(s.status),
             )}
           >
-            {!horizontal && (
-              // The glyph is the rail's node: one mark per segment, coloured and shaped by its status.
-              <span aria-hidden className="relative flex w-3.5 shrink-0 justify-center">
-                <span
-                  className={cn(
-                    "font-data text-ui leading-5",
-                    look.text,
-                    s.status === "active" && "rail-pulse",
-                  )}
-                >
-                  {look.glyph}
+            {(() => {
+              const isSel = selected === s.key;
+              const body = horizontal ? (
+                content
+              ) : (
+                <span className="flex w-full items-start gap-3">
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "font-data text-ui leading-[22px]",
+                      look.text,
+                      s.status === "active" && "rail-pulse",
+                    )}
+                  >
+                    {look.glyph}
+                  </span>
+                  <span className="flex min-w-0 flex-col">{content}</span>
                 </span>
-                {!last && <span className="absolute top-5 bottom-[-12px] w-px bg-line" />}
-              </span>
-            )}
-            {onSelect && s.logPhase ? (
-              <button
-                type="button"
-                onClick={() => onSelect(s)}
-                className="-mx-1 flex flex-col items-start rounded-base px-1 text-left hover:bg-raised"
-                aria-label={`${s.label}: ${look.word}${s.meta ? `, ${s.meta}` : ""} — open logs`}
-              >
-                {content}
-              </button>
-            ) : (
-              <div className="flex flex-col items-start">{content}</div>
-            )}
+              );
+              const box = horizontal
+                ? "-mx-1 flex flex-col items-start rounded-base px-1 text-left hover:bg-raised"
+                : cn(
+                    "flex w-full rounded-base px-3 py-2.5 text-left",
+                    isSel ? "bg-raised" : "hover:bg-raised/60",
+                  );
+              return onSelect ? (
+                <button
+                  type="button"
+                  onClick={() => onSelect(s)}
+                  aria-current={isSel ? "true" : undefined}
+                  className={box}
+                  aria-label={`${s.label}: ${look.word}${s.meta ? `, ${s.meta}` : ""}`}
+                >
+                  {body}
+                </button>
+              ) : (
+                <div className={box}>{body}</div>
+              );
+            })()}
           </li>
         );
       })}

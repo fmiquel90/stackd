@@ -44,21 +44,21 @@
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
   /* Type scale (DESIGN §3.3) */
-  --text-eyebrow: 11px;
+  --text-eyebrow: 12px;
   --text-eyebrow--line-height: 16px;
-  --text-data: 12px;
-  --text-data--line-height: 18px;
-  --text-ui: 13px;
-  --text-ui--line-height: 20px;
-  --text-section: 14px;
-  --text-section--line-height: 20px;
-  --text-title: 16px;
-  --text-title--line-height: 24px;
-  --text-display: 20px;
-  --text-display--line-height: 28px;
+  --text-data: 13px;
+  --text-data--line-height: 20px;
+  --text-ui: 14px;
+  --text-ui--line-height: 22px;
+  --text-section: 15px;
+  --text-section--line-height: 22px;
+  --text-title: 20px;
+  --text-title--line-height: 28px;
+  --text-display: 24px;
+  --text-display--line-height: 32px;
 
-  --radius-base: 4px;
-  --radius-badge: 2px;
+  --radius-base: 6px;
+  --radius-badge: 999px;
 }
 
 html,
@@ -72,8 +72,8 @@ body {
   background-color: var(--color-bg-base);
   color: var(--color-text-primary);
   font-family: var(--font-sans);
-  font-size: 13px; /* dense UI base (DESIGN §3.3) */
-  line-height: 20px;
+  font-size: 14px; /* v2.1: one step larger than the v2 dense base */
+  line-height: 22px;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -112,14 +112,16 @@ body {
     font-variant-numeric: tabular-nums;
   }
 
-  /* Eyebrow: column headers, field labels, badge labels (DESIGN §3.3). */
+  /* Eyebrow: column headers, field labels, group titles. v2.1: sans, sentence case, secondary
+     text — a quiet label, not an uppercase mono shout. */
   .eyebrow {
-    font-family: var(--font-mono);
-    font-size: 11px;
+    font-family: var(--font-sans);
+    font-size: 12px;
     line-height: 16px;
     font-weight: 500;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--color-text-secondary);
   }
 
   /* Visible focus everywhere (DESIGN §7): 2 px focus-token ring, 2 px offset. */

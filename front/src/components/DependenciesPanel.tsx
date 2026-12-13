@@ -53,10 +53,10 @@ export function DependenciesPanel({ envId }: { envId: string }) {
 
   return (
     <Card>
-      <div className="mb-2 text-[13px] font-medium">Dependencies (upstream → this env)</div>
+      <div className="mb-2 text-[14px] font-medium">Dependencies (upstream → this env)</div>
       <div className="flex flex-col gap-1">
         {(deps ?? []).map((d) => (
-          <div key={d.id} className="font-data flex items-center gap-2 text-[12px]">
+          <div key={d.id} className="font-data flex items-center gap-2 text-[13px]">
             <span className="text-primary underline underline-offset-2">{labelFor(d.upstream_env_id)}</span>
             <span className="text-muted">{d.trigger_policy}</span>
             <span className="text-muted">
@@ -68,7 +68,7 @@ export function DependenciesPanel({ envId }: { envId: string }) {
           </div>
         ))}
         {deps && deps.length === 0 && (
-          <span className="font-data text-[12px] text-muted">No dependencies.</span>
+          <span className="font-data text-[13px] text-muted">No dependencies.</span>
         )}
       </div>
       <form

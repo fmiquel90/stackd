@@ -200,7 +200,7 @@ export function EnvPage() {
             <div className="eyebrow mb-1 text-muted">{summary.active ? "Active run" : "Last outcome"}</div>
             <EnvCell summary={summary} needsYou={needsYouOn(summary.primary, env, tier, me)} />
           </div>
-          <dl className="grid grid-cols-[auto_auto] items-center gap-x-3 gap-y-1 text-[12px]">
+          <dl className="grid grid-cols-[auto_auto] items-center gap-x-3 gap-y-1 text-[13px]">
             <dt className="text-muted">Branch</dt>
             <dd className="font-data">{env.branch}</dd>
             <dt className="text-muted">Deployed</dt>
@@ -224,7 +224,7 @@ export function EnvPage() {
               )}
             </dd>
           </dl>
-          <div className="flex flex-col gap-1 text-[12px]">
+          <div className="flex flex-col gap-1 text-[13px]">
             {summary.modifiers.drift ? (
               <span className="flex items-center gap-2">
                 <ModifierChips modifiers={{ drift: summary.modifiers.drift }} />
@@ -284,7 +284,7 @@ export function EnvPage() {
       <Tabs value={tab} onValueChange={(v) => setParam({ tab: v === "runs" ? null : v })}>
         <TabsList>
           <TabsTrigger value="runs">
-            Runs <span className="font-data text-[12px] text-muted">{runList.data?.length ?? ""}</span>
+            Runs <span className="font-data text-[13px] text-muted">{runList.data?.length ?? ""}</span>
           </TabsTrigger>
           <TabsTrigger value="inputs">Inputs</TabsTrigger>
           <TabsTrigger value="outputs">Outputs</TabsTrigger>

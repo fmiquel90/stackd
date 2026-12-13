@@ -101,7 +101,7 @@ export function CommandPalette({
                       onSelect={() => go(stackPath(s.space_id, s.name))}
                     >
                       <span className="font-data">{s.name}</span>
-                      <span className="ml-auto font-data text-[12px] text-muted">
+                      <span className="ml-auto font-data text-[13px] text-muted">
                         {spaceName.get(s.space_id)}
                       </span>
                     </Item>
@@ -123,7 +123,7 @@ export function CommandPalette({
                         <span className="font-data">
                           {s.name}/{e.name}
                         </span>
-                        <span className="ml-auto font-data text-[12px] text-muted">tier {e.tier}</span>
+                        <span className="ml-auto font-data text-[13px] text-muted">tier {e.tier}</span>
                       </Item>
                     )),
                   )}
@@ -170,7 +170,7 @@ function Group({ heading, children }: { heading: string; children: ReactNode }) 
   return (
     <Command.Group
       heading={heading}
-      className="mb-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:font-data [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:tracking-[0.04em] [&_[cmdk-group-heading]]:text-muted [&_[cmdk-group-heading]]:uppercase"
+      className="mb-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:font-data [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:tracking-[0.04em] [&_[cmdk-group-heading]]:text-muted [&_[cmdk-group-heading]]:uppercase"
     >
       {children}
     </Command.Group>

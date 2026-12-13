@@ -180,7 +180,7 @@ export function Tooltip({ content, children }: { content: ReactNode; children: R
         <TooltipPrimitive.Content
           sideOffset={4}
           collisionPadding={16}
-          className={cn(SURFACE, "z-50 max-w-[320px] px-2 py-1 text-[12px]")}
+          className={cn(SURFACE, "z-50 max-w-[320px] px-2 py-1 text-[13px]")}
         >
           {content}
         </TooltipPrimitive.Content>

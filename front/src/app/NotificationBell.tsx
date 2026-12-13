@@ -99,7 +99,7 @@ export function NotificationBell({ userId }: { userId: string }) {
           {unread > 0 && (
             <span
               aria-hidden
-              className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-badge border border-control bg-raised px-0.5 font-data text-[11px] leading-none text-primary"
+              className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-badge border border-control bg-raised px-0.5 font-data text-[12px] leading-none text-primary"
             >
               {unread > 9 ? "9+" : unread}
             </span>
@@ -125,7 +125,7 @@ export function NotificationBell({ userId }: { userId: string }) {
           )}
         </div>
         {items.length === 0 ? (
-          <p className="px-2 py-3 text-[12px] text-muted">Nothing yet.</p>
+          <p className="px-2 py-3 text-[13px] text-muted">Nothing yet.</p>
         ) : (
           <ul className="flex max-h-[400px] flex-col gap-0.5 overflow-auto">
             {items.map((n, i) => {
@@ -134,7 +134,7 @@ export function NotificationBell({ userId }: { userId: string }) {
               const isNew = fresh.has(n.id);
               const body = (
                 <>
-                  <span className="text-[13px]">
+                  <span className="text-[14px]">
                     {isNew && (
                       <>
                         <span aria-hidden className="font-data">
@@ -146,7 +146,7 @@ export function NotificationBell({ userId }: { userId: string }) {
                     {WHAT[n.kind]}
                     {n.kind === "mention" && typeof n.context?.by === "string" && ` by ${n.context.by}`}
                   </span>
-                  <span className="font-data text-[11px] text-muted">
+                  <span className="font-data text-[12px] text-muted">
                     {[where, relative(n.created_at)].filter(Boolean).join(" · ")}
                   </span>
                 </>

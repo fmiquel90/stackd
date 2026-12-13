@@ -85,8 +85,8 @@ export function CommandPanel({
 
   return (
     <Card>
-      <div className="mb-1 text-[13px] font-medium">Run a command</div>
-      <div className="mb-2 text-[12px] text-muted">
+      <div className="mb-1 text-[14px] font-medium">Run a command</div>
+      <div className="mb-2 text-[13px] text-muted">
         One allowlisted subcommand on the worker (import, state surgery, …). Read-only commands need writer;
         mutating ones require apply rights. Options are limited to the ones offered below.
       </div>
@@ -138,13 +138,13 @@ export function CommandPanel({
               spellCheck={false}
               placeholder="aws_s3_bucket.logs"
               onChange={(e) => setTargets(e.target.value)}
-              className="w-full rounded-base border border-control bg-base px-2 py-1.5 font-data text-[12px] text-primary placeholder:text-muted"
+              className="w-full rounded-base border border-control bg-base px-2 py-1.5 font-data text-[13px] text-primary placeholder:text-muted"
             />
           </Field>
         </div>
       )}
       {command === "force-unlock" && (
-        <div className="mt-2 text-[12px] text-muted">
+        <div className="mt-2 text-[13px] text-muted">
           {unlockOnManaged ? (
             <>
               Stackd manages this environment&apos;s state and owns its lock: release it from the State tab
@@ -160,7 +160,7 @@ export function CommandPanel({
         </div>
       )}
       {run.isError && (
-        <div className="mt-2 font-data text-[12px] text-st-failed">{(run.error as Error).message}</div>
+        <div className="mt-2 font-data text-[13px] text-st-failed">{(run.error as Error).message}</div>
       )}
     </Card>
   );

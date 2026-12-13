@@ -24,7 +24,7 @@ function DeleteStackPanel({ stackId, name }: { stackId: string; name: string }) 
       <h2 id="stack-danger" className="text-section font-semibold">
         Danger zone
       </h2>
-      <p className="text-[12px] text-muted">
+      <p className="text-[13px] text-muted">
         Deleting this stack removes all its environments, runs, state history and configuration. This cannot
         be undone.
       </p>
@@ -48,7 +48,7 @@ function DeleteStackPanel({ stackId, name }: { stackId: string; name: string }) 
 }
 
 const TEXTAREA =
-  "min-h-16 w-full rounded-base border border-control bg-base px-2 py-1.5 font-data text-[12px] text-primary placeholder:text-muted";
+  "min-h-16 w-full rounded-base border border-control bg-base px-2 py-1.5 font-data text-[13px] text-primary placeholder:text-muted";
 
 interface FormState {
   name: string;
@@ -68,7 +68,7 @@ interface FormState {
 // repo credential is write-only (only sent when a new value is typed).
 export function StackGeneralPanel({ stackId }: { stackId: string }) {
   const { data: stack } = useQuery({ queryKey: ["stack", stackId], queryFn: () => stacks.get(stackId) });
-  if (!stack) return <span className="font-data text-[12px]">Loading…</span>;
+  if (!stack) return <span className="font-data text-[13px]">Loading…</span>;
   // Keyed on the stack: the form initialises once and a background refetch never clobbers edits.
   return <StackGeneralForm key={stack.id} stack={stack} />;
 }
@@ -183,7 +183,7 @@ function StackGeneralForm({ stack }: { stack: Stack }) {
               spellCheck={false}
               placeholder={"modules/**\nconfig/shared.hcl"}
               onChange={(e) => set({ trigger_paths: e.target.value })}
-              className="min-h-16 w-full rounded-base border border-control bg-base px-2 py-1.5 font-data text-[12px] text-primary placeholder:text-muted"
+              className="min-h-16 w-full rounded-base border border-control bg-base px-2 py-1.5 font-data text-[13px] text-primary placeholder:text-muted"
             />
           </HelpField>
 
@@ -231,7 +231,7 @@ function StackGeneralForm({ stack }: { stack: Stack }) {
             </Field>
           )}
           {form.repo_auth_kind !== "none" && (
-            <p className="text-[12px] text-muted">
+            <p className="text-[13px] text-muted">
               {form.repo_auth_kind === "deploy_key"
                 ? "Needs an ssh:// or git@host:path URL. The same key lets init download the private modules of this repository."
                 : "Also sent with init's module downloads from this repository's host."}
@@ -258,15 +258,15 @@ function StackGeneralForm({ stack }: { stack: Stack }) {
             <Button type="button" onClick={() => check.mutate()} disabled={check.isPending}>
               Check repository
             </Button>
-            {save.isSuccess && <span className="font-data text-[12px] text-st-finished">saved</span>}
+            {save.isSuccess && <span className="font-data text-[13px] text-st-finished">saved</span>}
           </div>
         </form>
 
         {save.isError && (
-          <div className="mt-2 font-data text-[12px] text-st-failed">{(save.error as Error).message}</div>
+          <div className="mt-2 font-data text-[13px] text-st-failed">{(save.error as Error).message}</div>
         )}
         {check.data && (
-          <div className="mt-2 font-data text-[12px]">
+          <div className="mt-2 font-data text-[13px]">
             <span className={check.data.ok ? "text-primary" : "text-st-failed"}>
               {check.data.ok ? "✓ reachable" : "✕ unreachable"}
             </span>

@@ -44,16 +44,16 @@ function TierRow({
         {tier.requires_four_eyes ? (
           <Badge glyph="◉◉">four-eyes</Badge>
         ) : (
-          <span className="font-data text-[12px] text-muted">single confirmer</span>
+          <span className="font-data text-[13px] text-muted">single confirmer</span>
         )}
         {tier.repo_hooks_at_apply ? (
           <Badge glyph={<TriangleAlert size={12} strokeWidth={1.5} />}>repo hooks at apply</Badge>
         ) : (
-          <span className="font-data text-[12px] text-muted">platform hooks only at apply</span>
+          <span className="font-data text-[13px] text-muted">platform hooks only at apply</span>
         )}
         <span className="ml-auto flex items-center gap-3">
           {usedBy !== null && (
-            <span className="font-data text-[12px] text-muted">
+            <span className="font-data text-[13px] text-muted">
               {usedBy} environment{usedBy === 1 ? "" : "s"}
             </span>
           )}

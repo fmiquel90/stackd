@@ -20,7 +20,7 @@ export function ConfirmPopover({
     <Popover>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent align="end" aria-label={confirmLabel} className="flex w-72 flex-col gap-2">
-        <p className="text-[12px]">{question}</p>
+        <p className="text-[13px]">{question}</p>
         <div className="flex justify-end gap-2">
           <PopoverClose asChild>
             <Button size="sm" variant="ghost">

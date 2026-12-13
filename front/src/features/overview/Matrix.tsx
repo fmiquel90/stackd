@@ -117,7 +117,7 @@ export function Matrix({
             <th
               role="columnheader"
               scope="col"
-              className="eyebrow sticky left-0 z-10 border-b border-line bg-surface px-3 py-2 font-medium text-muted"
+              className="eyebrow sticky left-0 z-10 border-b border-line bg-surface px-4 py-3 font-medium text-muted"
             >
               Stack
             </th>
@@ -126,10 +126,10 @@ export function Matrix({
                 key={c}
                 role="columnheader"
                 scope="col"
-                className="eyebrow border-b border-line px-3 py-2 font-medium text-muted"
+                className="eyebrow border-b border-line px-4 py-3 font-medium text-muted"
               >
-                <span className="text-primary normal-case">{c}</span>
-                {fourEyesColumns.has(c) && <span className="ml-2 normal-case">four-eyes</span>}
+                <span className="text-[14px] text-primary">{c}</span>
+                {fourEyesColumns.has(c) && <span className="ml-2">four-eyes</span>}
               </th>
             ))}
           </tr>
@@ -140,7 +140,7 @@ export function Matrix({
               <th
                 role="rowheader"
                 scope="row"
-                className="sticky left-0 z-10 bg-surface px-3 py-1 text-left font-data text-[13px] font-normal"
+                className="sticky left-0 z-10 bg-surface px-4 py-2 text-left text-[14px] font-medium"
               >
                 {s.name}
               </th>
@@ -160,7 +160,7 @@ export function Matrix({
                     onClick={() => onSelect({ stack: s.name, env: c })}
                     onDoubleClick={() => entry && navigate(envHref(s.name, c))}
                     // The global :focus-visible ring, drawn inside the cell so the scroll container does not clip it.
-                    className="cursor-pointer px-1 py-1 align-top focus-visible:-outline-offset-2"
+                    className="cursor-pointer px-2 py-2 align-top focus-visible:-outline-offset-2"
                   >
                     {entry ? (
                       <EnvCell
@@ -173,7 +173,7 @@ export function Matrix({
                     ) : (
                       <span
                         className={cn(
-                          "block px-2 py-1.5 font-data text-[12px] text-muted",
+                          "block px-2 py-1.5 font-data text-[13px] text-muted",
                           isSel && "border-l-2 border-ring",
                         )}
                       >

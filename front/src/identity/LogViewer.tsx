@@ -208,7 +208,7 @@ export function LogViewer({
           className="h-7 w-56"
         />
         {query && (
-          <span className="flex items-center gap-1 font-data text-[12px] text-muted" aria-live="polite">
+          <span className="flex items-center gap-1 font-data text-[13px] text-muted" aria-live="polite">
             {hits.length ? `${hit + 1}/${hits.length}` : "0 matches"}
             <button
               type="button"
@@ -268,7 +268,7 @@ export function LogViewer({
 
       <div className="relative min-h-0 flex-1">
         {model.lines.length === 0 ? (
-          <p className="p-3 font-data text-[12px] text-muted">
+          <p className="p-3 font-data text-[13px] text-muted">
             {live ? "Waiting for the first log lines…" : "No logs for this run."}
           </p>
         ) : (
@@ -361,7 +361,7 @@ function SectionHeader({
     >
       <Chevron size={14} strokeWidth={1.5} aria-hidden className="text-muted" />
       <span className="font-semibold">{section.title}</span>
-      <span className="font-data text-[12px] text-muted">
+      <span className="font-data text-[13px] text-muted">
         {section.count} line{section.count > 1 ? "s" : ""}
         {section.durationSeconds !== null ? ` · ${formatDuration(section.durationSeconds)}` : ""}
       </span>
@@ -401,7 +401,7 @@ function Line({
       <div
         className={cn(
           // 24 px rows: the line-number and comment targets meet WCAG 2.5.8 with any pointer.
-          "group flex items-start font-data text-[12px] leading-6",
+          "group flex items-start font-data text-[13px] leading-6",
           targeted && "bg-raised outline outline-1 -outline-offset-1 outline-ring",
           hit && !targeted && "bg-raised",
           line.isError && "border-l-2 border-st-failed",

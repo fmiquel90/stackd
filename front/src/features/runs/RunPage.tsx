@@ -203,8 +203,27 @@ export function RunPage() {
       : failingHookStart
         ? (model.lines[failingHookStart.start]?.id ?? null)
         : null;
-  const openSegment = (s: Segment) =>
+  // v2.1: the rail is the page's navigation (master–detail): a segment shows its own evidence.
+  const openSegment = (s: Segment) => {
+    if (s.key === "plan" || s.key === "decision") return setParam({ tab: "plan", line: null }, false);
+    if (s.key === "check") return setParam({ tab: "checks", line: null }, false);
     setParam({ tab: "logs", line: model.lines.find((l) => l.phase === s.logPhase)?.id ?? null }, false);
+  };
+  const lineParam = params.get("line");
+  const selectedSegment: Segment["key"] | null =
+    tab === "plan"
+      ? segments.some((s) => s.key === "decision" && s.status === "waiting")
+        ? "decision"
+        : "plan"
+      : tab === "checks"
+        ? "check"
+        : tab === "logs"
+          ? (segments.find((s) => s.logPhase && lineParam?.startsWith(`${s.logPhase}.`))?.key ??
+            [...segments]
+              .reverse()
+              .find((s) => s.logPhase && s.status !== "pending" && !s.status.startsWith("not"))?.key ??
+            null)
+          : null;
   const threadsByLine = new Map<string, RunComment[]>();
   for (const c of d.threads) {
     const k = isRoot(c) ? commentLineKey(c) : null;
@@ -217,7 +236,7 @@ export function RunPage() {
   return (
     <div className="-m-4 flex flex-col pb-24 md:pb-0 lg:-m-6">
       {/* ---------- identity ---------- */}
-      <header className="flex flex-col gap-1 px-4 pt-3 pb-2 lg:px-6">
+      <header className="flex flex-col gap-1.5 px-4 pt-5 pb-4 lg:px-6">
         <h1 className="flex flex-wrap items-baseline gap-x-2 text-title font-semibold">
           {envPath ? (
             <Link to={envPath} className="hover:underline">
@@ -226,7 +245,7 @@ export function RunPage() {
           ) : (
             "…"
           )}
-          <span className="font-data text-[13px] font-normal text-muted">run {shortId(run.id)}</span>
+          <span className="font-data text-[14px] font-normal text-muted">run {shortId(run.id)}</span>
           {run.type !== "tracked" && (
             <Badge
               tone={run.type === "destroy" ? "failed" : "neutral"}
@@ -237,7 +256,7 @@ export function RunPage() {
           )}
         </h1>
         {/* < 768 px: one condensed line (sha · age · trigger · message), DESIGN §5.2. */}
-        <p className="flex items-center gap-x-2 gap-y-0.5 overflow-hidden text-[12px] whitespace-nowrap text-muted md:flex-wrap md:whitespace-normal">
+        <p className="flex items-center gap-x-2 gap-y-0.5 overflow-hidden text-[13px] whitespace-nowrap text-muted md:flex-wrap md:whitespace-normal">
           <Sha value={run.commit_sha} copy />
           {run.commit_message && (
             <span className="min-w-0 truncate text-primary max-md:order-last">“{run.commit_message}”</span>
@@ -338,16 +357,28 @@ export function RunPage() {
           </Banner>
         )}
         {outcome === "failed" && (
+          // v2.1: the bar above already says "Failed at <segment>, nothing applied"; the banner carries
+          // only what it adds — which check or error, and the way to it.
           <Banner
             tone="failed"
-            title={`Failed at ${
-              SEGMENT_NAME[
-                failedSegment(
-                  run,
-                  segments.map((s) => s.key),
-                )
-              ]
-            } — nothing was applied.`}
+            title={
+              failing ? (
+                <>
+                  <span className="font-data">{failing.name}</span> failed
+                  {failing.stage ? ` at ${failing.stage}` : ""}
+                </>
+              ) : (
+                (run.error ??
+                `Failed at ${
+                  SEGMENT_NAME[
+                    failedSegment(
+                      run,
+                      segments.map((s) => s.key),
+                    )
+                  ]
+                }`)
+              )
+            }
             action={
               firstErrorId && (
                 <Button size="sm" onClick={() => setParam({ tab: "logs", line: firstErrorId }, false)}>
@@ -356,15 +387,7 @@ export function RunPage() {
               )
             }
           >
-            {failing ? (
-              <>
-                Check <span className="font-data">{failing.name}</span> failed
-                {failing.stage ? ` at ${failing.stage}` : ""}
-                {failing.detail ? `: ${failing.detail}` : "."}
-              </>
-            ) : (
-              run.error
-            )}
+            {failing?.detail}
           </Banner>
         )}
         {stale && (
@@ -423,47 +446,52 @@ export function RunPage() {
       </div>
 
       {/* ---------- evidence ---------- */}
-      <div className="flex gap-6 px-4 pt-3 pb-6 lg:px-6">
-        <aside className="hidden w-44 shrink-0 lg:block">
+      <div className="flex gap-8 px-4 pt-5 pb-6 lg:px-6">
+        <aside className="hidden w-56 shrink-0 lg:block">
           <div className="sticky top-40">
             <ErrorBoundary what="The phase rail" resetKey={runId}>
-              <PhaseRail segments={segments} onSelect={openSegment} />
+              <PhaseRail segments={segments} onSelect={openSegment} selected={selectedSegment} />
             </ErrorBoundary>
           </div>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div className="lg:hidden">
             <ErrorBoundary what="The phase rail" resetKey={runId}>
-              <PhaseRail variant="horizontal" segments={segments} onSelect={openSegment} />
+              <PhaseRail
+                variant="horizontal"
+                segments={segments}
+                onSelect={openSegment}
+                selected={selectedSegment}
+              />
             </ErrorBoundary>
           </div>
           <Tabs value={tab} onValueChange={(v) => setParam({ tab: v, line: null }, false)}>
             <TabsList>
               <TabsTrigger value="plan">
                 Plan{" "}
-                <span className="font-data text-[12px] text-muted">
+                <span className="font-data text-[13px] text-muted">
                   {counts ? formatCounts(counts) : "—"}
                 </span>
               </TabsTrigger>
               <TabsTrigger value="checks">
-                Checks <span className="font-data text-[12px] text-muted">{checkCounts(checks)}</span>
+                Checks <span className="font-data text-[13px] text-muted">{checkCounts(checks)}</span>
               </TabsTrigger>
               <TabsTrigger value="logs">
                 Logs
                 {model.errorCount > 0 && (
-                  <span className="font-data text-[12px] text-st-failed">✕ {model.errorCount}</span>
+                  <span className="font-data text-[13px] text-st-failed">✕ {model.errorCount}</span>
                 )}
               </TabsTrigger>
               <TabsTrigger value="inputs">
                 Inputs{" "}
                 {mocked.length > 0 && (
-                  <span className="font-data text-[12px] text-mocked">◆ {mocked.length}</span>
+                  <span className="font-data text-[13px] text-mocked">◆ {mocked.length}</span>
                 )}
               </TabsTrigger>
               <TabsTrigger value="discussion">
                 Discussion{" "}
                 {openThreads > 0 && (
-                  <span className="font-data text-[12px] text-muted">{openThreads} open</span>
+                  <span className="font-data text-[13px] text-muted">{openThreads} open</span>
                 )}
               </TabsTrigger>
             </TabsList>
@@ -633,7 +661,7 @@ export function RunPage() {
                         )
                         .map((x) => (
                           <tr key={x.name}>
-                            <Td className="font-data text-[12px]">{x.name}</Td>
+                            <Td className="font-data text-[13px]">{x.name}</Td>
                             <Td>
                               <ProvenanceBadge provenance={x.p} />
                             </Td>
@@ -641,7 +669,7 @@ export function RunPage() {
                         ))}
                     </tbody>
                   </Table>
-                  <p className="mt-2 text-[12px] text-muted">
+                  <p className="mt-2 text-[13px] text-muted">
                     Where each input came from when this run resolved it. Values are not kept on the run;
                     sensitive values are never shown anywhere.
                   </p>

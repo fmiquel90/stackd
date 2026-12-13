@@ -65,7 +65,7 @@ function GrantCard({
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-data font-semibold">{grant.email}</span>
         {badges}
-        {changed && <span className="font-data text-[12px] text-muted">· unsaved</span>}
+        {changed && <span className="font-data text-[13px] text-muted">· unsaved</span>}
         {actions && <span className="ml-auto">{actions}</span>}
       </div>
       <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
@@ -80,7 +80,7 @@ function GrantCard({
           </NativeSelect>
         </label>
         {kind === "service" ? (
-          <p className="flex h-8 items-center text-[12px] text-muted">
+          <p className="flex h-8 items-center text-[13px] text-muted">
             Never confirms an apply or destroys, whatever its role: no tier to grant.
           </p>
         ) : (
@@ -89,7 +89,7 @@ function GrantCard({
               <legend className="eyebrow mb-1 text-muted">Allowed tiers</legend>
               <div className="flex h-8 flex-wrap items-center gap-3">
                 {tierNames.map((t) => (
-                  <label key={t} className="flex items-center gap-1.5 font-data text-[12px]">
+                  <label key={t} className="flex items-center gap-1.5 font-data text-[13px]">
                     <Checkbox
                       checked={allowed.includes(t)}
                       onChange={(e) =>
@@ -174,7 +174,7 @@ function useStaged<T extends Grant & { id: string }>(
         <span className="eyebrow text-muted">
           {lines.length} change{lines.length > 1 ? "s" : ""} to save
         </span>
-        <ul className="font-data text-[12px]">
+        <ul className="font-data text-[13px]">
           {lines.map((l) => (
             <li key={l}>{l}</li>
           ))}

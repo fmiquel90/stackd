@@ -112,7 +112,7 @@ function Deployment() {
         {rows.map(([k, v]) => (
           <div key={k} className="contents">
             <dt className="eyebrow self-center text-muted">{k}</dt>
-            <dd className="font-data text-[12px]">{v ?? "—"}</dd>
+            <dd className="font-data text-[13px]">{v ?? "—"}</dd>
           </div>
         ))}
       </dl>
@@ -158,7 +158,7 @@ function SettingsNav({
             </NativeSelect>
           )}
           {g.spacePicker && spaces.length === 1 && space && (
-            <span className="px-2.5 font-data text-[12px] text-muted">{space.name}</span>
+            <span className="px-2.5 font-data text-[13px] text-muted">{space.name}</span>
           )}
           <ul className="flex flex-col gap-0.5">
             {g.items.map((it) => (
@@ -235,7 +235,7 @@ export function SettingsPage() {
           {active === "configuration" && space && <SpaceConfiguration key={space.id} space={space} />}
           {active === "deployment" && <Deployment />}
           {!isAdmin && active === "preferences" && (
-            <p className="mt-6 max-w-[720px] text-[12px] text-muted">
+            <p className="mt-6 max-w-[720px] text-[13px] text-muted">
               Tiers, users and service accounts are managed by instance administrators.
             </p>
           )}

@@ -70,8 +70,8 @@ export function NotificationsPanel({ scope, id }: { scope: HookScope; id: string
 
   return (
     <Card>
-      <div className="mb-1 text-[13px] font-medium">Notifications</div>
-      <div className="mb-2 text-[12px] text-muted">
+      <div className="mb-1 text-[14px] font-medium">Notifications</div>
+      <div className="mb-2 text-[13px] text-muted">
         Outbound webhooks fired on run events — close the approval loop without watching the UI.
       </div>
       <div className="flex flex-col gap-2">
@@ -79,16 +79,16 @@ export function NotificationsPanel({ scope, id }: { scope: HookScope; id: string
           <ItemTile key={t.id} dimmed={!t.enabled}>
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <span aria-hidden className="font-data text-[12px] text-muted">
+                <span aria-hidden className="font-data text-[13px] text-muted">
                   {t.enabled ? "●" : "○"}
                 </span>
-                <span className="font-data text-[13px] font-medium">{t.name}</span>
+                <span className="font-data text-[14px] font-medium">{t.name}</span>
                 <Badge icon={t.kind === "slack" ? MessageSquare : Webhook}>{t.kind}</Badge>
-                <span className="font-data text-[11px] text-muted">{t.enabled ? "enabled" : "disabled"}</span>
+                <span className="font-data text-[12px] text-muted">{t.enabled ? "enabled" : "disabled"}</span>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                {tested[t.id] === "ok" && <span className="text-[12px] text-st-finished">sent ✓</span>}
-                {tested[t.id] === "fail" && <span className="text-[12px] text-st-failed">failed</span>}
+                {tested[t.id] === "ok" && <span className="text-[13px] text-st-finished">sent ✓</span>}
+                {tested[t.id] === "fail" && <span className="text-[13px] text-st-failed">failed</span>}
                 <Button onClick={() => sendTest.mutate(t.id)} disabled={sendTest.isPending}>
                   Send a test
                 </Button>
@@ -99,20 +99,20 @@ export function NotificationsPanel({ scope, id }: { scope: HookScope; id: string
               </div>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <span className="font-data text-[11px] text-muted">fires on</span>
+              <span className="font-data text-[12px] text-muted">fires on</span>
               {t.on_states.map((s) => (
                 <Badge key={s} color={STATE_COLOR[s]}>
                   {s}
                 </Badge>
               ))}
             </div>
-            <div className="font-data mt-1 truncate text-[11px] text-muted" title={t.url}>
+            <div className="font-data mt-1 truncate text-[12px] text-muted" title={t.url}>
               {t.url}
             </div>
           </ItemTile>
         ))}
         {data && data.length === 0 && (
-          <span className="font-data text-[12px] text-muted">No notification targets.</span>
+          <span className="font-data text-[13px] text-muted">No notification targets.</span>
         )}
       </div>
       <form

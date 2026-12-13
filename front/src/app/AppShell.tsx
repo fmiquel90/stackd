@@ -124,7 +124,7 @@ function NeedsYouCount({ user }: { user: User }) {
   const { needsYou } = useSpaceEnvs(current?.id, user);
   if (!needsYou.length) return null;
   return (
-    <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-badge bg-st-decision px-1 font-data text-[11px] text-onfill">
+    <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-badge bg-st-decision px-1 font-data text-[12px] text-onfill">
       {needsYou.length}
       <span className="sr-only"> decision{needsYou.length > 1 ? "s" : ""} need you</span>
     </span>
@@ -138,7 +138,7 @@ function StuckCount() {
   const n = rows.filter((r) => r.group === "waiting" && (waitedSeconds(r, now) ?? 0) >= STUCK_AFTER_S).length;
   if (!n) return null;
   return (
-    <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-badge border border-control px-1 font-data text-[11px] text-primary">
+    <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-badge border border-control px-1 font-data text-[12px] text-primary">
       {n}
       <span className="sr-only"> run{n > 1 ? "s" : ""} waiting over 2 minutes</span>
     </span>
@@ -154,7 +154,7 @@ function WorkersCount() {
   if (!data && !isError) return null;
   const none = isError || (data && data.workers.online === 0);
   return (
-    <span className={cn("ml-auto font-data text-[12px]", none ? "text-st-failed" : "text-muted")}>
+    <span className={cn("ml-auto font-data text-[13px]", none ? "text-st-failed" : "text-muted")}>
       {isError ? "API down" : `${data!.workers.online}/${data!.workers.total}`}
       <span className="sr-only"> workers online</span>
     </span>
@@ -172,7 +172,7 @@ function SpaceSwitcher() {
           className="flex h-9 w-full items-center gap-2 rounded-base border border-control px-2.5 text-left text-ui hover:bg-raised"
         >
           <span className="eyebrow text-muted">space</span>
-          <span className="truncate font-data">{current?.name ?? "…"}</span>
+          <span className="truncate font-medium">{current?.name ?? "…"}</span>
           <ChevronsUpDown size={14} aria-hidden className="ml-auto text-muted" />
         </button>
       </MenuTrigger>
@@ -184,8 +184,8 @@ function SpaceSwitcher() {
             onSelect={() => setCurrentId(s.id)}
             aria-current={s.id === current?.id ? "true" : undefined}
           >
-            <span className="font-data">{s.name}</span>
-            {s.id === current?.id && <span className="ml-auto text-[12px] text-muted">current</span>}
+            <span>{s.name}</span>
+            {s.id === current?.id && <span className="ml-auto text-[13px] text-muted">current</span>}
           </MenuItem>
         ))}
       </MenuContent>
@@ -204,8 +204,8 @@ function UserMenu({ user, onHelp }: { user: User; onHelp: () => void }) {
           type="button"
           className="flex w-full flex-col items-start rounded-base px-2.5 py-1.5 text-left hover:bg-raised"
         >
-          <span className="truncate font-data text-[12px]">{user.email}</span>
-          <span className="font-data text-[11px] text-muted">
+          <span className="truncate text-[13px]">{user.email}</span>
+          <span className="text-[12px] text-muted">
             {user.role} · {user.allowed_tiers.join(" ") || "no tiers"}
           </span>
         </button>
@@ -275,7 +275,7 @@ function BottomBar({ onMenu }: { onMenu: () => void }) {
           to={n.to(spacePath)}
           aria-current={n.match(pathname) ? "page" : undefined}
           className={cn(
-            "flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px]",
+            "flex flex-1 flex-col items-center justify-center gap-0.5 text-[12px]",
             n.match(pathname) ? "text-primary" : "text-muted",
           )}
         >
@@ -286,7 +286,7 @@ function BottomBar({ onMenu }: { onMenu: () => void }) {
       <button
         type="button"
         onClick={onMenu}
-        className="flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] text-muted"
+        className="flex flex-1 flex-col items-center justify-center gap-0.5 text-[12px] text-muted"
       >
         <MenuIcon size={18} strokeWidth={1.5} aria-hidden />
         Menu
@@ -376,7 +376,7 @@ function Breadcrumb() {
     <nav aria-label="Breadcrumb" className="min-w-0">
       {/* < 768 px only the last two crumbs: the page header repeats the rest, and four truncated
           crumbs ("de… / demo-net… / pr…") say nothing. */}
-      <ol className="flex min-w-0 items-center gap-1.5 font-data text-[12px] [&>li:first-child>span:first-child]:hidden max-md:[&>li:nth-last-child(2)>span:first-child]:hidden max-md:[&>li:not(:nth-last-child(-n+2))]:hidden">
+      <ol className="flex min-w-0 items-center gap-1.5 text-[14px] [&>li:first-child>span:first-child]:hidden max-md:[&>li:nth-last-child(2)>span:first-child]:hidden max-md:[&>li:not(:nth-last-child(-n+2))]:hidden">
         {crumbs}
       </ol>
     </nav>
@@ -389,7 +389,7 @@ function ConnectionIndicator() {
   const live = status === "live";
   return (
     <span
-      className="hidden items-center gap-1.5 font-data text-[12px] text-muted sm:flex"
+      className="hidden items-center gap-1.5 font-data text-[13px] text-muted sm:flex"
       title="Real-time updates"
     >
       <span aria-hidden>{live ? "●" : "◌"}</span>
@@ -402,7 +402,7 @@ function ReconnectBar() {
   const status = useConnectionStatus();
   if (status !== "reconnecting") return null;
   return (
-    <div role="status" className="border-b border-line bg-raised px-4 py-1 font-data text-[12px] text-muted">
+    <div role="status" className="border-b border-line bg-raised px-4 py-1 font-data text-[13px] text-muted">
       ◌ Reconnecting… the page keeps polling meanwhile; real-time updates resume on reconnect.
     </div>
   );
@@ -463,7 +463,7 @@ function KeyboardHelp({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
           {SHORTCUTS.map(([k, v]) => (
             <div key={k} className="contents">
-              <dt className="font-data text-[12px]">{k}</dt>
+              <dt className="font-data text-[13px]">{k}</dt>
               <dd className="text-muted">{v}</dd>
             </div>
           ))}
@@ -529,7 +529,7 @@ function NotFound({ what = "This page does not exist." }: { what?: string }) {
 }
 
 function PageLoading() {
-  return <p className="font-data text-[12px] text-muted">Loading…</p>;
+  return <p className="font-data text-[13px] text-muted">Loading…</p>;
 }
 
 function AppRoutes() {

@@ -18,7 +18,7 @@ export function ProblemBanner({ error, title }: { error: unknown; title?: string
     <Banner tone="failed" role="alert" title={heading}>
       <span>{api ? (api.detail ?? api.title) : String((error as Error)?.message ?? error)}</span>
       {api?.errors && api.errors.length > 0 && (
-        <ul className="mt-1 flex flex-col gap-0.5 font-data text-[12px]">
+        <ul className="mt-1 flex flex-col gap-0.5 font-data text-[13px]">
           {api.errors.map((e, i) => (
             <li key={i}>
               <span className="text-muted">{formatLoc(e.loc)}</span> — {e.msg}

@@ -43,12 +43,12 @@ function Reach({ set, attachments }: { set: VariableSet; attachments: number | n
       {set.auto_attach && <Badge>auto-attach · whole space</Badge>}
       {rule && <Badge className="normal-case tracking-normal">rule: {rule}</Badge>}
       {attachments !== null && (
-        <span className="font-data text-[12px] text-muted">
+        <span className="font-data text-[13px] text-muted">
           {attachments} attachment{attachments === 1 ? "" : "s"}
         </span>
       )}
       {!set.auto_attach && !rule && attachments === 0 && (
-        <span className="font-data text-[12px] text-muted">· reaches no environment yet</span>
+        <span className="font-data text-[13px] text-muted">· reaches no environment yet</span>
       )}
     </span>
   );
@@ -109,7 +109,7 @@ function NewSetDialog() {
               onChange={(e) => setDescription(e.target.value)}
             />
           </Field>
-          <p className="text-[12px] text-muted">
+          <p className="text-[13px] text-muted">
             Add variables, then attach the set to stacks, environments or tiers — or turn on auto-attach.
           </p>
           {create.isError && (
@@ -146,7 +146,7 @@ export function VariableSetsPage() {
         <h1 className="text-title font-semibold">Variable sets</h1>
         <NewSetDialog />
       </div>
-      <p className="max-w-[720px] text-[12px] text-muted">
+      <p className="max-w-[720px] text-[13px] text-muted">
         Shared variables for {current?.name ?? "this space"}. A set reaches an environment through an
         attachment (stack, environment or tier), a label rule, or auto-attach; the environment&apos;s own
         values still win.
@@ -173,7 +173,7 @@ export function VariableSetsPage() {
               >
                 {s.name}
               </Link>
-              {s.description && <span className="text-[12px] text-muted">{s.description}</span>}
+              {s.description && <span className="text-[13px] text-muted">{s.description}</span>}
               <span className="ml-auto">
                 <Reach set={s} attachments={counts[i]?.data?.length ?? null} />
               </span>
@@ -394,7 +394,7 @@ function SetSettings({
         </label>
         <div className="flex flex-col gap-1">
           <span className="eyebrow text-muted">Label rule</span>
-          <p className="text-[12px] text-muted">
+          <p className="text-[13px] text-muted">
             Attach automatically to any stack or environment whose labels match all of these.
           </p>
           <LabelsEditor
@@ -410,7 +410,7 @@ function SetSettings({
           </Banner>
         )}
         {save.isSuccess && !save.isPending && (
-          <p role="status" className="text-[12px] text-muted">
+          <p role="status" className="text-[13px] text-muted">
             Saved.
           </p>
         )}
@@ -427,7 +427,7 @@ function SetSettings({
         <h2 id="set-danger" className="text-section font-semibold">
           Danger zone
         </h2>
-        <p className="text-[12px] text-muted">
+        <p className="text-[13px] text-muted">
           The API refuses while the set is attached anywhere: detach it first.
         </p>
         <div>

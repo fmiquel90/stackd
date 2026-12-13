@@ -47,7 +47,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-badge border px-1.5 py-0.5 font-data text-[11px]",
+        "inline-flex items-center gap-1 rounded-badge border px-1.5 py-0.5 font-data text-[12px]",
         tone,
       )}
     >
@@ -84,7 +84,7 @@ export function DeleteButton({
         </UiButton>
       </PopoverTrigger>
       <PopoverContent align="end" aria-label={label} className="flex w-72 flex-col gap-2">
-        <p className="text-[12px]">{label}? This cannot be undone.</p>
+        <p className="text-[13px]">{label}? This cannot be undone.</p>
         <div className="flex justify-end gap-2">
           <PopoverClose asChild>
             <UiButton size="sm" variant="ghost">
@@ -119,7 +119,7 @@ export function Checkbox({
   return (
     <label
       className={cn(
-        "inline-flex items-center gap-2 font-data text-[13px] select-none",
+        "inline-flex items-center gap-2 font-data text-[14px] select-none",
         disabled ? "cursor-not-allowed text-muted" : "cursor-pointer",
         className,
       )}
@@ -166,7 +166,7 @@ export function LabelsEditor({
     <div className="flex flex-col gap-2">
       {entries.map(([ek, ev]) => (
         <div key={ek} className="flex items-center gap-2">
-          <span className="min-w-[120px] font-data text-[12px]">{ek}</span>
+          <span className="min-w-[120px] font-data text-[13px]">{ek}</span>
           <TextInput
             aria-label={`Value of ${ek}`}
             value={ev}

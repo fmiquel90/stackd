@@ -40,7 +40,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, { error: Error 
           </Button>
         }
       >
-        <span className="font-data text-[12px]">{error.message || error.name}</span>
+        <span className="font-data text-[13px]">{error.message || error.name}</span>
       </Banner>
     );
   }

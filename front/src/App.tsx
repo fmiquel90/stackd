@@ -6,7 +6,7 @@ import { useCompleteOnboarding, useSession } from "@/auth/session";
 function Splash() {
   return (
     <div className="flex min-h-full items-center justify-center bg-base" role="status">
-      <span className="font-data text-[12px] text-muted">Loading…</span>
+      <span className="font-data text-[13px] text-muted">Loading…</span>
     </div>
   );
 }
