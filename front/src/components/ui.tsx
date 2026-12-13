@@ -14,7 +14,7 @@ export function ItemTile({ dimmed, children }: { dimmed?: boolean; children: Rea
   return (
     <div
       className={cn(
-        "rounded-base border bg-base p-3",
+        "rounded-base border bg-base px-4 py-3",
         dimmed ? "border-dashed border-line text-muted" : "border-line",
       )}
     >
@@ -43,11 +43,11 @@ export function Badge({
           ? "text-mocked border-mocked"
           : color?.includes("running")
             ? "text-st-running border-st-running"
-            : "text-muted border-control";
+            : "text-muted border-transparent bg-raised";
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-badge border px-1.5 py-0.5 font-data text-[12px]",
+        "inline-flex h-6 items-center gap-1 rounded-badge border px-2 text-[13px] leading-none whitespace-nowrap",
         tone,
       )}
     >
@@ -102,7 +102,7 @@ export function DeleteButton({
   );
 }
 
-/** Checkbox: a real input (a11y) with a token-styled box; mono label. */
+/** Checkbox: a real input (a11y) with a token-styled box; sans label (v2.1). */
 export function Checkbox({
   checked,
   onChange,
@@ -119,7 +119,7 @@ export function Checkbox({
   return (
     <label
       className={cn(
-        "inline-flex items-center gap-2 font-data text-[14px] select-none",
+        "inline-flex items-center gap-2 text-[14px] select-none",
         disabled ? "cursor-not-allowed text-muted" : "cursor-pointer",
         className,
       )}
@@ -237,11 +237,11 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
 }
 
 export function Card({ children }: { children: ReactNode }) {
-  return <div className="rounded-base border border-line bg-surface p-4">{children}</div>;
+  return <div className="rounded-base border border-line bg-surface p-5">{children}</div>;
 }
 
 export function PageTitle({ children }: { children: ReactNode }) {
-  return <h1 className="mb-4 text-title font-semibold">{children}</h1>;
+  return <h1 className="mb-5 text-title font-semibold">{children}</h1>;
 }
 
 /** Horizontal tab bar (underline = active; aria-selected carries it too). */

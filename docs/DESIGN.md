@@ -2,6 +2,32 @@
 
 > Companion to PLAN.md and SPECS.md. This document locks in the design decisions for the interface: visual direction, tokens, navigation, patterns for the key screens. Goal: that every screen built (by a human or by Claude Code) is consistent without re-litigating the choices.
 
+## What changed in v2.1 (visual pass, 2026-12)
+
+v2.1 is a readability pass inspired by Scalr's interface: same information, same tokens, same
+behaviour, less visual noise. It **supersedes** the rules below where they conflict (the tables of
+§3.3 and §3.4 are updated in place; older sections that still say "uppercase mono" describe v2).
+Before/after screenshots: `docs/redesign/screenshots/v2.1/`.
+
+| Area | v2 | v2.1 |
+|---|---|---|
+| Base size | UI 13 px, data 12 px, eyebrow 11 px | UI **14 px**, data 13 px, eyebrow 12 px, section 15 px, title 20 px |
+| Labels (eyebrow) | mono, uppercase, tracked | **sans, sentence case**, `text-secondary` |
+| Mono | everything from the system | **machine identifiers only**: run ids, SHAs, resource addresses, paths/URLs, variable/output keys, `key=value` labels, logs/code, diff counts. Names (stack, env, pool, tier, space), emails, statuses, relative times are **sans** (`tabular-nums` where figures align) |
+| State badges | outlined box, uppercase label | **glyph + sentence-case word, no box**; only the personal *needs you* is a filled pill — the one thing that stands out |
+| Properties | loose words / bordered chips | neutral grey **`Pill`** (tier, protected, four-eyes, launch mode…) |
+| Links in tables | underlined | `cell-link`: medium weight, underline on hover/focus only |
+| Tables | bordered box, filled header band | flat: a quiet header row over one rule, 10 × 12 px cells |
+| Structure | bordered panels | whitespace + headings: `PageHeader` (title, muted meta line, actions), `Section` (heading, ≤ 72 ch description, content); cards only for repeated editable items |
+| Run page | tinted decision bar, many lines, kbd hints | one headline + one muted context line, the rest under *Details*; ghost Cancel/Discard, one primary; rail as selectable cards that drive the right pane |
+| Overview | tinted attention rows, mini rails in cells | amber left edge only (no fill); badge-only cells |
+| Radius | 4 px, 2 px badges, no pills | 6 px; badges and `Pill` fully rounded |
+| Controls | 32 px, mono values | 36 px (44 px < 768 px), sans values |
+
+Unchanged: the state language and its colours (§3.2), amber = a human decision, magenta = mocked,
+the environment summary rule (§2.3), typed-name friction, destroys never hidden, no browser storage,
+tokens only, no shadows.
+
 ## What changed in v2 (front-end redesign, 2026-10)
 
 v2 follows the stage-1 audit (`docs/redesign/AUDIT.md`, direction A "Blueprint, finished", validated).
@@ -29,7 +55,7 @@ subject. Changes versus v1:
 | 8 | Folder structure, primitives, identity component contracts, lint/format tooling, story requirements. | C8. |
 | 8 | UI text never cites the decision documents (no `§x.y`, `SPECS.md`, `AUDIT A5`): they are for the team. Enforced by lint. | A few helper texts pointed users to SPECS sections. |
 
-What did **not** change: dark-first, density, flat and ruled, "data is mono", the phase rail as
+What did **not** change in v2 (v2.1 later relaxed density and "data is mono", see above): dark-first, density, flat and ruled, "data is mono", the phase rail as
 signature, amber = needs a human, magenta = mocked modifier, typed-name friction, destroys never
 hidden, no browser storage, tokens only, WS invalidates queries (logs streamed).
 
@@ -223,7 +249,7 @@ the `⏸` glyph and the "needs you" label as well.
 
 ### 3.2 State language (identical semantics in both themes)
 
-**Run states** — badge = glyph + uppercase mono label + colour:
+**Run states** — badge = glyph + label + colour (v2.1: sentence-case sans label, no box except the *needs you* pill):
 
 | State(s) | Badge label | Glyph | Token |
 |---|---|---|---|
@@ -275,16 +301,17 @@ button unrelated to a success, never amber for telemetry or log severity.
 
 | Role | Font | Size / line-height | Usage |
 |---|---|---|---|
-| Display | IBM Plex Sans SemiBold, tracking −1 % | 20 / 28 | login, empty states only |
-| Page title | IBM Plex Sans SemiBold | 16 / 24 | one per page |
-| Section | IBM Plex Sans SemiBold | 14 / 20 | panel and tab-section headings |
-| UI body | IBM Plex Sans Regular | 13 / 20 | navigation, forms, prose |
-| Data | JetBrains Mono Regular, `tabular-nums` | 12 / 18 | IDs, SHAs, addresses, values, durations, tables, logs (logs 12 / 18) |
-| Eyebrow | JetBrains Mono Medium, uppercase, tracking +4 % | 11 / 16 | column headers, badge labels, field labels |
+| Display | IBM Plex Sans SemiBold, tracking −1 % | 24 / 32 | login, empty states only |
+| Page title | IBM Plex Sans SemiBold | 20 / 28 | one per page (`PageHeader`) |
+| Section | IBM Plex Sans SemiBold | 15 / 22 | panel and tab-section headings (`Section`) |
+| UI body | IBM Plex Sans Regular | 14 / 22 | navigation, forms, prose, names, emails, statuses |
+| Data | JetBrains Mono Regular, `tabular-nums` | 13 / 20 | IDs, SHAs, addresses, keys, diff counts, logs |
+| Eyebrow | IBM Plex Sans Medium, sentence case, `text-secondary` | 12 / 16 | column headers, field labels, group titles |
 | Big number | JetBrains Mono Medium, `tabular-nums` | 20 / 28 | plan summary on the run page and the confirm popover |
 
-**"Data is mono" rule**: everything that comes from the system — a `commit abc1234`, a `vpc-0f3a…`, a
-`+3 ~1 −0`, a duration — is in mono; everything the interface says is in Sans. Weights: 400, 500
+**Mono for identifiers (v2.1)**: a `commit abc1234`, a `vpc-0f3a…`, a `+3 ~1 −0`, a variable key, a
+log line are mono; names people chose (stacks, environments, pools, tiers), emails, statuses and
+relative times are Sans, with `tabular-nums` where figures must align. Weights: 400, 500
 (mono labels), 600. Fonts are **self-hosted** (`@fontsource`), Latin subset, only weights Sans 400/600 and
 Mono 400/500 imported (`main.tsx`), `font-display: swap`. Preloading and fallback metric overrides
 (against layout shift) are **[not built yet]**.
@@ -296,9 +323,9 @@ first seven characters (git's convention).
 
 ### 3.4 Spacing, radius, elevation
 
-- 4 px grid. Dense table cell padding 6 × 10 px (row height 32 px); comfortable rows (attention zone, run history) 8 × 12 px (36 px); forms 12 px gaps.
+- 4 px grid. Table cell padding 10 × 12 px (row height ~42 px); attention rows 48 px min; forms: 16 px between fields, 32 px between groups, one column ≤ 768 px.
 - Page gutters: 24 px ≥ 1024 px, 16 px below.
-- Radius: 4 px everywhere, 2 px on badges. No pills.
+- Radius: 6 px everywhere; badges, the *needs you* pill and `Pill` fully rounded.
 - Elevation: no shadows. Overlays (popover, dropdown, dialog, sheet) are `bg-raised` with a 1 px `border-control` border; modal dialogs add the `overlay` scrim.
 - Iconography: Lucide, 16 px, stroke 1.5, always accompanied by a visible label when the action is destructive or state-changing. Pure icon buttons are allowed only for non-destructive tools (copy, refresh, collapse) and always have an `aria-label` and a tooltip.
 
@@ -802,7 +829,7 @@ approval)" — never a plain "confirmed by alice": she approved the rollout, not
 - **Tokens**: `styles/tokens.css` defines the variables of §3 for `[data-theme="dark"]` and `[data-theme="light"]`; `index.css` maps them into Tailwind under distinct utility names, since `@theme` re-emits its variables and a same-name alias would be a cycle (`bg-base`/`surface`/`raised`/`sunken`, `border-line`, `border-control`, `bg-scrim`, `text-primary`, `text-muted` = text-secondary, `ring`, `logo`, `text-onfill`, `text-st-<state>`, `text-mocked`, `bg-tint-<state>`, `text-df-<action>`…), plus the type scale (`text-eyebrow` … `text-display`) and radii (`rounded-base`, `rounded-badge`). **Components use Tailwind utilities only**: no `style={{…}}` except for computed geometry (virtualized heights, graph positions). Enforced by a lint rule (`no-restricted-syntax` on colour properties inside `style` attributes, plus `no-restricted-globals` / `no-restricted-properties` on `localStorage` / `sessionStorage`) and by `pnpm check:invariants` in CI (`front/scripts/check-invariants.mjs`: no browser storage, no hex / `rgb()` / `hsl()` literal outside `tokens.css`, no `text-base` — a colour here, not a size).
 - **Theme**: follows `prefers-color-scheme`; the user menu toggle, Settings → Preferences or ⌘K overrides it **in memory** (lost on reload) — persistence needs a profile field (AUDIT A8). `<html data-theme>` is set before first paint by an inline script that reads only `matchMedia`.
 - **Folder structure**:
-  - `src/ui/` — re-skinned primitives: Button (`primary`, `secondary`, `ghost`, `decision`, `danger`; sizes `sm`, `md`, `touch`), Input, NativeSelect, Checkbox, Field, Tabs, Table (`Th`, `Td`), Badge, Banner (`info`, `decision`, `failed`, `mock`), Kbd, Skeleton, EmptyState, CopyButton, RelativeTime, Sha (`primitives.tsx`); Dialog, Sheet, Popover, Menu (DropdownMenu), Tooltip (`overlays.tsx`); ConfirmPopover, TypeNameDialog; OneTimeSecret (a credential the API returns once: read-only field, copy, "you won't see it again"), ProblemBanner (an API refusal: detail, and a 422's fields at fault), ErrorBoundary / RouteErrorBoundary (§7 render failures); `cn`, `useMediaQuery`. No IconButton or Switch primitive (icon-only tools are `Button`s with an `aria-label`); ⌘K uses `cmdk` directly in `app/CommandPalette.tsx`.
+  - `src/ui/` — re-skinned primitives: Button (`primary`, `secondary`, `ghost`, `decision`, `danger`; sizes `sm`, `md`, `touch`), Input, NativeSelect, Checkbox, Field, Tabs, Table (`Th`, `Td`), Badge, Banner (`info`, `decision`, `failed`, `mock`), Kbd, Skeleton, EmptyState, CopyButton, RelativeTime, Sha, and since v2.1 the page structure `PageHeader`, `Section` and the neutral `Pill` (`primitives.tsx`); Dialog, Sheet, Popover, Menu (DropdownMenu), Tooltip (`overlays.tsx`); ConfirmPopover, TypeNameDialog; OneTimeSecret (a credential the API returns once: read-only field, copy, "you won't see it again"), ProblemBanner (an API refusal: detail, and a 422's fields at fault), ErrorBoundary / RouteErrorBoundary (§7 render failures); `cn`, `useMediaQuery`. No IconButton or Switch primitive (icon-only tools are `Button`s with an `aria-label`); ⌘K uses `cmdk` directly in `app/CommandPalette.tsx`.
   - `src/identity/` — the identity components, each with a Ladle story (below), plus `TypeToConfirm` and the shared story fixtures.
   - `src/app/` — the shell: routes and nav (`AppShell`, `nav.ts`), space context, ⌘K, keyboard map, theme, live-region announcer, notification bell, login, walkthrough, brand.
   - `src/features/<domain>/` — `overview`, `runs`, `environments`, `stacks`, `graph`, `queue`, `workers`, `audit`, `variableSets`, `settings`, `rollouts` (rollouts and the clone dialog), `data` (`useSpaceEnvs`, the space-wide env summaries shared by the overview, the graph, the run page and the nav badge): page components, their queries and local components. A page file stays under ~250 lines; data hooks live next to it (`useRunPage`, `useSpaceEnvs`).
@@ -838,4 +865,4 @@ approval)" — never a plain "confirmed by alice": she approved the rollout, not
 - Revealing a sensitive value, anywhere, in any form.
 - Toasts for background events; unsolicited animations beyond the rail's pulse; moving the user's focus on a real-time event.
 - Inline colour styles, hard-coded colours, browser storage.
-- Any system text (ID, SHA, value, duration, timestamp) in the UI font: data is mono, always.
+- A machine identifier (ID, SHA, address, key, value, log line) in the UI font — and, since v2.1, a name, email or status in mono.
