@@ -37,7 +37,7 @@ export function AttentionZone({
         id="attention-title"
         className="flex items-center gap-2 border-b border-line px-4 py-3 text-section font-semibold"
       >
-        Attention <span className="font-data text-[13px] font-normal text-muted">{items.length}</span>
+        Attention <span className="text-[13px] font-normal text-muted tabular-nums">{items.length}</span>
       </h2>
       {items.length === 0 ? (
         <p className="px-3 py-3 text-muted">Nothing needs attention in {spaceName}.</p>
@@ -88,7 +88,7 @@ export function AttentionZone({
                             <span className="font-data text-[13px] text-muted">{formatCounts(counts)}</span>
                           )}
                           {run && (
-                            <span className="font-data text-[13px] text-muted">
+                            <span className="text-[13px] text-muted">
                               {who ? `${who} · ` : ""}
                               <RelativeTime value={run.created_at} />
                             </span>
@@ -96,9 +96,7 @@ export function AttentionZone({
                           {/* Never truncated: who must act is the point of the row. Short of room
                               (a phone), it takes its own line and wraps. */}
                           <span className="min-w-0 flex-1 basis-56 text-[13px] text-muted">{it.reason}</span>
-                          {it.stalePlan && (
-                            <span className="font-data text-[13px] text-muted">↑ stale plan</span>
-                          )}
+                          {it.stalePlan && <span className="text-[13px] text-muted">↑ Stale plan</span>}
                           {run?.used_mocks && <ModifierChips modifiers={{ mocked: true }} compact />}
                         </Link>
                       </li>

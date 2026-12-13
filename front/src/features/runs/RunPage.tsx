@@ -251,7 +251,7 @@ export function RunPage() {
               tone={run.type === "destroy" ? "failed" : "neutral"}
               glyph={run.type === "destroy" ? "−" : undefined}
             >
-              {run.type === "proposed" ? "PR plan" : run.type}
+              {run.type === "proposed" ? "PR plan" : run.type.charAt(0).toUpperCase() + run.type.slice(1)}
             </Badge>
           )}
         </h1>
@@ -274,7 +274,7 @@ export function RunPage() {
           {rollout.data && (
             <span className="max-md:hidden">
               · part of{" "}
-              <Link className="link font-data" to={`/rollouts/${rollout.data.id}`}>
+              <Link className="link" to={`/rollouts/${rollout.data.id}`}>
                 rollout {rollout.data.name}
               </Link>
               {rolloutMember ? ` · level ${rolloutMember.level}` : ""}
@@ -364,7 +364,7 @@ export function RunPage() {
             title={
               failing ? (
                 <>
-                  <span className="font-data">{failing.name}</span> failed
+                  <span className="font-semibold">{failing.name}</span> failed
                   {failing.stage ? ` at ${failing.stage}` : ""}
                 </>
               ) : (
@@ -474,29 +474,30 @@ export function RunPage() {
                 </span>
               </TabsTrigger>
               <TabsTrigger value="checks">
-                Checks <span className="font-data text-[13px] text-muted">{checkCounts(checks)}</span>
+                Checks{" "}
+                <span className="text-[13px] font-normal text-muted tabular-nums">{checkCounts(checks)}</span>
               </TabsTrigger>
               <TabsTrigger value="logs">
                 Logs
                 {model.errorCount > 0 && (
-                  <span className="font-data text-[13px] text-st-failed">✕ {model.errorCount}</span>
+                  <span className="text-[13px] text-st-failed tabular-nums">✕ {model.errorCount}</span>
                 )}
               </TabsTrigger>
               <TabsTrigger value="inputs">
                 Inputs{" "}
                 {mocked.length > 0 && (
-                  <span className="font-data text-[13px] text-mocked">◆ {mocked.length}</span>
+                  <span className="text-[13px] text-mocked tabular-nums">◆ {mocked.length}</span>
                 )}
               </TabsTrigger>
               <TabsTrigger value="discussion">
                 Discussion{" "}
                 {openThreads > 0 && (
-                  <span className="font-data text-[13px] text-muted">{openThreads} open</span>
+                  <span className="text-[13px] font-normal text-muted tabular-nums">{openThreads} open</span>
                 )}
               </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="plan" className="pt-3">
+            <TabsContent value="plan" className="pt-4">
               <h2 className="sr-only">Plan</h2>
               {resourceDraft && (
                 <div className="mb-3">
@@ -561,7 +562,7 @@ export function RunPage() {
               </ErrorBoundary>
             </TabsContent>
 
-            <TabsContent value="checks" className="pt-3">
+            <TabsContent value="checks" className="pt-4">
               <h2 className="sr-only">Checks</h2>
               {checks.length ? (
                 <ErrorBoundary what="The checks" resetKey={runId}>
@@ -572,7 +573,7 @@ export function RunPage() {
               )}
             </TabsContent>
 
-            <TabsContent value="logs" className="pt-3">
+            <TabsContent value="logs" className="pt-4">
               <h2 className="sr-only">Logs</h2>
               <ErrorBoundary what="The logs" resetKey={runId}>
                 <LogViewer
@@ -642,7 +643,7 @@ export function RunPage() {
               </ErrorBoundary>
             </TabsContent>
 
-            <TabsContent value="inputs" className="pt-3">
+            <TabsContent value="inputs" className="pt-4">
               <h2 className="sr-only">Inputs</h2>
               {provenance.length ? (
                 <div className="max-w-[860px]">
@@ -679,7 +680,7 @@ export function RunPage() {
               )}
             </TabsContent>
 
-            <TabsContent value="discussion" className="pt-3">
+            <TabsContent value="discussion" className="pt-4">
               <h2 className="sr-only">Discussion</h2>
               <Discussion runId={run.id} threads={d.threads} meId={me.id} />
             </TabsContent>
@@ -693,7 +694,11 @@ export function RunPage() {
 function checkCounts(checks: { status: string }[]): string {
   if (!checks.length) return "—";
   const n = (s: string) => checks.filter((c) => c.status === s).length;
-  return [n("ok") && `${n("ok")} ok`, n("warn") && `${n("warn")} warn`, n("fail") && `${n("fail")} fail`]
+  return [
+    n("ok") && `${n("ok")} passed`,
+    n("warn") && `${n("warn")} warning${n("warn") > 1 ? "s" : ""}`,
+    n("fail") && `${n("fail")} failed`,
+  ]
     .filter(Boolean)
     .join(" · ");
 }

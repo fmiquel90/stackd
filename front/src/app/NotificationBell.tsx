@@ -99,7 +99,7 @@ export function NotificationBell({ userId }: { userId: string }) {
           {unread > 0 && (
             <span
               aria-hidden
-              className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-badge border border-control bg-raised px-0.5 font-data text-[12px] leading-none text-primary"
+              className="absolute -top-1 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded-badge bg-primary px-1 text-[11px] leading-none font-semibold tabular-nums text-onfill"
             >
               {unread > 9 ? "9+" : unread}
             </span>
@@ -109,10 +109,10 @@ export function NotificationBell({ userId }: { userId: string }) {
       <PopoverContent
         align="end"
         aria-label="Notifications"
-        className="flex w-[360px] max-w-[calc(100vw-32px)] flex-col gap-2 p-2"
+        className="flex w-[380px] max-w-[calc(100vw-32px)] flex-col gap-1 p-2"
       >
-        <div className="flex items-center justify-between gap-2 px-1">
-          <h2 className="text-ui font-semibold">Notifications</h2>
+        <div className="flex min-h-9 items-center justify-between gap-2 px-2">
+          <h2 className="text-section font-semibold">Notifications</h2>
           {items.some((n) => n.read && !fresh.has(n.id)) && (
             <Button
               size="sm"
@@ -125,7 +125,7 @@ export function NotificationBell({ userId }: { userId: string }) {
           )}
         </div>
         {items.length === 0 ? (
-          <p className="px-2 py-3 text-[13px] text-muted">Nothing yet.</p>
+          <p className="px-2 py-6 text-center text-[14px] text-muted">Nothing yet.</p>
         ) : (
           <ul className="flex max-h-[400px] flex-col gap-0.5 overflow-auto">
             {items.map((n, i) => {
@@ -134,41 +134,41 @@ export function NotificationBell({ userId }: { userId: string }) {
               const isNew = fresh.has(n.id);
               const body = (
                 <>
-                  <span className="text-[14px]">
-                    {isNew && (
-                      <>
-                        <span aria-hidden className="font-data">
-                          •{" "}
-                        </span>
-                        <span className="sr-only">New: </span>
-                      </>
-                    )}
+                  <span className={cn("text-[14px]", isNew && "font-medium")}>
+                    {isNew && <span className="sr-only">New: </span>}
                     {WHAT[n.kind]}
                     {n.kind === "mention" && typeof n.context?.by === "string" && ` by ${n.context.by}`}
                   </span>
-                  <span className="font-data text-[12px] text-muted">
+                  <span className="text-[13px] text-muted tabular-nums">
                     {[where, relative(n.created_at)].filter(Boolean).join(" · ")}
                   </span>
                 </>
               );
               return (
-                <li key={n.id} className={cn("flex items-start gap-1 rounded-base", isNew && "bg-raised")}>
+                <li key={n.id} className="flex items-start gap-1 rounded-base">
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "mt-3.5 ml-1 size-1.5 shrink-0 rounded-full",
+                      isNew ? "bg-ring" : "bg-transparent",
+                    )}
+                  />
                   {href ? (
                     <Link
                       to={href}
                       onClick={() => setOpen(false)}
-                      className="flex min-w-0 flex-1 flex-col rounded-base px-2 py-1.5 hover:bg-raised"
+                      className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-base px-2 py-2 hover:bg-raised"
                     >
                       {body}
                     </Link>
                   ) : (
-                    <div className="flex min-w-0 flex-1 flex-col px-2 py-1.5">{body}</div>
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5 px-2 py-2">{body}</div>
                   )}
                   <button
                     type="button"
                     aria-label={`Dismiss: ${WHAT[n.kind]}${where ? ` on ${where}` : ""}`}
                     title="Dismiss"
-                    className="shrink-0 rounded-base p-1.5 text-muted hover:bg-raised hover:text-primary"
+                    className="mt-1 shrink-0 rounded-base p-1.5 text-muted hover:bg-raised hover:text-primary"
                     onClick={() => remove.mutate(n.id)}
                   >
                     <X size={13} strokeWidth={1.75} aria-hidden />

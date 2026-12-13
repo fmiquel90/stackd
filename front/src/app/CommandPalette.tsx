@@ -63,17 +63,17 @@ export function CommandPalette({
         >
           <DialogPrimitive.Title className="sr-only">Command palette</DialogPrimitive.Title>
           <Command label="Command palette" loop>
-            <div className="flex items-center gap-2 border-b border-line px-3">
+            <div className="flex items-center gap-2 border-b border-line px-4">
               <Command.Input
                 value={query}
                 onValueChange={setQuery}
                 placeholder="Go to a stack, an environment, a page, or paste a run ID…"
-                className="h-11 flex-1 bg-transparent font-data text-ui text-primary outline-none placeholder:text-muted"
+                className="h-12 flex-1 bg-transparent text-[15px] text-primary outline-none placeholder:text-muted max-md:text-[16px]"
               />
               <Kbd>esc</Kbd>
             </div>
-            <Command.List className="max-h-[60vh] overflow-auto p-1">
-              <Command.Empty className="px-3 py-6 text-muted">No match.</Command.Empty>
+            <Command.List className="max-h-[60vh] overflow-auto p-2">
+              <Command.Empty className="px-3 py-8 text-center text-muted">No match.</Command.Empty>
 
               {UUID.test(query.trim()) && (
                 <Group heading="Run">
@@ -100,10 +100,8 @@ export function CommandPalette({
                       value={`stack ${s.name} ${spaceName.get(s.space_id)}`}
                       onSelect={() => go(stackPath(s.space_id, s.name))}
                     >
-                      <span className="font-data">{s.name}</span>
-                      <span className="ml-auto font-data text-[13px] text-muted">
-                        {spaceName.get(s.space_id)}
-                      </span>
+                      <span className="font-medium">{s.name}</span>
+                      <span className="ml-auto text-[13px] text-muted">{spaceName.get(s.space_id)}</span>
                     </Item>
                   ))}
                 </Group>
@@ -120,10 +118,11 @@ export function CommandPalette({
                           go(`${stackPath(s.space_id, s.name)}/envs/${encodeURIComponent(e.name)}`)
                         }
                       >
-                        <span className="font-data">
-                          {s.name}/{e.name}
+                        <span>
+                          <span className="text-muted">{s.name} /</span>{" "}
+                          <span className="font-medium">{e.name}</span>
                         </span>
-                        <span className="ml-auto font-data text-[13px] text-muted">tier {e.tier}</span>
+                        <span className="ml-auto text-[13px] text-muted">tier {e.tier}</span>
                       </Item>
                     )),
                   )}
@@ -153,7 +152,7 @@ export function CommandPalette({
                 <Group heading="Spaces">
                   {spaceList.map((s) => (
                     <Item key={s.id} value={`space ${s.name}`} onSelect={() => run(() => setCurrentId(s.id))}>
-                      Switch to space <span className="font-data">{s.name}</span>
+                      Switch to space <span className="font-medium">{s.name}</span>
                     </Item>
                   ))}
                 </Group>
@@ -170,7 +169,7 @@ function Group({ heading, children }: { heading: string; children: ReactNode }) 
   return (
     <Command.Group
       heading={heading}
-      className="mb-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:font-data [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:tracking-[0.04em] [&_[cmdk-group-heading]]:text-muted [&_[cmdk-group-heading]]:uppercase"
+      className="mb-1 [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted"
     >
       {children}
     </Command.Group>
@@ -182,7 +181,7 @@ function Item({ value, onSelect, children }: { value: string; onSelect: () => vo
     <Command.Item
       value={value}
       onSelect={onSelect}
-      className="flex cursor-pointer items-center gap-2 rounded-base px-2 py-1.5 data-[selected=true]:bg-surface data-[selected=true]:outline data-[selected=true]:outline-1 data-[selected=true]:outline-ring"
+      className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-base px-2.5 py-1.5 text-[14px] data-[selected=true]:bg-surface"
     >
       {children}
     </Command.Item>

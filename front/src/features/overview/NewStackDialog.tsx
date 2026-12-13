@@ -66,7 +66,7 @@ export function NewStackDialog({ spaceId, spaceName }: { spaceId: string; spaceN
       >
         {!created ? (
           <form
-            className="flex flex-col gap-3"
+            className="flex flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault();
               create.mutate();
@@ -86,6 +86,7 @@ export function NewStackDialog({ spaceId, spaceName }: { spaceId: string; spaceN
                 placeholder="https://github.com/org/infra.git"
                 onChange={(e) => setForm({ ...form, repo_url: e.target.value })}
                 required
+                className="font-mono"
               />
             </Field>
             <Field
@@ -96,6 +97,7 @@ export function NewStackDialog({ spaceId, spaceName }: { spaceId: string; spaceN
                 value={form.project_root ?? ""}
                 placeholder="network/"
                 onChange={(e) => setForm({ ...form, project_root: e.target.value })}
+                className="font-mono"
               />
             </Field>
             <div className="flex gap-3">
@@ -124,7 +126,7 @@ export function NewStackDialog({ spaceId, spaceName }: { spaceId: string; spaceN
                   : String(create.error)}
               </Banner>
             )}
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 pt-1">
               <Button variant="ghost" onClick={() => reset(false)}>
                 Cancel
               </Button>
@@ -134,7 +136,7 @@ export function NewStackDialog({ spaceId, spaceName }: { spaceId: string; spaceN
             </div>
           </form>
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-4">
             {!check ? (
               <p className="text-muted">Checking that the repository is reachable…</p>
             ) : check.ok ? (
@@ -152,7 +154,7 @@ export function NewStackDialog({ spaceId, spaceName }: { spaceId: string; spaceN
               <Link
                 to={`/s/${encodeURIComponent(spaceName)}/stacks/${encodeURIComponent(created.name)}`}
                 onClick={() => reset(false)}
-                className="inline-flex h-8 items-center rounded-base bg-primary px-3 text-onfill"
+                className="inline-flex h-9 items-center rounded-base bg-primary px-3.5 font-medium text-onfill hover:bg-primary/90"
               >
                 Open {created.name} — add environments
               </Link>

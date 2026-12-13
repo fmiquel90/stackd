@@ -36,22 +36,28 @@ export function DialogContent({
       <DialogPrimitive.Content
         className={cn(
           SURFACE,
-          "fixed top-[12vh] left-1/2 z-50 flex max-h-[76vh] w-[calc(100vw-32px)] -translate-x-1/2 flex-col overflow-auto p-5",
+          "fixed top-[12vh] left-1/2 z-50 flex max-h-[76vh] w-[calc(100vw-32px)] -translate-x-1/2 flex-col overflow-auto p-6 max-md:top-4 max-md:max-h-[calc(100dvh-32px)] max-md:p-5",
           wide ? "max-w-[720px]" : "max-w-[480px]",
           className,
         )}
       >
-        <div className="mb-3 flex items-start justify-between gap-4">
+        <div className="mb-1.5 flex items-start justify-between gap-4">
           <DialogPrimitive.Title className="text-section font-semibold">{title}</DialogPrimitive.Title>
-          <DialogPrimitive.Close aria-label="Close" className="rounded-base p-1 text-muted hover:bg-surface">
+          <DialogPrimitive.Close
+            aria-label="Close"
+            className="-mt-1 -mr-1 rounded-base p-1.5 text-muted hover:bg-surface hover:text-primary"
+          >
             <X size={16} strokeWidth={1.5} aria-hidden />
           </DialogPrimitive.Close>
         </div>
         {description ? (
-          <DialogPrimitive.Description className="mb-3 text-muted">{description}</DialogPrimitive.Description>
+          <DialogPrimitive.Description className="mb-5 max-w-[60ch] text-[14px] text-muted">
+            {description}
+          </DialogPrimitive.Description>
         ) : (
           <DialogPrimitive.Description className="sr-only">{title}</DialogPrimitive.Description>
         )}
+        {!description && <div aria-hidden className="mb-3.5" />}
         {children}
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
@@ -76,16 +82,19 @@ export function SheetContent({
       <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-scrim" />
       <DialogPrimitive.Content
         className={cn(
-          "fixed z-50 flex flex-col overflow-auto border-control bg-raised p-4 text-primary",
+          "fixed z-50 flex flex-col overflow-auto border-control bg-raised p-5 text-primary",
           side === "right"
             ? "top-0 right-0 h-full w-[min(480px,100vw)] border-l"
             : "right-0 bottom-0 left-0 max-h-[85vh] rounded-t-base border-t",
           className,
         )}
       >
-        <div className="mb-3 flex items-center justify-between gap-4">
+        <div className="mb-4 flex items-center justify-between gap-4">
           <DialogPrimitive.Title className="text-section font-semibold">{title}</DialogPrimitive.Title>
-          <DialogPrimitive.Close aria-label="Close" className="rounded-base p-1 text-muted hover:bg-surface">
+          <DialogPrimitive.Close
+            aria-label="Close"
+            className="-mr-1 rounded-base p-1.5 text-muted hover:bg-surface hover:text-primary"
+          >
             <X size={16} strokeWidth={1.5} aria-hidden />
           </DialogPrimitive.Close>
         </div>
@@ -113,7 +122,7 @@ export function PopoverContent({
       <PopoverPrimitive.Content
         sideOffset={6}
         collisionPadding={16}
-        className={cn(SURFACE, "z-50 max-w-[calc(100vw-32px)] p-3", className)}
+        className={cn(SURFACE, "z-50 max-w-[calc(100vw-32px)] p-4", className)}
         {...rest}
       >
         {children}
@@ -150,7 +159,7 @@ export function MenuItem({ className, ...rest }: ComponentPropsWithoutRef<typeof
   return (
     <MenuPrimitive.Item
       className={cn(
-        "flex cursor-pointer items-center gap-2 rounded-base px-2 py-1.5 text-ui outline-none select-none",
+        "flex min-h-9 cursor-pointer items-center gap-2.5 rounded-base px-2.5 py-1.5 text-ui outline-none select-none",
         "data-[highlighted]:bg-surface data-[disabled]:cursor-not-allowed data-[disabled]:text-muted",
         className,
       )}
@@ -160,7 +169,9 @@ export function MenuItem({ className, ...rest }: ComponentPropsWithoutRef<typeof
 }
 
 export function MenuLabel({ children }: { children: ReactNode }) {
-  return <MenuPrimitive.Label className="eyebrow px-2 pt-2 pb-1 text-muted">{children}</MenuPrimitive.Label>;
+  return (
+    <MenuPrimitive.Label className="eyebrow px-2.5 pt-2 pb-1 text-muted">{children}</MenuPrimitive.Label>
+  );
 }
 
 export function MenuSeparator() {
@@ -180,7 +191,7 @@ export function Tooltip({ content, children }: { content: ReactNode; children: R
         <TooltipPrimitive.Content
           sideOffset={4}
           collisionPadding={16}
-          className={cn(SURFACE, "z-50 max-w-[320px] px-2 py-1 text-[13px]")}
+          className={cn(SURFACE, "z-50 max-w-[320px] px-2.5 py-1.5 text-[13px]")}
         >
           {content}
         </TooltipPrimitive.Content>

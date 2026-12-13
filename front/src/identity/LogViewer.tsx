@@ -14,7 +14,7 @@ import type { LogChunk } from "@/api/types";
 import { LogModelBuilder, type LogLine, type LogModel, type LogRow, type LogSection } from "@/lib/logModel";
 import { formatDuration } from "@/lib/time";
 import { Button } from "@/ui/Button";
-import { Input, Kbd } from "@/ui/primitives";
+import { Input } from "@/ui/primitives";
 import { cn } from "@/ui/cn";
 import { AnsiText, stripAnsi } from "./Ansi";
 
@@ -191,7 +191,7 @@ export function LogViewer({
         full ? "fixed inset-0 z-50 rounded-none border-0" : className,
       )}
     >
-      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-2 py-1.5">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-line bg-surface px-2.5 py-2">
         <Input
           ref={searchRef}
           type="search"
@@ -205,10 +205,10 @@ export function LogViewer({
             if (e.key === "Enter") step(e.shiftKey ? -1 : 1);
             if (e.key === "Escape") setQuery("");
           }}
-          className="h-7 w-56"
+          className="h-8 w-56 max-sm:min-w-0 max-sm:flex-1"
         />
         {query && (
-          <span className="flex items-center gap-1 font-data text-[13px] text-muted" aria-live="polite">
+          <span className="flex items-center gap-1 text-[13px] text-muted tabular-nums" aria-live="polite">
             {hits.length ? `${hit + 1}/${hits.length}` : "0 matches"}
             <button
               type="button"
@@ -230,18 +230,40 @@ export function LogViewer({
         )}
         <span className="flex-1" />
         {model.errorCount > 0 && (
-          <Button size="sm" variant="secondary" onClick={() => reveal(model.lines[model.firstError].id)}>
+          <Button
+            size="sm"
+            variant="secondary"
+            title="Shortcut: e"
+            aria-keyshortcuts="e"
+            onClick={() => reveal(model.lines[model.firstError].id)}
+          >
             <span className="text-st-failed" aria-hidden>
               ✕
             </span>
-            First error ({model.errorCount}) <Kbd>e</Kbd>
+            First error ({model.errorCount})
           </Button>
         )}
-        <Button size="sm" variant="ghost" aria-pressed={timestamps} onClick={() => setTimestamps((v) => !v)}>
-          Timestamps <Kbd>t</Kbd>
+        <Button
+          size="sm"
+          variant="ghost"
+          title="Shortcut: t"
+          aria-keyshortcuts="t"
+          aria-pressed={timestamps}
+          className="aria-pressed:bg-raised"
+          onClick={() => setTimestamps((v) => !v)}
+        >
+          Timestamps
         </Button>
-        <Button size="sm" variant="ghost" aria-pressed={wrap} onClick={() => setWrap((v) => !v)}>
-          Wrap <Kbd>w</Kbd>
+        <Button
+          size="sm"
+          variant="ghost"
+          title="Shortcut: w"
+          aria-keyshortcuts="w"
+          aria-pressed={wrap}
+          className="aria-pressed:bg-raised"
+          onClick={() => setWrap((v) => !v)}
+        >
+          Wrap
         </Button>
         <Button size="sm" variant="ghost" onClick={download} icon={<Download size={13} aria-hidden />}>
           Save
@@ -250,9 +272,11 @@ export function LogViewer({
           size="sm"
           variant="ghost"
           onClick={() => setFull((v) => !v)}
+          title="Shortcut: f"
+          aria-keyshortcuts="f"
           icon={full ? <Minimize2 size={13} aria-hidden /> : <Maximize2 size={13} aria-hidden />}
         >
-          {full ? "Exit full screen" : "Full screen"} <Kbd>f</Kbd>
+          {full ? "Exit full screen" : "Full screen"}
         </Button>
         {full && (
           <button
@@ -268,7 +292,7 @@ export function LogViewer({
 
       <div className="relative min-h-0 flex-1">
         {model.lines.length === 0 ? (
-          <p className="p-3 font-data text-[13px] text-muted">
+          <p className="p-4 text-[14px] text-muted">
             {live ? "Waiting for the first log lines…" : "No logs for this run."}
           </p>
         ) : (
@@ -357,17 +381,17 @@ function SectionHeader({
       type="button"
       onClick={onToggle}
       aria-expanded={!collapsed}
-      className="flex w-full items-center gap-2 border-y border-line bg-surface px-2 py-1 text-left hover:bg-raised"
+      className="flex w-full items-center gap-2 border-y border-line bg-surface px-2.5 py-1.5 text-left text-[14px] hover:bg-raised"
     >
       <Chevron size={14} strokeWidth={1.5} aria-hidden className="text-muted" />
       <span className="font-semibold">{section.title}</span>
-      <span className="font-data text-[13px] text-muted">
+      <span className="text-[13px] text-muted tabular-nums">
         {section.count} line{section.count > 1 ? "s" : ""}
         {section.durationSeconds !== null ? ` · ${formatDuration(section.durationSeconds)}` : ""}
       </span>
       {failed && (
-        <span className="eyebrow ml-auto text-st-failed">
-          <span aria-hidden>✕ </span>failed
+        <span className="ml-auto text-[13px] font-medium text-st-failed">
+          <span aria-hidden>✕ </span>Failed
         </span>
       )}
     </button>

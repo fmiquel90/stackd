@@ -32,9 +32,9 @@ describe("CheckList", () => {
     expect(within(rowOf("smoke")).getByText("after_apply")).toBeInTheDocument();
   });
 
-  it("lists a passing check from `results` with an ok label and glyph, not color alone", () => {
+  it("lists a passing check from `results` with a Passed label and glyph, not color alone", () => {
     render(<CheckList checkResults={WITH_RESULTS} />);
-    const badge = within(rowOf("fmt")).getByText("ok").closest("span") as HTMLElement;
+    const badge = within(rowOf("fmt")).getByText("Passed").closest("span") as HTMLElement;
     expect(badge).toHaveTextContent("✓");
   });
 
@@ -43,7 +43,7 @@ describe("CheckList", () => {
       <CheckList checkResults={{ checks: [{ name: "tfsec", status: "fail", detail: "2 high findings" }] }} />,
     );
     const row = rowOf("tfsec");
-    expect(within(row).getByText("fail")).toBeInTheDocument();
+    expect(within(row).getByText("Failed")).toBeInTheDocument();
     expect(within(row).getByText("2 high findings")).toBeInTheDocument();
     expect(within(row).getByTitle(/predates per-stage check results/)).toHaveTextContent("—");
   });

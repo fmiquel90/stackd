@@ -166,7 +166,7 @@ export function ModifierChips({
               : "The branch is ahead of the deployed commit"
         }
         className={cn(
-          "font-data text-[13px] text-muted",
+          "text-[13px] text-muted tabular-nums",
           attenuated && "underline decoration-dotted underline-offset-2",
         )}
       >

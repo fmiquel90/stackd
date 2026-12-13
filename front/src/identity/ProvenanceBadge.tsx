@@ -29,24 +29,33 @@ export function parseProvenance(s: string): Provenance {
   return { kind: "stack" };
 }
 
+/** Plain-words label (v2.1: sentence case, "Kind · name"), for text contexts and accessible names. */
 export function provenanceLabel(p: Provenance): string {
+  const [kind, name] = provenanceParts(p);
+  return name ? `${kind} · ${name}` : kind;
+}
+
+/** The provenance as [kind in words, source name or null]: the badge sets the name in mono. */
+export function provenanceParts(p: Provenance): [string, string | null] {
   switch (p.kind) {
     case "set":
-      return `set:${p.name}`;
+      return ["Variable set", p.name];
     case "dependency":
-      return `dependency:${p.name}`;
+      return ["Dependency", p.name];
     case "mock":
-      return "MOCK";
+      return ["Mock", null];
     case "secret":
-      return `secret:${p.name}`;
+      return ["Secret", p.name];
     case "secret_fallback":
-      return `FALLBACK:${p.name}`;
+      return ["Fallback", p.name];
     case "secret_override":
-      return `OVERRIDE:${p.name}`;
+      return ["Override", p.name];
     case "shadowed":
-      return `NOT PASSED (OIDC):${p.name}`;
+      return ["Not passed (OIDC)", p.name];
+    case "env":
+      return ["Environment", null];
     default:
-      return p.kind;
+      return ["Stack", null];
   }
 }
 
@@ -63,9 +72,16 @@ export function ProvenanceBadge({ provenance }: { provenance: Provenance }) {
         ? "decision"
         : "neutral";
   const glyph = provenance.kind === "mock" ? "◆" : tone === "decision" ? "◈" : undefined;
+  const [kind, name] = provenanceParts(provenance);
   return (
-    <Badge tone={tone} glyph={glyph} className="normal-case tracking-normal">
-      {provenanceLabel(provenance)}
+    <Badge tone={tone} glyph={glyph} className={tone === "neutral" ? "font-normal text-muted" : undefined}>
+      {kind}
+      {name && (
+        <>
+          <span aria-hidden>·</span>
+          <span className="font-data text-[12px] text-primary">{name}</span>
+        </>
+      )}
     </Badge>
   );
 }

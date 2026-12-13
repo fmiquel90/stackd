@@ -7,12 +7,12 @@ export { checkEntries, ranAfterPlanHooks };
 // The run page's Checks tab (DESIGN §5.2): one row per hook check, from every stage of the plan and
 // apply jobs (`check_results.results`, SPECS §8.3); older runs fall back to their warn/fail `checks`.
 
-const STATUS: Record<string, { tone: Tone; glyph: string }> = {
-  ok: { tone: "finished", glyph: "✓" },
-  warn: { tone: "decision", glyph: "!" },
-  fail: { tone: "failed", glyph: "✕" },
+const STATUS: Record<string, { tone: Tone; glyph: string; label: string }> = {
+  ok: { tone: "finished", glyph: "✓", label: "Passed" },
+  warn: { tone: "decision", glyph: "!", label: "Warning" },
+  fail: { tone: "failed", glyph: "✕", label: "Failed" },
 };
-const UNKNOWN = { tone: "queued" as Tone, glyph: "?" };
+const UNKNOWN = { tone: "queued" as Tone, glyph: "?", label: "" };
 
 // The apply job's stages: a warning there comes after the confirmation and only informs.
 const APPLY_STAGES = new Set(["before_apply", "after_apply"]);
@@ -46,7 +46,7 @@ export function CheckList({ checkResults }: { checkResults: Run["check_results"]
             <tr key={`${c.stage ?? "-"}:${c.name}:${i}`} className="align-baseline">
               <Td>
                 <Badge tone={s.tone} glyph={s.glyph}>
-                  {c.status}
+                  {s.label || c.status}
                 </Badge>
               </Td>
               <Td className="font-data text-[13px] text-muted">
@@ -54,7 +54,7 @@ export function CheckList({ checkResults }: { checkResults: Run["check_results"]
                   <span title="Stage not recorded: this run predates per-stage check results">—</span>
                 )}
               </Td>
-              <Td className="font-data text-[13px]">{c.name}</Td>
+              <Td className="font-medium">{c.name}</Td>
               <Td className="font-data text-[13px] whitespace-pre-wrap text-muted">
                 {c.detail}
                 {note && (

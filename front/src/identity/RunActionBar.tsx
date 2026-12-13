@@ -278,7 +278,7 @@ export function RunActionBar(props: RunActionBarProps) {
                 )}
                 {cascade.map((c) => (
                   <div key={c.label}>
-                    <span className="font-data text-primary">{c.label}</span>{" "}
+                    <span className="font-medium text-primary">{c.label}</span>{" "}
                     {c.likelihood === "will_plan"
                       ? "will plan after this apply"
                       : `plans if ${c.outputs?.join(", ") || "outputs"} change`}

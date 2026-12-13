@@ -53,11 +53,11 @@ export function Walkthrough({ onDone }: { onDone: () => void }) {
     <Dialog open onOpenChange={(open) => !open && onDone()}>
       <DialogContent title="Getting started with Stackd" className="max-w-[520px]">
         <div className="flex flex-col gap-3">
-          <span className="eyebrow text-muted">
-            {i + 1} / {STEPS.length} · {step.eyebrow}
+          <span className="eyebrow text-muted tabular-nums">
+            Step {i + 1} of {STEPS.length} · {step.eyebrow.charAt(0).toUpperCase() + step.eyebrow.slice(1)}
           </span>
           <h2 className="text-title font-semibold">{step.title}</h2>
-          <p className="text-muted">{step.body}</p>
+          <p className="text-[14px] text-muted">{step.body}</p>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-1.5" aria-hidden>
               {STEPS.map((s, idx) => (

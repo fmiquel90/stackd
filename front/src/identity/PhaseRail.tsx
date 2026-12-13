@@ -91,9 +91,10 @@ export function PhaseRail({
             <span className="sr-only">: {look.word}</span>
             {s.meta && (
               // Breaks only between the parts ("<1s · +1 ~0 −0"), never inside the counts.
-              <span className="block font-data text-[13px] text-muted">
+              <span className="block text-[13px] text-muted tabular-nums">
                 {s.meta.split(" · ").map((part, j) => (
-                  <span key={j} className="whitespace-nowrap">
+                  // Diff counts are data (mono); durations and "1 fail" read as prose.
+                  <span key={j} className={cn("whitespace-nowrap", /^[+~−-]\d/.test(part) && "font-data")}>
                     {j > 0 && " · "}
                     {part}
                   </span>

@@ -32,7 +32,7 @@ function AnchorChip({ anchor }: { anchor: CommentAnchor }) {
           anchor.line_end && anchor.line_end !== anchor.line_start ? `–${anchor.line_end}` : ""
         }`;
   return (
-    <div className="mb-1 flex items-center gap-1 rounded-base border border-line bg-sunken px-2 py-1 font-data text-[12px]">
+    <div className="mb-2 flex items-center gap-1.5 rounded-base bg-sunken px-2.5 py-1.5 font-data text-[12px]">
       <CornerDownRight size={12} strokeWidth={1.75} aria-hidden className="text-muted" />
       <span>{label}</span>
       {anchor.snippet && <span className="truncate text-muted"> · {anchor.snippet}</span>}
@@ -133,13 +133,13 @@ export function CommentComposer({
 
   return (
     <form
-      className="flex items-end gap-2"
+      className="flex items-end gap-2 max-sm:flex-wrap max-sm:justify-end"
       onSubmit={(e) => {
         e.preventDefault();
         if (body.trim()) post.mutate();
       }}
     >
-      <div className="relative flex-1">
+      <div className="relative flex-1 max-sm:basis-full">
         <textarea
           ref={ta}
           value={body}
@@ -149,7 +149,7 @@ export function CommentComposer({
           placeholder={placeholder}
           rows={parentId ? 1 : 2}
           autoFocus={autoFocus}
-          className="w-full rounded-base border border-control bg-base px-2 py-1.5 font-data text-[13px] text-primary placeholder:text-muted"
+          className="block w-full rounded-base border border-control bg-base px-3 py-2 text-[14px] text-primary placeholder:text-muted max-md:text-[16px]"
         />
         {query !== null && matches.length > 0 && (
           <ul
@@ -167,12 +167,12 @@ export function CommentComposer({
                     insert(u);
                   }}
                   className={cn(
-                    "flex w-full flex-col items-start rounded-base px-2 py-1 text-left text-[13px]",
+                    "flex w-full flex-col items-start rounded-base px-2.5 py-1.5 text-left text-[14px]",
                     i === active && "bg-surface",
                   )}
                 >
-                  <span className="font-data">@{localPart(u.email)}</span>
-                  {u.display_name && <span className="text-[12px] text-muted">{u.display_name}</span>}
+                  <span className="font-medium">@{localPart(u.email)}</span>
+                  {u.display_name && <span className="text-[13px] text-muted">{u.display_name}</span>}
                 </button>
               </li>
             ))}
@@ -217,13 +217,16 @@ export function CommentThread({
   const [replying, setReplying] = useState(false);
 
   const line = (c: RunComment) => (
-    <div key={c.id} className="flex items-start justify-between gap-2 text-[13px]">
-      <div>
-        <span className="font-data text-muted">
-          {c.author_email ?? "unknown"} · <RelativeTime value={c.created_at} />
-          {c.edited_at ? " (edited)" : ""}
+    <div key={c.id} className="flex items-start justify-between gap-2 text-[14px]">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-[13px]">
+          <span className="font-medium">{c.author_email ?? "unknown"}</span>{" "}
+          <span className="text-muted">
+            · <RelativeTime value={c.created_at} />
+            {c.edited_at ? " (edited)" : ""}
+          </span>
         </span>
-        <div className="whitespace-pre-wrap">{c.body}</div>
+        <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{c.body}</div>
       </div>
       {c.author_user_id === meId && (
         <Button size="sm" variant="ghost" onClick={() => remove.mutate(c.id)} loading={remove.isPending}>
@@ -236,13 +239,13 @@ export function CommentThread({
   return (
     <div
       className={cn(
-        "rounded-base border bg-surface p-2",
+        "rounded-base border bg-surface px-4 py-3",
         root.resolved ? "border-dashed border-line" : "border-line",
       )}
     >
       {!hideAnchor && root.anchor && <AnchorChip anchor={root.anchor} />}
-      <div className="mb-1 flex items-center gap-2">
-        {root.resolved ? <Badge glyph="✓">resolved</Badge> : <Badge>open</Badge>}
+      <div className="mb-1.5 flex items-center gap-2">
+        {root.resolved ? <Badge glyph="✓">Resolved</Badge> : <Badge>Open</Badge>}
         <Button
           size="sm"
           variant="ghost"
@@ -253,16 +256,16 @@ export function CommentThread({
           {root.resolved ? "Reopen" : "Resolve"}
         </Button>
       </div>
-      <div className={cn("flex flex-col gap-1.5", root.resolved && "text-muted")}>
+      <div className={cn("flex flex-col gap-3", root.resolved && "text-muted")}>
         {line(root)}
         {replies.map((r) => (
-          <div key={r.id} className="ml-3 border-l border-line pl-2">
+          <div key={r.id} className="ml-1 border-l-2 border-line pl-3">
             {line(r)}
           </div>
         ))}
       </div>
       {replying ? (
-        <div className="mt-2">
+        <div className="mt-3">
           <CommentComposer
             runId={runId}
             parentId={root.id}
@@ -273,7 +276,7 @@ export function CommentThread({
           />
         </div>
       ) : (
-        <Button size="sm" variant="ghost" className="mt-1" onClick={() => setReplying(true)}>
+        <Button size="sm" variant="ghost" className="mt-1.5 -ml-3" onClick={() => setReplying(true)}>
           Reply
         </Button>
       )}
@@ -302,7 +305,7 @@ export function Discussion({
       ))}
       {lineThreads.length > 0 && (
         <>
-          <h3 className="eyebrow mt-2 text-muted">On log lines</h3>
+          <h3 className="mt-3 text-section font-semibold">On log lines</h3>
           {lineThreads.map((root) => (
             <CommentThread key={root.id} runId={runId} root={root} replies={repliesOf(root.id)} meId={meId} />
           ))}

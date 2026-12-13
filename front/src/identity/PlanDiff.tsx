@@ -155,7 +155,7 @@ function ResourceRow({
       <details className="group">
         <summary
           className={cn(
-            "flex min-h-7 cursor-pointer list-none items-start gap-2 rounded-base px-1 py-1 hover:bg-raised",
+            "flex min-h-8 cursor-pointer list-none items-start gap-2 rounded-base px-1.5 py-1.5 hover:bg-raised",
             !!action && "pr-10",
           )}
         >
@@ -213,22 +213,18 @@ export function PlanDiff({ lines, counts, query, onQueryChange, resourceAction, 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {counts ? (
-          <PlanCountsBig counts={counts} />
-        ) : (
-          <span className="font-data text-muted">{plan.summary}</span>
-        )}
-        <label className="flex items-center gap-2">
+        {counts ? <PlanCountsBig counts={counts} /> : <span className="text-muted">{plan.summary}</span>}
+        <label className="flex items-center gap-2 max-sm:w-full">
           <span className="sr-only">Search the plan</span>
           <Input
             type="search"
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}
             placeholder="Search address or attribute"
-            className="w-64"
+            className="w-64 max-sm:min-w-0 max-sm:flex-1"
           />
           {q && (
-            <span className="font-data text-[13px] text-muted" aria-live="polite">
+            <span className="text-[13px] whitespace-nowrap text-muted tabular-nums" aria-live="polite">
               {matchCount} match{matchCount === 1 ? "" : "es"}
             </span>
           )}
@@ -247,17 +243,15 @@ export function PlanDiff({ lines, counts, query, onQueryChange, resourceAction, 
         const open = ALWAYS_OPEN.includes(action);
         return (
           <section key={action} aria-label={`${a.label.toLowerCase()} ${resources.length}`}>
-            <h3 className="eyebrow mb-1 flex items-center gap-2 border-b border-line pb-1">
+            <h3 className="mb-1.5 flex items-center gap-2 border-b border-line pb-1.5 text-[14px] font-semibold">
               <span aria-hidden className={cn("font-data text-[14px]", a.text)}>
                 {a.glyph}
               </span>
               <span className={a.text}>{a.label}</span>
-              <span className="text-muted">{resources.length}</span>
-              {open && (
-                <span className="ml-auto text-muted normal-case tracking-normal">always expanded</span>
-              )}
+              <span className="font-normal text-muted tabular-nums">{resources.length}</span>
+              {open && <span className="ml-auto text-[13px] font-normal text-muted">Always expanded</span>}
               {!open && q && shown.length !== resources.length && (
-                <span className="ml-auto text-muted normal-case tracking-normal">
+                <span className="ml-auto text-[13px] font-normal text-muted">
                   {shown.length} of {resources.length} match
                 </span>
               )}
@@ -278,8 +272,8 @@ export function PlanDiff({ lines, counts, query, onQueryChange, resourceAction, 
       })}
 
       {tagOnly.length > 0 && (
-        <details className="rounded-base border border-line px-3 py-2">
-          <summary className="min-h-6 cursor-pointer py-1 eyebrow text-muted">
+        <details className="rounded-base border border-line px-4 py-2.5">
+          <summary className="min-h-6 cursor-pointer py-1 text-[14px] text-muted">
             ~ Tag-only updates · {tagOnly.length} (collapsed, counted)
           </summary>
           <ul className="mt-2">
@@ -299,15 +293,15 @@ export function PlanDiff({ lines, counts, query, onQueryChange, resourceAction, 
       )}
 
       {plan.outputs.length > 0 && (
-        <details className="rounded-base border border-line px-3 py-2">
-          <summary className="min-h-6 cursor-pointer py-1 eyebrow text-muted">Changes to outputs</summary>
+        <details className="rounded-base border border-line px-4 py-2.5">
+          <summary className="min-h-6 cursor-pointer py-1 text-[14px] text-muted">Changes to outputs</summary>
           <div className="mt-2">
             <Body lines={plan.outputs.slice(1)} query={q} />
           </div>
         </details>
       )}
 
-      {plan.summary && <div className="font-data text-[13px] text-muted">{plan.summary}</div>}
+      {plan.summary && <div className="text-[13px] text-muted">{plan.summary}</div>}
 
       {plan.preamble.some((l) => l.trim()) && (
         <details>

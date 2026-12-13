@@ -13,11 +13,11 @@ import {
 } from "react-router-dom";
 import {
   ChevronsUpDown,
-  Command as CommandIcon,
   Keyboard,
   LogOut,
   Menu as MenuIcon,
   Moon,
+  Search as SearchIcon,
   Sun,
 } from "lucide-react";
 import { observability, stacks } from "@/api/resources";
@@ -124,7 +124,7 @@ function NeedsYouCount({ user }: { user: User }) {
   const { needsYou } = useSpaceEnvs(current?.id, user);
   if (!needsYou.length) return null;
   return (
-    <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-badge bg-st-decision px-1 font-data text-[12px] text-onfill">
+    <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-badge bg-st-decision px-1.5 text-[12px] font-medium tabular-nums text-onfill">
       {needsYou.length}
       <span className="sr-only"> decision{needsYou.length > 1 ? "s" : ""} need you</span>
     </span>
@@ -138,7 +138,7 @@ function StuckCount() {
   const n = rows.filter((r) => r.group === "waiting" && (waitedSeconds(r, now) ?? 0) >= STUCK_AFTER_S).length;
   if (!n) return null;
   return (
-    <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-badge border border-control px-1 font-data text-[12px] text-primary">
+    <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-badge bg-raised px-1.5 text-[12px] font-medium tabular-nums text-primary">
       {n}
       <span className="sr-only"> run{n > 1 ? "s" : ""} waiting over 2 minutes</span>
     </span>
@@ -154,7 +154,7 @@ function WorkersCount() {
   if (!data && !isError) return null;
   const none = isError || (data && data.workers.online === 0);
   return (
-    <span className={cn("ml-auto font-data text-[13px]", none ? "text-st-failed" : "text-muted")}>
+    <span className={cn("ml-auto text-[13px] tabular-nums", none ? "text-st-failed" : "text-muted")}>
       {isError ? "API down" : `${data!.workers.online}/${data!.workers.total}`}
       <span className="sr-only"> workers online</span>
     </span>
@@ -171,7 +171,7 @@ function SpaceSwitcher() {
           type="button"
           className="flex h-9 w-full items-center gap-2 rounded-base border border-control px-2.5 text-left text-ui hover:bg-raised"
         >
-          <span className="eyebrow text-muted">space</span>
+          <span className="eyebrow text-muted">Space</span>
           <span className="truncate font-medium">{current?.name ?? "…"}</span>
           <ChevronsUpDown size={14} aria-hidden className="ml-auto text-muted" />
         </button>
@@ -275,8 +275,8 @@ function BottomBar({ onMenu }: { onMenu: () => void }) {
           to={n.to(spacePath)}
           aria-current={n.match(pathname) ? "page" : undefined}
           className={cn(
-            "flex flex-1 flex-col items-center justify-center gap-0.5 text-[12px]",
-            n.match(pathname) ? "text-primary" : "text-muted",
+            "-mt-px flex flex-1 flex-col items-center justify-center gap-0.5 border-t-2 text-[12px]",
+            n.match(pathname) ? "border-ring font-medium text-primary" : "border-transparent text-muted",
           )}
         >
           <n.icon size={18} strokeWidth={1.5} aria-hidden />
@@ -286,7 +286,7 @@ function BottomBar({ onMenu }: { onMenu: () => void }) {
       <button
         type="button"
         onClick={onMenu}
-        className="flex flex-1 flex-col items-center justify-center gap-0.5 text-[12px] text-muted"
+        className="-mt-px flex flex-1 flex-col items-center justify-center gap-0.5 border-t-2 border-transparent text-[12px] text-muted"
       >
         <MenuIcon size={18} strokeWidth={1.5} aria-hidden />
         Menu
@@ -304,11 +304,11 @@ function Crumb({ to, children, last }: { to?: string; children: ReactNode; last?
         /
       </span>
       {to && !last ? (
-        <Link to={to} className="truncate hover:underline">
+        <Link to={to} className="truncate text-muted hover:text-primary">
           {children}
         </Link>
       ) : (
-        <span className="truncate" aria-current={last ? "page" : undefined}>
+        <span className={cn("truncate", last && "font-medium")} aria-current={last ? "page" : undefined}>
           {children}
         </span>
       )}
@@ -388,12 +388,11 @@ function ConnectionIndicator() {
   if (status === "idle") return null;
   const live = status === "live";
   return (
-    <span
-      className="hidden items-center gap-1.5 font-data text-[13px] text-muted sm:flex"
-      title="Real-time updates"
-    >
-      <span aria-hidden>{live ? "●" : "◌"}</span>
-      {live ? "live" : status === "connecting" ? "connecting…" : "reconnecting…"}
+    <span className="hidden items-center gap-1.5 text-[13px] text-muted sm:flex" title="Real-time updates">
+      <span aria-hidden className={live ? "text-st-finished" : undefined}>
+        {live ? "●" : "◌"}
+      </span>
+      {live ? "Live" : status === "connecting" ? "connecting…" : "reconnecting…"}
     </span>
   );
 }
@@ -402,7 +401,7 @@ function ReconnectBar() {
   const status = useConnectionStatus();
   if (status !== "reconnecting") return null;
   return (
-    <div role="status" className="border-b border-line bg-raised px-4 py-1 font-data text-[13px] text-muted">
+    <div role="status" className="border-b border-line bg-raised px-4 py-1.5 text-[13px] text-muted">
       ◌ Reconnecting… the page keeps polling meanwhile; real-time updates resume on reconnect.
     </div>
   );
@@ -429,10 +428,12 @@ function TopBar({ user, onMenu, onPalette }: { user: User; onMenu: () => void; o
           size="sm"
           onClick={onPalette}
           aria-label="Open the command palette"
-          icon={<CommandIcon size={13} aria-hidden />}
+          icon={<SearchIcon size={14} aria-hidden />}
         >
           <span className="max-sm:hidden">Search</span>
-          <Kbd>⌘K</Kbd>
+          <span className="max-sm:hidden">
+            <Kbd>⌘K</Kbd>
+          </span>
         </Button>
         <NotificationBell userId={user.id} />
       </div>
@@ -463,7 +464,7 @@ function KeyboardHelp({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
           {SHORTCUTS.map(([k, v]) => (
             <div key={k} className="contents">
-              <dt className="font-data text-[13px]">{k}</dt>
+              <dt className="font-data text-[13px] whitespace-nowrap">{k}</dt>
               <dd className="text-muted">{v}</dd>
             </div>
           ))}
@@ -529,7 +530,7 @@ function NotFound({ what = "This page does not exist." }: { what?: string }) {
 }
 
 function PageLoading() {
-  return <p className="font-data text-[13px] text-muted">Loading…</p>;
+  return <p className="text-[14px] text-muted">Loading…</p>;
 }
 
 function AppRoutes() {

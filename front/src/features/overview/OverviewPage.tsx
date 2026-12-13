@@ -1,6 +1,7 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Copy, Ellipsis } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { graphApi, rollouts, runs, tiers, users } from "@/api/resources";
 import { useSpaces } from "@/app/SpaceContext";
@@ -10,7 +11,17 @@ import { EnvCell } from "@/identity/EnvCell";
 import { ModifierChips, RunStateBadge } from "@/identity/StateBadge";
 import { downstreamOf, type CascadeStep } from "@/lib/cascade";
 import { Button } from "@/ui/Button";
-import { Banner, EmptyState, Input, NativeSelect, RelativeTime, Sha, Skeleton } from "@/ui/primitives";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/overlays";
+import {
+  Banner,
+  EmptyState,
+  Input,
+  NativeSelect,
+  PageHeader,
+  RelativeTime,
+  Sha,
+  Skeleton,
+} from "@/ui/primitives";
 import { AttentionZone } from "./AttentionZone";
 import { attentionOf, envColumns, matchesState, STATE_FILTERS, type StateFilter } from "./attention";
 import { Matrix, type Selection } from "./Matrix";
@@ -36,6 +47,7 @@ export function OverviewPage() {
     onSuccess: (r) => navigate(`/rollouts/${r.id}`),
   });
   const [params, setParams] = useSearchParams();
+  const [cloneOpen, setCloneOpen] = useState(false);
   const data = useSpaceEnvs(space?.id, me);
   const catalog = useQuery({ queryKey: ["tiers"], queryFn: tiers.list });
   const people = useQuery({ queryKey: ["mentionable"], queryFn: users.mentionable, staleTime: 5 * 60_000 });
@@ -108,25 +120,59 @@ export function OverviewPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-title font-semibold">
-          Overview <span className="font-data text-[14px] font-normal text-muted">{space.name}</span>
-        </h1>
-        <div className="ml-auto flex items-center gap-2">
-          {canWrite && data.entries.length > 0 && (
-            <NewEnvironmentDialog
-              spaceId={space.id}
-              spaceName={space.name}
-              spaceBase={spaceBase}
-              entries={data.entries}
-              tiers={catalog.data ?? []}
-              isAdmin={me?.role === "admin"}
-              onRollOut={(name) => startRollout.mutate(name)}
-            />
-          )}
-          {canWrite && <NewStackDialog spaceId={space.id} spaceName={space.name} />}
-        </div>
-      </div>
+      <PageHeader
+        className="items-center"
+        title={
+          <>
+            Overview <span className="text-[15px] font-normal text-muted">{space.name}</span>
+          </>
+        }
+        actions={
+          canWrite && (
+            <>
+              {data.entries.length > 0 && (
+                <>
+                  {/* Desktop: its own button. Phones: in a "More" menu, so the header stays one row. */}
+                  <Button
+                    className="max-sm:hidden"
+                    icon={<Copy size={14} aria-hidden />}
+                    onClick={() => setCloneOpen(true)}
+                  >
+                    New environment from…
+                  </Button>
+                  <Menu>
+                    <MenuTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        className="sm:hidden"
+                        aria-label="More actions"
+                        icon={<Ellipsis size={18} aria-hidden />}
+                      />
+                    </MenuTrigger>
+                    <MenuContent align="end">
+                      <MenuItem onSelect={() => setCloneOpen(true)}>
+                        <Copy size={14} aria-hidden /> New environment from…
+                      </MenuItem>
+                    </MenuContent>
+                  </Menu>
+                  <NewEnvironmentDialog
+                    spaceId={space.id}
+                    spaceName={space.name}
+                    spaceBase={spaceBase}
+                    entries={data.entries}
+                    tiers={catalog.data ?? []}
+                    isAdmin={me?.role === "admin"}
+                    onRollOut={(name) => startRollout.mutate(name)}
+                    open={cloneOpen}
+                    onOpenChange={setCloneOpen}
+                  />
+                </>
+              )}
+              <NewStackDialog spaceId={space.id} spaceName={space.name} />
+            </>
+          )
+        }
+      />
 
       {startRollout.error && (
         <Banner tone="failed" role="alert" title="The rollout was not created">
@@ -172,7 +218,7 @@ export function OverviewPage() {
               {otherSpacesWithStacks.map((s, i) => (
                 <span key={s.id}>
                   {i > 0 && ", "}
-                  <Link className="link font-data" to={`/s/${encodeURIComponent(s.name)}`}>
+                  <Link className="link" to={`/s/${encodeURIComponent(s.name)}`}>
                     {s.name}
                   </Link>
                 </span>
@@ -185,18 +231,22 @@ export function OverviewPage() {
           <AttentionZone items={attention} spaceName={space.name} emailOf={emailOf} />
 
           <div className="flex flex-wrap items-center gap-2" role="search" aria-label="Filter the matrix">
-            <label className="flex flex-col gap-1">
+            <label className="flex flex-col gap-1 max-sm:w-full">
               <span className="sr-only">Filter</span>
               <Input
                 value={params.get("q") ?? ""}
                 onChange={(e) => set({ q: e.target.value })}
                 placeholder="Filter stacks or environments"
-                className="w-72"
+                className="w-72 max-sm:w-full"
               />
             </label>
-            <label className="flex flex-col gap-1">
+            <label className="flex flex-col gap-1 max-sm:min-w-0 max-sm:flex-1">
               <span className="sr-only">State</span>
-              <NativeSelect value={stateFilter} onChange={(e) => set({ state: e.target.value })}>
+              <NativeSelect
+                value={stateFilter}
+                onChange={(e) => set({ state: e.target.value })}
+                className="max-sm:w-full"
+              >
                 {STATE_FILTERS.map((f) => (
                   <option key={f.value} value={f.value}>
                     {f.label}
@@ -204,9 +254,13 @@ export function OverviewPage() {
                 ))}
               </NativeSelect>
             </label>
-            <label className="flex flex-col gap-1">
+            <label className="flex flex-col gap-1 max-sm:min-w-0 max-sm:flex-1">
               <span className="sr-only">Tier</span>
-              <NativeSelect value={tierFilter} onChange={(e) => set({ tier: e.target.value })}>
+              <NativeSelect
+                value={tierFilter}
+                onChange={(e) => set({ tier: e.target.value })}
+                className="max-sm:w-full"
+              >
                 <option value="">All tiers</option>
                 {tierNames.map((t) => (
                   <option key={t} value={t}>
@@ -295,14 +349,14 @@ function SelectionDetails({
   return (
     <section
       aria-label={`${stack.name} / ${env.name}`}
-      className="flex flex-col gap-2 rounded-base border border-line bg-surface p-3 max-md:hidden"
+      className="flex flex-col gap-3 rounded-base border border-line bg-surface p-4 max-md:hidden"
     >
       <div className="flex flex-wrap items-center gap-3">
-        <Link to={envHref} className="font-data text-[14px] font-semibold hover:underline">
-          {stack.name} / {env.name}
+        <Link to={envHref} className="text-section font-semibold hover:underline">
+          <span className="font-normal text-muted">{stack.name} /</span> {env.name}
         </Link>
-        <span className="font-data text-[13px] text-muted">
-          tier {env.tier} · branch {env.branch}
+        <span className="text-[13px] text-muted">
+          tier {env.tier} · branch <span className="font-data">{env.branch}</span>
         </span>
         <ModifierChips modifiers={summary.modifiers} />
         <span className="ml-auto flex gap-2">
@@ -312,14 +366,14 @@ function SelectionDetails({
           {run && (
             <Link
               to={`/runs/${run.id}`}
-              className="inline-flex h-7 items-center rounded-base border border-control px-2.5 text-[13px] hover:bg-raised"
+              className="inline-flex h-8 items-center rounded-base border border-control px-3 text-[13px] font-medium hover:bg-raised"
             >
               Open run
             </Link>
           )}
           <Link
             to={envHref}
-            className="inline-flex h-7 items-center rounded-base border border-control px-2.5 text-[13px] hover:bg-raised"
+            className="inline-flex h-8 items-center rounded-base border border-control px-3 text-[13px] font-medium hover:bg-raised"
           >
             Open environment
           </Link>
@@ -330,7 +384,7 @@ function SelectionDetails({
           )}
         </span>
       </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px] sm:grid-cols-[auto_1fr_auto_1fr]">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[14px] sm:grid-cols-[auto_1fr_auto_1fr]">
         <dt className="text-muted">Deployed commit</dt>
         <dd>
           <Sha value={summary.deployedSha} copy />
@@ -367,12 +421,12 @@ function SelectionDetails({
         )}
       </dl>
       {cascadeOn && (
-        <div className="text-[13px]">
+        <div className="text-[14px]">
           <span className="eyebrow mr-2 text-muted">Downstream</span>
           {downstream.length === 0
             ? "nothing — no dependency starts from this environment."
             : downstream.map((s, i) => (
-                <span key={s.envId} className="font-data">
+                <span key={s.envId}>
                   {i > 0 && ", "}
                   {labelOf(s.envId)}
                   <span className="text-muted">
@@ -405,7 +459,7 @@ function MobileList({
     <ul className="flex flex-col gap-3 md:hidden">
       {rows.map((s) => (
         <li key={s.id} className="rounded-base border border-line bg-surface">
-          <div className="border-b border-line px-3 py-2 font-data text-[14px]">{s.name}</div>
+          <div className="border-b border-line px-4 py-2.5 text-[15px] font-semibold">{s.name}</div>
           <ul>
             {entries
               .filter((e) => e.stack.id === s.id)
@@ -413,9 +467,9 @@ function MobileList({
                 <li key={e.env.id} className="border-b border-line last:border-b-0">
                   <Link
                     to={envHref(s.name, e.env.name)}
-                    className="flex min-h-11 items-center gap-3 px-2 py-1 hover:bg-raised"
+                    className="flex min-h-12 items-center gap-3 px-4 py-1.5 hover:bg-raised"
                   >
-                    <span className="w-16 shrink-0 font-data text-[13px]">{e.env.name}</span>
+                    <span className="w-20 shrink-0 truncate text-[14px] font-medium">{e.env.name}</span>
                     <EnvCell summary={e.summary} needsYou={!!e.rights?.needsYou} className="min-w-0 flex-1" />
                   </Link>
                 </li>

@@ -23,7 +23,7 @@ export function LoginPage() {
 
         <a
           href={auth.googleStartUrl}
-          className="flex h-10 items-center justify-center rounded-base border border-control font-semibold text-primary hover:bg-raised"
+          className="flex h-11 items-center justify-center rounded-base border border-control font-medium text-primary hover:bg-raised"
         >
           Sign in with Google
         </a>
@@ -40,9 +40,9 @@ export function LoginPage() {
                     type="button"
                     disabled={devLogin.isPending}
                     onClick={() => devLogin.mutate(p.key)}
-                    className="flex h-10 w-full items-center justify-between gap-3 rounded-base border border-line bg-raised px-3 font-data text-[13px] hover:border-control disabled:cursor-wait disabled:border-dashed"
+                    className="flex h-11 w-full items-center justify-between gap-3 rounded-base border border-line bg-raised px-4 text-[14px] hover:border-control disabled:cursor-wait disabled:border-dashed"
                   >
-                    <span>{p.email}</span>
+                    <span className="font-medium">{p.email}</span>
                     <span className="text-muted">{p.role}</span>
                   </button>
                 </li>

@@ -50,12 +50,12 @@ export function TypeToConfirm({
     if (ok && !pending) onConfirm();
   };
   return (
-    <form onSubmit={submit} className="flex w-[min(440px,calc(100vw-48px))] flex-col gap-3">
-      <div>
+    <form onSubmit={submit} className="flex w-[min(440px,calc(100vw-48px))] flex-col gap-4">
+      <div className="flex flex-col gap-0.5">
         <div className="text-section font-semibold">
           Confirm {verb} on <span className="font-data">{name}</span>
         </div>
-        <div className="text-[13px] text-muted">Required because: {because.join(" · ")}</div>
+        <div className="text-[14px] text-muted">Required because: {because.join(" · ")}</div>
       </div>
       {counts && <PlanCountsBig counts={counts} />}
       {(destroyed.length > 0 || replaced.length > 0) && (
@@ -63,11 +63,11 @@ export function TypeToConfirm({
           tabIndex={0}
           role="region"
           aria-label="Resources destroyed or replaced"
-          className="max-h-48 overflow-auto rounded-base border border-st-failed bg-tint-failed px-2 py-1.5"
+          className="max-h-48 overflow-auto rounded-base border border-st-failed bg-tint-failed px-3 py-2"
         >
           {destroyed.length > 0 && (
             <>
-              <div className="eyebrow text-st-failed">− Destroyed · {destroyed.length}</div>
+              <div className="eyebrow mb-0.5 text-st-failed">− Destroyed · {destroyed.length}</div>
               <ul className="mb-1 font-data text-[13px]">
                 {destroyed.map((a) => (
                   <li key={a} className="break-all">
@@ -79,7 +79,7 @@ export function TypeToConfirm({
           )}
           {replaced.length > 0 && (
             <>
-              <div className="eyebrow text-st-failed">± Replaced · {replaced.length}</div>
+              <div className="eyebrow mb-0.5 text-st-failed">± Replaced · {replaced.length}</div>
               <ul className="font-data text-[13px]">
                 {replaced.map((a) => (
                   <li key={a} className="break-all">
@@ -92,12 +92,12 @@ export function TypeToConfirm({
         </div>
       )}
       {cascade.length > 0 && (
-        <div className="text-[13px]">
-          <div className="eyebrow mb-0.5 text-muted">This {verb} can trigger</div>
-          <ul className="font-data">
+        <div className="text-[14px]">
+          <div className="eyebrow mb-1 text-muted">This {verb} can trigger</div>
+          <ul className="flex flex-col gap-0.5">
             {cascade.map((c) => (
               <li key={c.label}>
-                {c.label}{" "}
+                <span className="font-medium">{c.label}</span>{" "}
                 <span className="text-muted">
                   {c.likelihood === "will_plan"
                     ? "— will plan"
@@ -109,9 +109,9 @@ export function TypeToConfirm({
           </ul>
         </div>
       )}
-      <label htmlFor={inputId} className="flex flex-col gap-1">
-        <span className="text-[13px]">
-          Type <span className="font-data font-semibold">{name}</span> to confirm
+      <label htmlFor={inputId} className="flex flex-col gap-1.5">
+        <span className="text-[14px] text-muted">
+          Type <span className="font-data font-semibold text-primary">{name}</span> to confirm
         </span>
         <Input
           id={inputId}
@@ -122,8 +122,8 @@ export function TypeToConfirm({
           autoFocus
         />
       </label>
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="secondary" onClick={onCancel}>
+      <div className="flex flex-wrap justify-end gap-2 pt-1">
+        <Button variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
         <Button
