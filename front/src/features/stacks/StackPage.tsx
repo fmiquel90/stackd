@@ -18,13 +18,16 @@ import { summarizeEnv } from "@/lib/envSummary";
 import { needsYouOn } from "@/lib/permissions";
 import { Button } from "@/ui/Button";
 import { Dialog, DialogContent, DialogTrigger } from "@/ui/overlays";
+import { cn } from "@/ui/cn";
 import {
-  Badge,
   Banner,
   EmptyState,
   Field,
   Input,
   NativeSelect,
+  PageHeader,
+  Pill,
+  Section,
   Sha,
   Skeleton,
   Table,
@@ -90,32 +93,32 @@ export function StackPage({ stackId }: { stackId: string }) {
   const base = `/s/${encodeURIComponent(space.name)}/stacks/${encodeURIComponent(s.name)}`;
 
   return (
-    <div className="flex flex-col gap-4">
-      <header className="flex flex-wrap items-center gap-3">
-        <div className="min-w-0">
-          <h1 className="text-title font-semibold">{s.name}</h1>
-          <p className="font-data text-[13px] break-all text-muted">
-            {s.repo_url}
-            {s.project_root && s.project_root !== "." ? ` · ${s.project_root}` : ""} · {s.tool}{" "}
-            {s.tool_version}
-          </p>
-        </div>
-      </header>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title={s.name}
+        meta={
+          <>
+            <span className="font-data text-[13px] break-all">
+              {s.repo_url}
+              {s.project_root && s.project_root !== "." ? ` · ${s.project_root}` : ""}
+            </span>
+            <Pill>
+              {s.tool === "opentofu" ? "OpenTofu" : "Terraform"} {s.tool_version}
+            </Pill>
+          </>
+        }
+        actions={canWrite && tab === "environments" && <NewEnvironmentDialog stackId={stackId} base={base} />}
+      />
 
       <Tabs value={tab} onValueChange={(v) => setParam({ tab: v === "environments" ? null : v, sub: null })}>
         <TabsList>
           <TabsTrigger value="environments">
-            Environments <span className="font-data text-[13px] text-muted">{envList.length}</span>
+            Environments <span className="text-[13px] text-muted tabular-nums">{envList.length}</span>
           </TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="environments" className="flex flex-col gap-3 pt-3">
-          {canWrite && (
-            <div>
-              <NewEnvironmentDialog stackId={stackId} base={base} />
-            </div>
-          )}
+        <TabsContent value="environments" className="flex flex-col gap-3 pt-5">
           {envs.isLoading ? (
             <Skeleton className="h-40 w-full" />
           ) : envList.length === 0 ? (
@@ -123,7 +126,7 @@ export function StackPage({ stackId }: { stackId: string }) {
               Add one to plan this stack (dev, staging, prod…).
             </EmptyState>
           ) : (
-            <div className="overflow-x-auto rounded-base border border-line bg-surface">
+            <div className="overflow-x-auto">
               <Table>
                 <thead>
                   <tr>
@@ -141,11 +144,11 @@ export function StackPage({ stackId }: { stackId: string }) {
                     const tierDef = catalog.data?.find((t) => t.name === e.tier);
                     const four = tierDef?.requires_four_eyes;
                     return (
-                      <tr key={e.id} className="hover:bg-raised">
+                      <tr key={e.id} className="hover:bg-raised/50">
                         <Td>
                           <Link
                             to={`${base}/envs/${encodeURIComponent(e.name)}`}
-                            className="cell-link font-data text-[14px]"
+                            className="cell-link text-[14px]"
                           >
                             {e.name}
                           </Link>
@@ -153,17 +156,17 @@ export function StackPage({ stackId }: { stackId: string }) {
                         <Td className="min-w-[220px]">
                           <EnvCell summary={summary} needsYou={needsYouOn(summary.primary, e, tierDef, me)} />
                         </Td>
-                        <Td className="font-data text-[13px]">{e.tier}</Td>
-                        <Td className="font-data text-[13px] max-md:hidden">{e.branch}</Td>
+                        <Td>{e.tier}</Td>
+                        <Td className="text-muted max-md:hidden">{e.branch}</Td>
                         <Td className="max-md:hidden">
                           <Sha value={summary.deployedSha} />
                         </Td>
                         <Td className="max-md:hidden">
                           <span className="flex flex-wrap gap-1">
-                            {four && <Badge>four-eyes</Badge>}
-                            {e.protected && <Badge>protected</Badge>}
-                            {e.require_second_pair_of_eyes && <Badge>2nd eyes</Badge>}
-                            {e.autodeploy && <Badge>autodeploy</Badge>}
+                            {four && <Pill>Four-eyes</Pill>}
+                            {e.protected && <Pill>Protected</Pill>}
+                            {e.require_second_pair_of_eyes && <Pill>Second pair of eyes</Pill>}
+                            {e.autodeploy && <Pill>Autodeploy</Pill>}
                           </span>
                         </Td>
                       </tr>
@@ -175,41 +178,52 @@ export function StackPage({ stackId }: { stackId: string }) {
           )}
         </TabsContent>
 
-        <TabsContent value="settings" className="flex flex-col gap-3 pt-3">
-          <nav aria-label="Stack settings" className="flex flex-wrap gap-1">
+        <TabsContent
+          value="settings"
+          className="flex flex-col gap-5 pt-5 lg:grid lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-10"
+        >
+          {/* Sub-sections: a vertical nav on wide screens, a wrapping row on narrow ones. */}
+          <nav aria-label="Stack settings" className="flex flex-wrap gap-1 lg:flex-col lg:self-start">
             {SUBS.map((x) => (
-              <Button
+              <button
                 key={x.key}
-                size="sm"
-                variant={x.key === sub ? "secondary" : "ghost"}
+                type="button"
                 aria-current={x.key === sub ? "page" : undefined}
                 onClick={() => setParam({ sub: x.key })}
+                className={cn(
+                  "rounded-base px-3 py-1.5 text-left text-ui",
+                  x.key === sub
+                    ? "bg-raised font-medium text-primary"
+                    : "text-muted hover:bg-raised/60 hover:text-primary",
+                )}
               >
                 {x.label}
-              </Button>
+              </button>
             ))}
           </nav>
-          <div className="max-w-[960px]">
+          <Section
+            title={SUBS.find((x) => x.key === sub)?.label}
+            description={
+              sub === "variables"
+                ? "Common to every environment of this stack; an environment variable of the same name overrides it."
+                : undefined
+            }
+            className="max-w-[960px] min-w-0"
+          >
             {sub === "general" && <StackGeneralPanel stackId={stackId} />}
             {sub === "variables" && (
-              <div className="flex flex-col gap-2">
-                <p className="text-[13px] text-muted">
-                  Common to every environment of this stack; an environment variable of the same name
-                  overrides it.
-                </p>
-                <VariablesEditor
-                  queryKey={["stack-vars", stackId]}
-                  list={() => stacks.variables(stackId)}
-                  add={(body) => stacks.addVariable(stackId, body)}
-                  update={(varId, body) => stacks.updateVariable(stackId, varId, body)}
-                  remove={(varId) => stacks.removeVariable(stackId, varId)}
-                />
-              </div>
+              <VariablesEditor
+                queryKey={["stack-vars", stackId]}
+                list={() => stacks.variables(stackId)}
+                add={(body) => stacks.addVariable(stackId, body)}
+                update={(varId, body) => stacks.updateVariable(stackId, varId, body)}
+                remove={(varId) => stacks.removeVariable(stackId, varId)}
+              />
             )}
             {sub === "hooks" && <HooksPanel scope="stacks" id={stackId} />}
             {sub === "notifications" && <NotificationsPanel scope="stacks" id={stackId} />}
             {sub === "secrets" && <SecretSourcesPanel spaceId={s.space_id} />}
-          </div>
+          </Section>
         </TabsContent>
       </Tabs>
     </div>
@@ -302,7 +316,12 @@ function NewEnvironmentDialog({ stackId, base }: { stackId: string; base: string
           <Checkbox
             checked={form.managed_state ?? true}
             onChange={(v) => setForm({ ...form, managed_state: v })}
-            label="managed state — Stackd stores and locks the state"
+            label={
+              <span>
+                <span className="font-medium">Managed state</span>
+                <span className="text-muted"> — Stackd stores and locks the state</span>
+              </span>
+            }
           />
           {create.error && (
             <Banner tone="failed" role="alert" title="The environment was not created">
@@ -335,7 +354,7 @@ export function StackRoute() {
   if (!stack)
     return (
       <EmptyState title="Stack not found">
-        No stack <span className="font-data">{name}</span> in {current.name}.{" "}
+        No stack <span className="font-medium">{name}</span> in {current.name}.{" "}
         <Link to={`/s/${encodeURIComponent(current.name)}`} className="link">
           Go to the overview
         </Link>

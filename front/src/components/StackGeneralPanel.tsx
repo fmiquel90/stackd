@@ -8,7 +8,7 @@ import { useIsAdmin, useSession } from "@/auth/session";
 import { Button as UiButton } from "@/ui/Button";
 import { TypeNameDialog } from "@/ui/TypeNameDialog";
 import { Field as HelpField } from "@/ui/primitives";
-import { Button, Card, Field, LabelsEditor, Select, TextInput } from "@/components/ui";
+import { Button, Field, LabelsEditor, Select, TextInput } from "@/components/ui";
 
 // Deleting a stack cascades its environments, runs and state — high impact, so it sits behind the
 // typed name (DESIGN §5.7 friction table).
@@ -19,12 +19,12 @@ function DeleteStackPanel({ stackId, name }: { stackId: string; name: string }) 
   return (
     <section
       aria-labelledby="stack-danger"
-      className="flex flex-col gap-2 rounded-base border border-st-failed p-3"
+      className="flex flex-col gap-2 rounded-base border border-st-failed px-5 py-4"
     >
       <h2 id="stack-danger" className="text-section font-semibold">
         Danger zone
       </h2>
-      <p className="text-[13px] text-muted">
+      <p className="text-[14px] text-muted">
         Deleting this stack removes all its environments, runs, state history and configuration. This cannot
         be undone.
       </p>
@@ -48,7 +48,7 @@ function DeleteStackPanel({ stackId, name }: { stackId: string; name: string }) 
 }
 
 const TEXTAREA =
-  "min-h-16 w-full rounded-base border border-control bg-base px-2 py-1.5 font-data text-[13px] text-primary placeholder:text-muted";
+  "min-h-16 w-full rounded-base border border-control bg-base px-3 py-2 font-data text-[13px] text-primary placeholder:text-muted";
 
 interface FormState {
   name: string;
@@ -68,7 +68,7 @@ interface FormState {
 // repo credential is write-only (only sent when a new value is typed).
 export function StackGeneralPanel({ stackId }: { stackId: string }) {
   const { data: stack } = useQuery({ queryKey: ["stack", stackId], queryFn: () => stacks.get(stackId) });
-  if (!stack) return <span className="font-data text-[13px]">Loading…</span>;
+  if (!stack) return <span className="text-muted">Loading…</span>;
   // Keyed on the stack: the form initialises once and a background refetch never clobbers edits.
   return <StackGeneralForm key={stack.id} stack={stack} />;
 }
@@ -128,23 +128,23 @@ function StackGeneralForm({ stack }: { stack: Stack }) {
   const set = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
 
   return (
-    <div className="flex flex-col gap-4">
-      <Card>
+    <div className="flex max-w-3xl flex-col gap-10">
+      <div>
         <form
-          className="flex flex-col gap-3"
+          className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             submit();
           }}
         >
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap items-end gap-4">
             <Field label="Name">
               <TextInput value={form.name} onChange={(e) => set({ name: e.target.value })} required />
             </Field>
             <Field label="Tool">
               <Select value={form.tool} onChange={(e) => set({ tool: e.target.value as Tool })}>
-                <option value="opentofu">opentofu</option>
-                <option value="terraform">terraform</option>
+                <option value="opentofu">OpenTofu</option>
+                <option value="terraform">Terraform</option>
               </Select>
             </Field>
             <Field label="Tool version">
@@ -164,9 +164,14 @@ function StackGeneralForm({ stack }: { stack: Stack }) {
             <LabelsEditor value={form.labels} onChange={(labels) => set({ labels })} />
           </Field>
 
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap items-end gap-4">
             <Field label="Repository URL">
-              <TextInput value={form.repo_url} onChange={(e) => set({ repo_url: e.target.value })} required />
+              <TextInput
+                className="w-[30rem] max-w-full"
+                value={form.repo_url}
+                onChange={(e) => set({ repo_url: e.target.value })}
+                required
+              />
             </Field>
             <Field label="Project root">
               <TextInput value={form.project_root} onChange={(e) => set({ project_root: e.target.value })} />
@@ -183,19 +188,19 @@ function StackGeneralForm({ stack }: { stack: Stack }) {
               spellCheck={false}
               placeholder={"modules/**\nconfig/shared.hcl"}
               onChange={(e) => set({ trigger_paths: e.target.value })}
-              className="min-h-16 w-full rounded-base border border-control bg-base px-2 py-1.5 font-data text-[13px] text-primary placeholder:text-muted"
+              className={TEXTAREA}
             />
           </HelpField>
 
-          <div className="flex flex-wrap items-end gap-3">
-            <Field label="Repo auth">
+          <div className="flex flex-wrap items-end gap-4">
+            <Field label="Repository authentication">
               <Select
                 value={form.repo_auth_kind}
                 onChange={(e) => set({ repo_auth_kind: e.target.value as RepoAuthKind })}
               >
-                <option value="none">none</option>
-                <option value="token">token</option>
-                <option value="deploy_key">deploy_key</option>
+                <option value="none">None</option>
+                <option value="token">Token</option>
+                <option value="deploy_key">Deploy key</option>
               </Select>
             </Field>
             {form.repo_auth_kind === "token" && (
@@ -231,7 +236,7 @@ function StackGeneralForm({ stack }: { stack: Stack }) {
             </Field>
           )}
           {form.repo_auth_kind !== "none" && (
-            <p className="text-[13px] text-muted">
+            <p className="text-[14px] text-muted">
               {form.repo_auth_kind === "deploy_key"
                 ? "Needs an ssh:// or git@host:path URL. The same key lets init download the private modules of this repository."
                 : "Also sent with init's module downloads from this repository's host."}
@@ -251,24 +256,24 @@ function StackGeneralForm({ stack }: { stack: Stack }) {
             </Field>
           )}
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3 pt-2">
             <Button type="submit" variant="accent" disabled={save.isPending}>
               Save
             </Button>
             <Button type="button" onClick={() => check.mutate()} disabled={check.isPending}>
               Check repository
             </Button>
-            {save.isSuccess && <span className="font-data text-[13px] text-st-finished">saved</span>}
+            {save.isSuccess && <span className="text-[14px] text-st-finished">✓ Saved</span>}
           </div>
         </form>
 
         {save.isError && (
-          <div className="mt-2 font-data text-[13px] text-st-failed">{(save.error as Error).message}</div>
+          <div className="mt-3 text-[14px] text-st-failed">{(save.error as Error).message}</div>
         )}
         {check.data && (
-          <div className="mt-2 font-data text-[13px]">
-            <span className={check.data.ok ? "text-primary" : "text-st-failed"}>
-              {check.data.ok ? "✓ reachable" : "✕ unreachable"}
+          <div className="mt-3 text-[14px]">
+            <span className={check.data.ok ? "text-st-finished" : "text-st-failed"}>
+              {check.data.ok ? "✓ Reachable" : "✕ Unreachable"}
             </span>
             {check.data.branches.length > 0 && (
               <span className="text-muted"> · {check.data.branches.length} branches</span>
@@ -276,7 +281,7 @@ function StackGeneralForm({ stack }: { stack: Stack }) {
             {check.data.detail && <span className="text-muted"> · {check.data.detail}</span>}
           </div>
         )}
-      </Card>
+      </div>
       {isAdmin && <DeleteStackPanel stackId={stackId} name={stackName} />}
     </div>
   );

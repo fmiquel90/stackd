@@ -62,7 +62,7 @@ function EnvNode({ data }: NodeProps) {
   return (
     <div
       className={cn(
-        "w-[260px] rounded-base border bg-surface px-1 py-1",
+        "w-[260px] rounded-base border bg-surface px-3 py-2.5",
         selected ? "border-ring" : "border-line",
       )}
     >

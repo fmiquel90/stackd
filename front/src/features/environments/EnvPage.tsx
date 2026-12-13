@@ -23,10 +23,12 @@ import { applyReasonsOn, needsYouOn } from "@/lib/permissions";
 import { Button } from "@/ui/Button";
 import { Dialog, DialogContent, Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/overlays";
 import {
-  Badge,
   Banner,
   EmptyState,
+  PageHeader,
+  Pill,
   RelativeTime,
+  Section,
   Sha,
   Skeleton,
   Tabs,
@@ -116,8 +118,8 @@ export function EnvPage() {
   if (!space || !stack || !env)
     return (
       <EmptyState title="Environment not found">
-        No environment <span className="font-data">{envName}</span> in stack{" "}
-        <span className="font-data">{stackName}</span>.{" "}
+        No environment <span className="font-medium">{envName}</span> in stack{" "}
+        <span className="font-medium">{stackName}</span>.{" "}
         <Link to="/" className="link">
           Go to the overview
         </Link>
@@ -145,31 +147,30 @@ export function EnvPage() {
   const oob = env.out_of_band_change;
 
   return (
-    <div className="flex flex-col gap-4">
-      <header className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-title font-semibold">
-            <Link to={stackPath} className="hover:underline">
-              {stack.name}
-            </Link>{" "}
-            / {env.name}
-          </h1>
-          <Badge>tier {env.tier}</Badge>
-          {tier?.requires_four_eyes && <Badge>four-eyes</Badge>}
-          {env.protected && <Badge>protected</Badge>}
-          {env.require_second_pair_of_eyes && <Badge>second pair of eyes</Badge>}
-          {env.autodeploy && <Badge>autodeploy</Badge>}
-          {env.managed_state && <Badge>managed state</Badge>}
-          <span className="ml-auto flex items-center gap-2">
-            {canWrite && (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-5">
+        <PageHeader
+          title={
+            <>
+              <Link to={stackPath} className="hover:underline">
+                {stack.name}
+              </Link>{" "}
+              <span className="text-muted">/</span> {env.name}
+            </>
+          }
+          meta={
+            <>
+              <Pill>Tier {env.tier}</Pill>
+              {tier?.requires_four_eyes && <Pill>Four-eyes</Pill>}
+              {env.protected && <Pill>Protected</Pill>}
+              {env.require_second_pair_of_eyes && <Pill>Second pair of eyes</Pill>}
+              {env.autodeploy && <Pill>Autodeploy</Pill>}
+              {env.managed_state && <Pill>Managed state</Pill>}
+            </>
+          }
+          actions={
+            canWrite && (
               <>
-                <Button
-                  variant="primary"
-                  loading={plan.isPending && !plan.variables?.type}
-                  onClick={() => plan.mutate({})}
-                >
-                  Plan
-                </Button>
                 <Menu>
                   <MenuTrigger asChild>
                     <Button icon={<ChevronDown size={14} aria-hidden />}>More</Button>
@@ -190,25 +191,39 @@ export function EnvPage() {
                     )}
                   </MenuContent>
                 </Menu>
+                <Button
+                  variant="primary"
+                  loading={plan.isPending && !plan.variables?.type}
+                  onClick={() => plan.mutate({})}
+                >
+                  Plan
+                </Button>
               </>
-            )}
-          </span>
-        </div>
+            )
+          }
+        />
 
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-base border border-line bg-surface px-3 py-2">
-          <div className="min-w-[220px]">
-            <div className="eyebrow mb-1 text-muted">{summary.active ? "Active run" : "Last outcome"}</div>
-            <EnvCell summary={summary} needsYou={needsYouOn(summary.primary, env, tier, me)} />
-          </div>
-          <dl className="grid grid-cols-[auto_auto] items-center gap-x-3 gap-y-1 text-[13px]">
-            <dt className="text-muted">Branch</dt>
-            <dd className="font-data">{env.branch}</dd>
-            <dt className="text-muted">Deployed</dt>
+        {/* Summary strip (v2.1): label over value, no box — the tabs below are the next block. */}
+        <dl className="flex flex-wrap items-start gap-x-10 gap-y-4">
+          <div className="flex min-w-[200px] flex-col gap-1.5">
+            <dt className="eyebrow">{summary.active ? "Active run" : "Last outcome"}</dt>
             <dd>
+              <EnvCell summary={summary} needsYou={needsYouOn(summary.primary, env, tier, me)} />
+            </dd>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <dt className="eyebrow">Branch</dt>
+            <dd className="flex h-6 items-center text-[14px]">{env.branch}</dd>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <dt className="eyebrow">Deployed</dt>
+            <dd className="flex h-6 items-center text-[14px]">
               <Sha value={summary.deployedSha} copy />
             </dd>
-            <dt className="text-muted">Head</dt>
-            <dd className="flex items-center gap-2">
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <dt className="eyebrow">Head</dt>
+            <dd className="flex h-6 items-center gap-2 text-[14px]">
               <Sha value={env.head_sha} copy />
               <ModifierChips modifiers={{ stale: summary.modifiers.stale }} />
               {canWrite && (
@@ -223,68 +238,73 @@ export function EnvPage() {
                 </Button>
               )}
             </dd>
-          </dl>
-          <div className="flex flex-col gap-1 text-[13px]">
-            {summary.modifiers.drift ? (
-              <span className="flex items-center gap-2">
-                <ModifierChips modifiers={{ drift: summary.modifiers.drift }} />
-                {env.drift_run_id && (
-                  <Link to={`/runs/${env.drift_run_id}?tab=plan`} className="underline underline-offset-2">
-                    see the drift
-                  </Link>
-                )}
-              </span>
-            ) : (
-              <span className="text-muted">
-                {drift.text}
-                {drift.checkedAt && (
-                  <>
-                    {" "}
-                    · checked <RelativeTime value={drift.checkedAt} />
-                  </>
-                )}
-              </span>
-            )}
-            {oob && (
-              <span className="flex flex-wrap items-center gap-2">
-                <ModifierChips modifiers={{ outOfBand: true }} />
-                <span className="text-muted">
-                  serial <span className="font-data">{oob.expected_serial ?? "none"}</span> expected,{" "}
-                  <span className="font-data">{oob.observed_serial ?? "none"}</span> found
-                  {oob.observed_lineage !== oob.expected_lineage && " (another state lineage)"} ·{" "}
-                  <RelativeTime value={oob.detected_at} />
-                </span>
-                {oob.run_id && (
-                  <Link to={`/runs/${oob.run_id}`} className="underline underline-offset-2">
-                    seen by this run
-                  </Link>
-                )}
-                {me && applyReasonsOn(env, me).length === 0 && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    loading={acknowledge.isPending}
-                    onClick={() => acknowledge.mutate()}
-                  >
-                    Acknowledge
-                  </Button>
-                )}
-              </span>
-            )}
-            {env.locked && <ModifierChips modifiers={{ locked: true }} />}
           </div>
-        </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <dt className="eyebrow">Drift</dt>
+            <dd className="flex flex-col gap-1 text-[14px]">
+              {summary.modifiers.drift ? (
+                <span className="flex h-6 items-center gap-2">
+                  <ModifierChips modifiers={{ drift: summary.modifiers.drift }} />
+                  {env.drift_run_id && (
+                    <Link to={`/runs/${env.drift_run_id}?tab=plan`} className="link">
+                      see the drift
+                    </Link>
+                  )}
+                </span>
+              ) : (
+                <span className="flex min-h-6 items-center text-muted">
+                  <span>
+                    {drift.text}
+                    {drift.checkedAt && (
+                      <>
+                        {" "}
+                        · checked <RelativeTime value={drift.checkedAt} />
+                      </>
+                    )}
+                  </span>
+                </span>
+              )}
+              {oob && (
+                <span className="flex flex-wrap items-center gap-2">
+                  <ModifierChips modifiers={{ outOfBand: true }} />
+                  <span className="text-muted">
+                    serial <span className="font-data">{oob.expected_serial ?? "none"}</span> expected,{" "}
+                    <span className="font-data">{oob.observed_serial ?? "none"}</span> found
+                    {oob.observed_lineage !== oob.expected_lineage && " (another state lineage)"} ·{" "}
+                    <RelativeTime value={oob.detected_at} />
+                  </span>
+                  {oob.run_id && (
+                    <Link to={`/runs/${oob.run_id}`} className="link">
+                      seen by this run
+                    </Link>
+                  )}
+                  {me && applyReasonsOn(env, me).length === 0 && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      loading={acknowledge.isPending}
+                      onClick={() => acknowledge.mutate()}
+                    >
+                      Acknowledge
+                    </Button>
+                  )}
+                </span>
+              )}
+              {env.locked && <ModifierChips modifiers={{ locked: true }} />}
+            </dd>
+          </div>
+        </dl>
         {error && (
           <Banner tone="failed" role="alert" title="The API refused the action">
             {error instanceof ApiError ? (error.detail ?? error.title) : String(error)}
           </Banner>
         )}
-      </header>
+      </div>
 
       <Tabs value={tab} onValueChange={(v) => setParam({ tab: v === "runs" ? null : v })}>
         <TabsList>
           <TabsTrigger value="runs">
-            Runs <span className="font-data text-[13px] text-muted">{runList.data?.length ?? ""}</span>
+            Runs <span className="text-[13px] text-muted tabular-nums">{runList.data?.length ?? ""}</span>
           </TabsTrigger>
           <TabsTrigger value="inputs">Inputs</TabsTrigger>
           <TabsTrigger value="outputs">Outputs</TabsTrigger>
@@ -292,7 +312,7 @@ export function EnvPage() {
           <TabsTrigger value="state">State</TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
-        <TabsContent value="runs" className="pt-3">
+        <TabsContent value="runs" className="pt-5">
           {runList.isLoading ? (
             <Skeleton className="h-40 w-full" />
           ) : (
@@ -304,19 +324,19 @@ export function EnvPage() {
             />
           )}
         </TabsContent>
-        <TabsContent value="inputs" className="pt-3">
+        <TabsContent value="inputs" className="pt-5">
           <EnvInputs envId={env.id} canWrite={canWrite} />
         </TabsContent>
-        <TabsContent value="outputs" className="pt-3">
+        <TabsContent value="outputs" className="pt-5">
           <EnvOutputs envId={env.id} />
         </TabsContent>
-        <TabsContent value="dependencies" className="max-w-[960px] pt-3">
+        <TabsContent value="dependencies" className="max-w-[960px] pt-5">
           <DependenciesPanel envId={env.id} />
         </TabsContent>
-        <TabsContent value="state" className="pt-3">
+        <TabsContent value="state" className="pt-5">
           <EnvState env={env} isAdmin={isAdmin} />
         </TabsContent>
-        <TabsContent value="settings" className="flex flex-col gap-6 pt-3">
+        <TabsContent value="settings" className="flex flex-col gap-10 pt-5">
           <EnvSettings
             key={env.id}
             env={env}
@@ -327,19 +347,20 @@ export function EnvPage() {
             }
             onDeleted={() => navigate(stackPath)}
           />
-          <section className="flex max-w-[960px] flex-col gap-3">
-            <h2 className="text-section font-semibold">Hooks</h2>
+          <Section title="Hooks" className="max-w-[960px]">
             <HooksPanel scope="environments" id={env.id} />
-            <h2 className="text-section font-semibold">Notifications</h2>
+          </Section>
+          <Section title="Notifications" className="max-w-[960px]">
             <NotificationsPanel scope="environments" id={env.id} />
-            <h2 className="text-section font-semibold">Cloud integration (OIDC)</h2>
+          </Section>
+          <Section title="Cloud integration (OIDC)" className="max-w-[960px]">
             <CloudPanel
               envId={env.id}
               envName={env.name}
               managedState={env.managed_state}
               backendConfig={env.backend_config}
             />
-          </section>
+          </Section>
         </TabsContent>
       </Tabs>
 

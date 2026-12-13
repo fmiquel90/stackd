@@ -18,15 +18,15 @@ function LockHolder({ lock }: { lock: StateLock }) {
     <>
       held by{" "}
       {lock.run_id ? (
-        <Link to={`/runs/${lock.run_id}`} className="link font-data text-[13px]">
-          run {shortId(lock.run_id)}
+        <Link to={`/runs/${lock.run_id}`} className="link">
+          run <span className="font-data text-[13px]">{shortId(lock.run_id)}</span>
         </Link>
       ) : (
         <span>no run (an import session, or a lock taken before holder runs were recorded)</span>
       )}
-      {operation && <span className="font-data text-[13px] text-muted"> · {operation}</span>}
-      {lock.who && <span className="font-data text-[13px] text-muted"> · {lock.who}</span>} since{" "}
-      <RelativeTime value={lock.locked_at} className="text-[13px]" />
+      {operation && <span className="text-muted"> · {operation}</span>}
+      {lock.who && <span className="text-muted"> · {lock.who}</span>} since{" "}
+      <RelativeTime value={lock.locked_at} />
     </>
   );
 }
@@ -63,21 +63,23 @@ export function EnvState({ env, isAdmin }: { env: Environment; isAdmin: boolean 
 
   const held = lock.data ?? null;
   return (
-    <div className="flex max-w-[960px] flex-col gap-3">
+    <div className="flex max-w-[960px] flex-col gap-6">
       <div className="flex flex-wrap items-center gap-3">
         {lock.isLoading ? (
           <Skeleton className="h-5 w-64" />
         ) : (
-          <span className="text-[13px]">
-            State lock:{" "}
-            {held ? (
-              <>
-                <span className="font-data">⚿ locked</span> <LockHolder lock={held} />
-              </>
-            ) : (
-              <span className="font-data">not held</span>
-            )}
-          </span>
+          <div className="flex flex-col gap-1.5">
+            <span className="eyebrow">State lock</span>
+            <span className="text-[14px]">
+              {held ? (
+                <>
+                  <span className="font-medium text-st-decision">⚿ locked</span> <LockHolder lock={held} />
+                </>
+              ) : (
+                <span className="text-muted">not held</span>
+              )}
+            </span>
+          </div>
         )}
         {isAdmin && held && (
           <TypeNameDialog
@@ -119,18 +121,18 @@ export function EnvState({ env, isAdmin }: { env: Environment; isAdmin: boolean 
           <tbody>
             {data.map((v) => (
               <tr key={v.id}>
-                <Td className="font-data text-[13px]">{v.serial}</Td>
-                <Td className="font-data text-[13px] text-muted">{v.size_bytes} B</Td>
-                <Td className="font-data text-[13px]">
+                <Td className="tabular-nums">{v.serial}</Td>
+                <Td className="text-muted tabular-nums">{v.size_bytes} B</Td>
+                <Td>
                   {v.created_by_run_id ? (
                     <Link to={`/runs/${v.created_by_run_id}`} className="cell-link">
-                      run {shortId(v.created_by_run_id)}
+                      run&nbsp;<span className="font-data text-[13px]">{shortId(v.created_by_run_id)}</span>
                     </Link>
                   ) : (
                     "—"
                   )}
                 </Td>
-                <Td className="text-[13px]">
+                <Td className="text-muted">
                   <RelativeTime value={v.created_at} />
                 </Td>
               </tr>

@@ -25,7 +25,19 @@ export const parseVarFiles = (text: string) =>
     .filter(Boolean);
 
 const TEXTAREA =
-  "min-h-16 w-full rounded-base border border-control bg-base px-2 py-1.5 font-data text-[13px] text-primary placeholder:text-muted disabled:cursor-not-allowed disabled:border-dashed disabled:text-muted";
+  "min-h-16 w-full rounded-base border border-control bg-base px-3 py-2 font-data text-[13px] text-primary placeholder:text-muted disabled:cursor-not-allowed disabled:border-dashed disabled:text-muted";
+
+/** A switch's label: its name, then what it does in muted text (v2.1). */
+function Opt({ name, children }: { name: string; children?: string }) {
+  return (
+    <span>
+      <span className="font-medium">{name}</span>
+      {children && <span className="text-muted"> — {children}</span>}
+    </span>
+  );
+}
+
+const LEGEND = "mb-3 text-section font-semibold";
 
 /** Changes that weaken a safety control, with what they mean (DESIGN §5.7). */
 function weakenings(env: Environment, f: Form, fourEyesTier: boolean): string[] {
@@ -105,16 +117,17 @@ export function EnvSettings({
 
   const disabled = !canWrite;
   return (
-    <div className="flex max-w-[720px] flex-col gap-6">
+    <div className="flex max-w-3xl flex-col gap-10">
       <form
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-8"
         onSubmit={(e) => {
           e.preventDefault();
           if (weak.length) setConfirming(true);
           else save.mutate();
         }}
       >
-        <fieldset disabled={disabled} className="flex flex-wrap items-end gap-3">
+        <fieldset disabled={disabled} className="flex flex-wrap items-end gap-4">
+          <legend className={LEGEND}>General</legend>
           <Field label="Name">
             <Input value={form.name ?? ""} onChange={(e) => set({ name: e.target.value })} required />
           </Field>
@@ -133,49 +146,49 @@ export function EnvSettings({
           </Field>
         </fieldset>
 
-        <fieldset disabled={disabled} className="flex flex-col gap-2">
-          <legend className="eyebrow mb-1 text-muted">Protections</legend>
+        <fieldset disabled={disabled} className="flex flex-col gap-2.5">
+          <legend className={LEGEND}>Protections</legend>
           <Checkbox
             checked={!!form.protected}
             onChange={(v) => set({ protected: v })}
-            label="protected — confirmation always required, four-eyes"
+            label={<Opt name="Protected">confirmation always required, four-eyes</Opt>}
           />
           <Checkbox
             checked={!!form.require_second_pair_of_eyes}
             onChange={(v) => set({ require_second_pair_of_eyes: v })}
-            label="second pair of eyes — the triggerer cannot confirm"
+            label={<Opt name="Second pair of eyes">the triggerer cannot confirm</Opt>}
           />
           <Checkbox
             checked={!!form.autodeploy}
             onChange={(v) => set({ autodeploy: v })}
-            label="autodeploy — apply a clean plan without confirmation"
+            label={<Opt name="Autodeploy">apply a clean plan without confirmation</Opt>}
           />
           <Checkbox
             checked={!!form.allow_mock_apply}
             onChange={(v) => set({ allow_mock_apply: v })}
-            label="allow applying mocked plans"
+            label={<Opt name="Allow applying mocked plans" />}
           />
           <Checkbox
             checked={!!form.allow_fallback_apply}
             onChange={(v) => set({ allow_fallback_apply: v })}
-            label="allow applying with fallback secrets"
+            label={<Opt name="Allow applying with fallback secrets" />}
           />
           <Checkbox
             checked={!!form.drift_check_enabled}
             onChange={(v) => set({ drift_check_enabled: v })}
-            label="drift detection"
+            label={<Opt name="Drift detection">a scheduled plan reports changes made outside Stackd</Opt>}
           />
           {fourEyesTier && (
-            <p className="text-[13px] text-muted">Tier {form.tier} requires four-eyes on its own.</p>
+            <p className="text-[14px] text-muted">Tier {form.tier} requires four-eyes on its own.</p>
           )}
         </fieldset>
 
-        <fieldset disabled={disabled} className="flex flex-col gap-3">
-          <legend className="eyebrow mb-1 text-muted">State</legend>
+        <fieldset disabled={disabled} className="flex flex-col gap-4">
+          <legend className={LEGEND}>State</legend>
           <Checkbox
             checked={!!form.managed_state}
             onChange={(v) => set({ managed_state: v })}
-            label="managed state (Stackd's HTTP backend)"
+            label={<Opt name="Managed state">Stackd's HTTP backend holds the state</Opt>}
           />
           {!form.managed_state && (
             <>
@@ -200,8 +213,8 @@ export function EnvSettings({
           )}
         </fieldset>
 
-        <fieldset disabled={disabled}>
-          <legend className="eyebrow mb-1 text-muted">Variables</legend>
+        <fieldset disabled={disabled} className="flex flex-col gap-4">
+          <legend className={LEGEND}>Variables and labels</legend>
           <Field
             label="Variable files"
             help="The repository's own tfvars files, one per line, relative to the stack's project root. Passed in this order as -var-file to plan, import and refresh — a later file wins; Stackd's variables always win over them. A missing file fails the run."
@@ -215,9 +228,6 @@ export function EnvSettings({
               className={TEXTAREA}
             />
           </Field>
-        </fieldset>
-
-        <fieldset disabled={disabled}>
           <Field label="Labels" help="Matched by variable-set selectors.">
             <LabelsEditor value={form.labels} onChange={(labels) => set({ labels })} />
           </Field>
@@ -229,7 +239,7 @@ export function EnvSettings({
           </Banner>
         )}
         {save.isSuccess && !save.isPending && (
-          <p role="status" className="text-[13px] text-muted">
+          <p role="status" className="text-[14px] text-muted">
             Saved.
           </p>
         )}
@@ -263,12 +273,12 @@ export function EnvSettings({
       {isAdmin && (
         <section
           aria-labelledby="danger-title"
-          className="flex flex-col gap-2 rounded-base border border-st-failed p-3"
+          className="flex flex-col gap-2 rounded-base border border-st-failed px-5 py-4"
         >
           <h2 id="danger-title" className="text-section font-semibold">
             Danger zone
           </h2>
-          <p className="text-[13px] text-muted">
+          <p className="text-[14px] text-muted">
             Deleting the environment removes its runs and its state history. This cannot be undone.
           </p>
           <div>

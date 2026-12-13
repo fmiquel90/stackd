@@ -1,8 +1,15 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { dependenciesApi, graphApi, stacks } from "@/api/resources";
-import { Button, Card, DeleteButton, Field, Select, TextInput } from "@/components/ui";
+import { Button, DeleteButton, Field, Select, TextInput } from "@/components/ui";
 import { shortId } from "@/lib/ids";
+import { Pill, Section } from "@/ui/primitives";
+
+const TRIGGER_LABEL: Record<string, string> = {
+  on_output_change: "On output change",
+  always: "Always",
+  never: "Never",
+};
 
 export function DependenciesPanel({ envId }: { envId: string }) {
   const qc = useQueryClient();
@@ -52,80 +59,92 @@ export function DependenciesPanel({ envId }: { envId: string }) {
   });
 
   return (
-    <Card>
-      <div className="mb-2 text-[14px] font-medium">Dependencies (upstream → this env)</div>
-      <div className="flex flex-col gap-1">
-        {(deps ?? []).map((d) => (
-          <div key={d.id} className="font-data flex items-center gap-2 text-[13px]">
-            <span className="text-primary underline underline-offset-2">{labelFor(d.upstream_env_id)}</span>
-            <span className="text-muted">{d.trigger_policy}</span>
-            <span className="text-muted">
-              {d.references
-                .map((r) => `${r.output_name}→${r.input_name}${r.has_mock ? " (mock)" : ""}`)
-                .join(", ")}
-            </span>
-            <DeleteButton label="Delete this dependency" onClick={() => remove.mutate(d.id)} />
-          </div>
-        ))}
-        {deps && deps.length === 0 && (
-          <span className="font-data text-[13px] text-muted">No dependencies.</span>
-        )}
-      </div>
-      <form
-        className="mt-3 flex flex-wrap items-end gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          create.mutate();
-        }}
+    <div className="flex flex-col gap-8">
+      <Section
+        title="Upstream dependencies"
+        description="Environments whose outputs feed this one. A change to a referenced output can trigger a plan here."
       >
-        <Field label="Upstream env">
-          <Select
-            value={form.upstream_env_id}
-            onChange={(e) => setForm({ ...form, upstream_env_id: e.target.value })}
-            required
-          >
-            <option value="">select…</option>
-            {envOptions.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.label}
-              </option>
+        {deps && deps.length === 0 ? (
+          <p className="text-[14px] text-muted">No dependencies.</p>
+        ) : (
+          <ul className="flex flex-col">
+            {(deps ?? []).map((d) => (
+              <li
+                key={d.id}
+                className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line py-2.5 text-[14px]"
+              >
+                <span className="font-medium">{labelFor(d.upstream_env_id)}</span>
+                <span className="font-data text-[13px] text-muted">
+                  {d.references
+                    .map((r) => `${r.output_name} → ${r.input_name}${r.has_mock ? " (mock)" : ""}`)
+                    .join(", ")}
+                </span>
+                <Pill>{TRIGGER_LABEL[d.trigger_policy] ?? d.trigger_policy}</Pill>
+                <span className="ml-auto">
+                  <DeleteButton label="Delete this dependency" onClick={() => remove.mutate(d.id)} />
+                </span>
+              </li>
             ))}
-          </Select>
-        </Field>
-        <Field label="Output">
-          <TextInput
-            value={form.output_name}
-            onChange={(e) => setForm({ ...form, output_name: e.target.value })}
-            required
-          />
-        </Field>
-        <Field label="→ Input (TF_VAR)">
-          <TextInput
-            value={form.input_name}
-            onChange={(e) => setForm({ ...form, input_name: e.target.value })}
-            required
-          />
-        </Field>
-        <Field label="Mock (optional)">
-          <TextInput
-            value={form.mock_value}
-            onChange={(e) => setForm({ ...form, mock_value: e.target.value })}
-          />
-        </Field>
-        <Field label="Trigger">
-          <Select
-            value={form.trigger_policy}
-            onChange={(e) => setForm({ ...form, trigger_policy: e.target.value })}
-          >
-            <option value="on_output_change">on_output_change</option>
-            <option value="always">always</option>
-            <option value="never">never</option>
-          </Select>
-        </Field>
-        <Button type="submit" disabled={create.isPending || !form.upstream_env_id}>
-          Add dependency
-        </Button>
-      </form>
-    </Card>
+          </ul>
+        )}
+      </Section>
+      <Section title="Add a dependency" headingLevel={3}>
+        <form
+          className="flex flex-wrap items-end gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            create.mutate();
+          }}
+        >
+          <Field label="Upstream environment">
+            <Select
+              value={form.upstream_env_id}
+              onChange={(e) => setForm({ ...form, upstream_env_id: e.target.value })}
+              required
+            >
+              <option value="">select…</option>
+              {envOptions.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Output">
+            <TextInput
+              value={form.output_name}
+              onChange={(e) => setForm({ ...form, output_name: e.target.value })}
+              required
+            />
+          </Field>
+          <Field label="→ Input (TF_VAR)">
+            <TextInput
+              value={form.input_name}
+              onChange={(e) => setForm({ ...form, input_name: e.target.value })}
+              required
+            />
+          </Field>
+          <Field label="Mock (optional)">
+            <TextInput
+              value={form.mock_value}
+              onChange={(e) => setForm({ ...form, mock_value: e.target.value })}
+            />
+          </Field>
+          <Field label="Trigger">
+            <Select
+              value={form.trigger_policy}
+              onChange={(e) => setForm({ ...form, trigger_policy: e.target.value })}
+            >
+              <option value="on_output_change">{TRIGGER_LABEL.on_output_change}</option>
+              <option value="always">{TRIGGER_LABEL.always}</option>
+              <option value="never">{TRIGGER_LABEL.never}</option>
+            </Select>
+          </Field>
+          <Button type="submit" disabled={create.isPending || !form.upstream_env_id}>
+            Add dependency
+          </Button>
+        </form>
+      </Section>
+    </div>
   );
 }

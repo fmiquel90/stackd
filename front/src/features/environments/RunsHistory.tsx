@@ -29,11 +29,11 @@ export function kindOf(r: Run): Exclude<RunKind, "all"> {
 }
 
 const KIND_LABEL: Record<Exclude<RunKind, "all">, string> = {
-  tracked: "tracked",
-  destroy: "destroy",
-  pr: "PR",
-  drift: "drift",
-  command: "command",
+  tracked: "Tracked",
+  destroy: "Destroy",
+  pr: "PR plan",
+  drift: "Drift check",
+  command: "Command",
 };
 
 const PAGE = 50;
@@ -52,9 +52,9 @@ export function RunsHistory({
   const [limit, setLimit] = useState(PAGE);
   const filtered = runs.filter((r) => kind === "all" || kindOf(r) === kind);
   return (
-    <div className="flex flex-col gap-2">
-      <label className="flex items-center gap-2 self-start">
-        <span className="eyebrow text-muted">Show</span>
+    <div className="flex flex-col gap-3">
+      <label className="flex items-center gap-3 self-start">
+        <span className="sr-only">Show</span>
         <NativeSelect value={kind} onChange={(e) => onKind(e.target.value as RunKind)}>
           {KINDS.map((k) => (
             <option key={k.value} value={k.value}>
@@ -62,7 +62,7 @@ export function RunsHistory({
             </option>
           ))}
         </NativeSelect>
-        <span className="font-data text-[13px] text-muted">
+        <span className="text-[14px] text-muted tabular-nums">
           {filtered.length} {filtered.length === 1 ? "run" : "runs"}
         </span>
       </label>
@@ -85,13 +85,13 @@ export function RunsHistory({
             </thead>
             <tbody>
               {filtered.slice(0, limit).map((r) => (
-                <tr key={r.id} className="hover:bg-raised">
+                <tr key={r.id} className="hover:bg-raised/50">
                   <Td>
                     <Link to={`/runs/${r.id}`} className="cell-link font-data text-[13px]">
                       {shortId(r.id)}
                     </Link>
                   </Td>
-                  <Td className="font-data text-[13px] text-muted">{KIND_LABEL[kindOf(r)]}</Td>
+                  <Td className="text-muted">{KIND_LABEL[kindOf(r)]}</Td>
                   <Td>
                     <RunStateBadge run={r} />
                   </Td>
@@ -101,17 +101,17 @@ export function RunsHistory({
                   <Td>
                     <Sha value={r.commit_sha} />
                   </Td>
-                  <Td className="font-data text-[13px] text-muted">
+                  <Td className="text-muted">
                     {r.triggered_by === "manual"
                       ? (emailOf(r.trigger_user_id) ?? "user")
                       : r.triggered_by === "schedule"
                         ? "drift check"
                         : r.triggered_by}
                   </Td>
-                  <Td className="text-[13px]">
+                  <Td className="text-muted">
                     <RelativeTime value={r.created_at} />
                   </Td>
-                  <Td className="font-data text-[13px] text-muted max-md:hidden">
+                  <Td className="text-muted tabular-nums max-md:hidden">
                     {r.finished_at
                       ? formatDuration(
                           (new Date(r.finished_at).getTime() - new Date(r.created_at).getTime()) / 1000,

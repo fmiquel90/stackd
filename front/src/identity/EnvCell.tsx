@@ -42,13 +42,18 @@ export const EnvCell = forwardRef<HTMLDivElement, EnvCellProps>(function EnvCell
         .join(", ") || undefined
     : undefined;
 
+  // Only the matrix and the graph select cells: elsewhere (env header, stack table) the cell sits
+  // flush with its column, without the selection gutter.
+  const framed = selected !== undefined || downstream !== undefined;
   return (
     <div
       ref={ref}
       data-selected={selected || undefined}
       className={cn(
-        "flex min-w-[180px] flex-col gap-1 rounded-base border-l-2 px-2 py-1.5",
-        selected ? "border-ring" : downstream ? "border-dashed border-ring" : "border-transparent",
+        "flex min-w-[180px] flex-col gap-1",
+        framed && "rounded-base border-l-2 px-2 py-1.5",
+        framed &&
+          (selected ? "border-ring" : downstream ? "border-dashed border-ring" : "border-transparent"),
         className,
       )}
     >
@@ -64,7 +69,10 @@ export const EnvCell = forwardRef<HTMLDivElement, EnvCellProps>(function EnvCell
             />
           </span>
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <time dateTime={run.finished_at ?? run.created_at} className="font-data text-[13px] text-muted">
+            <time
+              dateTime={run.finished_at ?? run.created_at}
+              className="text-[13px] text-muted tabular-nums"
+            >
               {age(run.finished_at ?? run.created_at, now)}
             </time>
             {pending && counts && (
@@ -75,12 +83,12 @@ export const EnvCell = forwardRef<HTMLDivElement, EnvCellProps>(function EnvCell
         </>
       ) : (
         <span className="flex flex-wrap items-center gap-1.5">
-          <span className="font-data text-[13px] text-muted">never run</span>
+          <span className="text-[13px] text-muted">Never run</span>
           <ModifierChips modifiers={summary.modifiers} compact />
         </span>
       )}
       {downstream && (
-        <span className="font-data text-[12px] text-muted">
+        <span className="text-[13px] text-muted">
           {downstream === "will_plan" ? "↳ will plan" : "↳ plans if outputs change"}
         </span>
       )}

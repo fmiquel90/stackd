@@ -3,7 +3,7 @@ import { environments } from "@/api/resources";
 import { VariablesEditor } from "@/components/VariablesEditor";
 import { ProvenanceBadge, parseProvenance } from "@/identity/ProvenanceBadge";
 import { Button } from "@/ui/Button";
-import { EmptyState, Skeleton, Table, Td, Th } from "@/ui/primitives";
+import { EmptyState, Section, Skeleton, Table, Td, Th } from "@/ui/primitives";
 
 // The env Inputs tab (DESIGN §5.8): resolved values with provenance (read-only), env-level overrides
 // (editable, override the stack-level value of the same name, SPECS §3.4), Discover inputs.
@@ -25,11 +25,8 @@ export function EnvInputs({ envId, canWrite }: { envId: string; canWrite: boolea
   const r = discover.data;
 
   return (
-    <div className="flex max-w-[960px] flex-col gap-6">
-      <section aria-labelledby="resolved-title">
-        <h2 id="resolved-title" className="mb-2 text-section font-semibold">
-          Resolved
-        </h2>
+    <div className="flex max-w-[960px] flex-col gap-10">
+      <Section title="Resolved" description="What the next run injects, and where each value comes from.">
         {resolved.isLoading ? (
           <Skeleton className="h-24 w-full" />
         ) : !resolved.data?.length ? (
@@ -58,17 +55,16 @@ export function EnvInputs({ envId, canWrite }: { envId: string; canWrite: boolea
             </tbody>
           </Table>
         )}
-      </section>
+      </Section>
 
-      <section aria-labelledby="overrides-title" className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="overrides-title" className="text-section font-semibold">
-            Environment overrides
-          </h2>
-          {canWrite && (
-            <span className="flex items-center gap-2">
+      <Section
+        title="Environment overrides"
+        description="Specific to this environment — overrides the stack-level variable of the same name. Discover inputs reads the repository's root module and scaffolds its required variables here with empty placeholders."
+        actions={
+          canWrite && (
+            <span className="flex items-center gap-3">
               {r && (
-                <span className="font-data text-[13px] text-muted" role="status">
+                <span className="text-[14px] text-muted tabular-nums" role="status">
                   {r.created.length} created{r.skipped.length ? `, ${r.skipped.length} already set` : ""} ·{" "}
                   {r.required_total} required
                 </span>
@@ -77,15 +73,11 @@ export function EnvInputs({ envId, canWrite }: { envId: string; canWrite: boolea
                 Discover inputs
               </Button>
             </span>
-          )}
-        </div>
-        <p className="text-[13px] text-muted">
-          Specific to this environment — overrides the stack-level variable of the same name. Discover inputs
-          reads the repository's root module and scaffolds its required variables here with empty
-          placeholders.
-        </p>
+          )
+        }
+      >
         {discover.isError && (
-          <p className="font-data text-[13px] text-st-failed">{(discover.error as Error).message}</p>
+          <p className="text-[14px] text-st-failed">{(discover.error as Error).message}</p>
         )}
         <VariablesEditor
           queryKey={["env-vars", envId]}
@@ -94,7 +86,7 @@ export function EnvInputs({ envId, canWrite }: { envId: string; canWrite: boolea
           update={(varId, body) => environments.updateVariable(envId, varId, body)}
           remove={(varId) => environments.removeVariable(envId, varId)}
         />
-      </section>
+      </Section>
     </div>
   );
 }
