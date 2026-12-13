@@ -24,7 +24,19 @@ import { EnvCell } from "@/identity/EnvCell";
 import { Button } from "@/ui/Button";
 import { ErrorBoundary } from "@/ui/ErrorBoundary";
 import { Dialog, DialogContent, DialogTrigger, SheetContent } from "@/ui/overlays";
-import { Banner, EmptyState, Field, Input, NativeSelect, Skeleton, Table, Td, Th } from "@/ui/primitives";
+import {
+  Banner,
+  EmptyState,
+  Field,
+  Input,
+  NativeSelect,
+  PageHeader,
+  Pill,
+  Skeleton,
+  Table,
+  Td,
+  Th,
+} from "@/ui/primitives";
 import { cn } from "@/ui/cn";
 import { shortId } from "@/lib/ids";
 
@@ -48,15 +60,23 @@ interface NodeData extends Record<string, unknown> {
 function EnvNode({ data }: NodeProps) {
   const { entry, selected } = data as NodeData;
   return (
-    <div className={cn("w-[230px] rounded-base border bg-surface", selected ? "border-ring" : "border-line")}>
+    <div
+      className={cn(
+        "w-[260px] rounded-base border bg-surface px-1 py-1",
+        selected ? "border-ring" : "border-line",
+      )}
+    >
       <Handle type="target" position={Position.Left} className="!border-control !bg-surface" />
       <EnvCell
         summary={entry.summary}
         needsYou={!!entry.rights?.needsYou}
         title={
-          <span className="font-data text-[13px] font-semibold">
-            {entry.stack.name} / {entry.env.name}
-            <span className="ml-1 font-normal text-muted">· {entry.env.tier}</span>
+          <span className="flex min-w-0 items-center justify-between gap-2">
+            <span className="min-w-0 truncate text-[14px]">
+              <span className="font-medium text-muted">{entry.stack.name} /</span>{" "}
+              <span className="font-semibold">{entry.env.name}</span>
+            </span>
+            <Pill>{entry.env.tier}</Pill>
           </span>
         }
       />
@@ -100,7 +120,7 @@ function layout(entries: EnvEntry[], infos: EdgeInfo[], selectedId: string | nul
   const g = new dagre.graphlib.Graph();
   g.setGraph({ rankdir: "LR", nodesep: 28, ranksep: 220 });
   g.setDefaultEdgeLabel(() => ({}));
-  entries.forEach((e) => g.setNode(e.env.id, { width: 230, height: 92 }));
+  entries.forEach((e) => g.setNode(e.env.id, { width: 260, height: 92 }));
   infos.forEach((i) => g.setEdge(i.edge.upstream, i.edge.downstream));
   dagre.layout(g);
   // Topological-ish order (left to right, top to bottom) = the Tab order of the nodes (DESIGN §5.4).
@@ -114,7 +134,7 @@ function layout(entries: EnvEntry[], infos: EdgeInfo[], selectedId: string | nul
     return {
       id: e.env.id,
       type: "env",
-      position: { x: p.x - 115, y: p.y - 46 },
+      position: { x: p.x - 130, y: p.y - 46 },
       data: { entry: e, selected: e.env.id === selectedId } satisfies NodeData,
       ariaLabel: cellLabel(e),
     };
@@ -185,20 +205,29 @@ export function GraphPage() {
   const canWrite = !!me && me.role !== "reader";
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end gap-2">
-        <h1 className="mr-auto text-title font-semibold">Dependency graph</h1>
-        <label className="flex flex-col gap-1">
-          <span className="eyebrow text-muted">Filter</span>
+    <div className="flex flex-col gap-4">
+      <PageHeader
+        title="Dependency graph"
+        meta={
+          <span className="text-[13px]">
+            Edges name the outputs they pass. <span className="text-mocked">◆ mock</span>: the
+            downstream&apos;s current run used a mock value. ◇: a mock is defined but unused.
+          </span>
+        }
+        actions={canWrite && <LinkStacksDialog stackOptions={data.stacks} />}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="max-md:w-full">
+          <span className="sr-only">Filter</span>
           <Input
             value={params.get("env") ?? ""}
             onChange={(e) => set({ env: e.target.value })}
-            placeholder="stack/env"
-            className="w-48"
+            placeholder="Filter by stack/env"
+            className="w-60 max-md:w-full"
           />
         </label>
-        <label className="flex flex-col gap-1">
-          <span className="eyebrow text-muted">Tier</span>
+        <label>
+          <span className="sr-only">Tier</span>
           <NativeSelect value={tierFilter} onChange={(e) => set({ tier: e.target.value })}>
             <option value="">All tiers</option>
             {tiersInSpace.map((t) => (
@@ -206,15 +235,10 @@ export function GraphPage() {
             ))}
           </NativeSelect>
         </label>
-        <Button onClick={() => set({ view: view === "graph" ? "list" : null })}>
+        <Button variant="ghost" onClick={() => set({ view: view === "graph" ? "list" : null })}>
           {view === "graph" ? "List view" : "Graph view"}
         </Button>
-        {canWrite && <LinkStacksDialog stackOptions={data.stacks} />}
       </div>
-      <p className="text-[13px] text-muted">
-        Edges name the outputs they pass. <span className="text-mocked">◆ mock</span> = the downstream's
-        current run used a mock value; ◇ = a mock is defined but unused.
-      </p>
 
       <ErrorBoundary what={view === "graph" ? "The graph" : "The dependency list"} resetKey={view}>
         {data.entries.length === 0 ? (
@@ -226,6 +250,7 @@ export function GraphPage() {
               edges={edges}
               nodeTypes={nodeTypes}
               fitView
+              fitViewOptions={{ maxZoom: 1, padding: 0.15 }}
               minZoom={0.2}
               nodesDraggable={false}
               nodesConnectable={false}
@@ -276,7 +301,7 @@ function AdjacencyList({
   };
   if (!infos.length) return <EmptyState title="No dependency matches these filters." />;
   return (
-    <div className="overflow-x-auto rounded-base border border-line bg-surface">
+    <div className="overflow-x-auto">
       <Table>
         <caption className="sr-only">
           Dependencies: upstream environment, downstream environment, outputs passed, trigger policy, mocks
@@ -296,20 +321,12 @@ function AdjacencyList({
             .map((i) => (
               <tr key={i.edge.id}>
                 <Td>
-                  <button
-                    type="button"
-                    className="cell-link font-data text-[13px]"
-                    onClick={() => onNode(i.edge.upstream)}
-                  >
+                  <button type="button" className="cell-link" onClick={() => onNode(i.edge.upstream)}>
                     {name(i.edge.upstream)}
                   </button>
                 </Td>
                 <Td>
-                  <button
-                    type="button"
-                    className="cell-link font-data text-[13px]"
-                    onClick={() => onNode(i.edge.downstream)}
-                  >
+                  <button type="button" className="cell-link" onClick={() => onNode(i.edge.downstream)}>
                     {name(i.edge.downstream)}
                   </button>
                 </Td>
@@ -318,8 +335,8 @@ function AdjacencyList({
                     ? i.outputs.map((o, k) => `${o} → ${i.inputs[k]}`).join(", ")
                     : `${i.edge.references} reference(s)`}
                 </Td>
-                <Td className="font-data text-[13px] text-muted">{i.edge.policy}</Td>
-                <Td className="font-data text-[13px]">
+                <Td className="text-muted">{i.edge.policy.replace(/_/g, " ")}</Td>
+                <Td>
                   {i.mockConsumed ? (
                     <span className="text-mocked">◆ consumed</span>
                   ) : i.mockDefined ? (
@@ -363,19 +380,19 @@ function NodeDrawer({
   const outbound = infos.filter((i) => i.edge.upstream === entry.env.id);
   const run = entry.summary.primary;
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       <EnvCell summary={entry.summary} needsYou={!!entry.rights?.needsYou} />
       <div className="flex flex-wrap gap-2">
         <Link
           to={envHref}
-          className="inline-flex h-8 items-center rounded-base border border-control px-3 hover:bg-surface"
+          className="inline-flex h-9 items-center rounded-base border border-control px-3 font-medium hover:bg-raised"
         >
           Open environment
         </Link>
         {run && (
           <Link
             to={`/runs/${run.id}`}
-            className="inline-flex h-8 items-center rounded-base border border-control px-3 hover:bg-surface"
+            className="inline-flex h-9 items-center rounded-base border border-control px-3 font-medium hover:bg-raised"
           >
             Open run
           </Link>
@@ -392,13 +409,15 @@ function NodeDrawer({
         </Banner>
       )}
       <section>
-        <h3 className="eyebrow mb-1 text-muted">Receives from</h3>
+        <h3 className="mb-1 text-[14px] font-semibold">Receives from</h3>
         {inbound.length ? (
-          <ul className="font-data text-[13px]">
+          <ul className="flex flex-col gap-1">
             {inbound.map((i) => (
               <li key={i.edge.id}>
-                {name(i.edge.upstream)}{" "}
-                <span className="text-muted">— {i.outputs.join(", ") || `${i.edge.references} ref(s)`}</span>
+                <span className="font-medium">{name(i.edge.upstream)}</span>{" "}
+                <span className="font-data text-[13px] text-muted">
+                  — {i.outputs.join(", ") || `${i.edge.references} ref(s)`}
+                </span>
                 {i.mockConsumed && <span className="text-mocked"> · ◆ mock used</span>}
               </li>
             ))}
@@ -408,14 +427,15 @@ function NodeDrawer({
         )}
       </section>
       <section>
-        <h3 className="eyebrow mb-1 text-muted">Feeds</h3>
+        <h3 className="mb-1 text-[14px] font-semibold">Feeds</h3>
         {outbound.length ? (
-          <ul className="font-data text-[13px]">
+          <ul className="flex flex-col gap-1">
             {outbound.map((i) => (
               <li key={i.edge.id}>
-                {name(i.edge.downstream)}{" "}
-                <span className="text-muted">
-                  — {i.outputs.join(", ") || `${i.edge.references} ref(s)`} · {i.edge.policy}
+                <span className="font-medium">{name(i.edge.downstream)}</span>{" "}
+                <span className="text-[13px] text-muted">
+                  — <span className="font-data">{i.outputs.join(", ") || `${i.edge.references} ref(s)`}</span>{" "}
+                  · {i.edge.policy.replace(/_/g, " ")}
                 </span>
               </li>
             ))}
@@ -425,7 +445,7 @@ function NodeDrawer({
         )}
       </section>
       <section>
-        <h3 className="eyebrow mb-1 text-muted">Published outputs</h3>
+        <h3 className="mb-1 text-[14px] font-semibold">Published outputs</h3>
         <EnvOutputs envId={entry.env.id} />
       </section>
     </div>

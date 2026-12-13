@@ -6,7 +6,7 @@ import { useIsAdmin } from "@/auth/session";
 import { useAllPoolLaunchSignals } from "@/features/workers/launchSignals";
 import { RunStateBadge, StateBadge } from "@/identity/StateBadge";
 import { age, formatDuration } from "@/lib/time";
-import { Banner, EmptyState, Input, Skeleton, Table, Td, Th } from "@/ui/primitives";
+import { Banner, EmptyState, Input, PageHeader, Section, Skeleton, Table, Td, Th } from "@/ui/primitives";
 import {
   blockerOf,
   matches,
@@ -31,11 +31,11 @@ function EnvName({ row }: { row: QueueRow }) {
       {row.stack.name} <span className="text-muted">/</span> {row.env.name}
     </>
   );
-  if (!space) return <span className="font-data text-[13px]">{label}</span>;
+  if (!space) return <span className="font-medium">{label}</span>;
   return (
     <Link
       to={`/s/${encodeURIComponent(space.name)}/stacks/${encodeURIComponent(row.stack.name)}/envs/${encodeURIComponent(row.env.name)}`}
-      className="font-data text-[13px] underline-offset-2 hover:underline"
+      className="cell-link"
     >
       {label}
     </Link>
@@ -48,7 +48,7 @@ function RunCell({ row }: { row: QueueRow }) {
       <Link to={`/runs/${row.entry.run_id}`} className="cell-link font-data text-[13px]">
         {shortId(row.entry.run_id)}
       </Link>
-      {row.run && <span className="font-data text-[12px] text-muted">{row.run.type}</span>}
+      {row.run && <span className="text-[13px] text-muted">{row.run.type}</span>}
     </span>
   );
 }
@@ -78,7 +78,7 @@ export function BlockerReason({ blocker: b }: { blocker: Blocker }) {
       {b.link && (
         <>
           {" → "}
-          <Link to={b.link.to} className="link font-data text-[13px]">
+          <Link to={b.link.to} className="link">
             {b.link.label}
           </Link>
         </>
@@ -118,7 +118,7 @@ function QueueTable({ rows, columns }: { rows: QueueRow[]; columns: Column[] }) 
       </div>
       <ul className="flex flex-col gap-2 md:hidden">
         {rows.map((r) => (
-          <li key={r.entry.run_id} className="rounded-base border border-line bg-surface px-3 py-2">
+          <li key={r.entry.run_id} className="border-b border-line py-3 last:border-b-0">
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
               {columns.map((c) => (
                 <div key={c.header} className="contents">
@@ -156,10 +156,7 @@ export function QueuePage() {
       header: "Worker",
       cell: (r) =>
         r.worker ? (
-          <Link
-            to={`/workers?worker=${encodeURIComponent(r.worker.name)}`}
-            className="cell-link font-data text-[13px]"
-          >
+          <Link to={`/workers?worker=${encodeURIComponent(r.worker.name)}`} className="cell-link">
             {r.worker.name}
           </Link>
         ) : (
@@ -173,7 +170,7 @@ export function QueuePage() {
       cell: (r) => {
         const since = r.run?.claimed_at ?? r.run?.created_at;
         return (
-          <span className="font-data text-[13px] text-muted">
+          <span className="text-muted tabular-nums">
             {since ? formatDuration((now.getTime() - new Date(since).getTime()) / 1000) : "—"}
           </span>
         );
@@ -189,10 +186,10 @@ export function QueuePage() {
       header: "Waiting for",
       cell: (r) => {
         const waited = waitedSeconds(r, now);
-        if (waited === null) return <span className="font-data text-[13px] text-muted">—</span>;
+        if (waited === null) return <span className="text-muted">—</span>;
         const long = waited >= STUCK_AFTER_S;
         return (
-          <span className={long ? "font-data text-[13px] text-primary" : "font-data text-[13px] text-muted"}>
+          <span className={long ? "text-primary tabular-nums" : "text-muted tabular-nums"}>
             {age(r.run!.created_at, now)}
             {long && <span className="text-muted"> · over 2 min</span>}
           </span>
@@ -205,25 +202,30 @@ export function QueuePage() {
     },
   ];
 
+  const count = (n: number) => <span className="text-[14px] font-normal text-muted tabular-nums">{n}</span>;
+
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-title font-semibold">Queue</h1>
-        <label className="flex flex-col gap-1 max-md:w-full">
-          <span className="eyebrow text-muted">Filter</span>
-          <Input
-            type="search"
-            value={q}
-            placeholder="stack, env, worker, pool"
-            onChange={(e) => {
-              const next = new URLSearchParams(params);
-              if (e.target.value) next.set("q", e.target.value);
-              else next.delete("q");
-              setParams(next, { replace: true });
-            }}
-            className="w-[260px] max-md:w-full"
-          />
-        </label>
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-4">
+        <PageHeader title="Queue" meta="Runs a worker is executing, and runs waiting for one." />
+
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="max-md:w-full">
+            <span className="sr-only">Filter</span>
+            <Input
+              type="search"
+              value={q}
+              placeholder="Filter by stack, env, worker, pool"
+              onChange={(e) => {
+                const next = new URLSearchParams(params);
+                if (e.target.value) next.set("q", e.target.value);
+                else next.delete("q");
+                setParams(next, { replace: true });
+              }}
+              className="w-72 max-md:w-full"
+            />
+          </label>
+        </div>
       </div>
 
       {error && (
@@ -233,35 +235,32 @@ export function QueuePage() {
       )}
 
       {human > 0 && (
-        <p className="text-ui">
-          <Link to={spacePath()} className="link">
-            {human} run{human > 1 ? "s" : ""} await{human > 1 ? "" : "s"} a human decision → Overview
-          </Link>
-          <span className="text-muted"> — not in the machine queue until confirmed.</span>
-        </p>
+        <Banner
+          inline
+          title={`${human} run${human > 1 ? "s" : ""} await${human > 1 ? "" : "s"} a human decision.`}
+          action={
+            <Link to={spacePath()} className="link text-[14px]">
+              Open Overview
+            </Link>
+          }
+        >
+          <span className="text-muted">They are not in the machine queue until confirmed.</span>
+        </Banner>
       )}
 
       {loading ? (
         <Skeleton className="h-32 w-full" />
       ) : (
         <>
-          <section aria-labelledby="q-exec" className="flex flex-col gap-2">
-            <h2 id="q-exec" className="text-section font-semibold">
-              Executing{" "}
-              <span className="font-data text-[13px] font-normal text-muted">{executing.length}</span>
-            </h2>
+          <Section title={<span id="q-exec">Executing {count(executing.length)}</span>}>
             {executing.length === 0 ? (
               <p className="text-muted">No run is executing{q ? " for this filter" : ""}.</p>
             ) : (
               <QueueTable rows={executing} columns={executingColumns} />
             )}
-          </section>
+          </Section>
 
-          <section aria-labelledby="q-wait" className="flex flex-col gap-2">
-            <h2 id="q-wait" className="text-section font-semibold">
-              Waiting for a worker{" "}
-              <span className="font-data text-[13px] font-normal text-muted">{waiting.length}</span>
-            </h2>
+          <Section title={<span id="q-wait">Waiting for a worker {count(waiting.length)}</span>}>
             {waiting.length === 0 ? (
               rows.length === 0 && !q ? (
                 <EmptyState title="The queue is empty.">
@@ -273,7 +272,7 @@ export function QueuePage() {
             ) : (
               <QueueTable rows={waiting} columns={waitingColumns} />
             )}
-          </section>
+          </Section>
         </>
       )}
     </div>

@@ -14,6 +14,9 @@ import {
   Field,
   Input,
   NativeSelect,
+  PageHeader,
+  Pill,
+  Section,
   Skeleton,
   Table,
   Td,
@@ -28,11 +31,18 @@ import { PoolsPanel } from "./PoolsPanel";
 
 const LONG_POLL = "/worker/v1/jobs/claim";
 
+/** One health figure of the unboxed stat row: a quiet label over the value. Only a failing check is
+ *  coloured, and it carries a ✕ too (colour never alone). */
 function Metric({ label, value, failing }: { label: string; value: string | number; failing?: boolean }) {
   return (
-    <div className="flex min-w-[140px] flex-col rounded-base border border-line bg-surface px-3 py-2">
-      <span className="eyebrow text-muted">{label}</span>
-      <span className={cn("font-data text-[20px] leading-7", failing ? "text-st-failed" : "text-primary")}>
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <span className="eyebrow">{label}</span>
+      <span
+        className={cn(
+          "text-[20px] leading-7 font-semibold tabular-nums",
+          failing ? "text-st-failed" : "text-primary",
+        )}
+      >
         {failing && <span aria-hidden>✕ </span>}
         {value}
       </span>
@@ -52,9 +62,9 @@ function Labels({ labels }: { labels: Record<string, unknown> | null }) {
   return (
     <span className="flex flex-wrap gap-1">
       {entries.map(([k, v]) => (
-        <Badge key={k} className="normal-case tracking-normal">
+        <Pill key={k} className="font-data text-[12px]">
           {k}={String(v)}
-        </Badge>
+        </Pill>
       ))}
     </span>
   );
@@ -107,8 +117,11 @@ export function WorkersPage() {
     );
 
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-title font-semibold">Workers &amp; health</h1>
+    <div className="flex flex-col gap-8">
+      <PageHeader
+        title="Workers & health"
+        meta="The agents that execute runs, and how the platform is doing."
+      />
       {health.isError && (
         <Banner tone="failed" role="alert" title="The API health endpoint does not answer.">
           {(health.error as Error).message}
@@ -118,7 +131,7 @@ export function WorkersPage() {
         <Skeleton className="h-20 w-full" />
       ) : (
         <>
-          <div className="flex flex-wrap gap-2" aria-live="polite">
+          <div className="flex flex-wrap gap-x-10 gap-y-4 border-b border-line pb-6" aria-live="polite">
             <Metric label="API" value={h.status} failing={h.status !== "ok"} />
             <Metric label="Database" value={h.checks.database} failing={h.checks.database !== "ok"} />
             <Metric
@@ -130,23 +143,20 @@ export function WorkersPage() {
             <Metric label="Recent warnings" value={h.log_buffer.recent_warn_error} />
           </div>
 
-          <section aria-labelledby="workers-title" className="flex flex-col gap-2">
-            <h2 id="workers-title" className="text-section font-semibold">
-              Workers
-            </h2>
-            <p className="text-[13px] text-muted">
-              Grouped by pool. A run goes to a worker whose labels cover the environment's labels.
-            </p>
+          <Section
+            title="Workers"
+            description="Grouped by pool. A run goes to a worker whose labels cover the environment's labels."
+          >
             {h.workers.items.length === 0 ? (
               <EmptyState title="No worker registered.">
                 Create a pool below and start an agent with its token.
               </EmptyState>
             ) : (
               groupByPool(h.workers.items).map(([pool, items]) => (
-                <div key={pool ?? "(no pool)"} className="rounded-base border border-line bg-surface">
-                  <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-                    <span className="font-data text-[14px] font-semibold">{pool ?? "(no pool)"}</span>
-                    <span className="font-data text-[13px] text-muted">
+                <div key={pool ?? "(no pool)"} className="flex flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold">{pool ?? "(no pool)"}</span>
+                    <span className="text-[13px] text-muted tabular-nums">
                       {items.filter((w) => w.online).length}/{items.length} online
                     </span>
                     <Labels labels={items[0]?.pool_labels ?? null} />
@@ -167,7 +177,7 @@ export function WorkersPage() {
                       <tbody>
                         {items.map((w) => (
                           <tr key={w.id}>
-                            <Td className="whitespace-nowrap font-data text-[13px]">
+                            <Td className="whitespace-nowrap font-medium">
                               {w.name}
                               {w.launch_id && (
                                 <OneShotBadge
@@ -178,21 +188,21 @@ export function WorkersPage() {
                             </Td>
                             <Td
                               className={cn(
-                                "whitespace-nowrap font-data text-[13px]",
+                                "whitespace-nowrap",
                                 w.online ? "text-primary" : "text-st-failed",
                               )}
                             >
                               <span aria-hidden>{w.online ? "● " : "✕ "}</span>
                               {w.online ? "online" : "offline"}
                             </Td>
-                            <Td className="font-data text-[13px] text-muted">
+                            <Td className="text-muted tabular-nums">
                               {w.last_heartbeat_at ? relative(w.last_heartbeat_at) : "never"}
                             </Td>
                             <Td>
                               <Labels labels={w.labels} />
                             </Td>
                             <Td
-                              className="font-data text-[13px] text-muted"
+                              className="text-muted"
                               title={
                                 w.runner === "local"
                                   ? "Commands run as the agent's own user: trusted dev only"
@@ -229,7 +239,7 @@ export function WorkersPage() {
                 </div>
               ))
             )}
-          </section>
+          </Section>
         </>
       )}
 
@@ -282,7 +292,7 @@ function Diagnostics({ workerId }: { workerId: string }) {
   const envNames = (r.env_var_names ?? []) as string[];
   if (data?.status !== "done")
     return (
-      <p className="font-data text-[13px] text-muted" role="status">
+      <p className="text-muted" role="status">
         {data?.status === "failed"
           ? "The worker could not run the bundle."
           : "Waiting for the worker's next heartbeat…"}
@@ -349,14 +359,11 @@ function PlatformLogs({ workerId, onWorker }: { workerId: string; onWorker: (v: 
     refetchInterval: 5000,
   });
   return (
-    <section aria-labelledby="logs-title" className="flex flex-col gap-2">
-      <h2 id="logs-title" className="text-section font-semibold">
-        Platform logs
-      </h2>
-      <div className="flex flex-wrap items-end gap-2">
+    <Section title="Platform logs" description="The API's recent log lines, newest first.">
+      <div className="flex flex-wrap items-end gap-3">
         <Field label="Level">
           <NativeSelect value={level} onChange={(e) => setLevel(e.target.value)}>
-            <option value="">all</option>
+            <option value="">All levels</option>
             <option value="INFO">INFO and above</option>
             <option value="WARNING">WARNING and above</option>
             <option value="ERROR">ERROR and above</option>
@@ -368,7 +375,7 @@ function PlatformLogs({ workerId, onWorker }: { workerId: string; onWorker: (v: 
         <Field label="Search">
           <Input value={q} onChange={(e) => setQ(e.target.value)} />
         </Field>
-        <span className="pb-2 font-data text-[13px] text-muted">{data?.total ?? 0} matches</span>
+        <span className="pb-2 text-[13px] text-muted tabular-nums">{data?.total ?? 0} matches</span>
       </div>
       <div
         tabIndex={0}
@@ -390,6 +397,6 @@ function PlatformLogs({ workerId, onWorker }: { workerId: string; onWorker: (v: 
         ))}
         {data && data.items.length === 0 && <span className="text-muted">No matching log.</span>}
       </div>
-    </section>
+    </Section>
   );
 }

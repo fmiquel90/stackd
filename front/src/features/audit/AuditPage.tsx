@@ -8,12 +8,12 @@ import { isoLocal, relative } from "@/lib/time";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
 import {
-  Badge,
   Banner,
   Checkbox,
   EmptyState,
   Input,
   NativeSelect,
+  PageHeader,
   Skeleton,
   Table,
   Td,
@@ -136,13 +136,16 @@ function AuditJournal() {
     .sort((a, b) => a.label.localeCompare(b.label));
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-title font-semibold">Audit</h1>
-        <Button onClick={() => exportCsv.mutate()} loading={exportCsv.isPending}>
-          Export CSV{filtered ? " (filtered)" : ""}
-        </Button>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Audit"
+        meta="Every human and system action, newest first."
+        actions={
+          <Button onClick={() => exportCsv.mutate()} loading={exportCsv.isPending}>
+            Export CSV{filtered ? " (filtered)" : ""}
+          </Button>
+        }
+      />
       {exportCsv.isError && (
         <Banner tone="failed" role="alert" title="The export failed.">
           {(exportCsv.error as Error).message}
@@ -152,12 +155,16 @@ function AuditJournal() {
       <form
         role="search"
         aria-label="Filter the journal"
-        className="grid grid-cols-2 gap-3 md:grid-cols-[repeat(3,minmax(0,1fr))] xl:grid-cols-[repeat(6,minmax(0,1fr))]"
+        className="flex flex-wrap items-center gap-2 max-md:grid max-md:grid-cols-2"
         onSubmit={(e) => e.preventDefault()}
       >
-        <label className="flex flex-col gap-1">
-          <span className="eyebrow text-muted">Actor</span>
-          <NativeSelect value={f.actor} onChange={(e) => set({ actor: e.target.value })}>
+        <label className="flex flex-col">
+          <span className="sr-only">Actor</span>
+          <NativeSelect
+            className="w-48 max-md:w-full"
+            value={f.actor}
+            onChange={(e) => set({ actor: e.target.value })}
+          >
             <option value="">Anyone</option>
             {(userList.data ?? []).map((u) => (
               <option key={u.id} value={u.id}>
@@ -166,9 +173,13 @@ function AuditJournal() {
             ))}
           </NativeSelect>
         </label>
-        <label className="flex flex-col gap-1">
-          <span className="eyebrow text-muted">Action</span>
-          <NativeSelect value={f.action} onChange={(e) => set({ action: e.target.value })}>
+        <label className="flex flex-col">
+          <span className="sr-only">Action</span>
+          <NativeSelect
+            className="w-56 max-md:w-full"
+            value={f.action}
+            onChange={(e) => set({ action: e.target.value })}
+          >
             <option value="">Any action</option>
             {actionGroups(events.map((e) => e.action)).map(([domain, actions]) => (
               <optgroup key={domain} label={domain}>
@@ -181,9 +192,13 @@ function AuditJournal() {
             ))}
           </NativeSelect>
         </label>
-        <label className="flex flex-col gap-1">
-          <span className="eyebrow text-muted">Target kind</span>
-          <NativeSelect value={f.kind} onChange={(e) => set({ kind: e.target.value, target: "" })}>
+        <label className="flex flex-col">
+          <span className="sr-only">Target kind</span>
+          <NativeSelect
+            className="w-40 max-md:w-full"
+            value={f.kind}
+            onChange={(e) => set({ kind: e.target.value, target: "" })}
+          >
             <option value="">Any target</option>
             {KINDS.map((k) => (
               <option key={k} value={k}>
@@ -192,8 +207,8 @@ function AuditJournal() {
             ))}
           </NativeSelect>
         </label>
-        <label className="flex flex-col gap-1">
-          <span className="eyebrow text-muted">Target</span>
+        <label className="flex flex-col">
+          <span className="sr-only">Target</span>
           {f.kind === "stack" ? (
             <NativeSelect value={f.target} onChange={(e) => set({ target: e.target.value })}>
               <option value="">Any stack</option>
@@ -218,14 +233,14 @@ function AuditJournal() {
             <Input
               value={f.target}
               disabled={!f.kind}
-              placeholder={f.kind ? `${f.kind.replace(/_/g, " ")} ID` : "pick a kind first"}
+              placeholder={f.kind ? `${f.kind.replace(/_/g, " ")} ID` : "Target: pick a kind first"}
               spellCheck={false}
               onChange={(e) => set({ target: e.target.value.trim() })}
             />
           )}
         </label>
-        <label className="flex flex-col gap-1">
-          <span className="eyebrow text-muted">From</span>
+        <label className="flex items-center gap-2 max-md:flex-col max-md:items-stretch max-md:gap-1">
+          <span className="text-[13px] text-muted">From</span>
           <Input
             type="date"
             value={f.from}
@@ -233,8 +248,8 @@ function AuditJournal() {
             onChange={(e) => set({ from: e.target.value })}
           />
         </label>
-        <label className="flex flex-col gap-1">
-          <span className="eyebrow text-muted">To</span>
+        <label className="flex items-center gap-2 max-md:flex-col max-md:items-stretch max-md:gap-1">
+          <span className="text-[13px] text-muted">To</span>
           <Input
             type="date"
             value={f.to}
@@ -253,7 +268,7 @@ function AuditJournal() {
           />
           Show sign-ins
         </label>
-        <span className="font-data text-[13px] text-muted" aria-live="polite">
+        <span className="text-[13px] text-muted tabular-nums" aria-live="polite">
           {shown.length} event{shown.length === 1 ? "" : "s"}
           {hiddenSignIns > 0 && ` · ${hiddenSignIns} sign-in${hiddenSignIns === 1 ? "" : "s"} hidden`}
         </span>
@@ -300,7 +315,7 @@ function AuditJournal() {
               </tbody>
             </Table>
           </div>
-          <ul className="flex flex-col gap-2 md:hidden">
+          <ul className="flex flex-col md:hidden">
             {shown.map((e) => (
               <EventCard key={e.id} e={e} lookup={lookup} />
             ))}
@@ -321,27 +336,34 @@ function AuditJournal() {
   );
 }
 
+// Long identifiers (UUIDs, full SHAs) in the context line are cut short; the full line is the title.
+function shortenIds(text: string): string {
+  return text
+    .replace(/\b([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "$1…")
+    .replace(/\b([0-9a-f]{7})[0-9a-f]{33}\b/gi, "$1");
+}
+
 function When({ at }: { at: string }) {
   return (
-    <time dateTime={at} title={relative(at)} className="font-data text-[13px] whitespace-nowrap">
+    <time dateTime={at} title={relative(at)} className="whitespace-nowrap text-muted tabular-nums">
       {isoLocal(at)}
     </time>
   );
 }
 
 function Actor({ e }: { e: AuditEvent }) {
-  return <span className="font-data text-[13px]">{e.actor_email ?? e.actor_kind}</span>;
+  return <span>{e.actor_email ?? e.actor_kind}</span>;
 }
 
 function Action({ e }: { e: AuditEvent }) {
-  return <Badge className="normal-case tracking-normal">{e.action}</Badge>;
+  return <span className="font-medium whitespace-nowrap">{e.action}</span>;
 }
 
 function TargetCell({ e, lookup }: { e: AuditEvent; lookup: Lookup }) {
   const t = targetOf(e, lookup);
   if (!t) return <span className="text-muted">—</span>;
   return (
-    <span className="font-data text-[13px]">
+    <span className="whitespace-nowrap">
       {t.to ? (
         <Link to={t.to} className="cell-link">
           {t.label}
@@ -357,7 +379,13 @@ function TargetCell({ e, lookup }: { e: AuditEvent; lookup: Lookup }) {
 function Context({ e, lookup }: { e: AuditEvent; lookup: Lookup }) {
   const parts = contextSummary(e, targetOf(e, lookup));
   if (!parts.length) return <span className="text-muted">—</span>;
-  return <span className="font-data text-[13px] text-muted">{parts.join(" · ")}</span>;
+  const full = parts.join(" · ");
+  const short = shortenIds(full);
+  return (
+    <span className="text-[13px] text-muted" title={short === full ? undefined : full}>
+      {short}
+    </span>
+  );
 }
 
 function EventRow({ e, lookup }: { e: AuditEvent; lookup: Lookup }) {
@@ -386,8 +414,8 @@ function EventCard({ e, lookup }: { e: AuditEvent; lookup: Lookup }) {
   return (
     <li
       className={cn(
-        "flex flex-col gap-1 rounded-base border border-line px-3 py-2",
-        isConsequential(e.action) ? "bg-raised" : "bg-surface",
+        "flex flex-col gap-1 border-b border-line px-2 py-3",
+        isConsequential(e.action) && "bg-raised",
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">

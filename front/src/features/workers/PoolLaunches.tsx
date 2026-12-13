@@ -82,12 +82,8 @@ export function PoolLaunches({
   }, []);
 
   return (
-    <div
-      ref={ref}
-      id={`pool-launches-${poolId}`}
-      className="flex flex-col gap-2 border-t border-line px-3 py-2"
-    >
-      <span className="eyebrow text-muted">Recent launches · {poolName}</span>
+    <div ref={ref} id={`pool-launches-${poolId}`} className="flex flex-col gap-2 px-1 pt-1 pb-4">
+      <span className="eyebrow">Recent launches · {poolName}</span>
       {isLoading ? (
         <Skeleton className="h-16 w-full" />
       ) : error ? (
@@ -120,10 +116,10 @@ export function PoolLaunches({
                   <Td className="align-top">
                     <RelativeTime value={l.created_at} />
                   </Td>
-                  <Td className="align-top font-data">
+                  <Td className="align-top">
                     <Steps l={l} />
                   </Td>
-                  <Td className="align-top font-data">{l.wakeups}</Td>
+                  <Td className="align-top tabular-nums">{l.wakeups}</Td>
                   <Td className="align-top">
                     {l.external_id ? (
                       <span className="inline-flex items-center gap-0.5">
@@ -140,7 +136,7 @@ export function PoolLaunches({
                     {l.worker_id ? (
                       <button
                         type="button"
-                        className="cell-link font-data"
+                        className="cell-link"
                         title="Show its platform logs"
                         onClick={() => onWorkerLogs(l.worker_id!)}
                       >

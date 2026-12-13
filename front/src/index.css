@@ -165,7 +165,8 @@ body {
 }
 .graph-canvas .react-flow__edge-text {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
+  fill: var(--color-text-secondary);
 }
 .graph-canvas .edge-mock .react-flow__edge-path {
   stroke: var(--color-mock);

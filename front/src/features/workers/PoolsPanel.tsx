@@ -5,7 +5,7 @@ import { pools } from "@/api/resources";
 import type { PoolCreated, WorkerPool } from "@/api/types";
 import { Button } from "@/ui/Button";
 import { Dialog, DialogContent } from "@/ui/overlays";
-import { Badge, Banner, CopyButton, Field, Input } from "@/ui/primitives";
+import { Banner, CopyButton, Field, Input, Pill, Section } from "@/ui/primitives";
 import { TypeNameDialog } from "@/ui/TypeNameDialog";
 import { usePoolLaunchSignals } from "./launchSignals";
 import { LaunchFields, PoolLaunchEditor, SaveError, withServerErrors } from "./PoolLaunch";
@@ -43,78 +43,85 @@ export function PoolsPanel({
   const editedPool = data?.find((p) => p.id === editing);
 
   return (
-    <section aria-labelledby="pools-title" className="flex flex-col gap-2">
-      <h2 id="pools-title" className="text-section font-semibold">
-        Worker pools
-      </h2>
-      <ul className="flex flex-col gap-1">
-        {(data ?? []).map((p) => {
-          const open = expanded === p.id;
-          const onDemand = p.launch_mode === "on_demand";
-          return (
-            <li key={p.id} className="rounded-base border border-line bg-surface">
-              <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
-                <span className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="font-data text-[14px]">{p.name}</span>
-                  <Badge glyph={onDemand ? "↯" : undefined}>{onDemand ? "on demand" : "manual"}</Badge>
-                  {onDemand && (
-                    <span className="font-data text-[13px] text-muted">
-                      {toolsSummary(p)} · max {p.max_launches}
-                    </span>
-                  )}
-                </span>
-                <span className="flex flex-wrap gap-1">
-                  {(onDemand || open) && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      aria-expanded={open}
-                      aria-controls={`pool-launches-${p.id}`}
-                      icon={
-                        open ? (
-                          <ChevronDown size={13} strokeWidth={1.75} aria-hidden />
-                        ) : (
-                          <ChevronRight size={13} strokeWidth={1.75} aria-hidden />
-                        )
-                      }
-                      onClick={() => onExpand(open ? null : p.id)}
-                    >
-                      Launches <span className="sr-only">of {p.name}</span>
-                    </Button>
-                  )}
-                  <Button size="sm" variant="ghost" onClick={() => setEditing(p.id)}>
-                    Launch settings… <span className="sr-only">of {p.name}</span>
-                  </Button>
-                  <TypeNameDialog
-                    trigger={
-                      <Button size="sm" variant="ghost">
-                        Delete…
+    <>
+      <Section
+        title="Worker pools"
+        description="A pool groups agents that share a token, labels and a way to start."
+      >
+        <ul className="flex flex-col border-t border-line">
+          {(data ?? []).map((p) => {
+            const open = expanded === p.id;
+            const onDemand = p.launch_mode === "on_demand";
+            return (
+              <li key={p.id} className="border-b border-line">
+                <div className="flex flex-wrap items-center justify-between gap-3 px-1 py-2.5">
+                  <span className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span className="font-medium">{p.name}</span>
+                    <Pill>
+                      {onDemand && <span aria-hidden>↯</span>}
+                      {onDemand ? "On demand" : "Manual"}
+                    </Pill>
+                    {onDemand && (
+                      <span className="text-[13px] text-muted">
+                        {toolsSummary(p)} · max {p.max_launches}
+                      </span>
+                    )}
+                  </span>
+                  <span className="flex flex-wrap gap-1">
+                    {(onDemand || open) && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-expanded={open}
+                        aria-controls={`pool-launches-${p.id}`}
+                        icon={
+                          open ? (
+                            <ChevronDown size={13} strokeWidth={1.75} aria-hidden />
+                          ) : (
+                            <ChevronRight size={13} strokeWidth={1.75} aria-hidden />
+                          )
+                        }
+                        onClick={() => onExpand(open ? null : p.id)}
+                      >
+                        Launches <span className="sr-only">of {p.name}</span>
                       </Button>
-                    }
-                    title={`Delete pool ${p.name}`}
-                    consequence="Its agents can no longer register or claim jobs with the pool token."
-                    name={p.name}
-                    confirmLabel={`Delete ${p.name}`}
-                    onConfirm={() =>
-                      pools.remove(p.id).then(() => qc.invalidateQueries({ queryKey: ["worker-pools"] }))
-                    }
+                    )}
+                    <Button size="sm" variant="ghost" onClick={() => setEditing(p.id)}>
+                      Launch settings… <span className="sr-only">of {p.name}</span>
+                    </Button>
+                    <TypeNameDialog
+                      trigger={
+                        <Button size="sm" variant="ghost">
+                          Delete…
+                        </Button>
+                      }
+                      title={`Delete pool ${p.name}`}
+                      consequence="Its agents can no longer register or claim jobs with the pool token."
+                      name={p.name}
+                      confirmLabel={`Delete ${p.name}`}
+                      onConfirm={() =>
+                        pools.remove(p.id).then(() => qc.invalidateQueries({ queryKey: ["worker-pools"] }))
+                      }
+                    />
+                  </span>
+                </div>
+                {open && (
+                  <PoolLaunches
+                    poolId={p.id}
+                    poolName={p.name}
+                    workerName={workerName}
+                    onWorkerLogs={onWorkerLogs}
                   />
-                </span>
-              </div>
-              {open && (
-                <PoolLaunches
-                  poolId={p.id}
-                  poolName={p.name}
-                  workerName={workerName}
-                  onWorkerLogs={onWorkerLogs}
-                />
-              )}
-            </li>
-          );
-        })}
-        {data && data.length === 0 && <li className="text-muted">No pool yet.</li>}
-      </ul>
-      <NewPool production={production} />
+                )}
+              </li>
+            );
+          })}
+          {data && data.length === 0 && <li className="py-2.5 text-muted">No pool yet.</li>}
+        </ul>
+      </Section>
+      <Section title="New pool" description="Its agent token is shown once, right after creation.">
+        <NewPool production={production} />
+      </Section>
 
       <Dialog open={!!editedPool} onOpenChange={(v) => !v && setEditing(null)}>
         {editedPool && (
@@ -127,7 +134,7 @@ export function PoolsPanel({
           </DialogContent>
         )}
       </Dialog>
-    </section>
+    </>
   );
 }
 
@@ -186,7 +193,7 @@ function NewPool({ production }: { production: boolean }) {
           else create.mutate();
         }}
       >
-        <Field label="New pool">
+        <Field label="Pool name">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="prod-aws" required />
         </Field>
         <LaunchFields

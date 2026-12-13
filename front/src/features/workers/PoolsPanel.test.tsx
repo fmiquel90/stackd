@@ -74,7 +74,7 @@ describe("pool creation", () => {
   it("creates a manual pool as before", async () => {
     mocks.create.mockResolvedValue({ ...MANUAL, id: "p2", name: "vm", token: "tok" });
     renderPanel([]);
-    fireEvent.change(screen.getByLabelText("New pool"), { target: { value: "vm" } });
+    fireEvent.change(screen.getByLabelText("Pool name"), { target: { value: "vm" } });
     fireEvent.click(screen.getByRole("button", { name: "Create pool" }));
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith({
@@ -89,7 +89,7 @@ describe("pool creation", () => {
     mocks.create.mockResolvedValue({ ...ON_DEMAND, id: "p2", name: "lab", token: "tok" });
     renderPanel([]);
     const form = screen.getByRole("form", { name: "Create a pool" });
-    fireEvent.change(within(form).getByLabelText("New pool"), { target: { value: "lab" } });
+    fireEvent.change(within(form).getByLabelText("Pool name"), { target: { value: "lab" } });
     fireEvent.click(within(form).getByRole("radio", { name: /On demand/ }));
     fireEvent.click(within(form).getByRole("button", { name: "Create pool" }));
     expect(within(form).getAllByText("Required for an on-demand pool.")).toHaveLength(2);
@@ -126,7 +126,7 @@ describe("pool creation", () => {
     );
     renderPanel([]);
     const form = screen.getByRole("form", { name: "Create a pool" });
-    fireEvent.change(within(form).getByLabelText("New pool"), { target: { value: "vm" } });
+    fireEvent.change(within(form).getByLabelText("Pool name"), { target: { value: "vm" } });
     fireEvent.click(within(form).getByRole("radio", { name: /On demand/ }));
     fireEvent.change(within(form).getByLabelText(/^Wake-up URL/), {
       target: { value: "https://launcher.example.com/prod" },
@@ -149,7 +149,7 @@ describe("pool creation", () => {
     );
     renderPanel([]);
     const form = screen.getByRole("form", { name: "Create a pool" });
-    fireEvent.change(within(form).getByLabelText("New pool"), { target: { value: "vm" } });
+    fireEvent.change(within(form).getByLabelText("Pool name"), { target: { value: "vm" } });
     fireEvent.click(within(form).getByRole("button", { name: "Create pool" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("The API refused the pool");
