@@ -1,6 +1,13 @@
 import { Fragment, useMemo, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
-import { groupByAction, parsePlan, type PlanAction, type PlanResource } from "@/lib/planParse";
+import {
+  groupByAction,
+  outputMatches,
+  parsePlan,
+  resourceMatches,
+  type PlanAction,
+  type PlanResource,
+} from "@/lib/planParse";
 import type { PlanCounts } from "@/lib/runOutcome";
 import { Banner, EmptyState, Input } from "@/ui/primitives";
 import { cn } from "@/ui/cn";
@@ -91,11 +98,7 @@ function Body({ lines, query }: { lines: string[]; query: string }) {
   );
 }
 
-function matches(r: PlanResource, q: string): boolean {
-  if (!q) return true;
-  const s = q.toLowerCase();
-  return r.address.toLowerCase().includes(s) || r.changedAttributes.some((a) => a.toLowerCase().includes(s));
-}
+const matches = resourceMatches;
 
 function hint(r: PlanResource): string {
   if (r.forcesReplacement.length) return `forces replacement: ${r.forcesReplacement.join(", ")}`;
@@ -110,11 +113,14 @@ function ResourceRow({
   query,
   open,
   action,
+  after,
 }: {
   r: PlanResource;
   query: string;
   open: boolean;
   action?: ReactNode;
+  /** Rendered under the row (its review threads, the comment composer). */
+  after?: ReactNode;
 }) {
   const a = ACTION[r.action];
   const header = (
@@ -145,14 +151,17 @@ function ResourceRow({
           <div className="pl-6 font-data text-[13px] text-muted">{r.notes.join(" ")}</div>
         )}
         {r.body.length > 0 && <Body lines={r.body} query={query} />}
+        {after}
       </li>
     );
   }
+  // A search that matches the resource (address, attribute or a value in its body) opens it.
+  const expand = !!query && matches(r, query);
   // The action sits beside the <summary>, not inside it: a control nested in a disclosure toggle is
   // unreachable as itself for assistive technology (WCAG 4.1.2).
   return (
     <li className="relative py-0.5">
-      <details className="group">
+      <details className="group" open={expand || undefined}>
         <summary
           className={cn(
             "flex min-h-8 cursor-pointer list-none items-start gap-2 rounded-base px-1.5 py-1.5 hover:bg-raised",
@@ -175,6 +184,7 @@ function ResourceRow({
         </div>
       </details>
       {action && <span className="absolute top-1 right-1">{action}</span>}
+      {after && <div className="mt-1 pl-6">{after}</div>}
     </li>
   );
 }
@@ -187,11 +197,24 @@ export interface PlanDiffProps {
   onQueryChange: (q: string) => void;
   /** Per-resource action slot (e.g. "comment on this resource"). */
   resourceAction?: (r: PlanResource) => ReactNode;
+  /** Rendered under a resource row (inline review threads, the comment composer at the row). */
+  renderAfterResource?: (r: PlanResource) => ReactNode;
+  /** Marks the search field so a page shortcut (`/`) can focus it. */
+  searchId?: string;
   /** Shown when there is no plan text (link to the logs). */
   emptyHint?: ReactNode;
 }
 
-export function PlanDiff({ lines, counts, query, onQueryChange, resourceAction, emptyHint }: PlanDiffProps) {
+export function PlanDiff({
+  lines,
+  counts,
+  query,
+  onQueryChange,
+  resourceAction,
+  renderAfterResource,
+  searchId,
+  emptyHint,
+}: PlanDiffProps) {
   const plan = useMemo(() => (lines && lines.length ? parsePlan(lines) : null), [lines]);
   const groups = useMemo(() => (plan ? groupByAction(plan) : []), [plan]);
   const tagOnly = plan?.resources.filter((r) => r.tagOnly) ?? [];
@@ -208,7 +231,9 @@ export function PlanDiff({ lines, counts, query, onQueryChange, resourceAction, 
 
   const visible = (action: PlanAction, rs: PlanResource[]) =>
     ALWAYS_OPEN.includes(action) ? rs : rs.filter((r) => matches(r, q));
-  const matchCount = plan.resources.filter((r) => matches(r, q)).length;
+  // One counter: matching resources (destroys and replaces included) plus matching output lines.
+  const outputHits = outputMatches(plan, q);
+  const matchCount = plan.resources.filter((r) => matches(r, q)).length + outputHits;
 
   return (
     <div className="flex flex-col gap-4">
@@ -220,8 +245,9 @@ export function PlanDiff({ lines, counts, query, onQueryChange, resourceAction, 
             type="search"
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}
-            placeholder="Search address or attribute"
-            className="w-64 max-sm:min-w-0 max-sm:flex-1"
+            data-search={searchId}
+            placeholder="Search addresses, values, outputs ( / )"
+            className="w-72 max-sm:min-w-0 max-sm:flex-1"
           />
           {q && (
             <span className="text-[13px] whitespace-nowrap text-muted tabular-nums" aria-live="polite">
@@ -250,11 +276,6 @@ export function PlanDiff({ lines, counts, query, onQueryChange, resourceAction, 
               <span className={a.text}>{a.label}</span>
               <span className="font-normal text-muted tabular-nums">{resources.length}</span>
               {open && <span className="ml-auto text-[13px] font-normal text-muted">Always expanded</span>}
-              {!open && q && shown.length !== resources.length && (
-                <span className="ml-auto text-[13px] font-normal text-muted">
-                  {shown.length} of {resources.length} match
-                </span>
-              )}
             </h3>
             <ul>
               {shown.map((r) => (
@@ -264,6 +285,7 @@ export function PlanDiff({ lines, counts, query, onQueryChange, resourceAction, 
                   query={q}
                   open={open}
                   action={resourceAction?.(r)}
+                  after={renderAfterResource?.(r)}
                 />
               ))}
             </ul>
@@ -272,7 +294,10 @@ export function PlanDiff({ lines, counts, query, onQueryChange, resourceAction, 
       })}
 
       {tagOnly.length > 0 && (
-        <details className="rounded-base border border-line px-4 py-2.5">
+        <details
+          className="rounded-base border border-line px-4 py-2.5"
+          open={(!!q && tagOnly.some((r) => matches(r, q))) || undefined}
+        >
           <summary className="min-h-6 cursor-pointer py-1 text-[14px] text-muted">
             ~ Tag-only updates · {tagOnly.length} (collapsed, counted)
           </summary>
@@ -286,6 +311,7 @@ export function PlanDiff({ lines, counts, query, onQueryChange, resourceAction, 
                   query={q}
                   open={false}
                   action={resourceAction?.(r)}
+                  after={renderAfterResource?.(r)}
                 />
               ))}
           </ul>
@@ -293,7 +319,7 @@ export function PlanDiff({ lines, counts, query, onQueryChange, resourceAction, 
       )}
 
       {plan.outputs.length > 0 && (
-        <details className="rounded-base border border-line px-4 py-2.5">
+        <details className="rounded-base border border-line px-4 py-2.5" open={outputHits > 0 || undefined}>
           <summary className="min-h-6 cursor-pointer py-1 text-[14px] text-muted">Changes to outputs</summary>
           <div className="mt-2">
             <Body lines={plan.outputs.slice(1)} query={q} />

@@ -52,6 +52,28 @@ export function useRunPage(runId: string) {
   const graph = useQuery({ queryKey: ["graph"], queryFn: graphApi.get, staleTime: 60_000 });
   const stackList = useQuery({ queryKey: ["stacks"], queryFn: stacks.list });
   const queued = run.data?.state === "queued" || run.data?.state === "confirmed";
+  // The run holding this queued run's environment, and the first run queued behind this one
+  // (backend fields; the page falls back to the env's runs list when they are absent).
+  const blockerId = run.data?.state === "queued" ? (run.data.blocked_by_run_id ?? null) : null;
+  const blocker = useQuery({
+    queryKey: ["run", blockerId],
+    queryFn: () => runs.get(blockerId!),
+    enabled: !!blockerId,
+  });
+  const waitingId = run.data?.state === "unconfirmed" ? (run.data.waiting_run_ids?.[0] ?? null) : null;
+  const waiting = useQuery({
+    queryKey: ["run", waitingId],
+    queryFn: () => runs.get(waitingId!),
+    enabled: !!waitingId,
+  });
+  // A dependency-triggered run: the upstream run whose apply caused it.
+  const parentId = run.data?.parent_run_id ?? null;
+  const parent = useQuery({
+    queryKey: ["run", parentId],
+    queryFn: () => runs.get(parentId!),
+    enabled: !!parentId,
+    staleTime: 60_000,
+  });
   const queueList = useQuery({
     queryKey: ["queue"],
     queryFn: queue.list,
@@ -142,6 +164,7 @@ export function useRunPage(runId: string) {
     return downstreamOf(envId, graph.data.edges).map((step) => {
       const n = nodes.get(step.envId);
       return {
+        envId: step.envId,
         label: n ? `${stackName.get(n.stack_id) ?? "?"}/${n.name}` : shortId(step.envId),
         likelihood: step.likelihood,
         mock: step.mockDefined,
@@ -150,22 +173,52 @@ export function useRunPage(runId: string) {
   }, [graph.data, envId, stackList.data]);
 
   const queueEntry = queueList.data?.find((q) => q.run_id === runId) ?? null;
+  // Upstream envs whose dependency edge carries a mock: where a placeholder value would come from.
+  const mockUpstreams = useMemo(() => {
+    if (!graph.data || !envId) return [] as { envId: string; label: string }[];
+    const nodes = new Map(graph.data.nodes.map((n) => [n.id, n]));
+    const stackName = new Map((stackList.data ?? []).map((s) => [s.id, s.name]));
+    return graph.data.edges
+      .filter((e) => e.downstream === envId && e.has_mock)
+      .map((e) => {
+        const n = nodes.get(e.upstream);
+        return {
+          envId: e.upstream,
+          label: n ? `${stackName.get(n.stack_id) ?? "?"}/${n.name}` : shortId(e.upstream),
+        };
+      });
+  }, [graph.data, envId, stackList.data]);
 
   return {
     me,
     run: run.data ?? null,
     runError: run.error,
+    refetchRun: () => {
+      void run.refetch();
+      if (env.isError) void env.refetch();
+    },
+    envError: env.error,
     env: env.data ?? null,
     stack: stack.data ?? null,
     tier: catalog.data?.find((t) => t.name === env.data?.tier),
     tiersLoaded: catalog.isSuccess,
     logs: logs.data ?? NO_LOGS,
+    /** The logs (hence the plan) could not be loaded — never "no plan output". */
+    logsError: logs.isError && logs.data === undefined ? logs.error : null,
+    logsLoading: logs.isPending,
+    refetchLogs: () => void logs.refetch(),
     logModel,
     threads: threads.data ?? [],
     planText,
     parsed,
     cascade,
     queueEntry,
+    queueLoaded: queueList.isSuccess,
+    blocker: blocker.data ?? null,
+    waiting: waiting.data ?? null,
+    parent: parent.data ?? null,
+    mockUpstreams,
+    people: people.data ?? [],
     emailOf,
   };
 }

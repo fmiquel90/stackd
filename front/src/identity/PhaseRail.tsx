@@ -71,6 +71,7 @@ export function PhaseRail({
             <span
               className={cn(
                 "flex items-center gap-1.5 text-ui",
+                horizontal && "gap-1 whitespace-nowrap max-sm:text-[13px]",
                 look.text,
                 s.status === "not_run" && "line-through",
               )}
@@ -89,7 +90,21 @@ export function PhaseRail({
               </span>
             </span>
             <span className="sr-only">: {look.word}</span>
-            {s.meta && (
+            {s.meta && horizontal && (
+              // Narrow cells: one part per line, each cut with an ellipsis rather than running into
+              // the next segment ("<1s", "+1 ~0 −0", "alice@dev.local").
+              <span
+                className="flex w-full min-w-0 flex-col text-[12px] text-muted tabular-nums"
+                title={s.meta}
+              >
+                {s.meta.split(" · ").map((part, j) => (
+                  <span key={j} className={cn("truncate", /^[+~−-]\d/.test(part) && "font-data")}>
+                    {part}
+                  </span>
+                ))}
+              </span>
+            )}
+            {s.meta && !horizontal && (
               // Breaks only between the parts ("<1s · +1 ~0 −0"), never inside the counts.
               <span className="block text-[13px] text-muted tabular-nums">
                 {s.meta.split(" · ").map((part, j) => (
@@ -108,7 +123,7 @@ export function PhaseRail({
             key={s.key}
             className={cn(
               "relative",
-              horizontal ? "min-w-20 flex-1 border-t-2 pt-1.5" : "",
+              horizontal ? "min-w-0 flex-1 border-t-2 pt-1.5" : "",
               horizontal && segmentBorder(s.status),
             )}
           >
@@ -132,7 +147,8 @@ export function PhaseRail({
                 </span>
               );
               const box = horizontal
-                ? "-mx-1 flex flex-col items-start rounded-base px-1 text-left hover:bg-raised"
+                ? // ≥ 44 px tall on phones (DESIGN §7): the rail is the on-call path to the logs.
+                  "-mx-1 flex w-[calc(100%+0.5rem)] min-w-0 flex-col items-start rounded-base px-1 text-left hover:bg-raised max-md:min-h-11"
                 : cn(
                     "flex w-full rounded-base px-3 py-2.5 text-left",
                     isSel ? "bg-raised" : "hover:bg-raised/60",

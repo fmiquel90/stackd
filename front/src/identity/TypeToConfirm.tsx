@@ -1,21 +1,28 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import type { PlanCounts } from "@/lib/runOutcome";
 import { Button } from "@/ui/Button";
-import { Input } from "@/ui/primitives";
+import { shortId } from "@/lib/ids";
+import { ProblemBanner } from "@/ui/ProblemBanner";
+import { Banner, Input } from "@/ui/primitives";
 import { PlanCountsBig } from "./PlanDiff";
 
 // The typed-name friction (DESIGN §5.2, §5.7): a misclick safeguard, not a permission check — the API
 // still evaluates can_apply. Destroyed and replaced addresses are listed in full, never truncated.
+// The text to type is `stack/env` (`demo-network/prod`): every stack has a `prod`, and typing the
+// env name alone proves nothing about which one is applied.
 
 export interface CascadeItem {
   label: string;
+  envId?: string;
   likelihood: "will_plan" | "plans_if_outputs_change";
   outputs?: string[];
   mock?: boolean;
+  /** The downstream env holds an unconfirmed plan: the plan this apply triggers waits behind it. */
+  heldBy?: { runId: string; mocked: boolean };
 }
 
 export interface TypeToConfirmProps {
-  /** The name to type: the environment name. */
+  /** The name to type: `stack/env` (the env name alone when the stack is unknown). */
   name: string;
   /** "apply" or "destroy" — the submit says exactly what happens. */
   verb: "apply" | "destroy";
@@ -26,6 +33,12 @@ export interface TypeToConfirmProps {
   replaced: string[];
   cascade: CascadeItem[];
   pending?: boolean;
+  /** The plan could not be loaded: the confirmer cannot see the resource list. */
+  planUnavailable?: boolean;
+  /** The plan's commit is behind the branch head ("Applies c9ce7f8 — the branch is now at b9022e3"). */
+  staleNote?: ReactNode;
+  /** The API's refusal of the confirm: shown here, not behind the popover. */
+  error?: unknown;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -39,6 +52,9 @@ export function TypeToConfirm({
   replaced,
   cascade,
   pending,
+  planUnavailable,
+  staleNote,
+  error,
   onConfirm,
   onCancel,
 }: TypeToConfirmProps) {
@@ -58,6 +74,16 @@ export function TypeToConfirm({
         <div className="text-[14px] text-muted">Required because: {because.join(" · ")}</div>
       </div>
       {counts && <PlanCountsBig counts={counts} />}
+      {planUnavailable && (
+        <Banner tone="failed" title="The plan could not be displayed">
+          You are confirming without seeing the resource list. Retry loading the plan first if you can.
+        </Banner>
+      )}
+      {staleNote && (
+        <Banner tone="decision" title="Stale plan">
+          {staleNote}
+        </Banner>
+      )}
       {(destroyed.length > 0 || replaced.length > 0) && (
         <div
           tabIndex={0}
@@ -104,6 +130,13 @@ export function TypeToConfirm({
                     : `— plans if ${c.outputs?.join(", ") || "outputs"} change`}
                 </span>
                 {c.mock && <span className="text-mocked"> · ◆ mock defined</span>}
+                {c.heldBy && (
+                  <div className={c.heldBy.mocked ? "text-mocked" : "text-muted"}>
+                    {c.heldBy.mocked ? "◆ " : ""}holds an unconfirmed {c.heldBy.mocked ? "mocked " : ""}plan
+                    (run <span className="font-data">{shortId(c.heldBy.runId)}</span>): the new plan waits
+                    until it is discarded or confirmed.
+                  </div>
+                )}
               </li>
             ))}
           </ul>
@@ -122,6 +155,7 @@ export function TypeToConfirm({
           autoFocus
         />
       </label>
+      {error != null && <ProblemBanner error={error} title={`The API refused the ${verb}`} />}
       <div className="flex flex-wrap justify-end gap-2 pt-1">
         <Button variant="ghost" onClick={onCancel}>
           Cancel

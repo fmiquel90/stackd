@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import type { Run } from "@/api/types";
 import { CheckList, checkEntries, ranAfterPlanHooks } from "./CheckList";
 
@@ -74,6 +75,41 @@ describe("CheckList", () => {
     render(<CheckList checkResults={WITH_RESULTS} />);
     expect(within(rowOf("infracost")).getByText(/manual confirmation required/)).toBeInTheDocument();
     expect(within(rowOf("smoke")).getByText(/after confirmation — informational/)).toBeInTheDocument();
+  });
+
+  it("shows the hook's output (bounded, as printed) and links where a platform hook is defined", () => {
+    render(
+      <MemoryRouter>
+        <CheckList
+          checkResults={{
+            results: [
+              {
+                name: "policy",
+                status: "fail",
+                detail: "exit 1",
+                stage: "after_plan",
+                output: "missing tag owner",
+                hook_scope: "environment",
+              },
+              { name: "lint", status: "warn", detail: "exit 2", stage: "after_plan", source: "repo" },
+            ],
+          }}
+          hookLinks={{
+            env: { href: "/s/demo/stacks/app/envs/staging?tab=settings&sub=hooks", label: "app/staging" },
+          }}
+        />
+      </MemoryRouter>,
+    );
+    const output = within(rowOf("policy")).getByRole("region", { name: "Hook output" });
+    expect(output).toHaveTextContent("missing tag owner");
+    expect(output.className).toContain("max-h-48");
+    expect(within(rowOf("policy")).getByRole("link", { name: "app/staging settings" })).toHaveAttribute(
+      "href",
+      "/s/demo/stacks/app/envs/staging?tab=settings&sub=hooks",
+    );
+    // No output recorded: the detail stands in; a repo hook points at .stackd.yml.
+    expect(within(rowOf("lint")).getByText("exit 2")).toBeInTheDocument();
+    expect(within(rowOf("lint")).getByText(".stackd.yml")).toBeInTheDocument();
   });
 
   it("renders nothing when the run has no check", () => {

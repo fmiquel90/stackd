@@ -55,3 +55,57 @@ describe("LogViewer — shortcuts", () => {
     expect(screen.getByRole("region", { name: "Run logs" })).not.toHaveClass("fixed");
   });
 });
+
+describe("LogViewer — search and jumps", () => {
+  const plain = (n: number): LogChunk[] => [
+    {
+      phase: "planning",
+      seq: 0,
+      section: null,
+      lines: Array.from({ length: n }, (_, i) => ({ t: "20:00:00", msg: `line ${i} owner tag` })),
+    },
+  ];
+  const viewer = (props: Partial<Parameters<typeof LogViewer>[0]> = {}) => (
+    <VirtuosoMockContext.Provider value={{ viewportHeight: 400, itemHeight: 20 }}>
+      <LogViewer chunks={plain(3)} live={false} className="h-[400px]" {...props} />
+    </VirtuosoMockContext.Provider>
+  );
+
+  it("highlights the matched term, not the whole line", () => {
+    render(viewer());
+    fireEvent.change(screen.getByPlaceholderText(/search logs/i), { target: { value: "OWNER" } });
+    const marks = document.querySelectorAll("mark");
+    expect(marks.length).toBe(3);
+    expect(marks[0].textContent).toBe("owner");
+    expect(document.querySelector(".underline")).toBeNull();
+  });
+
+  it("offers the failing hook as the jump target when no line reads Error:", () => {
+    render(viewer({ errorLine: "planning.2" }));
+    expect(screen.getByRole("button", { name: /Failing hook/ })).toBeInTheDocument();
+  });
+
+  it("follows a new ?line= while mounted, and scrolls the page to it when asked", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const { rerender } = render(viewer({ initialLine: null }));
+    rerender(viewer({ initialLine: "planning.3", revealPage: true }));
+    expect(document.getElementById("L-planning.3")?.firstElementChild?.className).toContain("outline");
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+  });
+
+  it("does not scroll the page for the automatic first error of a failed run", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const { rerender } = render(viewer({ initialLine: null }));
+    rerender(viewer({ initialLine: "planning.2" }));
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it("separates the timestamp from the text", () => {
+    render(viewer());
+    fireEvent.click(screen.getByRole("button", { name: "Timestamps" }));
+    const stamp = screen.getAllByText("20:00:00")[0];
+    expect(stamp.className).toContain("pr-3");
+  });
+});

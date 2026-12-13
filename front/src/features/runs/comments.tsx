@@ -1,4 +1,5 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CornerDownRight } from "lucide-react";
 import { comments, users } from "@/api/resources";
@@ -15,6 +16,16 @@ const MENTION_RE = /(^|\s)@([\w.+-]*)$/;
 
 export const isRoot = (c: RunComment) => c.parent_id == null;
 
+/** The post shortcut as the platform writes it: ⌘↵ on Apple systems, Ctrl+Enter elsewhere. */
+export function postShortcut(): string {
+  const nav = typeof navigator === "undefined" ? null : navigator;
+  const platform =
+    (nav as (Navigator & { userAgentData?: { platform?: string } }) | null)?.userAgentData?.platform ??
+    nav?.platform ??
+    "";
+  return /mac|iphone|ipad|ipod/i.test(platform) ? "⌘↵" : "Ctrl+Enter";
+}
+
 /** Key of a log line anchor: chunk-relative index, so phase + seq + line identifies it. */
 export const lineKey = (phase: string, seq: number, line: number) => `${phase}|${seq}|${line}`;
 
@@ -24,7 +35,7 @@ export function commentLineKey(c: RunComment): string | null {
   return lineKey(a.phase, a.seq, a.line_start);
 }
 
-function AnchorChip({ anchor }: { anchor: CommentAnchor }) {
+function AnchorChip({ anchor, href }: { anchor: CommentAnchor; href?: string | null }) {
   const label =
     anchor.kind === "resource"
       ? `${anchor.address}${anchor.action ? ` (${anchor.action})` : ""}`
@@ -34,7 +45,17 @@ function AnchorChip({ anchor }: { anchor: CommentAnchor }) {
   return (
     <div className="mb-2 flex items-center gap-1.5 rounded-base bg-sunken px-2.5 py-1.5 font-data text-[12px]">
       <CornerDownRight size={12} strokeWidth={1.75} aria-hidden className="text-muted" />
-      <span>{label}</span>
+      {href ? (
+        <Link
+          to={href}
+          className="link"
+          aria-label={`Go to ${anchor.kind === "resource" ? "resource" : "line"} ${label}`}
+        >
+          {label}
+        </Link>
+      ) : (
+        <span>{label}</span>
+      )}
       {anchor.snippet && <span className="truncate text-muted"> · {anchor.snippet}</span>}
     </div>
   );
@@ -46,6 +67,7 @@ export function CommentComposer({
   anchor,
   placeholder,
   autoFocus,
+  initialBody = "",
   onPosted,
   onCancel,
 }: {
@@ -54,14 +76,25 @@ export function CommentComposer({
   anchor?: CommentAnchor | null;
   placeholder: string;
   autoFocus?: boolean;
+  /** Prefilled text (e.g. "Ask for review"); a trailing `@` opens the mention list. */
+  initialBody?: string;
   onPosted?: () => void;
   onCancel?: () => void;
 }) {
   const qc = useQueryClient();
-  const [body, setBody] = useState("");
+  const [body, setBody] = useState(initialBody);
   const ta = useRef<HTMLTextAreaElement>(null);
   // @mention autocomplete inserts @<local-part>, matching the server-side mention parser.
-  const [query, setQuery] = useState<string | null>(null);
+  const [query, setQuery] = useState<string | null>(() => {
+    const m = initialBody.match(MENTION_RE);
+    return m ? m[2].toLowerCase() : null;
+  });
+  // A prefilled body: the caret goes to its end, where the mention is to be typed.
+  useEffect(() => {
+    if (!initialBody || !ta.current) return;
+    ta.current.focus();
+    ta.current.setSelectionRange(initialBody.length, initialBody.length);
+  }, [initialBody]);
   const [active, setActive] = useState(0);
   const directory = useQuery({
     queryKey: ["mentionable"],
@@ -197,12 +230,15 @@ export function CommentThread({
   replies,
   meId,
   hideAnchor,
+  anchorHref,
 }: {
   runId: string;
   root: RunComment;
   replies: RunComment[];
   meId: string | undefined;
   hideAnchor?: boolean;
+  /** Where the thread's anchor is on the page (the resource in the plan, the log line). */
+  anchorHref?: (anchor: CommentAnchor) => string | null;
 }) {
   const qc = useQueryClient();
   const invalidate = () => qc.invalidateQueries({ queryKey: ["run-comments", runId] });
@@ -243,7 +279,7 @@ export function CommentThread({
         root.resolved ? "border-dashed border-line" : "border-line",
       )}
     >
-      {!hideAnchor && root.anchor && <AnchorChip anchor={root.anchor} />}
+      {!hideAnchor && root.anchor && <AnchorChip anchor={root.anchor} href={anchorHref?.(root.anchor)} />}
       <div className="mb-1.5 flex items-center gap-2">
         {root.resolved ? <Badge glyph="✓">Resolved</Badge> : <Badge>Open</Badge>}
         <Button
@@ -289,25 +325,53 @@ export function Discussion({
   runId,
   threads,
   meId,
+  anchorHref,
+  draft,
+  onDraftDone,
 }: {
   runId: string;
   threads: RunComment[];
   meId?: string;
+  anchorHref?: (anchor: CommentAnchor) => string | null;
+  /** Prefilled new thread ("Ask for review"): the composer opens with it, focused. */
+  draft?: string | null;
+  onDraftDone?: () => void;
 }) {
   const general = threads.filter((c) => isRoot(c) && commentLineKey(c) === null);
   const lineThreads = threads.filter((c) => isRoot(c) && commentLineKey(c) !== null);
   const repliesOf = (id: string) => threads.filter((c) => c.parent_id === id);
   return (
     <div className="flex max-w-[860px] flex-col gap-3">
-      <CommentComposer runId={runId} placeholder="Start a thread on this run… (⌘↵ to post)" />
+      <CommentComposer
+        key={draft ?? ""}
+        runId={runId}
+        placeholder={`Start a thread on this run… (${postShortcut()} to post)`}
+        initialBody={draft ?? ""}
+        autoFocus={!!draft}
+        onPosted={onDraftDone}
+      />
       {general.map((root) => (
-        <CommentThread key={root.id} runId={runId} root={root} replies={repliesOf(root.id)} meId={meId} />
+        <CommentThread
+          key={root.id}
+          runId={runId}
+          root={root}
+          replies={repliesOf(root.id)}
+          meId={meId}
+          anchorHref={anchorHref}
+        />
       ))}
       {lineThreads.length > 0 && (
         <>
           <h3 className="mt-3 text-section font-semibold">On log lines</h3>
           {lineThreads.map((root) => (
-            <CommentThread key={root.id} runId={runId} root={root} replies={repliesOf(root.id)} meId={meId} />
+            <CommentThread
+              key={root.id}
+              runId={runId}
+              root={root}
+              replies={repliesOf(root.id)}
+              meId={meId}
+              anchorHref={anchorHref}
+            />
           ))}
         </>
       )}
