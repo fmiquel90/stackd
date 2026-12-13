@@ -20,6 +20,7 @@ import {
   Search as SearchIcon,
   Sun,
 } from "lucide-react";
+import { ApiError } from "@/api/client";
 import { observability, stacks } from "@/api/resources";
 import { useConnectionStatus } from "@/api/stream";
 import type { User } from "@/api/types";
@@ -31,6 +32,7 @@ import { useRunIdentity } from "./runIdentity";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
 import { RouteErrorBoundary } from "@/ui/ErrorBoundary";
+import { QueryError } from "@/ui/ProblemBanner";
 import {
   Dialog,
   DialogContent,
@@ -45,6 +47,8 @@ import {
 } from "@/ui/overlays";
 import { Kbd } from "@/ui/primitives";
 import { AnnouncerProvider } from "./announcer";
+import { useOnline, useSessionExpiryReason } from "./connectivity";
+import { useReturnFocus } from "./returnFocus";
 import { CommandPalette } from "./CommandPalette";
 import { KeyboardProvider, useHotkeys, useKeyboardSettings } from "./keyboard";
 import { NAV } from "./nav";
@@ -267,7 +271,7 @@ function BottomBar({ onMenu }: { onMenu: () => void }) {
   return (
     <nav
       aria-label="Primary (mobile)"
-      className="flex h-14 shrink-0 items-stretch border-t border-line bg-surface md:hidden"
+      className="box-content flex h-14 shrink-0 items-stretch border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       {NAV.filter((n) => n.mobile).map((n) => (
         <NavLink
@@ -385,24 +389,60 @@ function Breadcrumb() {
 
 function ConnectionIndicator() {
   const status = useConnectionStatus();
-  if (status === "idle") return null;
-  const live = status === "live";
+  const online = useOnline();
+  if (online && status === "idle") return null;
+  const live = online && status === "live";
+  const label = !online
+    ? "Offline"
+    : live
+      ? "Live"
+      : status === "connecting"
+        ? "connecting…"
+        : "reconnecting…";
   return (
-    <span className="hidden items-center gap-1.5 text-[13px] text-muted sm:flex" title="Real-time updates">
-      <span aria-hidden className={live ? "text-st-finished" : undefined}>
-        {live ? "●" : "◌"}
+    <span
+      className={cn("items-center gap-1.5 text-[13px] sm:flex", online ? "hidden text-muted" : "flex")}
+      title="Real-time updates"
+    >
+      <span aria-hidden className={live ? "text-st-finished" : !online ? "text-st-failed" : undefined}>
+        {live ? "●" : !online ? "✕" : "◌"}
       </span>
-      {live ? "Live" : status === "connecting" ? "connecting…" : "reconnecting…"}
+      {label}
     </span>
   );
 }
 
-function ReconnectBar() {
+/**
+ * Offline, or the real-time socket reconnecting: one bar laid over the top of the content (it does
+ * not push the page down while it comes and goes), announced politely.
+ */
+function ConnectivityBar() {
   const status = useConnectionStatus();
-  if (status !== "reconnecting") return null;
+  const online = useOnline();
+  const show = !online || status === "reconnecting";
   return (
-    <div role="status" className="border-b border-line bg-raised px-4 py-1.5 text-[13px] text-muted">
-      ◌ Reconnecting… the page keeps polling meanwhile; real-time updates resume on reconnect.
+    <div role="status" className="pointer-events-none absolute inset-x-0 top-12 z-30">
+      {show && (
+        <div
+          className={cn(
+            "pointer-events-auto border-b px-4 py-1.5 text-[13px]",
+            online ? "border-line bg-raised text-muted" : "border-st-failed bg-tint-failed text-primary",
+          )}
+        >
+          {online ? (
+            <>
+              <span aria-hidden>◌ </span>Reconnecting… the page keeps polling meanwhile; real-time updates
+              resume on reconnect.
+            </>
+          ) : (
+            <>
+              <span aria-hidden>✕ </span>
+              <span className="font-semibold">You are offline.</span> What you see may be out of date, and
+              nothing can be saved until the connection is back.
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -427,7 +467,9 @@ function TopBar({ user, onMenu, onPalette }: { user: User; onMenu: () => void; o
           variant="secondary"
           size="sm"
           onClick={onPalette}
-          aria-label="Open the command palette"
+          // Starts with the visible label (WCAG 2.5.3: "click Search" works with voice control).
+          aria-label="Search, open the command palette"
+          aria-keyshortcuts="Meta+K Control+K"
           icon={<SearchIcon size={14} aria-hidden />}
         >
           <span className="max-sm:hidden">Search</span>
@@ -449,15 +491,24 @@ const SHORTCUTS: [string, string][] = [
   ["/", "Focus the filter or search"],
   ["j / k · h / l", "Move in lists and the matrix"],
   ["] / [", "Next / previous run that needs you"],
-  ["c · d · x", "Confirm · Discard · Cancel (run page; Confirm keeps its confirmation)"],
+  ["c · Shift+D · Shift+X", "Confirm · Discard · Cancel (run page; each keeps its confirmation)"],
   ["f · t · w · e", "Logs: full screen · timestamps · wrap · first error"],
   ["?", "This help"],
 ];
 
-function KeyboardHelp({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+function KeyboardHelp({
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onCloseAutoFocus: (e: Event) => void;
+}) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
         title="Keyboard shortcuts"
         description="Single-key shortcuts never fire while you type, and can be turned off from your user menu."
       >
@@ -477,8 +528,9 @@ function KeyboardHelp({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
 /* ---------------- Routes ---------------- */
 
 function RootRedirect() {
-  const { fallback, loading } = useSpaces();
+  const { fallback, loading, error, retry } = useSpaces();
   if (loading) return <PageLoading />;
+  if (error) return <QueryError error={error} title="Your spaces could not be loaded" onRetry={retry} />;
   if (!fallback)
     return (
       <p className="text-muted">You are not a member of any space yet. Ask an administrator to add you.</p>
@@ -492,7 +544,16 @@ function LegacyStackRedirect() {
   const { list } = useSpaces();
   const stack = useQuery({ queryKey: ["stack", stackId], queryFn: () => stacks.get(stackId), retry: false });
   const space = list.find((s) => s.id === stack.data?.space_id);
-  if (stack.isError) return <NotFound />;
+  if (stack.isError && stack.error instanceof ApiError && [403, 404].includes(stack.error.status))
+    return <NotFound />;
+  if (stack.isError)
+    return (
+      <QueryError
+        error={stack.error}
+        title="This stack could not be loaded"
+        onRetry={() => stack.refetch()}
+      />
+    );
   if (!stack.data || !space) return <PageLoading />;
   return (
     <Navigate
@@ -508,13 +569,19 @@ function SpaceRedirect({ to }: { to: string }) {
   return <Navigate to={spacePath(to)} replace />;
 }
 
-function UnknownSpace() {
+/**
+ * Every `/s/:space/…` page: rendered only once the space is known. A failed spaces query is an
+ * error with a retry — never "no space named demo" — and an unknown space shows only "not found",
+ * not also the default space's page underneath.
+ */
+function SpaceGate({ children }: { children: ReactNode }) {
   const { space = "" } = useParams();
-  const { list, loading } = useSpaces();
-  if (loading) return <PageLoading />;
-  return list.some((s) => s.name === space) ? null : (
-    <NotFound what={`No space named ${space}, or you are not a member.`} />
-  );
+  const { list, loading, error, retry } = useSpaces();
+  if (error) return <QueryError error={error} title="Your spaces could not be loaded" onRetry={retry} />;
+  if (loading && !list.length) return <PageLoading />;
+  if (!list.some((s) => s.name === space))
+    return <NotFound what={`No space named ${space}, or you are not a member.`} />;
+  return <>{children}</>;
 }
 
 function NotFound({ what = "This page does not exist." }: { what?: string }) {
@@ -530,7 +597,11 @@ function NotFound({ what = "This page does not exist." }: { what?: string }) {
 }
 
 function PageLoading() {
-  return <p className="text-[14px] text-muted">Loading…</p>;
+  return (
+    <p role="status" className="text-[14px] text-muted">
+      Loading…
+    </p>
+  );
 }
 
 function AppRoutes() {
@@ -540,19 +611,60 @@ function AppRoutes() {
       <Route
         path="/s/:space"
         element={
-          <>
-            <UnknownSpace />
+          <SpaceGate>
             <OverviewPage />
-          </>
+          </SpaceGate>
         }
       />
-      <Route path="/s/:space/stacks/:stack" element={<StackRoute />} />
-      <Route path="/s/:space/stacks/:stack/envs/:env" element={<EnvPage />} />
-      <Route path="/s/:space/graph" element={<GraphPage />} />
-      <Route path="/s/:space/rollouts" element={<RolloutsPage />} />
+      <Route
+        path="/s/:space/stacks/:stack"
+        element={
+          <SpaceGate>
+            <StackRoute />
+          </SpaceGate>
+        }
+      />
+      <Route
+        path="/s/:space/stacks/:stack/envs/:env"
+        element={
+          <SpaceGate>
+            <EnvPage />
+          </SpaceGate>
+        }
+      />
+      <Route
+        path="/s/:space/graph"
+        element={
+          <SpaceGate>
+            <GraphPage />
+          </SpaceGate>
+        }
+      />
+      <Route
+        path="/s/:space/rollouts"
+        element={
+          <SpaceGate>
+            <RolloutsPage />
+          </SpaceGate>
+        }
+      />
       <Route path="/rollouts/:rolloutId" element={<RolloutPage />} />
-      <Route path="/s/:space/variable-sets" element={<VariableSetsPage />} />
-      <Route path="/s/:space/variable-sets/:set" element={<VariableSetPage />} />
+      <Route
+        path="/s/:space/variable-sets"
+        element={
+          <SpaceGate>
+            <VariableSetsPage />
+          </SpaceGate>
+        }
+      />
+      <Route
+        path="/s/:space/variable-sets/:set"
+        element={
+          <SpaceGate>
+            <VariableSetPage />
+          </SpaceGate>
+        }
+      />
       <Route path="/runs/:runId" element={<RunPage />} />
       <Route path="/queue" element={<QueuePage />} />
       <Route path="/workers" element={<WorkersPage />} />
@@ -590,10 +702,22 @@ function Shell({ user }: { user: User }) {
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
   const [help, setHelp] = useState(false);
+  const paletteFocus = useReturnFocus();
+  const helpFocus = useReturnFocus();
+  useSessionExpiryReason();
+
+  const openPalette = () => {
+    paletteFocus.capture();
+    setPalette(true);
+  };
+  const openHelp = () => {
+    helpFocus.capture();
+    setHelp(true);
+  };
 
   useHotkeys({
-    "mod+k": () => setPalette((v) => !v),
-    "?": () => setHelp(true),
+    "mod+k": () => (palette ? setPalette(false) : openPalette()),
+    "?": openHelp,
     "g o": () => navigate(spacePath()),
     "g q": () => navigate("/queue"),
     "g g": () => navigate(spacePath("/graph")),
@@ -608,20 +732,20 @@ function Shell({ user }: { user: User }) {
       >
         Go to content
       </a>
-      <SideNav user={user} onHelp={() => setHelp(true)} className="max-lg:hidden" />
+      <SideNav user={user} onHelp={openHelp} className="max-lg:hidden" />
       <Dialog open={drawer} onOpenChange={setDrawer}>
         <SheetContent title="Menu" side="right" className="w-64 p-0">
           <SideNav
             user={user}
-            onHelp={() => setHelp(true)}
+            onHelp={openHelp}
             onNavigate={() => setDrawer(false)}
             className="h-full w-full border-r-0"
           />
         </SheetContent>
       </Dialog>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar user={user} onMenu={() => setDrawer(true)} onPalette={() => setPalette(true)} />
-        <ReconnectBar />
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        <TopBar user={user} onMenu={() => setDrawer(true)} onPalette={openPalette} />
+        <ConnectivityBar />
         <main id="content" tabIndex={-1} className="min-h-0 flex-1 overflow-auto outline-none">
           <div className="mx-auto w-full max-w-[1440px] p-4 lg:p-6">
             <RouteErrorBoundary>
@@ -633,8 +757,13 @@ function Shell({ user }: { user: User }) {
         </main>
         <BottomBar onMenu={() => setDrawer(true)} />
       </div>
-      <CommandPalette open={palette} onOpenChange={setPalette} />
-      <KeyboardHelp open={help} onOpenChange={setHelp} />
+      <CommandPalette
+        open={palette}
+        onOpenChange={setPalette}
+        onCloseAutoFocus={paletteFocus.onCloseAutoFocus}
+        user={user}
+      />
+      <KeyboardHelp open={help} onOpenChange={setHelp} onCloseAutoFocus={helpFocus.onCloseAutoFocus} />
     </div>
   );
 }

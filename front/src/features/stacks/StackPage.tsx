@@ -3,6 +3,10 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { ApiError } from "@/api/client";
+import { fieldError, ProblemBanner, QueryError } from "@/ui/ProblemBanner";
+import { FieldHelp } from "./FieldHelp";
+import { PageLoading } from "./PageLoading";
+import { slugError, tierFromName } from "./validation";
 import { runs, stacks, tiers, type NewEnvironment } from "@/api/resources";
 import { useLiveSignals } from "@/api/stream";
 import { useSpaces } from "@/app/SpaceContext";
@@ -20,7 +24,6 @@ import { Button } from "@/ui/Button";
 import { Dialog, DialogContent, DialogTrigger } from "@/ui/overlays";
 import { cn } from "@/ui/cn";
 import {
-  Banner,
   EmptyState,
   Field,
   Input,
@@ -29,7 +32,6 @@ import {
   Pill,
   Section,
   Sha,
-  Skeleton,
   Table,
   Tabs,
   TabsContent,
@@ -87,7 +89,18 @@ export function StackPage({ stackId }: { stackId: string }) {
     setParams(next, { replace: true });
   };
 
-  if (!stack.data || !space) return <Skeleton className="h-64 w-full" />;
+  if (stack.error && !stack.data) {
+    if (stack.error instanceof ApiError && stack.error.status === 404)
+      return <StackNotFound spaceName={space?.name} />;
+    return (
+      <QueryError
+        error={stack.error}
+        title="This stack could not be loaded"
+        onRetry={() => void stack.refetch()}
+      />
+    );
+  }
+  if (!stack.data || !space) return <PageLoading label="Loading the stack…" />;
   const s = stack.data;
   const canWrite = !!me && !me.disabled && me.role !== "reader";
   const base = `/s/${encodeURIComponent(space.name)}/stacks/${encodeURIComponent(s.name)}`;
@@ -119,14 +132,27 @@ export function StackPage({ stackId }: { stackId: string }) {
         </TabsList>
 
         <TabsContent value="environments" className="flex flex-col gap-3 pt-5">
-          {envs.isLoading ? (
-            <Skeleton className="h-40 w-full" />
+          {envs.error && !envs.data ? (
+            <QueryError
+              error={envs.error}
+              title="The environments of this stack could not be loaded"
+              onRetry={() => void envs.refetch()}
+            />
+          ) : envs.isLoading ? (
+            <PageLoading label="Loading the environments…" className="h-40" />
           ) : envList.length === 0 ? (
             <EmptyState title="No environment yet.">
               Add one to plan this stack (dev, staging, prod…).
             </EmptyState>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="flex flex-col gap-3 overflow-x-auto">
+              {runQueries.some((q) => q.error && !q.data) && (
+                <QueryError
+                  error={runQueries.find((q) => q.error)?.error}
+                  title="The runs of some environments could not be loaded"
+                  onRetry={() => runQueries.forEach((q) => q.error && void q.refetch())}
+                />
+              )}
               <Table>
                 <thead>
                   <tr>
@@ -141,6 +167,7 @@ export function StackPage({ stackId }: { stackId: string }) {
                 <tbody>
                   {envList.map((e, i) => {
                     const summary = summarizeEnv(e, runQueries[i]?.data ?? []);
+                    const unknown = !!runQueries[i]?.error && !runQueries[i]?.data;
                     const tierDef = catalog.data?.find((t) => t.name === e.tier);
                     const four = tierDef?.requires_four_eyes;
                     return (
@@ -154,7 +181,11 @@ export function StackPage({ stackId }: { stackId: string }) {
                           </Link>
                         </Td>
                         <Td className="min-w-[220px]">
-                          <EnvCell summary={summary} needsYou={needsYouOn(summary.primary, e, tierDef, me)} />
+                          <EnvCell
+                            summary={summary}
+                            needsYou={needsYouOn(summary.primary, e, tierDef, me)}
+                            unknown={unknown}
+                          />
                         </Td>
                         <Td>{e.tier}</Td>
                         <Td className="text-muted max-md:hidden">{e.branch}</Td>
@@ -205,7 +236,7 @@ export function StackPage({ stackId }: { stackId: string }) {
             title={SUBS.find((x) => x.key === sub)?.label}
             description={
               sub === "variables"
-                ? "Common to every environment of this stack; an environment variable of the same name overrides it."
+                ? "Common to every environment of this stack; an environment variable of the same name overrides it, and so does a dependency input. Each environment's Inputs tab shows what its next run gets."
                 : undefined
             }
             className="max-w-[960px] min-w-0"
@@ -218,6 +249,8 @@ export function StackPage({ stackId }: { stackId: string }) {
                 add={(body) => stacks.addVariable(stackId, body)}
                 update={(varId, body) => stacks.updateVariable(stackId, varId, body)}
                 remove={(varId) => stacks.removeVariable(stackId, varId)}
+                // Every env of the stack resolves these: their Inputs tabs must not show stale values.
+                onChanged={() => qc.invalidateQueries({ queryKey: ["resolved-variables"] })}
               />
             )}
             {sub === "hooks" && <HooksPanel scope="stacks" id={stackId} />}
@@ -243,19 +276,30 @@ function NewEnvironmentDialog({ stackId, base }: { stackId: string; base: string
     retry: false,
   });
   const [form, setForm] = useState<NewEnvironment>({ name: "", tier: "", branch: "", managed_state: true });
+  const [touched, setTouched] = useState(false);
   const branches = repo.data?.ok ? repo.data.branches : [];
-  const tier = form.tier || catalog.data?.[0]?.name || "";
+  // A tier picked by hand wins; otherwise the name suggests one ("prod" → tier prod), visibly.
+  const suggested = tierFromName(form.name, catalog.data ?? []);
+  const tier = form.tier || suggested || catalog.data?.[0]?.name || "";
+  const tierDef = catalog.data?.find((t) => t.name === tier);
   const branch = form.branch || (branches.includes("main") ? "main" : branches[0]) || "main";
   const create = useMutation({
     mutationFn: () => stacks.createEnvironment(stackId, { ...form, tier, branch }),
     onSuccess: (e) => {
       qc.invalidateQueries({ queryKey: ["environments", stackId] });
-      setOpen(false);
+      close();
       navigate(`${base}/envs/${encodeURIComponent(e.name)}`);
     },
   });
+  const close = () => {
+    setOpen(false);
+    setTouched(false);
+    create.reset();
+    setForm({ name: "", tier: "", branch: "", managed_state: true });
+  };
+  const nameError = slugError(form.name) ?? fieldError(create.error, "name");
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(v) => (v ? setOpen(true) : close())}>
       <DialogTrigger asChild>
         <Button variant="primary" icon={<Plus size={14} aria-hidden />}>
           Add environment
@@ -266,18 +310,49 @@ function NewEnvironmentDialog({ stackId, base }: { stackId: string; base: string
           className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault();
+            setTouched(true);
+            if (slugError(form.name)) return;
             create.mutate();
           }}
         >
-          <Field label="Name" help="Unique in the stack: dev, staging, prod…">
+          <Field
+            label="Name"
+            help={
+              <FieldHelp
+                error={touched || form.name ? nameError : null}
+                help="Unique in the stack: lowercase letters, digits and dashes (dev, staging, prod…)."
+              />
+            }
+          >
             <Input
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
+              aria-invalid={!!nameError || undefined}
               required
               autoFocus
             />
           </Field>
-          <Field label="Tier" help="Decides who may confirm applies and whether four-eyes applies.">
+          <Field
+            label="Tier"
+            help={
+              <FieldHelp
+                error={fieldError(create.error, "tier")}
+                help={
+                  <>
+                    {!form.tier && suggested && (
+                      <span className="font-medium text-primary">Suggested from the name. </span>
+                    )}
+                    Decides who may confirm applies
+                    {tierDef
+                      ? tierDef.requires_four_eyes
+                        ? ` — ${tierDef.name} requires four-eyes.`
+                        : ` — ${tierDef.name} does not require four-eyes.`
+                      : " and whether four-eyes applies."}
+                  </>
+                }
+              />
+            }
+          >
             <NativeSelect value={tier} onChange={(e) => setForm({ ...form, tier: e.target.value })}>
               {(catalog.data ?? []).map((t) => (
                 <option key={t.name} value={t.name}>
@@ -290,11 +365,16 @@ function NewEnvironmentDialog({ stackId, base }: { stackId: string; base: string
           <Field
             label="Branch"
             help={
-              repo.isLoading
-                ? "Reading the repository's branches…"
-                : branches.length
-                  ? undefined
-                  : "The repository could not be listed; type the branch."
+              <FieldHelp
+                error={fieldError(create.error, "branch")}
+                help={
+                  repo.isLoading
+                    ? "Reading the repository's branches…"
+                    : branches.length
+                      ? undefined
+                      : "The repository could not be listed; type the branch."
+                }
+              />
             }
           >
             {branches.length ? (
@@ -323,15 +403,9 @@ function NewEnvironmentDialog({ stackId, base }: { stackId: string; base: string
               </span>
             }
           />
-          {create.error && (
-            <Banner tone="failed" role="alert" title="The environment was not created">
-              {create.error instanceof ApiError
-                ? (create.error.detail ?? create.error.title)
-                : String(create.error)}
-            </Banner>
-          )}
+          {create.error && <ProblemBanner error={create.error} title="The environment was not created" />}
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setOpen(false)}>
+            <Button variant="ghost" onClick={close}>
               Cancel
             </Button>
             <Button type="submit" variant="primary" loading={create.isPending} disabled={!tier}>
@@ -349,16 +423,35 @@ export function StackRoute() {
   const { stack: name = "" } = useParams();
   const { current } = useSpaces();
   const list = useQuery({ queryKey: ["stacks"], queryFn: stacks.list });
-  if (!list.data || !current) return <Skeleton className="h-64 w-full" />;
-  const stack = list.data.find((s) => s.space_id === current.id && s.name === name);
-  if (!stack)
+  // An error is not an absence: a failed list must not read "Stack not found".
+  if (list.error && !list.data)
     return (
-      <EmptyState title="Stack not found">
-        No stack <span className="font-medium">{name}</span> in {current.name}.{" "}
-        <Link to={`/s/${encodeURIComponent(current.name)}`} className="link">
-          Go to the overview
-        </Link>
-      </EmptyState>
+      <QueryError
+        error={list.error}
+        title="The stacks could not be loaded"
+        onRetry={() => void list.refetch()}
+      />
     );
+  if (!list.data || !current) return <PageLoading label="Loading the stack…" />;
+  const stack = list.data.find((s) => s.space_id === current.id && s.name === name);
+  if (!stack) return <StackNotFound name={name} spaceName={current.name} />;
   return <StackPage stackId={stack.id} />;
+}
+
+function StackNotFound({ name, spaceName }: { name?: string; spaceName: string | undefined }) {
+  return (
+    <EmptyState title="Stack not found">
+      {name ? (
+        <>
+          No stack <span className="font-medium">{name}</span>
+        </>
+      ) : (
+        "This stack no longer exists, or you cannot see it"
+      )}
+      {spaceName ? ` in ${spaceName}` : ""}.{" "}
+      <Link to={spaceName ? `/s/${encodeURIComponent(spaceName)}` : "/"} className="link">
+        Go to the overview
+      </Link>
+    </EmptyState>
+  );
 }

@@ -39,6 +39,7 @@ export const States = () => (
     {cell("failed at check", [run("failed at check")])}
     {cell("failed during apply", [run("failed during apply")])}
     {cell("never run", [])}
+    {cell("couldn't load (runs query failed)", [], makeEnv({ stale: true }), { unknown: true })}
     {cell("PR plan active", [{ ...run("planning"), type: "proposed" }])}
   </div>
 );

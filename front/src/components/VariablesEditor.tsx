@@ -1,11 +1,14 @@
 import { useId, useState } from "react";
 import { type QueryKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil } from "lucide-react";
+import { Lock, Pencil } from "lucide-react";
 import { type NewVariable, type VariablePatch } from "@/api/resources";
 import type { Variable, VariableKind } from "@/api/types";
-import { Badge, Button, Checkbox, DeleteButton, Field, ItemTile, TextInput } from "@/components/ui";
+import { Button, Checkbox, DeleteButton, Field, ItemTile, TextInput } from "@/components/ui";
+import { FieldHelp } from "@/features/stacks/FieldHelp";
+import { variableNameError } from "@/features/stacks/validation";
 import { Button as UiButton } from "@/ui/Button";
-import { Pill } from "@/ui/primitives";
+import { Field as HelpField, Pill } from "@/ui/primitives";
+import { fieldError, problemText } from "@/ui/ProblemBanner";
 
 // The two kinds of variable (SPECS §3.3), named by what they become in the run. "environment" is
 // the API value, but in the UI it would read as a Stackd environment (dev/prod) — which a variable
@@ -39,27 +42,37 @@ export function VariablesEditor({
   add,
   update,
   remove,
+  onChanged,
 }: {
   queryKey: QueryKey;
   list: () => Promise<Variable[]>;
   add: (body: NewVariable) => Promise<unknown>;
   update?: (varId: string, body: VariablePatch) => Promise<unknown>;
   remove: (varId: string) => Promise<unknown>;
+  /** After any change: refresh what depends on these values (an env's resolved inputs). */
+  onChanged?: () => void;
 }) {
   const qc = useQueryClient();
-  const { data } = useQuery({ queryKey, queryFn: list });
+  const { data, error: listError, refetch } = useQuery({ queryKey, queryFn: list });
   const [form, setForm] = useState<NewVariable>({ kind: "terraform", name: "", value: "", sensitive: false });
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [touched, setTouched] = useState(false);
   const uid = useId();
-  const invalidate = () => qc.invalidateQueries({ queryKey });
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey });
+    onChanged?.();
+  };
 
   const addMut = useMutation({
     mutationFn: () => add(form),
     onSuccess: () => {
       invalidate();
+      setTouched(false);
       setForm((f) => ({ ...f, name: "", value: "", sensitive: false }));
     },
   });
+  // Checked before submit: `bad name!` would otherwise be injected as `TF_VAR_bad name!`.
+  const nameError = variableNameError(form.kind, form.name) ?? fieldError(addMut.error, "name");
   const updateMut = useMutation({
     mutationFn: (args: { varId: string; body: VariablePatch }) => update!(args.varId, args.body),
     onSuccess: () => {
@@ -98,7 +111,12 @@ export function VariablesEditor({
                     <span className="font-data text-[14px] font-medium">{v.name}</span>
                     <Pill className="font-data text-[12px]">{KIND_META[v.kind].reference(v.name)}</Pill>
                     {v.hcl && <Pill>HCL</Pill>}
-                    {v.sensitive && <Badge color="var(--color-mock)">Sensitive</Badge>}
+                    {/* Neutral: magenta is reserved for mocked values (DESIGN §3.2). */}
+                    {v.sensitive && (
+                      <Pill title="Write-only: the value is never shown again">
+                        <Lock size={12} strokeWidth={1.75} aria-hidden /> Sensitive
+                      </Pill>
+                    )}
                   </div>
                   <div className="font-data min-w-0 flex-1 basis-40 truncate text-[13px] text-muted">
                     {v.sensitive ? "•••" : (v.value ?? "")}
@@ -122,12 +140,25 @@ export function VariablesEditor({
           </section>
         );
       })}
-      {data && data.length === 0 && <span className="text-[14px] text-muted">No variables yet.</span>}
+      {listError && !data ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-[14px]">
+          <span className="font-medium text-st-failed">
+            <span aria-hidden>✕ </span>The variables could not be loaded: {problemText(listError)}
+          </span>
+          <UiButton size="sm" variant="secondary" onClick={() => void refetch()}>
+            Retry
+          </UiButton>
+        </div>
+      ) : (
+        data && data.length === 0 && <span className="text-[14px] text-muted">No variables yet.</span>
+      )}
 
       <form
         className="flex flex-wrap items-end gap-3 rounded-base bg-surface p-4"
         onSubmit={(e) => {
           e.preventDefault();
+          setTouched(true);
+          if (variableNameError(form.kind, form.name)) return;
           addMut.mutate();
         }}
       >
@@ -149,22 +180,34 @@ export function VariablesEditor({
           </div>
           <span className="text-[14px] text-muted">{KIND_META[form.kind].help}</span>
         </fieldset>
-        <Field label="Name">
+        <HelpField
+          label="Name"
+          help={(touched || form.name) && nameError ? <FieldHelp error={nameError} /> : undefined}
+        >
           <TextInput
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
             aria-describedby={`${uid}-reference`}
+            aria-invalid={!!nameError || undefined}
+            spellCheck={false}
             required
           />
-        </Field>
-        <Field label="Value">
+        </HelpField>
+        <HelpField
+          label="Value"
+          help={
+            fieldError(addMut.error, "value") ? (
+              <FieldHelp error={fieldError(addMut.error, "value")} />
+            ) : undefined
+          }
+        >
           <TextInput
             type={form.sensitive ? "password" : "text"}
             value={form.value}
             onChange={(e) => setForm({ ...form, value: e.target.value })}
             required
           />
-        </Field>
+        </HelpField>
         <Checkbox
           className="pb-2"
           checked={form.sensitive ?? false}
@@ -182,8 +225,9 @@ export function VariablesEditor({
         </span>
       </form>
       {(addMut.isError || removeMut.isError || updateMut.isError) && (
-        <div className="text-[14px] text-st-failed">
-          {((addMut.error ?? removeMut.error ?? updateMut.error) as Error).message}
+        <div role="alert" className="text-[14px] text-st-failed">
+          <span aria-hidden>✕ </span>
+          {problemText(addMut.error ?? removeMut.error ?? updateMut.error)}
         </div>
       )}
     </div>

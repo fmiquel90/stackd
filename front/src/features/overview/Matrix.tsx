@@ -1,4 +1,4 @@
-import { useMemo, useRef, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Stack } from "@/api/types";
 import type { EnvEntry } from "@/features/data/spaceEnvs";
@@ -28,6 +28,10 @@ export function Matrix({
   envHref,
   onToggleCascade,
   fourEyesColumns,
+  cascadeOn = false,
+  failedEnvs,
+  failedStacks,
+  restoreFocus = false,
 }: {
   stacks: Stack[];
   columns: string[];
@@ -38,6 +42,13 @@ export function Matrix({
   envHref: (stack: string, env: string) => string;
   onToggleCascade: () => void;
   fourEyesColumns: Set<string>;
+  cascadeOn?: boolean;
+  /** Envs whose runs could not be loaded: "Couldn't load", never "Never run". */
+  failedEnvs?: Set<string>;
+  /** Stacks whose environment list could not be loaded: every cell of the row is unknown. */
+  failedStacks?: Set<string>;
+  /** Focus the selected cell once it renders (coming back to the overview with ?sel=). */
+  restoreFocus?: boolean;
 }) {
   const navigate = useNavigate();
   const grid = useRef<HTMLTableElement>(null);
@@ -48,6 +59,18 @@ export function Matrix({
     : { r: 0, c: 0 };
   const r0 = Math.max(0, pos.r);
   const c0 = Math.max(0, pos.c);
+
+  // Browser Back from an env or a run: put focus (and the cell) back where the user left — the
+  // selection survived in ?sel=. Once per mount, only when the cell exists.
+  const restored = useRef(false);
+  const selFound = !!selected && pos.r >= 0 && pos.c >= 0;
+  useEffect(() => {
+    if (!restoreFocus || restored.current || !selFound) return;
+    restored.current = true;
+    const cell = grid.current?.querySelector<HTMLElement>(`[data-cell="${r0}:${c0}"]`);
+    cell?.focus({ preventScroll: true });
+    cell?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [restoreFocus, selFound, r0, c0]);
 
   const focusCell = (r: number, c: number) => {
     const rr = Math.min(stacks.length - 1, Math.max(0, r));
@@ -91,6 +114,9 @@ export function Matrix({
       e.preventDefault();
       navigate(`/runs/${entry.summary.primary.id}`);
     } else if (k === "s") {
+      e.preventDefault();
+      onToggleCascade();
+    } else if (k === "Escape" && cascadeOn) {
       e.preventDefault();
       onToggleCascade();
     } else if (k === "Home") {
@@ -146,6 +172,7 @@ export function Matrix({
               </th>
               {columns.map((c, ci) => {
                 const entry = byKey.get(`${s.name}/${c}`);
+                const stackUnknown = !entry && !!failedStacks?.has(s.id);
                 const isSel = r === r0 && ci === c0 && !!selected;
                 const step = entry ? downstream.get(entry.env.id) : undefined;
                 return (
@@ -155,7 +182,13 @@ export function Matrix({
                     data-cell={`${r}:${ci}`}
                     tabIndex={r === r0 && ci === c0 ? 0 : -1}
                     aria-selected={isSel}
-                    aria-label={entry ? cellLabel(entry) : `${s.name} has no ${c} environment`}
+                    aria-label={
+                      entry
+                        ? cellLabel(entry, !!failedEnvs?.has(entry.env.id))
+                        : stackUnknown
+                          ? `${s.name} / ${c}: environments could not be loaded`
+                          : `${s.name} has no ${c} environment`
+                    }
                     onFocus={() => (isSel ? undefined : onSelect({ stack: s.name, env: c }))}
                     onClick={() => onSelect({ stack: s.name, env: c })}
                     onDoubleClick={() => entry && navigate(envHref(s.name, c))}
@@ -169,7 +202,20 @@ export function Matrix({
                         selected={isSel}
                         downstream={step?.likelihood}
                         now={now}
+                        unknown={failedEnvs?.has(entry.env.id)}
                       />
+                    ) : stackUnknown ? (
+                      <span
+                        className={cn(
+                          "flex items-center gap-1.5 px-2 py-1.5 text-[13px] font-medium text-st-failed",
+                          isSel && "border-l-2 border-ring",
+                        )}
+                      >
+                        <span aria-hidden className="font-data">
+                          ?
+                        </span>
+                        Couldn't load
+                      </span>
                     ) : (
                       <span
                         className={cn(
@@ -192,11 +238,12 @@ export function Matrix({
 }
 
 /** What a screen reader hears on a cell: env, state in words, plan, age, modifiers. */
-export function cellLabel(entry: EnvEntry): string {
+export function cellLabel(entry: EnvEntry, unknown = false): string {
   const { summary, stack, env } = entry;
-  const run = summary.primary;
+  const run = unknown ? null : summary.primary;
   const parts = [`${stack.name} / ${env.name}`];
-  if (!run) parts.push("never run");
+  if (unknown) parts.push("runs could not be loaded, state unknown");
+  else if (!run) parts.push("never run");
   else {
     parts.push(lookOf(run.state, summary.outcome).label.toLowerCase());
     if (run.state === "unconfirmed")

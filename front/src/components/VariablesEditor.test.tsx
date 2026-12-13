@@ -55,3 +55,37 @@ describe("variable kinds (SPECS §3.3)", () => {
     expect(screen.getByRole("button", { name: "Add shell environment variable" })).toBeInTheDocument();
   });
 });
+
+describe("validation and the sensitive mark", () => {
+  it("refuses a name that is not a Terraform identifier before sending it", async () => {
+    let added = 0;
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <VariablesEditor
+          queryKey={["vars"]}
+          list={async () => []}
+          add={async () => {
+            added++;
+          }}
+          remove={async () => undefined}
+        />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("No variables yet.");
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "bad name!" } });
+    fireEvent.change(screen.getByLabelText(/^Value/), { target: { value: "x" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add terraform variable" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/Letters, digits, underscores and dashes only/);
+    expect(added).toBe(0);
+  });
+
+  it("marks a sensitive variable with a neutral lock pill, not the mock colour", async () => {
+    renderEditor([variable({ name: "db_password", sensitive: true, value: null })]);
+    const mark = await screen.findByTitle("Write-only: the value is never shown again");
+    expect(mark).toHaveTextContent("Sensitive");
+    expect(mark.className).not.toMatch(/mock/);
+    expect(mark.getAttribute("style") ?? "").not.toMatch(/mock/);
+    expect(mark.querySelector("svg")).not.toBeNull();
+  });
+});

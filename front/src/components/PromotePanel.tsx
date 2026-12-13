@@ -3,19 +3,25 @@ import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { runs } from "@/api/resources";
 import { Button, Field, Select } from "@/components/ui";
+import { ProblemBanner } from "@/ui/ProblemBanner";
 
 // Promote the commit currently applied on a sibling environment of the same stack to this one.
 export function PromotePanel({
   envId,
   siblings,
+  defaultFrom,
 }: {
   envId: string;
   siblings: { id: string; name: string }[];
+  /** Preselected source (the "promote to …" suggestion after a first apply). */
+  defaultFrom?: string;
 }) {
   const navigate = useNavigate();
   const [picked, setFrom] = useState("");
-  // Default to the first sibling until the user picks one (derived, so late-arriving siblings work).
-  const from = picked || siblings[0]?.id || "";
+  // Default to the suggested sibling, else the first one, until the user picks one (derived, so
+  // late-arriving siblings work).
+  const suggested = siblings.find((s) => s.id === defaultFrom)?.id;
+  const from = picked || suggested || siblings[0]?.id || "";
 
   const promote = useMutation({
     mutationFn: () => runs.promote(envId, from),
@@ -56,9 +62,7 @@ export function PromotePanel({
           Promote here
         </Button>
       </form>
-      {promote.isError && (
-        <div className="text-[14px] text-st-failed">{(promote.error as Error).message}</div>
-      )}
+      {promote.isError && <ProblemBanner error={promote.error} title="The promotion was not planned" />}
     </div>
   );
 }

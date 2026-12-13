@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import { Copy, Ellipsis } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { graphApi, rollouts, runs, tiers, users } from "@/api/resources";
+import { useAnnounce } from "@/app/announcer";
 import { useSpaces } from "@/app/SpaceContext";
 import { useSession } from "@/auth/session";
 import { useSpaceEnvs, type EnvEntry } from "@/features/data/spaceEnvs";
@@ -26,6 +27,8 @@ import { AttentionZone } from "./AttentionZone";
 import { attentionOf, envColumns, matchesState, STATE_FILTERS, type StateFilter } from "./attention";
 import { Matrix, type Selection } from "./Matrix";
 import { NewStackDialog } from "./NewStackDialog";
+import { useQueryHealth } from "./queryHealth";
+import { QueryError } from "@/ui/ProblemBanner";
 import { NewEnvironmentDialog } from "@/features/rollouts/NewEnvironmentDialog";
 import { shortId } from "@/lib/ids";
 
@@ -59,14 +62,44 @@ export function OverviewPage() {
     enabled: cascadeOn,
   });
 
-  const set = (patch: Record<string, string | null>) => {
-    const next = new URLSearchParams(params);
-    for (const [k, v] of Object.entries(patch)) {
-      if (v === null || v === "" || v === "all") next.delete(k);
-      else next.set(k, v);
+  // Functional update: two writes in a row (a keystroke, then a selection) each start from the
+  // latest URL, never from the `params` captured by this render.
+  const set = useCallback(
+    (patch: Record<string, string | null>) =>
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          for (const [k, v] of Object.entries(patch)) {
+            if (v === null || v === "" || v === "all") next.delete(k);
+            else next.set(k, v);
+          }
+          return next;
+        },
+        { replace: true },
+      ),
+    [setParams],
+  );
+
+  // The filter box owns its text: the URL is written behind it (debounced), so fast typing never
+  // loses a keystroke to a re-render from the URL (UX review §2.2).
+  const urlQ = params.get("q") ?? "";
+  const [qText, setQText] = useState(urlQ);
+  const lastWritten = useRef(urlQ);
+  useEffect(() => {
+    // The URL changed from elsewhere (Back, "Clear the filters"): follow it.
+    if (urlQ !== lastWritten.current) {
+      lastWritten.current = urlQ;
+      setQText(urlQ);
     }
-    setParams(next, { replace: true });
-  };
+  }, [urlQ]);
+  useEffect(() => {
+    if (qText === lastWritten.current) return;
+    const t = setTimeout(() => {
+      lastWritten.current = qText;
+      set({ q: qText });
+    }, 250);
+    return () => clearTimeout(t);
+  }, [qText, set]);
 
   const spaceBase = space ? `/s/${encodeURIComponent(space.name)}` : "/";
   const envHref = (stack: string, env: string) =>
@@ -74,13 +107,19 @@ export function OverviewPage() {
   const emailOf = (id: string | null | undefined) =>
     id ? (people.data?.find((u) => u.id === id)?.email ?? null) : null;
 
-  const q = (params.get("q") ?? "").trim().toLowerCase();
+  const q = qText.trim().toLowerCase();
   const stateFilter = (params.get("state") ?? "all") as StateFilter;
   const tierFilter = params.get("tier") ?? "";
 
+  const health = useQueryHealth(data.stacks, data.entries);
+  const unloaded = data.entries.filter((e) => health.failedEnvs.has(e.env.id)).length;
   const attention = data.entries
+    .filter((e) => !health.failedEnvs.has(e.env.id))
     .map((e) => attentionOf(e, envHref(e.stack.name, e.env.name)))
     .filter((x) => x !== null);
+  useAnnounceAttention(attention, !data.loading && !!space, space?.id);
+  // Back from an env or a run lands here with ?sel=: give focus back to that cell.
+  const restoreFocus = useNavigationType() === "POP";
 
   const visibleEntries = data.entries.filter((e) => !tierFilter || e.env.tier === tierFilter);
   const columns = envColumns(visibleEntries, catalog.data);
@@ -203,7 +242,13 @@ export function OverviewPage() {
           </Banner>
         ))}
 
-      {data.loading && !data.entries.length ? (
+      {health.stacksError ? (
+        <QueryError
+          error={health.stacksError}
+          title={`The stacks of ${space.name} could not be loaded`}
+          onRetry={health.retry}
+        />
+      ) : data.loading && !data.entries.length ? (
         <OverviewSkeleton />
       ) : data.stacks.length === 0 ? (
         <EmptyState
@@ -228,14 +273,31 @@ export function OverviewPage() {
         </EmptyState>
       ) : (
         <>
-          <AttentionZone items={attention} spaceName={space.name} emailOf={emailOf} />
+          {(unloaded > 0 || health.failedStacks.size > 0) && (
+            <QueryError
+              error={health.firstError}
+              title={unloadedTitle(unloaded, health.failedStacks.size)}
+              onRetry={health.retry}
+            >
+              {" "}
+              {unloaded === 1 && health.failedStacks.size === 0
+                ? "Its cell says “Couldn't load”; a decision on it is not listed below."
+                : "Their cells say “Couldn't load”; decisions on them are not listed below."}
+            </QueryError>
+          )}
+          <AttentionZone
+            items={attention}
+            spaceName={space.name}
+            emailOf={emailOf}
+            incomplete={unloaded > 0 || health.failedStacks.size > 0}
+          />
 
           <div className="flex flex-wrap items-center gap-2" role="search" aria-label="Filter the matrix">
             <label className="flex flex-col gap-1 max-sm:w-full">
               <span className="sr-only">Filter</span>
               <Input
-                value={params.get("q") ?? ""}
-                onChange={(e) => set({ q: e.target.value })}
+                value={qText}
+                onChange={(e) => setQText(e.target.value)}
                 placeholder="Filter stacks or environments"
                 className="w-72 max-sm:w-full"
               />
@@ -294,12 +356,23 @@ export function OverviewPage() {
                   envHref={envHref}
                   onToggleCascade={() => set({ cascade: cascadeOn ? null : "1" })}
                   fourEyesColumns={fourEyesColumns}
+                  cascadeOn={cascadeOn}
+                  failedEnvs={health.failedEnvs}
+                  failedStacks={health.failedStacks}
+                  restoreFocus={restoreFocus}
                 />
               </div>
-              <MobileList rows={rows} entries={visibleEntries} envHref={envHref} />
+              <MobileList
+                rows={rows}
+                entries={visibleEntries}
+                envHref={envHref}
+                failedEnvs={health.failedEnvs}
+                failedStacks={health.failedStacks}
+              />
               {selectedEntry && (
                 <SelectionDetails
                   entry={selectedEntry}
+                  unknown={health.failedEnvs.has(selectedEntry.env.id)}
                   envHref={envHref(selectedEntry.stack.name, selectedEntry.env.name)}
                   emailOf={emailOf}
                   canWrite={!!canWrite}
@@ -323,6 +396,7 @@ export function OverviewPage() {
 
 function SelectionDetails({
   entry,
+  unknown,
   envHref,
   emailOf,
   canWrite,
@@ -333,6 +407,7 @@ function SelectionDetails({
   onPlanned,
 }: {
   entry: EnvEntry;
+  unknown: boolean;
   envHref: string;
   emailOf: (id: string | null | undefined) => string | null;
   canWrite: boolean;
@@ -343,13 +418,28 @@ function SelectionDetails({
   onPlanned: (runId: string) => void;
 }) {
   const { env, stack, summary } = entry;
-  const run = summary.primary;
+  const run = unknown ? null : summary.primary;
   const plan = useMutation({ mutationFn: () => runs.trigger(env.id), onSuccess: (r) => onPlanned(r.id) });
   const who = run?.triggered_by === "manual" ? emailOf(run.trigger_user_id) : run?.triggered_by;
+  // `s` opens the downstream preview here, below the matrix: bring it into view (it is often below
+  // the fold) without moving focus; Esc closes it, from the matrix or from here.
+  const downstreamRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (cascadeOn) downstreamRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [cascadeOn]);
   return (
+    // Esc from any control inside the panel (its buttons) closes the preview — a keyboard shortcut
+    // delegated from interactive children, as the matrix does.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <section
       aria-label={`${stack.name} / ${env.name}`}
       className="flex flex-col gap-3 rounded-base border border-line bg-surface p-4 max-md:hidden"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && cascadeOn) {
+          e.preventDefault();
+          onToggleCascade();
+        }
+      }}
     >
       <div className="flex flex-wrap items-center gap-3">
         <Link to={envHref} className="text-section font-semibold hover:underline">
@@ -409,6 +499,10 @@ function SelectionDetails({
                 <RelativeTime value={run.finished_at ?? run.created_at} />
               </span>
             </>
+          ) : unknown ? (
+            <span className="font-medium text-st-failed">
+              <span aria-hidden>? </span>couldn't load its runs
+            </span>
           ) : (
             <span className="text-muted">never run</span>
           )}
@@ -421,7 +515,7 @@ function SelectionDetails({
         )}
       </dl>
       {cascadeOn && (
-        <div className="text-[14px]">
+        <div ref={downstreamRef} className="text-[14px]" role="region" aria-label="Downstream preview">
           <span className="eyebrow mr-2 text-muted">Downstream</span>
           {downstream.length === 0
             ? "nothing — no dependency starts from this environment."
@@ -436,6 +530,7 @@ function SelectionDetails({
               ))}
         </div>
       )}
+      {cascadeOn && <span className="text-[13px] text-muted">Esc closes the preview.</span>}
       {plan.error && (
         <Banner tone="failed" role="alert" title="The API refused the plan">
           {plan.error instanceof ApiError ? (plan.error.detail ?? plan.error.title) : String(plan.error)}
@@ -450,16 +545,25 @@ function MobileList({
   rows,
   entries,
   envHref,
+  failedEnvs,
+  failedStacks,
 }: {
   rows: { id: string; name: string }[];
   entries: EnvEntry[];
   envHref: (s: string, e: string) => string;
+  failedEnvs: Set<string>;
+  failedStacks: Set<string>;
 }) {
   return (
     <ul className="flex flex-col gap-3 md:hidden">
       {rows.map((s) => (
         <li key={s.id} className="rounded-base border border-line bg-surface">
           <div className="border-b border-line px-4 py-2.5 text-[15px] font-semibold">{s.name}</div>
+          {failedStacks.has(s.id) && (
+            <p className="px-4 py-2.5 text-[14px] font-medium text-st-failed">
+              <span aria-hidden>? </span>Its environments could not be loaded.
+            </p>
+          )}
           <ul>
             {entries
               .filter((e) => e.stack.id === s.id)
@@ -470,7 +574,12 @@ function MobileList({
                     className="flex min-h-12 items-center gap-3 px-4 py-1.5 hover:bg-raised"
                   >
                     <span className="w-20 shrink-0 truncate text-[14px] font-medium">{e.env.name}</span>
-                    <EnvCell summary={e.summary} needsYou={!!e.rights?.needsYou} className="min-w-0 flex-1" />
+                    <EnvCell
+                      summary={e.summary}
+                      needsYou={!!e.rights?.needsYou}
+                      unknown={failedEnvs.has(e.env.id)}
+                      className="min-w-0 flex-1"
+                    />
                   </Link>
                 </li>
               ))}
@@ -479,6 +588,43 @@ function MobileList({
       ))}
     </ul>
   );
+}
+
+function unloadedTitle(envs: number, stacks: number): string {
+  const parts = [];
+  if (envs) parts.push(`${envs} ${envs === 1 ? "environment" : "environments"}`);
+  if (stacks) parts.push(`the environments of ${stacks} ${stacks === 1 ? "stack" : "stacks"}`);
+  return `${parts.join(" and ")} could not be loaded`.replace(/^./, (c) => c.toUpperCase());
+}
+
+/**
+ * Live changes of the attention zone, spoken through the app's polite live region (DESIGN §7): a
+ * new decision for the viewer by name, otherwise the new count. Never on the first load — the page
+ * itself says that.
+ */
+function useAnnounceAttention(
+  items: { group: string; entry: EnvEntry }[],
+  ready: boolean,
+  spaceId: string | undefined,
+) {
+  const announce = useAnnounce();
+  const prev = useRef<{ space: string | undefined; count: number; needsYou: Set<string> } | null>(null);
+  const needsYou = items.filter((i) => i.group === "needs_you").map((i) => i.entry.env.id);
+  const sig = `${items.length}|${needsYou.join(",")}`;
+  useEffect(() => {
+    if (!ready) return;
+    const now = { space: spaceId, count: items.length, needsYou: new Set(needsYou) };
+    const before = prev.current;
+    prev.current = now;
+    if (!before || before.space !== spaceId) return; // first load of this space: nothing "changed"
+    const fresh = items.filter((i) => i.group === "needs_you" && !before.needsYou.has(i.entry.env.id));
+    if (fresh.length === 1)
+      announce(`New decision: ${fresh[0].entry.stack.name} / ${fresh[0].entry.env.name} needs you.`);
+    else if (fresh.length > 1) announce(`${fresh.length} new decisions need you.`);
+    else if (now.count !== before.count)
+      announce(`Attention: ${now.count} ${now.count === 1 ? "item" : "items"}.`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `sig` stands for items/needsYou
+  }, [sig, ready, announce, spaceId]);
 }
 
 function OverviewSkeleton() {

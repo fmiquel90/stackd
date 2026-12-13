@@ -8,13 +8,22 @@ import { Button } from "@/ui/Button";
 import { ConfirmPopover } from "@/ui/ConfirmPopover";
 import { TypeNameDialog } from "@/ui/TypeNameDialog";
 import { Badge, Banner, EmptyState, PageHeader, Pill, RelativeTime, Skeleton } from "@/ui/primitives";
+import { ProblemBanner, QueryError } from "@/ui/ProblemBanner";
 import { PAUSE_REASON, ROLLOUT_STATE, byLevel, memberLook, progress, summaryText } from "./rolloutModel";
 
 // A rollout (SPECS §21, DESIGN §5.11): the members level by level, why each one waits, and the one
 // decision the page exists for — the approval.
 
-function errorText(e: unknown): string {
-  return e instanceof ApiError ? (e.detail ?? e.title) : String(e);
+/** Loading, announced (DESIGN §7): a skeleton alone says nothing to a screen reader. */
+function Loading({ what, className }: { what: string; className?: string }) {
+  return (
+    <div aria-busy="true">
+      <span role="status" className="sr-only">
+        Loading {what}…
+      </span>
+      <Skeleton className={className} />
+    </div>
+  );
 }
 
 /** "24 hours", "7 days", "90 minutes". */
@@ -74,18 +83,24 @@ export function RolloutPage() {
   const { list: spaces } = useSpaces();
   const key = ["rollout", rolloutId];
   useEntityStream(`rollout:${rolloutId}`, [key]);
-  const { data: r, error, isLoading } = useQuery({ queryKey: key, queryFn: () => rollouts.get(rolloutId) });
+  const {
+    data: r,
+    error,
+    isLoading,
+    refetch,
+  } = useQuery({ queryKey: key, queryFn: () => rollouts.get(rolloutId) });
   useEntitySpace(r?.space_id);
   const invalidate = () => qc.invalidateQueries({ queryKey: key });
   const retry = useMutation({ mutationFn: () => rollouts.retry(rolloutId), onSuccess: invalidate });
   const cancel = useMutation({ mutationFn: () => rollouts.cancel(rolloutId), onSuccess: invalidate });
 
-  if (isLoading) return <Skeleton className="h-40" />;
-  if (error || !r)
+  if (isLoading) return <Loading what="the rollout" className="h-40" />;
+  // Only a 404 (or a 403: not visible to you) is "not found"; any other failure is an error to retry.
+  if (error && !r && !(error instanceof ApiError && [403, 404].includes(error.status)))
+    return <QueryError error={error} title="This rollout could not be loaded" onRetry={() => refetch()} />;
+  if (!r)
     return (
-      <EmptyState title="Rollout not found.">
-        {error ? errorText(error) : "It may have been removed."}
-      </EmptyState>
+      <EmptyState title="Rollout not found.">It may have been removed, or you cannot see it.</EmptyState>
     );
 
   const space = spaces.find((s) => s.id === r.space_id);
@@ -162,11 +177,15 @@ export function RolloutPage() {
       {needsApproval && !r.can_approve.allowed && (
         <p className="text-[14px] text-muted">You can&apos;t approve it: {r.can_approve.reason}</p>
       )}
-      {(retry.error || cancel.error) && (
-        <Banner tone="failed" role="alert" title="The API refused">
-          {errorText(retry.error ?? cancel.error)}
-        </Banner>
+      {error && (
+        <QueryError
+          error={error}
+          title="This rollout could not be refreshed: what follows may be out of date."
+          onRetry={() => refetch()}
+        />
       )}
+      {retry.error && <ProblemBanner error={retry.error} title="The retry was refused" />}
+      {cancel.error && <ProblemBanner error={cancel.error} title="The rollout was not canceled" />}
 
       <ol className="flex flex-wrap gap-x-6 gap-y-6 pt-2" aria-label="Environments by level">
         {byLevel(r.members).map((level, i) => (
@@ -226,19 +245,28 @@ export function RolloutPage() {
 
 export function RolloutsPage() {
   const { current: space } = useSpaces();
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["rollouts", space?.id],
     queryFn: () => rollouts.list(space!.id),
     enabled: !!space,
   });
-  if (!space || isLoading) return <Skeleton className="h-40" />;
+  if (!space || isLoading) return <Loading what="the rollouts" className="h-40" />;
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Rollouts" meta={<span>In {space.name}</span>} />
-      {!data?.length ? (
+      {error && (
+        <QueryError
+          error={error}
+          title={data ? "The list below may be out of date" : "The rollouts could not be loaded"}
+          onRetry={() => refetch()}
+        />
+      )}
+      {!data ? null : !data.length ? (
         <div className="max-w-[960px]">
           <EmptyState title="No rollout yet.">
-            Declare an environment with “New environment from…” on the overview, then roll it out.
+            A rollout applies one environment across every stack of the space, upstream first. Start one from
+            an environment&apos;s page — its menu has “Roll out every … environment” — or right after creating
+            environments with “New environment from…” (the overview&apos;s or an environment&apos;s menu).
           </EmptyState>
         </div>
       ) : (

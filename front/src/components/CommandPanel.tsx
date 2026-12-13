@@ -9,6 +9,7 @@ import {
   runs,
 } from "@/api/resources";
 import { Button, Checkbox, Field, Select, TextInput } from "@/components/ui";
+import { ProblemBanner } from "@/ui/ProblemBanner";
 import { parseAddresses } from "./PlanOptions";
 
 // Split an argument string respecting single/double quotes, so addresses with spaces
@@ -158,7 +159,11 @@ export function CommandPanel({
           )}
         </div>
       )}
-      {run.isError && <div className="mt-2 text-[13px] text-st-failed">{(run.error as Error).message}</div>}
+      {run.isError && (
+        <div className="mt-2">
+          <ProblemBanner error={run.error} title={`${command} did not start`} />
+        </div>
+      )}
     </div>
   );
 }

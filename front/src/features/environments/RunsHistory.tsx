@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { Run } from "@/api/types";
 import { PhaseRail } from "@/identity/PhaseRail";
@@ -43,13 +43,17 @@ export function RunsHistory({
   kind,
   onKind,
   emailOf,
+  firstRun,
 }: {
   runs: Run[];
   kind: RunKind;
   onKind: (k: RunKind) => void;
   emailOf: (id: string | null) => string | null;
+  /** Shown instead of the list when the env has never run (its next steps). */
+  firstRun?: ReactNode;
 }) {
   const [limit, setLimit] = useState(PAGE);
+  if (runs.length === 0 && firstRun) return <>{firstRun}</>;
   const filtered = runs.filter((r) => kind === "all" || kindOf(r) === kind);
   return (
     <div className="flex flex-col gap-3">

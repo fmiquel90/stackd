@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { cloudApi, type CloudIntegration } from "@/api/resources";
+import { cloudApi, type CloudIntegration, type CloudTestReport } from "@/api/resources";
 import { useIsAdmin } from "@/auth/session";
 import { Button } from "@/ui/Button";
 import {
@@ -50,6 +50,10 @@ export function CloudPanel({
 }) {
   const isAdmin = useIsAdmin();
   const [creating, setCreating] = useState(false);
+  // What the last save or test of this visit says: the confirmation under Save, and whether the AWS
+  // setup opens by itself (an integration just created, or a plan role AWS refused, is not working yet).
+  const [saved, setSaved] = useState<"created" | "updated" | null>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
   const query = useQuery({ queryKey: ["cloud-integration", envId], queryFn: () => cloudApi.get(envId) });
 
   if (query.isLoading) return <Skeleton className="h-32 w-full" />;
@@ -92,12 +96,24 @@ export function CloudPanel({
           ci={ci}
           managedState={managedState}
           backendProfile={"profile" in (backendConfig ?? {})}
-          onClosed={() => setCreating(false)}
+          onClosed={() => {
+            setCreating(false);
+            setSaved(null);
+            setSetupOpen(false);
+          }}
+          saved={saved}
+          onSaved={(created) => {
+            setSaved(created ? "created" : "updated");
+            if (created) setSetupOpen(true);
+          }}
+          onTested={(report) => {
+            if (!report.ok) setSetupOpen(true);
+          }}
         />
       ) : (
         <CloudReadOnly ci={ci!} managedState={managedState} />
       )}
-      {ci && <AwsSetupSection envId={envId} />}
+      {ci && <AwsSetupSection envId={envId} open={setupOpen} onOpenChange={setSetupOpen} />}
     </div>
   );
 }
@@ -241,6 +257,9 @@ function CloudEditor({
   managedState,
   backendProfile,
   onClosed,
+  saved = null,
+  onSaved,
+  onTested,
 }: {
   envId: string;
   envName: string;
@@ -248,6 +267,10 @@ function CloudEditor({
   managedState: boolean;
   backendProfile: boolean;
   onClosed: () => void;
+  /** The last save of this visit, confirmed under Save until the form changes again. */
+  saved?: "created" | "updated" | null;
+  onSaved?: (created: boolean) => void;
+  onTested?: (report: CloudTestReport) => void;
 }) {
   const qc = useQueryClient();
   const key = ["cloud-integration", envId];
@@ -264,12 +287,13 @@ function CloudEditor({
 
   const save = useMutation({
     mutationFn: () => cloudApi.put(envId, toPayload(form)),
-    onSuccess: (saved) => {
-      qc.setQueryData(key, saved);
+    onSuccess: (next) => {
+      onSaved?.(!ci);
+      qc.setQueryData(key, next);
       void qc.invalidateQueries({ queryKey: awsSetupKey(envId) });
     },
   });
-  const test = useMutation({ mutationFn: () => cloudApi.test(envId) });
+  const test = useMutation({ mutationFn: () => cloudApi.test(envId), onSuccess: (r) => onTested?.(r) });
   const remove = useMutation({
     mutationFn: () => cloudApi.remove(envId),
     onSuccess: () => {
@@ -537,6 +561,13 @@ function CloudEditor({
         <p className="text-[13px] text-muted">
           Unsaved changes. The test assumes the saved plan roles: save first.
         </p>
+      )}
+      {saved && ci && !dirty && !save.error && (
+        <Banner tone="info" role="status" title={saved === "created" ? "Cloud integration saved" : "Saved"}>
+          {saved === "created"
+            ? "Runs on this environment get these roles from their next job. AWS must trust Stackd first: create the OIDC identity provider and the trust policies listed in AWS setup below, then test the plan roles."
+            : "Runs on this environment use these roles from their next job. Test the plan roles to check that AWS accepts them."}
+        </Banner>
       )}
       {save.error && <ProblemBanner error={save.error} title="The API refused the cloud integration" />}
       {test.data && ci && <PlanRoleTestResults ci={ci} report={test.data} />}

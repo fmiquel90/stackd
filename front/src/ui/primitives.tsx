@@ -1,6 +1,9 @@
 import {
+  cloneElement,
   forwardRef,
+  isValidElement,
   useEffect,
+  useId,
   useRef,
   useState,
   type HTMLAttributes,
@@ -51,13 +54,48 @@ export const Checkbox = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HT
   },
 );
 
-export function Field({ label, help, children }: { label: string; help?: ReactNode; children: ReactNode }) {
+export function Field({
+  label,
+  help,
+  error,
+  children,
+}: {
+  label: string;
+  help?: ReactNode;
+  /** What the API (or the form) found wrong with this field — glyph and words, not colour alone. */
+  error?: string;
+  children: ReactNode;
+}) {
+  const id = useId();
+  // The help and the error describe the control; they stay out of its label (its accessible name).
+  const described = [error && `${id}-error`, help && `${id}-help`].filter(Boolean).join(" ") || undefined;
+  const control =
+    described &&
+    isValidElement<{ "aria-describedby"?: string; "aria-invalid"?: boolean }>(children) &&
+    !children.props["aria-describedby"]
+      ? cloneElement(children, {
+          "aria-describedby": described,
+          ...(error && children.props["aria-invalid"] === undefined ? { "aria-invalid": true } : {}),
+        })
+      : children;
   return (
-    <label className="flex flex-col gap-1">
-      <span className="eyebrow text-muted">{label}</span>
-      {children}
-      {help && <span className="text-[13px] text-muted">{help}</span>}
-    </label>
+    <div className="flex flex-col gap-1">
+      <label className="flex flex-col gap-1">
+        <span className="eyebrow text-muted">{label}</span>
+        {control}
+      </label>
+      {error && (
+        <span id={`${id}-error`} className="text-[13px] text-st-failed">
+          <span aria-hidden>✕ </span>
+          {error}
+        </span>
+      )}
+      {help && (
+        <span id={`${id}-help`} className="text-[13px] text-muted">
+          {help}
+        </span>
+      )}
+    </div>
   );
 }
 

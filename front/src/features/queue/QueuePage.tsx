@@ -5,7 +5,8 @@ import { useSpaces } from "@/app/SpaceContext";
 import { useIsAdmin } from "@/auth/session";
 import { useAllPoolLaunchSignals } from "@/features/workers/launchSignals";
 import { RunStateBadge, StateBadge } from "@/identity/StateBadge";
-import { age, formatDuration } from "@/lib/time";
+import { age, formatDuration, isoLocal } from "@/lib/time";
+import { QueryError } from "@/ui/ProblemBanner";
 import { Banner, EmptyState, Input, PageHeader, Section, Skeleton, Table, Td, Th } from "@/ui/primitives";
 import {
   blockerOf,
@@ -138,7 +139,7 @@ export function QueuePage() {
   const { spacePath } = useSpaces();
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
-  const { rows, loading, error, onlineWorkers } = useQueueRows();
+  const { rows, loading, error, loaded, updatedAt, retry, onlineWorkers } = useQueueRows();
   // `launching` / `launch_failed` follow the on-demand launches: an admin's queue re-reads on their
   // signals; everyone keeps the queue's poll.
   useAllPoolLaunchSignals(useIsAdmin());
@@ -229,9 +230,15 @@ export function QueuePage() {
       </div>
 
       {error && (
-        <Banner tone="failed" role="alert" title="The queue could not be loaded.">
-          {error.message}
-        </Banner>
+        <QueryError
+          error={error}
+          title={
+            loaded
+              ? `The queue could not be refreshed — showing it as of ${isoLocal(new Date(updatedAt))}.`
+              : "The queue could not be loaded."
+          }
+          onRetry={retry}
+        />
       )}
 
       {human > 0 && (
@@ -249,8 +256,13 @@ export function QueuePage() {
       )}
 
       {loading ? (
-        <Skeleton className="h-32 w-full" />
-      ) : (
+        <div aria-busy="true">
+          <span role="status" className="sr-only">
+            Loading…
+          </span>
+          <Skeleton className="h-32 w-full" />
+        </div>
+      ) : !loaded ? null : (
         <>
           <Section title={<span id="q-exec">Executing {count(executing.length)}</span>}>
             {executing.length === 0 ? (
@@ -262,7 +274,7 @@ export function QueuePage() {
 
           <Section title={<span id="q-wait">Waiting for a worker {count(waiting.length)}</span>}>
             {waiting.length === 0 ? (
-              rows.length === 0 && !q ? (
+              rows.length === 0 && !q && !error ? (
                 <EmptyState title="The queue is empty.">
                   Nothing is executing or waiting for a worker.
                 </EmptyState>

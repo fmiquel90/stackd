@@ -2,24 +2,23 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ChevronDown, RefreshCw } from "lucide-react";
-import { ApiError } from "@/api/client";
 import { environments, rollouts, runs, stacks, tiers, users } from "@/api/resources";
-import type { PlanOptions, TierDef } from "@/api/types";
+import type { Environment, PlanOptions, Run, TierDef } from "@/api/types";
 import { useLiveSignals } from "@/api/stream";
 import { useSpaces } from "@/app/SpaceContext";
 import { useSession } from "@/auth/session";
 import { CommandPanel } from "@/components/CommandPanel";
 import { PlanOptionsFields, parseAddresses, toPlanOptions } from "@/components/PlanOptions";
 import { DependenciesPanel } from "@/components/DependenciesPanel";
-import { HooksPanel } from "@/components/HooksPanel";
-import { NotificationsPanel } from "@/components/NotificationsPanel";
-import { CloudPanel } from "@/components/CloudPanel";
 import { PromotePanel } from "@/components/PromotePanel";
+import { PageLoading } from "@/features/stacks/PageLoading";
 import { NewEnvironmentDialog, useCloneEntries } from "@/features/rollouts/NewEnvironmentDialog";
 import { EnvCell } from "@/identity/EnvCell";
 import { ModifierChips } from "@/identity/StateBadge";
 import { driftCheckText, summarizeEnv } from "@/lib/envSummary";
 import { applyReasonsOn, needsYouOn } from "@/lib/permissions";
+import { outcomeOf } from "@/lib/runOutcome";
+import { ProblemBanner, QueryError } from "@/ui/ProblemBanner";
 import { Button } from "@/ui/Button";
 import { Dialog, DialogContent, Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/overlays";
 import {
@@ -28,9 +27,7 @@ import {
   PageHeader,
   Pill,
   RelativeTime,
-  Section,
   Sha,
-  Skeleton,
   Tabs,
   TabsContent,
   TabsList,
@@ -114,8 +111,26 @@ export function EnvPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["environments", env!.stack_id] }),
   });
 
-  if (stackList.isLoading || envs.isLoading) return <Skeleton className="h-64 w-full" />;
-  if (!space || !stack || !env)
+  // An error is not an absence: only a list that loaded and lacks the name is "not found".
+  if (stackList.error && !stackList.data)
+    return (
+      <QueryError
+        error={stackList.error}
+        title="The stacks could not be loaded"
+        onRetry={() => void stackList.refetch()}
+      />
+    );
+  if (envs.error && !envs.data)
+    return (
+      <QueryError
+        error={envs.error}
+        title={`The environments of ${stackName} could not be loaded`}
+        onRetry={() => void envs.refetch()}
+      />
+    );
+  if (stackList.isLoading || envs.isLoading || !space)
+    return <PageLoading label="Loading the environment…" />;
+  if (!stack || !env)
     return (
       <EmptyState title="Environment not found">
         No environment <span className="font-medium">{envName}</span> in stack{" "}
@@ -145,6 +160,9 @@ export function EnvPage() {
   const siblings = (envs.data ?? []).filter((e) => e.id !== env.id).map((e) => ({ id: e.id, name: e.name }));
   const error = [plan, refresh, rollOut, acknowledge].find((m) => m.error)?.error;
   const oob = env.out_of_band_change;
+  const runsUnknown = !!runList.error && !runList.data;
+  const promoteTo = promotionTarget(env, envs.data ?? [], catalog.data ?? [], runList.data ?? []);
+  const promoteFrom = params.get("promote");
 
   return (
     <div className="flex flex-col gap-6">
@@ -208,7 +226,11 @@ export function EnvPage() {
           <div className="flex min-w-[200px] flex-col gap-1.5">
             <dt className="eyebrow">{summary.active ? "Active run" : "Last outcome"}</dt>
             <dd>
-              <EnvCell summary={summary} needsYou={needsYouOn(summary.primary, env, tier, me)} />
+              <EnvCell
+                summary={summary}
+                needsYou={needsYouOn(summary.primary, env, tier, me)}
+                unknown={runsUnknown}
+              />
             </dd>
           </div>
           <div className="flex flex-col gap-1.5">
@@ -294,14 +316,25 @@ export function EnvPage() {
             </dd>
           </div>
         </dl>
-        {error && (
-          <Banner tone="failed" role="alert" title="The API refused the action">
-            {error instanceof ApiError ? (error.detail ?? error.title) : String(error)}
+        {error && <ProblemBanner error={error} title="The API refused the action" />}
+        {canWrite && promoteTo && (
+          <Banner
+            title={`First apply on ${env.name} done`}
+            action={
+              <Link
+                to={`${stackPath}/envs/${encodeURIComponent(promoteTo.name)}?promote=${env.id}`}
+                className="link"
+              >
+                Promote to {promoteTo.name}
+              </Link>
+            }
+          >
+            Next step: plan this commit on {promoteTo.name}. The apply there is confirmed as usual.
           </Banner>
         )}
       </div>
 
-      <Tabs value={tab} onValueChange={(v) => setParam({ tab: v === "runs" ? null : v })}>
+      <Tabs value={tab} onValueChange={(v) => setParam({ tab: v === "runs" ? null : v, sub: null })}>
         <TabsList>
           <TabsTrigger value="runs">
             Runs <span className="text-[13px] text-muted tabular-nums">{runList.data?.length ?? ""}</span>
@@ -313,14 +346,29 @@ export function EnvPage() {
           <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
         <TabsContent value="runs" className="pt-5">
-          {runList.isLoading ? (
-            <Skeleton className="h-40 w-full" />
+          {runsUnknown ? (
+            <QueryError
+              error={runList.error}
+              title="The runs of this environment could not be loaded"
+              onRetry={() => void runList.refetch()}
+            />
+          ) : runList.isLoading ? (
+            <PageLoading label="Loading the runs…" className="h-40" />
           ) : (
             <RunsHistory
               runs={runList.data ?? []}
               kind={(params.get("kind") as RunKind) ?? "all"}
               onKind={(k) => setParam({ kind: k })}
               emailOf={emailOf}
+              firstRun={
+                <FirstRunSteps
+                  envName={env.name}
+                  canWrite={canWrite}
+                  planning={plan.isPending}
+                  onInputs={() => setParam({ tab: "inputs" })}
+                  onPlan={() => plan.mutate({})}
+                />
+              }
             />
           )}
         </TabsContent>
@@ -336,40 +384,35 @@ export function EnvPage() {
         <TabsContent value="state" className="pt-5">
           <EnvState env={env} isAdmin={isAdmin} />
         </TabsContent>
-        <TabsContent value="settings" className="flex flex-col gap-10 pt-5">
+        <TabsContent value="settings" className="pt-5">
           <EnvSettings
             key={env.id}
             env={env}
             canWrite={canWrite}
             isAdmin={isAdmin}
+            sub={params.get("sub")}
+            onSub={(s) => setParam({ sub: s === "general" ? null : s })}
+            stackPath={stackPath}
             onRenamed={(name) =>
               navigate(`${stackPath}/envs/${encodeURIComponent(name)}?tab=settings`, { replace: true })
             }
             onDeleted={() => navigate(stackPath)}
           />
-          <Section title="Hooks" className="max-w-[960px]">
-            <HooksPanel scope="environments" id={env.id} />
-          </Section>
-          <Section title="Notifications" className="max-w-[960px]">
-            <NotificationsPanel scope="environments" id={env.id} />
-          </Section>
-          <Section title="Cloud integration (OIDC)" className="max-w-[960px]">
-            <CloudPanel
-              envId={env.id}
-              envName={env.name}
-              managedState={env.managed_state}
-              backendConfig={env.backend_config}
-            />
-          </Section>
         </TabsContent>
       </Tabs>
 
-      <Dialog open={dialog === "promote"} onOpenChange={(v) => setDialog(v ? "promote" : null)}>
+      <Dialog
+        open={dialog === "promote" || (!!promoteFrom && dialog === null && canWrite)}
+        onOpenChange={(v) => {
+          setDialog(v ? "promote" : null);
+          if (!v && promoteFrom) setParam({ promote: null });
+        }}
+      >
         <DialogContent
           title={`Promote to ${env.name}`}
           description="Re-deploy the commit currently applied on a sibling environment. The apply is confirmed as usual."
         >
-          <PromotePanel envId={env.id} siblings={siblings} />
+          <PromotePanel envId={env.id} siblings={siblings} defaultFrom={promoteFrom ?? undefined} />
         </DialogContent>
       </Dialog>
       <Dialog open={dialog === "command"} onOpenChange={(v) => setDialog(v ? "command" : null)}>
@@ -488,5 +531,94 @@ function CloneFromHere({
       defaultReference={reference}
       onRollOut={onRollOut}
     />
+  );
+}
+
+/**
+ * The env to suggest promoting to after this env's first successful apply: the next one of the
+ * stack in tier order (the catalog's position, then the env's), when there is one. Null otherwise —
+ * the last stage has nowhere to promote to, and after the first apply the suggestion goes away.
+ */
+export function promotionTarget(
+  env: Environment,
+  siblings: Environment[],
+  catalog: TierDef[],
+  runList: Run[],
+): Environment | null {
+  const applied = runList.filter((r) => r.type === "tracked" && outcomeOf(r) === "applied");
+  if (applied.length !== 1) return null;
+  const rank = (e: Environment): [number, number] => [
+    catalog.find((t) => t.name === e.tier)?.position ?? 999,
+    e.position,
+  ];
+  const [tp, ep] = rank(env);
+  const later = siblings
+    .filter((e) => e.id !== env.id)
+    .filter((e) => {
+      const [t, p] = rank(e);
+      return t > tp || (t === tp && p > ep);
+    })
+    .sort((a, b) => {
+      const [at, ap] = rank(a);
+      const [bt, bp] = rank(b);
+      return at - bt || ap - bp;
+    });
+  return later[0] ?? null;
+}
+
+/** A new environment's next steps, instead of an empty run list (UX review §2.4). */
+function FirstRunSteps({
+  envName,
+  canWrite,
+  planning,
+  onInputs,
+  onPlan,
+}: {
+  envName: string;
+  canWrite: boolean;
+  planning: boolean;
+  onInputs: () => void;
+  onPlan: () => void;
+}) {
+  return (
+    <section
+      aria-labelledby="first-run"
+      className="flex max-w-[72ch] flex-col gap-3 rounded-base bg-surface px-5 py-5"
+    >
+      <h2 id="first-run" className="text-section font-semibold">
+        {envName} has never run
+      </h2>
+      <ol className="flex flex-col gap-3 text-[14px]">
+        <li className="flex flex-col gap-1.5">
+          <span>
+            <span className="font-semibold">1. Review its inputs.</span>{" "}
+            <span className="text-muted">
+              The Inputs tab shows what the next run injects; Discover inputs reads the repository and adds
+              the variables your code requires, to fill in.
+            </span>
+          </span>
+          <span>
+            <Button size="sm" onClick={onInputs}>
+              Review inputs
+            </Button>
+          </span>
+        </li>
+        <li className="flex flex-col gap-1.5">
+          <span>
+            <span className="font-semibold">2. Plan.</span>{" "}
+            <span className="text-muted">
+              A worker computes the changes; nothing is applied until someone allowed to confirms the plan.
+            </span>
+          </span>
+          {canWrite && (
+            <span>
+              <Button size="sm" variant="primary" loading={planning} onClick={onPlan}>
+                Plan {envName}
+              </Button>
+            </span>
+          )}
+        </li>
+      </ol>
+    </section>
   );
 }

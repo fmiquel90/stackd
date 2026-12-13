@@ -14,7 +14,7 @@ import {
 import dagre from "dagre";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "@/api/client";
-import { dependenciesApi, graphApi, runs, type Dependency, type GraphEdge } from "@/api/resources";
+import { dependenciesApi, graphApi, runs, stacks, type Dependency, type GraphEdge } from "@/api/resources";
 import { useSpaces } from "@/app/SpaceContext";
 import { useSession } from "@/auth/session";
 import { useSpaceEnvs, type EnvEntry } from "@/features/data/spaceEnvs";
@@ -38,6 +38,8 @@ import {
   Th,
 } from "@/ui/primitives";
 import { cn } from "@/ui/cn";
+import { QueryError } from "@/ui/ProblemBanner";
+import { MOBILE, useMediaQuery } from "@/ui/useMediaQuery";
 import { shortId } from "@/lib/ids";
 
 // The dependency graph (DESIGN §5.4): nodes are env summaries (§2.3), edges carry the outputs they
@@ -109,14 +111,20 @@ function edgeInfos(
   });
 }
 
-function edgeLabel(e: EdgeInfo): string {
-  if (!e.outputs.length) return `${e.edge.references} ref${e.edge.references === 1 ? "" : "s"}`;
+export function edgeLabel(e: Pick<EdgeInfo, "outputs"> & { edge: Pick<GraphEdge, "references"> }): string {
+  // A dependency that passes nothing is information (it orders the runs), not an error.
+  if (!e.outputs.length && e.edge.references === 0) return "no outputs passed";
+  if (!e.outputs.length) return `${e.edge.references} output${e.edge.references === 1 ? "" : "s"} passed`;
   return e.outputs.length > 2
     ? `${e.outputs.slice(0, 2).join(", ")} +${e.outputs.length - 2}`
     : e.outputs.join(", ");
 }
 
 function layout(entries: EnvEntry[], infos: EdgeInfo[], selectedId: string | null) {
+  const envName = (id: string) => {
+    const e = entries.find((x) => x.env.id === id);
+    return e ? `${e.stack.name}/${e.env.name}` : shortId(id);
+  };
   const g = new dagre.graphlib.Graph();
   g.setGraph({ rankdir: "LR", nodesep: 28, ranksep: 220 });
   g.setDefaultEdgeLabel(() => ({}));
@@ -145,7 +153,7 @@ function layout(entries: EnvEntry[], infos: EdgeInfo[], selectedId: string | nul
     target: i.edge.downstream,
     label: `${edgeLabel(i)}${i.mockConsumed ? " · ◆ mock" : i.mockDefined ? " · ◇" : ""}`,
     className: i.mockConsumed ? "edge-mock" : "edge-real",
-    ariaLabel: `${i.edge.upstream} to ${i.edge.downstream}: ${edgeLabel(i)}${i.mockConsumed ? ", mocked" : ""}`,
+    ariaLabel: `${envName(i.edge.upstream)} to ${envName(i.edge.downstream)}: ${edgeLabel(i)}${i.mockConsumed ? ", mocked" : ""}`,
   }));
   return { nodes, edges };
 }
@@ -157,6 +165,10 @@ export function GraphPage() {
   const [params, setParams] = useSearchParams();
   const data = useSpaceEnvs(space?.id, me);
   const graph = useQuery({ queryKey: ["graph"], queryFn: graphApi.get });
+  // Shared with useSpaceEnvs (same key): read here only for its error.
+  const stackList = useQuery({ queryKey: ["stacks"], queryFn: stacks.list });
+  // A phone gets the list by default: the canvas is unreadable below 768 px (DESIGN §4).
+  const phone = useMediaQuery(MOBILE);
 
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
@@ -166,7 +178,8 @@ export function GraphPage() {
     }
     setParams(next, { replace: true });
   };
-  const view = params.get("view") === "list" ? "list" : "graph";
+  const asked = params.get("view");
+  const view = asked === "list" || asked === "graph" ? asked : phone ? "list" : "graph";
   const envFilter = (params.get("env") ?? "").toLowerCase();
   const tierFilter = params.get("tier") ?? "";
   const selectedId = params.get("node");
@@ -199,7 +212,32 @@ export function GraphPage() {
   // Laid out every render: dagre on a few dozen nodes is negligible, and memo keys would be fragile.
   const { nodes, edges } = layout(visible, infos, selectedId);
 
-  if (!space || data.loading || graph.isLoading) return <Skeleton className="h-[60vh] w-full" />;
+  const failed =
+    (graph.isError && !graph.data && graph.error) ||
+    (stackList.isError && !stackList.data && stackList.error);
+  if (failed)
+    return (
+      <div className="flex flex-col gap-4">
+        <PageHeader title="Dependency graph" />
+        <QueryError
+          error={failed}
+          title="The dependency graph could not be loaded"
+          onRetry={() => {
+            void graph.refetch();
+            void stackList.refetch();
+          }}
+        />
+      </div>
+    );
+  if (!space || data.loading || graph.isLoading)
+    return (
+      <div aria-busy="true">
+        <span role="status" className="sr-only">
+          Loading the dependency graph…
+        </span>
+        <Skeleton className="h-[60vh] w-full" />
+      </div>
+    );
   const tiersInSpace = [...new Set(data.entries.map((e) => e.env.tier))];
   const selected = selectedId ? entries.get(selectedId) : undefined;
   const canWrite = !!me && me.role !== "reader";
@@ -235,7 +273,7 @@ export function GraphPage() {
             ))}
           </NativeSelect>
         </label>
-        <Button variant="ghost" onClick={() => set({ view: view === "graph" ? "list" : null })}>
+        <Button variant="ghost" onClick={() => set({ view: view === "graph" ? "list" : "graph" })}>
           {view === "graph" ? "List view" : "Graph view"}
         </Button>
       </div>
@@ -333,7 +371,7 @@ function AdjacencyList({
                 <Td className="font-data text-[13px]">
                   {i.outputs.length
                     ? i.outputs.map((o, k) => `${o} → ${i.inputs[k]}`).join(", ")
-                    : `${i.edge.references} reference(s)`}
+                    : edgeLabel(i)}
                 </Td>
                 <Td className="text-muted">{i.edge.policy.replace(/_/g, " ")}</Td>
                 <Td>

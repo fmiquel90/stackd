@@ -10,7 +10,6 @@ import { Button } from "@/ui/Button";
 import { ConfirmPopover } from "@/ui/ConfirmPopover";
 import { Dialog, DialogContent, DialogTrigger } from "@/ui/overlays";
 import {
-  Banner,
   Checkbox,
   EmptyState,
   Field,
@@ -25,6 +24,7 @@ import {
   TabsTrigger,
 } from "@/ui/primitives";
 import { TypeNameDialog } from "@/ui/TypeNameDialog";
+import { fieldError, ProblemBanner, QueryError } from "@/ui/ProblemBanner";
 import { shortId } from "@/lib/ids";
 
 // Variable sets (DESIGN §5.10): one row per set with how it reaches environments; each set has its
@@ -36,20 +36,24 @@ function ruleOf(set: VariableSet): string {
     .join(", ");
 }
 
-/** How the set reaches environments, in words and neutral pills — never colour alone. */
+/**
+ * How the set reaches environments, in words and neutral pills — never colour alone. Auto-attach
+ * already reaches every environment: explicit attachments are counted apart, and only when there
+ * are some (they still matter — they apply at a stronger layer).
+ */
 function Reach({ set, attachments }: { set: VariableSet; attachments: number | null }) {
   const rule = ruleOf(set);
   return (
     <span className="flex flex-wrap items-center gap-1.5">
-      {set.auto_attach && <Pill>Auto-attach · whole space</Pill>}
+      {set.auto_attach && <Pill>Auto-attached to every environment</Pill>}
       {rule && (
         <Pill>
           Rule <span className="font-data text-[12px] text-primary">{rule}</span>
         </Pill>
       )}
-      {attachments !== null && (
+      {attachments !== null && (attachments > 0 || (!set.auto_attach && !rule)) && (
         <span className="text-[13px] text-muted tabular-nums">
-          {attachments} attachment{attachments === 1 ? "" : "s"}
+          {attachments} explicit attachment{attachments === 1 ? "" : "s"}
         </span>
       )}
       {!set.auto_attach && !rule && attachments === 0 && (
@@ -65,7 +69,13 @@ function useSpaceSets() {
   const sets = (list.data ?? [])
     .filter((s) => s.space_id === current?.id)
     .sort((a, b) => a.name.localeCompare(b.name));
-  return { sets, loading: list.isLoading, error: list.error as Error | null };
+  return {
+    sets,
+    loading: list.isLoading,
+    error: list.error,
+    loaded: list.data !== undefined,
+    retry: () => void list.refetch(),
+  };
 }
 
 function NewSetDialog() {
@@ -97,17 +107,20 @@ function NewSetDialog() {
             create.mutate();
           }}
         >
-          <Field label="Name">
+          <Field label="Name" error={fieldError(create.error, "name")}>
             <Input
               value={name}
-              onChange={(e) => setName(e.target.value.trim())}
-              placeholder="common-aws"
+              onChange={(e) => {
+                setName(e.target.value.trim());
+                create.reset();
+              }}
+              placeholder="e.g. common-aws"
               spellCheck={false}
               required
               autoFocus
             />
           </Field>
-          <Field label="Description (optional)">
+          <Field label="Description (optional)" error={fieldError(create.error, "description")}>
             <Input
               className="font-sans"
               value={description}
@@ -117,11 +130,7 @@ function NewSetDialog() {
           <p className="text-[13px] text-muted">
             Add variables, then attach the set to stacks, environments or tiers — or turn on auto-attach.
           </p>
-          {create.isError && (
-            <Banner tone="failed" role="alert" title="The API refused">
-              {(create.error as Error).message}
-            </Banner>
-          )}
+          {create.isError && <ProblemBanner error={create.error} title="The set was not created" />}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setOpen(false)}>
               Cancel
@@ -138,7 +147,7 @@ function NewSetDialog() {
 
 export function VariableSetsPage() {
   const { spacePath, current } = useSpaces();
-  const { sets, loading, error } = useSpaceSets();
+  const { sets, loading, error, loaded, retry } = useSpaceSets();
   const counts = useQueries({
     queries: sets.map((s) => ({
       queryKey: ["attachments", s.id],
@@ -152,20 +161,28 @@ export function VariableSetsPage() {
         meta={
           <span className="max-w-[72ch]">
             Shared variables for {current?.name ?? "this space"}. A set reaches an environment through an
-            attachment (stack, environment or tier), a label rule, or auto-attach; the environment&apos;s own
-            values still win.
+            attachment (stack, environment or tier), a label rule, or auto-attach. The stack&apos;s and the
+            environment&apos;s own variables override it; dependency outputs and mocks are added on top when a
+            run starts.
           </span>
         }
         actions={<NewSetDialog />}
       />
       {error && (
-        <Banner tone="failed" role="alert" title="The variable sets could not be loaded.">
-          {error.message}
-        </Banner>
+        <QueryError
+          error={error}
+          title={loaded ? "The list below may be out of date" : "The variable sets could not be loaded"}
+          onRetry={retry}
+        />
       )}
       {loading ? (
-        <Skeleton className="h-32 w-full max-w-[960px]" />
-      ) : sets.length === 0 ? (
+        <div aria-busy="true">
+          <span role="status" className="sr-only">
+            Loading…
+          </span>
+          <Skeleton className="h-32 w-full max-w-[960px]" />
+        </div>
+      ) : !loaded ? null : sets.length === 0 ? (
         <EmptyState title="No variable set in this space yet." />
       ) : (
         <ul className="flex max-w-[960px] flex-col divide-y divide-line border-y border-line">
@@ -226,7 +243,16 @@ function Attachments({ set }: { set: VariableSet }) {
   const qc = useQueryClient();
   const names = useNames();
   const key = ["attachments", set.id];
-  const { data, isLoading } = useQuery({ queryKey: key, queryFn: () => variableSets.attachments(set.id) });
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: key,
+    queryFn: () => variableSets.attachments(set.id),
+  });
+  // Weakest to strongest (SPECS §3.4): tier, stack, environment; by increasing priority within one.
+  const LEVEL: Record<AttachmentTarget, number> = { tier: 0, stack: 1, environment: 2 };
+  const ordered = [...(data ?? [])].sort(
+    (a, b) => LEVEL[a.target_kind] - LEVEL[b.target_kind] || a.priority - b.priority,
+  );
+  const showPriority = (data ?? []).some((a) => a.priority !== 0);
   const [kind, setKind] = useState<AttachmentTarget>("environment");
   const [targetId, setTargetId] = useState("");
   const attach = useMutation({
@@ -246,20 +272,42 @@ function Attachments({ set }: { set: VariableSet }) {
 
   return (
     <div className="flex max-w-[720px] flex-col gap-5">
+      <p className="max-w-[72ch] text-[14px] text-muted">
+        {set.auto_attach
+          ? "Auto-attach already reaches every environment of the space, at the weakest layer. An explicit attachment applies the set at a stronger one: "
+          : "An attachment applies the set to "}
+        a tier (its environments in this space), a stack (all its environments) or one environment — listed
+        from weakest to strongest; the environment&apos;s and stack&apos;s own variables override all of them.
+      </p>
+      {error && (
+        <QueryError
+          error={error}
+          title={data ? "The list below may be out of date" : "The attachments could not be loaded"}
+          onRetry={() => refetch()}
+        />
+      )}
       {isLoading ? (
         <Skeleton className="h-20 w-full" />
-      ) : !data?.length ? (
+      ) : !data ? null : !data.length ? (
         <p className="text-muted">
-          Not attached anywhere{set.auto_attach ? " — auto-attach already reaches every environment" : ""}.
+          No explicit attachment{set.auto_attach ? " — auto-attach already reaches every environment" : ""}.
         </p>
       ) : (
         <ul className="flex flex-col divide-y divide-line border-y border-line">
-          {data.map((a) => {
+          {ordered.map((a) => {
             const label = targetLabel(a, names);
             return (
               <li key={a.id} className="flex items-center gap-3 px-1 py-2.5">
                 <Pill className="min-w-[88px] justify-center capitalize">{a.target_kind}</Pill>
                 <span className="font-medium">{label}</span>
+                {showPriority && (
+                  <span
+                    className="text-[13px] text-muted tabular-nums"
+                    title="Among sets attached at the same level, a higher priority wins"
+                  >
+                    priority {a.priority}
+                  </span>
+                )}
                 <span className="ml-auto">
                   <ConfirmPopover
                     trigger={
@@ -277,11 +325,7 @@ function Attachments({ set }: { set: VariableSet }) {
           })}
         </ul>
       )}
-      {detach.isError && (
-        <Banner tone="failed" role="alert" title="The API refused">
-          {(detach.error as Error).message}
-        </Banner>
-      )}
+      {detach.isError && <ProblemBanner error={detach.error} title="The set was not detached" />}
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
@@ -335,11 +379,7 @@ function Attachments({ set }: { set: VariableSet }) {
           Attach
         </Button>
       </form>
-      {attach.isError && (
-        <Banner tone="failed" role="alert" title="The API refused">
-          {(attach.error as Error).message}
-        </Banner>
-      )}
+      {attach.isError && <ProblemBanner error={attach.error} title="The set was not attached" />}
     </div>
   );
 }
@@ -382,10 +422,10 @@ function SetSettings({
           save.mutate();
         }}
       >
-        <Field label="Name">
+        <Field label="Name" error={fieldError(save.error, "name")}>
           <Input value={name} onChange={(e) => setName(e.target.value.trim())} spellCheck={false} required />
         </Field>
-        <Field label="Description">
+        <Field label="Description" error={fieldError(save.error, "description")}>
           <Input className="font-sans" value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
         <label className="flex items-center gap-2 text-ui">
@@ -404,11 +444,7 @@ function SetSettings({
             valuePlaceholder="payments"
           />
         </div>
-        {save.isError && (
-          <Banner tone="failed" role="alert" title="The API refused">
-            {(save.error as Error).message}
-          </Banner>
-        )}
+        {save.isError && <ProblemBanner error={save.error} title="The settings were not saved" />}
         {save.isSuccess && !save.isPending && (
           <p role="status" className="text-[13px] text-muted">
             Saved.
@@ -425,7 +461,8 @@ function SetSettings({
           Danger zone
         </h2>
         <p className="text-[14px] text-muted">
-          The API refuses while the set is attached anywhere: detach it first.
+          A set still attached to a tier, a stack or an environment cannot be deleted: detach it first
+          (Attachments tab). Auto-attach and label rules do not hold it back.
         </p>
         <div>
           <TypeNameDialog
@@ -453,7 +490,7 @@ export function VariableSetPage() {
   const { spacePath } = useSpaces();
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") ?? "variables";
-  const { sets, loading } = useSpaceSets();
+  const { sets, loading, error, loaded, retry } = useSpaceSets();
   const set = sets.find((s) => s.name === setName);
   const attachments = useQuery({
     queryKey: ["attachments", set?.id],
@@ -461,7 +498,17 @@ export function VariableSetPage() {
     enabled: !!set,
   });
 
-  if (loading) return <Skeleton className="h-40 w-full" />;
+  if (loading)
+    return (
+      <div aria-busy="true">
+        <span role="status" className="sr-only">
+          Loading…
+        </span>
+        <Skeleton className="h-40 w-full" />
+      </div>
+    );
+  if (!loaded)
+    return <QueryError error={error} title="The variable sets could not be loaded" onRetry={retry} />;
   if (!set)
     return (
       <EmptyState

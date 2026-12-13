@@ -19,14 +19,16 @@ export interface EnvCellProps {
   /** Extra line (graph node: stack/env title). */
   title?: ReactNode;
   now?: Date;
+  /** The env's runs could not be loaded: its state is unknown — never shown as "Never run". */
+  unknown?: boolean;
   className?: string;
 }
 
 export const EnvCell = forwardRef<HTMLDivElement, EnvCellProps>(function EnvCell(
-  { summary, needsYou, selected, downstream, title, now, className },
+  { summary, needsYou, selected, downstream, title, now, unknown, className },
   ref,
 ) {
-  const run = summary.primary;
+  const run = unknown ? null : summary.primary;
   const counts = run ? planCounts(run) : null;
   const pending = run?.state === "unconfirmed";
   const label = run
@@ -81,6 +83,18 @@ export const EnvCell = forwardRef<HTMLDivElement, EnvCellProps>(function EnvCell
             <ModifierChips modifiers={summary.modifiers} compact />
           </span>
         </>
+      ) : unknown ? (
+        // An error is not an absence: "unknown", with a glyph and words (never colour alone).
+        <span className="flex flex-wrap items-center gap-1.5" title="Its runs could not be loaded">
+          <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-st-failed">
+            <span aria-hidden className="font-data text-[14px] leading-none">
+              ?
+            </span>
+            Couldn't load
+          </span>
+          {/* Env-level modifiers (drift, branch ahead, lock) come from the env itself: still true. */}
+          <ModifierChips modifiers={summary.modifiers} compact />
+        </span>
       ) : (
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="text-[13px] text-muted">Never run</span>

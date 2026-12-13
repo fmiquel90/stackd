@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { CircleX, Hourglass, Rocket, type LucideIcon } from "lucide-react";
 import { observability, queue, runs, stacks } from "@/api/resources";
@@ -143,6 +144,13 @@ export function matches(row: QueueRow, q: string): boolean {
 
 export function useQueueRows(pollMs = 3_000) {
   const list = useQuery({ queryKey: ["queue"], queryFn: queue.list, refetchInterval: pollMs });
+  // A failed poll with nothing loaded yet resets the query to "pending" at the next poll, which
+  // would flip the page between the error and a skeleton every 3 s: the error is kept until a poll
+  // succeeds.
+  // Adjusted while rendering (React's pattern for state derived from a changing input), not in an effect.
+  const [stickyError, setStickyError] = useState<Error | null>(null);
+  if (list.error && list.error !== stickyError) setStickyError(list.error);
+  else if (!list.error && list.status === "success" && stickyError) setStickyError(null);
   const stackList = useQuery({ queryKey: ["stacks"], queryFn: stacks.list });
   const health = useQuery({ queryKey: ["health"], queryFn: observability.health, refetchInterval: 15_000 });
   const entries = (list.data ?? []).filter((e) => groupOf(e.state) !== null);
@@ -175,10 +183,15 @@ export function useQueueRows(pollMs = 3_000) {
       worker: workerId ? workers.find((w) => w.id === workerId) : undefined,
     };
   });
+  const error = (list.error as Error | null) ?? stickyError;
   return {
     rows,
-    loading: list.isLoading,
-    error: list.error as Error | null,
+    loading: list.isLoading && !error,
+    error,
+    /** The queue was loaded at least once: with an error, the rows are the last good ones. */
+    loaded: list.data !== undefined,
+    updatedAt: list.dataUpdatedAt,
+    retry: () => void list.refetch(),
     onlineWorkers: health.data ? health.data.workers.online : null,
   };
 }

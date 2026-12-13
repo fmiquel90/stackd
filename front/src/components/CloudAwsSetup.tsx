@@ -30,7 +30,8 @@ export function PlanRoleTestResults({ ci, report }: { ci: CloudIntegration; repo
         </Banner>
       ) : (
         <Banner tone="failed" role="status" title="AssumeRole refused" inline>
-          {refused} of {report.results.length} plan roles: the STS error is in its row.
+          {refused} of {report.results.length} plan roles: the STS error is in its row. AWS setup below lists
+          the identity provider and the trust policy each role needs.
         </Banner>
       )}
       <div className="overflow-x-auto">
@@ -242,9 +243,25 @@ function AwsSetupBody({ setup }: { setup: AwsSetup }) {
   );
 }
 
-/** Collapsed by default; the documents are fetched on first open. */
-export function AwsSetupSection({ envId }: { envId: string }) {
-  const [open, setOpen] = useState(false);
+/**
+ * Collapsed by default; the documents are fetched on first open. The panel opens it by itself
+ * (`open`) while the integration is not working yet: just created, or a plan role AWS refused.
+ */
+export function AwsSetupSection({
+  envId,
+  open: controlled,
+  onOpenChange,
+}: {
+  envId: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const [own, setOwn] = useState(false);
+  const open = controlled ?? own;
+  const setOpen = (next: boolean) => {
+    setOwn(next);
+    onOpenChange?.(next);
+  };
   const query = useQuery({
     queryKey: awsSetupKey(envId),
     queryFn: () => cloudApi.awsSetup(envId),
@@ -253,7 +270,11 @@ export function AwsSetupSection({ envId }: { envId: string }) {
   return (
     <details
       className="rounded-base border border-line px-3 py-2"
-      onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}
+      open={open}
+      onToggle={(e) => {
+        const next = (e.target as HTMLDetailsElement).open;
+        if (next !== open) setOpen(next);
+      }}
     >
       <summary className="min-h-6 cursor-pointer py-1 text-[14px] font-semibold">AWS setup</summary>
       <div className="mt-2 flex flex-col gap-3">

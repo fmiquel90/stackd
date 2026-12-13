@@ -225,7 +225,14 @@ export function SettingsPage() {
         />
         <div className="min-w-0">
           {active === "preferences" && <Preferences />}
-          {active === "tiers" && <Tiers catalog={catalog.data ?? []} loading={catalog.isLoading} />}
+          {active === "tiers" && (
+            <Tiers
+              catalog={catalog.data ?? []}
+              loading={catalog.isLoading}
+              error={catalog.isError ? catalog.error : undefined}
+              onRetry={() => catalog.refetch()}
+            />
+          )}
           {active === "users" && <Users tierNames={tierNames} />}
           {active === "service-accounts" && <ServiceAccounts />}
           {spaceSection && !space && <Skeleton className="h-32 w-full max-w-[720px]" />}

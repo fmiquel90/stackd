@@ -5,7 +5,8 @@ import { stacks, tiers } from "@/api/resources";
 import type { TierDef } from "@/api/types";
 import { Button } from "@/ui/Button";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/overlays";
-import { Banner, Checkbox, Field, Input, Pill, Skeleton } from "@/ui/primitives";
+import { Checkbox, Field, Input, Pill, Skeleton } from "@/ui/primitives";
+import { fieldError, ProblemBanner, QueryError } from "@/ui/ProblemBanner";
 import { TypeNameDialog } from "@/ui/TypeNameDialog";
 import { Section } from "./Section";
 
@@ -98,11 +99,7 @@ function TierRow({
           </Menu>
         </span>
       </div>
-      {tighten.isError && (
-        <Banner tone="failed" role="alert" title="The API refused">
-          {(tighten.error as Error).message}
-        </Banner>
-      )}
+      {tighten.isError && <ProblemBanner error={tighten.error} title={`${tier.name} was not changed`} />}
       <TypeNameDialog
         trigger={null}
         {...dialog("four-eyes-off")}
@@ -140,7 +137,18 @@ function TierRow({
   );
 }
 
-export function Tiers({ catalog, loading }: { catalog: TierDef[]; loading: boolean }) {
+export function Tiers({
+  catalog,
+  loading,
+  error,
+  onRetry,
+}: {
+  catalog: TierDef[];
+  loading: boolean;
+  /** The catalogue query failed: say so — an empty list would read as "no tier". */
+  error?: unknown;
+  onRetry?: () => void;
+}) {
   const qc = useQueryClient();
   const stackList = useQuery({ queryKey: ["stacks"], queryFn: stacks.list });
   const envQueries = useQueries({
@@ -175,9 +183,16 @@ export function Tiers({ catalog, loading }: { catalog: TierDef[]; loading: boole
       title="Tiers"
       help="Tiers classify environments. A user may confirm an apply on a tier only if it is in their allowed tiers — any set, not a ladder. A four-eyes tier needs a second person to confirm a manual run."
     >
+      {error ? (
+        <QueryError
+          error={error}
+          title={catalog.length ? "The list below may be out of date" : "The tiers could not be loaded"}
+          onRetry={onRetry}
+        />
+      ) : null}
       {loading ? (
         <Skeleton className="h-24 w-full max-w-[720px]" />
-      ) : (
+      ) : error && !catalog.length ? null : (
         <ul className="flex max-w-[720px] flex-col divide-y divide-line border-y border-line">
           {ordered.map((t, i) => (
             <TierRow
@@ -202,10 +217,13 @@ export function Tiers({ catalog, loading }: { catalog: TierDef[]; loading: boole
           create.mutate();
         }}
       >
-        <Field label="New tier">
+        <Field label="New tier" error={fieldError(create.error, "name")}>
           <Input
             value={name}
-            onChange={(e) => setName(e.target.value.trim())}
+            onChange={(e) => {
+              setName(e.target.value.trim());
+              create.reset();
+            }}
             placeholder="qa"
             spellCheck={false}
             required
@@ -219,11 +237,8 @@ export function Tiers({ catalog, loading }: { catalog: TierDef[]; loading: boole
           Add tier
         </Button>
       </form>
-      {create.isError && (
-        <Banner tone="failed" role="alert" title="The API refused">
-          {(create.error as Error).message}
-        </Banner>
-      )}
+      {move.isError && <ProblemBanner error={move.error} title="The order was not saved" />}
+      {create.isError && <ProblemBanner error={create.error} title="The tier was not added" />}
     </Section>
   );
 }

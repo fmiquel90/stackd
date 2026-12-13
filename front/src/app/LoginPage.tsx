@@ -1,8 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "react-router-dom";
 import { auth } from "@/api/client";
 import { useDevLogin } from "@/auth/session";
 import { Banner } from "@/ui/primitives";
+import { isNetworkError } from "@/ui/ProblemBanner";
 import { Brand } from "./Brand";
+import { signedOutReason, useOnline } from "./connectivity";
 
 // Sign-in (DESIGN §5.10): Google SSO; in dev the personas are listed with their role so they are
 // told apart at a glance (their tiers are not exposed by the dev endpoint — AUDIT, needs API work).
@@ -10,6 +13,9 @@ import { Brand } from "./Brand";
 export function LoginPage() {
   const personas = useQuery({ queryKey: ["dev-personas"], queryFn: auth.devPersonas, retry: false });
   const devLogin = useDevLogin();
+  const location = useLocation();
+  const expired = signedOutReason(location.state) === "expired";
+  const online = useOnline();
 
   return (
     <main className="flex min-h-full items-center justify-center bg-base p-4">
@@ -20,6 +26,13 @@ export function LoginPage() {
           </h1>
           <p className="text-muted">Plan, a human confirms, apply — on your own workers.</p>
         </div>
+
+        {expired && <Banner tone="info" role="status" title="Your session expired. Sign in again." />}
+        {!online && (
+          <Banner tone="failed" role="alert" title="You are offline.">
+            Signing in needs a connection to Stackd.
+          </Banner>
+        )}
 
         <a
           href={auth.googleStartUrl}
@@ -53,7 +66,9 @@ export function LoginPage() {
 
         {devLogin.isError && (
           <Banner tone="failed" role="alert" title="Sign-in failed.">
-            The API did not accept the login — check that it is running.
+            {isNetworkError(devLogin.error)
+              ? "Stackd cannot be reached. Check your connection, then try again."
+              : "The API did not accept the login — check that it is running."}
           </Banner>
         )}
       </div>

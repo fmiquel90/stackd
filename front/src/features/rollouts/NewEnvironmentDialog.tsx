@@ -582,7 +582,8 @@ export function NewEnvironmentDialog({
                         onRollOut(done.environments[0]?.name ?? name);
                       }}
                     >
-                      Roll out {done.environments[0]?.name ?? name}…
+                      {/* No "…": it creates the rollout at once (awaiting approval) and opens it. */}
+                      Roll out {done.environments[0]?.name ?? name}
                     </Button>
                   )}
                 </>

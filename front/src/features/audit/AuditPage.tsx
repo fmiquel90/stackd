@@ -8,7 +8,6 @@ import { isoLocal, relative } from "@/lib/time";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
 import {
-  Banner,
   Checkbox,
   EmptyState,
   Input,
@@ -19,6 +18,7 @@ import {
   Td,
   Th,
 } from "@/ui/primitives";
+import { QueryError, ProblemBanner } from "@/ui/ProblemBanner";
 import {
   actionGroups,
   apiParams,
@@ -27,6 +27,7 @@ import {
   isConsequential,
   isSignIn,
   targetOf,
+  zoneLabel,
   type AuditFilters,
   type Lookup,
 } from "./auditModel";
@@ -146,11 +147,7 @@ function AuditJournal() {
           </Button>
         }
       />
-      {exportCsv.isError && (
-        <Banner tone="failed" role="alert" title="The export failed.">
-          {(exportCsv.error as Error).message}
-        </Banner>
-      )}
+      {exportCsv.isError && <ProblemBanner error={exportCsv.error} title="The export failed." />}
 
       <form
         role="search"
@@ -259,6 +256,13 @@ function AuditJournal() {
         </label>
       </form>
 
+      {f.kind === "environment" && (
+        <p className="-mt-2 text-[13px] text-muted">
+          An environment&apos;s trail includes its runs&apos; events (triggered, confirmed, applied,
+          discarded…), filed under the run.
+        </p>
+      )}
+
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <label className="flex items-center gap-2 text-ui">
           <Checkbox
@@ -284,14 +288,25 @@ function AuditJournal() {
       </div>
 
       {journal.isError && (
-        <Banner tone="failed" role="alert" title="The journal could not be loaded.">
-          {(journal.error as Error).message}
-        </Banner>
+        <QueryError
+          error={journal.error}
+          title={
+            journal.data
+              ? "The journal may be incomplete: loading failed."
+              : "The journal could not be loaded."
+          }
+          onRetry={() => journal.refetch()}
+        />
       )}
 
       {journal.isLoading ? (
-        <Skeleton className="h-64 w-full" />
-      ) : shown.length === 0 ? (
+        <div aria-busy="true">
+          <span role="status" className="sr-only">
+            Loading…
+          </span>
+          <Skeleton className="h-64 w-full" />
+        </div>
+      ) : journal.isError && !journal.data ? null : shown.length === 0 ? (
         <EmptyState title={filtered ? "No event matches these filters." : "No event recorded yet."}>
           {hiddenSignIns > 0 && "Only sign-ins match: tick “Show sign-ins” to see them."}
         </EmptyState>
@@ -344,15 +359,16 @@ function shortenIds(text: string): string {
 }
 
 function When({ at }: { at: string }) {
+  // Local time with its offset ("2026-12-13 07:04 UTC+1"): an audit line is read across zones.
   return (
     <time dateTime={at} title={relative(at)} className="whitespace-nowrap text-muted tabular-nums">
-      {isoLocal(at)}
+      {isoLocal(at)} <span className="text-[12px]">{zoneLabel(new Date(at))}</span>
     </time>
   );
 }
 
 function Actor({ e }: { e: AuditEvent }) {
-  return <span>{e.actor_email ?? e.actor_kind}</span>;
+  return <span>{e.actor_label ?? e.actor_email ?? e.actor_kind}</span>;
 }
 
 function Action({ e }: { e: AuditEvent }) {

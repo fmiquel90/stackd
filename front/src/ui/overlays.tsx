@@ -23,17 +23,21 @@ export function DialogContent({
   children,
   className,
   wide,
+  onCloseAutoFocus,
 }: {
   title: string;
   description?: ReactNode;
   children: ReactNode;
   className?: string;
   wide?: boolean;
+  /** A dialog opened without a Trigger (a shortcut, a menu item) says where focus returns. */
+  onCloseAutoFocus?: (e: Event) => void;
 }) {
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-scrim" />
       <DialogPrimitive.Content
+        onCloseAutoFocus={onCloseAutoFocus}
         className={cn(
           SURFACE,
           "fixed top-[12vh] left-1/2 z-50 flex max-h-[76vh] w-[calc(100vw-32px)] -translate-x-1/2 flex-col overflow-auto p-6 max-md:top-4 max-md:max-h-[calc(100dvh-32px)] max-md:p-5",

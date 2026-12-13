@@ -20,7 +20,7 @@ import {
   Td,
   Th,
 } from "@/ui/primitives";
-import { ProblemBanner } from "@/ui/ProblemBanner";
+import { fieldError, ProblemBanner, QueryError } from "@/ui/ProblemBanner";
 import {
   SERVICE_ACCOUNT_DOMAIN,
   SERVICE_ACCOUNT_NAME,
@@ -84,6 +84,7 @@ function NewServiceAccountDialog() {
         >
           <Field
             label="Name"
+            error={fieldError(create.error, "name")}
             help={
               name && !valid ? (
                 "Lowercase letters, digits and dashes; starts with a letter or digit; 63 characters at most."
@@ -110,6 +111,7 @@ function NewServiceAccountDialog() {
           </Field>
           <Field
             label="Instance role"
+            error={fieldError(create.error, "role")}
             help="Reader or writer only. It reaches no space until you add it as a member under Spaces."
           >
             <NativeSelect value={role} onChange={(e) => setRole(e.target.value as "reader" | "writer")}>
@@ -240,8 +242,12 @@ export function TokensDialog({ account }: { account: ServiceAccount }) {
           {created && <OneTimeSecret label={`Token ${created.name}`} value={created.token} />}
           {tokens.isLoading ? (
             <Skeleton className="h-20 w-full" />
-          ) : tokens.isError ? (
-            <ProblemBanner error={tokens.error} />
+          ) : tokens.isError && !tokens.data ? (
+            <QueryError
+              error={tokens.error}
+              title="The tokens could not be loaded"
+              onRetry={() => tokens.refetch()}
+            />
           ) : (tokens.data ?? []).length === 0 ? (
             <p className="text-muted">No token yet.</p>
           ) : (
@@ -419,7 +425,10 @@ function AccountRow({ account }: { account: ServiceAccount }) {
 }
 
 export function ServiceAccounts() {
-  const { data, isLoading, isError, error } = useQuery({ queryKey: KEY, queryFn: serviceAccounts.list });
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: KEY,
+    queryFn: serviceAccounts.list,
+  });
   return (
     <Section
       id="service-accounts"
@@ -433,8 +442,12 @@ export function ServiceAccounts() {
     >
       {isLoading ? (
         <Skeleton className="h-16 w-full max-w-[960px]" />
-      ) : isError ? (
-        <ProblemBanner error={error} />
+      ) : isError && !data ? (
+        <QueryError
+          error={error}
+          title="The service accounts could not be loaded"
+          onRetry={() => refetch()}
+        />
       ) : (data ?? []).length === 0 ? (
         <div className="max-w-[960px]">
           <EmptyState title="No service account yet">

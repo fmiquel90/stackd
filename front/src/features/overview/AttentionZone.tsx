@@ -4,6 +4,7 @@ import { RunStateBadge, ModifierChips } from "@/identity/StateBadge";
 import { formatCounts, planCounts } from "@/lib/runOutcome";
 import { RelativeTime } from "@/ui/primitives";
 import { cn } from "@/ui/cn";
+import { shortId } from "@/lib/ids";
 import { GROUP_LABEL, GROUP_ORDER, type AttentionItem } from "./attention";
 
 // The answer to "what is waiting on a decision?" without searching (DESIGN §5.1). A list before the
@@ -13,10 +14,13 @@ export function AttentionZone({
   items,
   spaceName,
   emailOf,
+  incomplete = false,
 }: {
   items: AttentionItem[];
   spaceName: string;
   emailOf: (id: string | null | undefined) => string | null;
+  /** Some environments could not be loaded: the list may miss decisions (the page says which). */
+  incomplete?: boolean;
 }) {
   const list = useRef<HTMLUListElement>(null);
   const move = (e: KeyboardEvent<HTMLUListElement>) => {
@@ -37,10 +41,23 @@ export function AttentionZone({
         id="attention-title"
         className="flex items-center gap-2 border-b border-line px-4 py-3 text-section font-semibold"
       >
-        Attention <span className="text-[13px] font-normal text-muted tabular-nums">{items.length}</span>
+        Attention{" "}
+        <span className="text-[13px] font-normal text-muted tabular-nums">
+          {items.length}
+          {incomplete && (
+            <>
+              <span aria-hidden>+?</span>
+              <span className="sr-only"> or more: some environments could not be loaded</span>
+            </>
+          )}
+        </span>
       </h2>
       {items.length === 0 ? (
-        <p className="px-3 py-3 text-muted">Nothing needs attention in {spaceName}.</p>
+        <p className="px-3 py-3 text-muted">
+          {incomplete
+            ? "Nothing needs attention among the environments that loaded — the others are unknown."
+            : `Nothing needs attention in ${spaceName}.`}
+        </p>
       ) : (
         // j/k are list navigation for keyboard users; arrow keys work too (DESIGN §4.3).
         // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
@@ -57,12 +74,12 @@ export function AttentionZone({
                     const who =
                       run?.triggered_by === "manual" ? emailOf(run.trigger_user_id) : run?.triggered_by;
                     return (
-                      <li key={it.entry.env.id}>
+                      <li key={it.entry.env.id} className="flex flex-wrap items-stretch">
                         <Link
                           data-row
                           to={it.href}
                           className={cn(
-                            "flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-l-[3px] px-4 py-2 hover:bg-raised",
+                            "flex min-h-12 min-w-0 flex-1 basis-80 flex-wrap items-center gap-x-3 gap-y-1 border-l-[3px] px-4 py-2 hover:bg-raised",
                             g === "needs_you" ? "border-st-decision" : "border-transparent",
                           )}
                         >
@@ -95,10 +112,25 @@ export function AttentionZone({
                           )}
                           {/* Never truncated: who must act is the point of the row. Short of room
                               (a phone), it takes its own line and wraps. */}
-                          <span className="min-w-0 flex-1 basis-56 text-[13px] text-muted">{it.reason}</span>
+                          <span
+                            className="min-w-0 flex-1 basis-56 text-[13px] text-muted"
+                            title={g === "failed" && run?.error ? run.error : undefined}
+                          >
+                            {it.reason}
+                          </span>
                           {it.stalePlan && <span className="text-[13px] text-muted">↑ Stale plan</span>}
                           {run?.used_mocks && <ModifierChips modifiers={{ mocked: true }} compact />}
                         </Link>
+                        {/* A sibling link, not nested: the waiting plan is the one to open next. */}
+                        {it.waitingRunId && (
+                          <Link
+                            to={`/runs/${it.waitingRunId}`}
+                            className="link flex min-h-12 items-center px-4 py-2 text-[13px] max-sm:pl-[19px]"
+                          >
+                            Open the waiting plan{" "}
+                            <span className="ml-1 font-data">{shortId(it.waitingRunId)}</span>
+                          </Link>
+                        )}
                       </li>
                     );
                   })}

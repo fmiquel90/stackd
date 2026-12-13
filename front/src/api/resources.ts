@@ -343,9 +343,11 @@ export const pools = {
   list: () => api<WorkerPool[]>("/worker-pools"),
   create: (body: { name: string; labels?: Record<string, unknown> | null } & PoolLaunchConfig) =>
     api<PoolCreated>("/worker-pools", { body }),
-  /** Edits the launch configuration only (SPECS §7.6). */
-  update: (id: string, body: PoolLaunchConfig) =>
+  /** Edits the launch configuration (SPECS §7.6) and, on APIs that support it, the labels. */
+  update: (id: string, body: PoolLaunchConfig & { labels?: Record<string, string> | null }) =>
     api<WorkerPool>(`/worker-pools/${id}`, { method: "PATCH", body }),
+  /** A new pool token, returned once; the old one stops working (newer APIs: 404/405 elsewhere). */
+  rotateToken: (id: string) => api<PoolCreated>(`/worker-pools/${id}/token`, { method: "POST" }),
   remove: (id: string) => api<void>(`/worker-pools/${id}`, { method: "DELETE" }),
   /** Rate-limited by the API (429). */
   probe: (id: string) => api<WakeupProbe>(`/worker-pools/${id}/wakeup-probe`, { method: "POST" }),
