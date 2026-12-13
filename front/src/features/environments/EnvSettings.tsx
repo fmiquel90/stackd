@@ -621,7 +621,11 @@ function WorkerRouting({ labels }: { labels: Record<string, string> }) {
     <Banner tone="decision" role="status" title="No online worker carries these labels">
       Runs of this environment will wait in the queue until a worker labelled{" "}
       <span className="font-data">{wanted}</span> is online (a worker pool's labels, or the worker's own).
-      Remove a label, or add it to a pool.
+      Remove a label, or{" "}
+      <Link to="/workers" className="cell-link underline">
+        add it to a worker pool
+      </Link>
+      .
     </Banner>
   );
 }

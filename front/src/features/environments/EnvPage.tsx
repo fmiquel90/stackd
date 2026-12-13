@@ -202,7 +202,7 @@ export function EnvPage() {
                     <MenuItem onSelect={() => setDialog("command")}>Run a command…</MenuItem>
                     <MenuItem onSelect={() => setDialog("clone")}>New environment from…</MenuItem>
                     <MenuItem onSelect={() => rollOut.mutate(env.name)}>
-                      Roll out every “{env.name}” environment…
+                      Roll out every “{env.name}” environment
                     </MenuItem>
                     {me?.can_destroy && (
                       <MenuItem onSelect={() => setDialog("destroy")}>Plan a destroy…</MenuItem>

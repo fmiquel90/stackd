@@ -53,7 +53,7 @@ import { CommandPalette } from "./CommandPalette";
 import { KeyboardProvider, useHotkeys, useKeyboardSettings } from "./keyboard";
 import { NAV } from "./nav";
 import { SpaceProvider, useEntitySpace, useSpaces } from "./SpaceContext";
-import { useSpaceEnvs } from "@/features/data/spaceEnvs";
+import { needsYouLabel, useNeedsYouCount } from "./needsYou";
 import { STUCK_AFTER_S, useQueueRows, waitedSeconds } from "@/features/queue/queueModel";
 import { useTheme } from "./theme";
 import { shortId } from "@/lib/ids";
@@ -124,13 +124,20 @@ function NavLinks({ user, onNavigate }: { user: User; onNavigate?: () => void })
 
 /** Decisions that need the viewer in the current space (DESIGN §4) — the reserved human signal. */
 function NeedsYouCount({ user }: { user: User }) {
-  const { current } = useSpaces();
-  const { needsYou } = useSpaceEnvs(current?.id, user);
-  if (!needsYou.length) return null;
+  const needs = useNeedsYouCount(user);
+  const label = needsYouLabel(needs);
+  if (!label) return null;
+  const n = needs.count;
   return (
-    <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-badge bg-st-decision px-1.5 text-[12px] font-medium tabular-nums text-onfill">
-      {needsYou.length}
-      <span className="sr-only"> decision{needsYou.length > 1 ? "s" : ""} need you</span>
+    <span
+      title={needs.incomplete ? "Some environments could not be loaded: there may be more." : undefined}
+      className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-badge bg-st-decision px-1.5 text-[12px] font-medium tabular-nums text-onfill"
+    >
+      <span aria-hidden>{label}</span>
+      <span className="sr-only">
+        {n} decision{n === 1 ? "" : "s"} need you
+        {needs.incomplete ? " — some environments could not be loaded, there may be more" : ""}
+      </span>
     </span>
   );
 }

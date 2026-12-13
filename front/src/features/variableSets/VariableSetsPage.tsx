@@ -259,12 +259,16 @@ function Attachments({ set }: { set: VariableSet }) {
     mutationFn: () => variableSets.attach(set.id, { target_kind: kind, target_id: targetId }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: key });
+      void qc.invalidateQueries({ queryKey: ["resolved-variables"] });
       setTargetId("");
     },
   });
   const detach = useMutation({
     mutationFn: (id: string) => variableSets.detach(set.id, id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: key }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: key });
+      void qc.invalidateQueries({ queryKey: ["resolved-variables"] });
+    },
   });
   const spaceStacks = names.stacks
     .filter((s) => s.space_id === set.space_id)
@@ -410,6 +414,8 @@ function SetSettings({
       }),
     onSuccess: (s) => {
       qc.invalidateQueries({ queryKey: ["variable-sets"] });
+      // Auto-attach and the label rule change which environments the set reaches.
+      void qc.invalidateQueries({ queryKey: ["resolved-variables"] });
       if (s.name !== set.name) onRenamed(s.name);
     },
   });
@@ -474,6 +480,7 @@ function SetSettings({
             onConfirm={() =>
               variableSets.remove(set.id).then(() => {
                 qc.invalidateQueries({ queryKey: ["variable-sets"] });
+                void qc.invalidateQueries({ queryKey: ["resolved-variables"] });
                 onDeleted();
               })
             }
@@ -485,6 +492,7 @@ function SetSettings({
 }
 
 export function VariableSetPage() {
+  const qc = useQueryClient();
   const { set: setName } = useParams();
   const navigate = useNavigate();
   const { spacePath } = useSpaces();
@@ -552,6 +560,8 @@ export function VariableSetPage() {
             add={(body) => variableSets.addVariable(set.id, body)}
             update={(varId, body) => variableSets.updateVariable(set.id, varId, body)}
             remove={(varId) => variableSets.removeVariable(set.id, varId)}
+            // The environments' resolved inputs (Inputs tab) include this set's values.
+            onChanged={() => void qc.invalidateQueries({ queryKey: ["resolved-variables"] })}
           />
         </TabsContent>
         <TabsContent value="attachments" className="pt-5">
