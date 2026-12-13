@@ -66,8 +66,17 @@ function fieldErrors(data: unknown): ProblemFieldError[] | undefined {
   );
 }
 
-function problem(resp: Response, data: { title?: string; detail?: string } | null): ApiError {
-  return new ApiError(resp.status, data?.title ?? resp.statusText, data?.detail, fieldErrors(data));
+function problem(
+  resp: Response,
+  data: { title?: unknown; detail?: unknown; errors?: unknown } | null,
+): ApiError {
+  // `detail` is a string in our problem+json, but a FastAPI default body carries the field list in
+  // `detail`: never let a non-string reach the UI (React would refuse to render it).
+  const raw = data?.detail;
+  const detail = typeof raw === "string" ? raw : undefined;
+  const errors = fieldErrors(data) ?? (Array.isArray(raw) ? fieldErrors({ errors: raw }) : undefined);
+  const title = typeof data?.title === "string" ? data.title : resp.statusText;
+  return new ApiError(resp.status, title, detail, errors);
 }
 
 interface RequestOptions {
