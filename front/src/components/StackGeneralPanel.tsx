@@ -167,14 +167,18 @@ function StackGeneralForm({ stack }: { stack: Stack }) {
           <div className="flex flex-wrap items-end gap-4">
             <Field label="Repository URL">
               <TextInput
-                className="w-[30rem] max-w-full"
+                className="w-[30rem] max-w-full font-mono text-[13px]"
                 value={form.repo_url}
                 onChange={(e) => set({ repo_url: e.target.value })}
                 required
               />
             </Field>
             <Field label="Project root">
-              <TextInput value={form.project_root} onChange={(e) => set({ project_root: e.target.value })} />
+              <TextInput
+                className="font-mono text-[13px]"
+                value={form.project_root}
+                onChange={(e) => set({ project_root: e.target.value })}
+              />
             </Field>
           </div>
 

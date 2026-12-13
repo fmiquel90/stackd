@@ -263,7 +263,7 @@ export function RunPage() {
           )}
           {run.commit_author && <span className="max-md:hidden">· {run.commit_author}</span>}
           <span className="max-md:hidden">
-            · branch <span className="font-data">{env.branch}</span>
+            · branch <span className="font-medium text-primary">{env.branch}</span>
           </span>
           <span className="shrink-0">
             ·{" "}
@@ -285,7 +285,7 @@ export function RunPage() {
           </span>
           <span className="max-md:hidden">
             · {run.finished_at ? "took" : "elapsed"}{" "}
-            <span className="font-data">{durationOf(run.created_at, run.finished_at)}</span>
+            <span className="tabular-nums">{durationOf(run.created_at, run.finished_at)}</span>
           </span>
           {run.command && (
             <span className="font-data max-md:hidden">
