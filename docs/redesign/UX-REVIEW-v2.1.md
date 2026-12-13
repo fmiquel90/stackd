@@ -1,5 +1,15 @@
 # UX review — Stackd front after v2.1 (2026-12-13)
 
+> **Status (2026-12-13): fixed.** All five passes are implemented (commits `bf4f926` → `54f17ec`).
+> Decisions are recorded in DESIGN.md "UX review fixes (2026-12)", backend contracts in SPECS.
+> Still open, by design or for want of an API:
+> - the run page does not list who may approve (no role on `/users/mentionable`);
+> - the new-stack repository check runs after creation (no pre-creation check endpoint);
+> - deleted audit targets have no label;
+> - Google sign-in returns to `/` rather than to the URL where the session expired;
+> - the unsaved-changes guard cannot catch the browser back button (no data router);
+> - the time spent waiting for a decision is estimated, since no plan-finished timestamp exists.
+
 Hands-on review of the running product, not of the code: real OpenTofu runs on the dev stack,
 driven as the three dev personas (`admin`, `alice` approver, `bob` writer) with Playwright. Three
 independent passes, each consolidated and the serious findings re-checked against the UI or the
