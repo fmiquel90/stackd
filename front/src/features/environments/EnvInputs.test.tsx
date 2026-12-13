@@ -130,7 +130,9 @@ describe("EnvInputs", () => {
     expect(within(table).getByText(/overridden by Dependency · demo-network\/prod/)).toBeInTheDocument();
     expect(within(table).getByText("vpc-mock")).toBeInTheDocument();
     expect(within(table).getByText(/demo-network\/dev has no vpc_id output yet/)).toBeInTheDocument();
-    expect(within(table).getByText(/Missing on demo-network\/dev, no mock — the run will fail/)).toBeInTheDocument();
+    expect(
+      within(table).getByText(/Missing on demo-network\/dev, no mock — the run will fail/),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/always win/)).not.toBeInTheDocument();
   });
 

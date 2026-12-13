@@ -568,7 +568,9 @@ export function EnvSettings({
         consequence={
           <ul className="list-disc pl-5">
             {weak.map((w) => (
-              <li key={w} className="first-letter:uppercase">{w}</li>
+              <li key={w} className="first-letter:uppercase">
+                {w}
+              </li>
             ))}
           </ul>
         }

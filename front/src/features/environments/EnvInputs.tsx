@@ -191,7 +191,11 @@ export function EnvInputs({ envId, canWrite }: { envId: string; canWrite: boolea
                     return (
                       <tr key={`${v.provenance}:${i}`} className="text-muted">
                         <Td className="font-data text-[13px]">
-                          {g.winner || g.failing.length ? <span className="sr-only">{g.name}, overridden: </span> : g.name}
+                          {g.winner || g.failing.length ? (
+                            <span className="sr-only">{g.name}, overridden: </span>
+                          ) : (
+                            g.name
+                          )}
                         </Td>
                         <Td className="font-data text-[13px] break-all">
                           <s>

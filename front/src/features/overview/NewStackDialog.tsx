@@ -200,8 +200,8 @@ export function NewStackDialog({ spaceId, spaceName }: { spaceId: string; spaceN
             ) : (
               <Banner tone="failed" role="alert" title="The repository could not be reached">
                 {check.detail ? <span className="block font-data text-[13px]">{check.detail}</span> : null}
-                The stack {created!.name} exists but cannot plan yet: fix the URL, or delete it
-                and start again.
+                The stack {created!.name} exists but cannot plan yet: fix the URL, or delete it and start
+                again.
               </Banner>
             )}
             {remove.error && <ProblemBanner error={remove.error} title="The stack was not deleted" />}
