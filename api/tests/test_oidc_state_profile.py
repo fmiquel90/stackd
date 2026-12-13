@@ -33,7 +33,7 @@ async def _patch(client: httpx.AsyncClient, admin: dict, env_id: str, **body: ob
 
 
 async def _env(client: httpx.AsyncClient, admin: dict, prefix: str) -> str:
-    stack = await make_stack(client, admin, f"{prefix}-{uuid.uuid4().hex[:6]}")
+    stack = await make_stack(client, admin, f"{prefix.lower()}-{uuid.uuid4().hex[:6]}")
     return await make_env(client, admin, stack, "dev", "dev")
 
 

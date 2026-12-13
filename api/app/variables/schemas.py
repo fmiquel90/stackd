@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from app.enums import SecretFallback, VariableKind
 from app.models.variable import Variable
+from app.names import check_variable_name
 from app.variables.resolution import ResolvedVariable
 from app.variables.values import MASK
 
@@ -21,6 +23,11 @@ class VariableCreate(BaseModel):
     secret_ref: str | None = None
     secret_fallback_mode: SecretFallback = SecretFallback.error
     secret_fallback: str | None = None  # static fallback value (write-only)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        return check_variable_name(v)  # §3.3: a Terraform identifier (app.names)
 
     @model_validator(mode="after")
     def _one_source(self) -> VariableCreate:
@@ -80,13 +87,32 @@ class VariableOut(BaseModel):
 
 
 class ResolvedVariableOut(BaseModel):
+    """An entry of `GET /environments/{id}/resolved-variables` — what the next run injects (§3.4):
+    every layer's variable (an overridden one with `shadowed`), then every dependency input
+    (`kind: dependency`)."""
+
     name: str
     injected_name: str
-    kind: VariableKind
+    kind: VariableKind | Literal["dependency"]
     sensitive: bool
     hcl: bool
+    # "set:<name>" | "stack" | "env" | "dependency:<stack/env>" | "mock" — run provenance's words.
     provenance: str
-    value: str | None
+    # A layer's value is a string (MASK when sensitive); a dependency input's is the output's JSON
+    # value (any JSON type), or the mock's; None when there is none (missing, sensitive).
+    value: Any = None
+    # Overridden: the next run does not inject this entry; `shadowed_by` names the provenance of
+    # the one it injects instead ("oidc": dropped for the cloud integration's credentials, §10.5).
+    shadowed: bool = False
+    shadowed_by: str | None = None
+    # Dependency inputs only (§9.3).
+    upstream: str | None = None  # "stack/env" of the upstream environment
+    upstream_environment_id: uuid.UUID | None = None
+    output_name: str | None = None
+    mock: bool = False  # the upstream has no real value yet: the mock is injected
+    missing: bool = False  # neither a real value nor a mock: the next run fails at its claim
+    # Why the next run fails on this input: `missing_upstream_output` | `sensitive_output`.
+    error: str | None = None
 
     @classmethod
     def of(cls, rv: ResolvedVariable) -> ResolvedVariableOut:

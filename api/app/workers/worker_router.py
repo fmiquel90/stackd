@@ -188,7 +188,8 @@ async def register(body: RegisterIn, request: Request, session: DbSession) -> Re
     # Effective labels, what the claim matches an environment's labels against (§3.7/§7.2): the
     # worker's own, then the pool's on top. The pool wins on a key both set: its labels are set by
     # an admin, the worker's are self-declared by the host — a worker of a `tier: dev` pool must not
-    # promote itself to prod runs. Computed at each registration (a pool's labels never change).
+    # promote itself to prod runs. Computed at each registration, and recomputed for the pool's
+    # workers when an admin edits the pool's labels (`PATCH /worker-pools/{id}`).
     labels = {**(body.labels or {}), **(pool.labels or {})}
     worker.labels = labels or None
     worker.version = body.version
@@ -636,12 +637,34 @@ async def _pin_commit(session: AsyncSession, worker: Worker, run: Run, reported:
     return sha
 
 
+# A check's `output` (§8.3): the worker sends the masked tail of a warn/fail hook's output, at
+# most 2 KiB — the API holds it to that bound whatever an agent sends.
+CHECK_OUTPUT_MAX_BYTES = 2048
+
+
+def _bounded_check(check: dict[str, Any]) -> dict[str, Any]:
+    """A reported check as stored: `output` kept only on a warn/fail result, as a string of at
+    most CHECK_OUTPUT_MAX_BYTES (its end kept: the cause is printed last)."""
+    if "output" not in check:
+        return check
+    out = check.get("output")
+    if not isinstance(out, str) or check.get("status") not in ("warn", "fail"):
+        return {**check, "output": None}
+    raw = out.encode()
+    if len(raw) > CHECK_OUTPUT_MAX_BYTES:
+        out = raw[-CHECK_OUTPUT_MAX_BYTES:].decode("utf-8", errors="ignore")
+    return {**check, "output": out}
+
+
 def _check_results(run: Run, checks: list[dict[str, Any]]) -> dict[str, Any]:
     """`runs.check_results` with a job's `checks` added to what earlier jobs left (§8.3).
     `results`: every check result (ok, warn, fail), each with the stage it ran at; `checks`: the
     warn/fail ones, what needs attention — the field's meaning before `results` existed."""
     prior = run.check_results or {}
-    results = [*(prior.get("results", prior.get("checks")) or []), *checks]
+    results = [
+        *(prior.get("results", prior.get("checks")) or []),
+        *(_bounded_check(c) if isinstance(c, dict) else c for c in checks),
+    ]
     return {"checks": [c for c in results if c.get("status") != "ok"], "results": results}
 
 

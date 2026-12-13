@@ -16,6 +16,9 @@ class _FakeStreamer:
     def emit(self, phase: str, lines: list[str], section: str | None = None) -> None:
         self.lines.extend(lines)
 
+    def mask(self, line: str) -> str:
+        return line
+
     def flush(self, timeout: float | None = None) -> bool:
         return True
 

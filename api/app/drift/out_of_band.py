@@ -8,6 +8,7 @@ import re
 from datetime import datetime
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import record_audit
@@ -17,6 +18,7 @@ from app.inbox.service import eligible_approver_ids, notify
 from app.models.environment import Environment
 from app.models.run import Run
 from app.models.user import User
+from app.models.user_notification import UserNotification
 from app.runs.commands import is_mutating
 
 # tofu/terraform write a UUID; anything shaped otherwise is not a lineage.
@@ -120,8 +122,22 @@ async def record_observation(
             "expected_serial": known[0],
             "observed_serial": serial,
         }
+        # One unread item per environment and user: a recipient who has not read the last one
+        # is not told again (§17.1).
+        pending = set(
+            (
+                await session.execute(
+                    select(UserNotification.user_id).where(
+                        UserNotification.kind == "out_of_band_change",
+                        UserNotification.read_at.is_(None),
+                        UserNotification.context["environment_id"].astext == str(env.id),
+                    )
+                )
+            ).scalars()
+        )
         for uid in await eligible_approver_ids(session, env):
-            await notify(session, uid, "out_of_band_change", run_id=run.id, context=ctx)
+            if uid not in pending:
+                await notify(session, uid, "out_of_band_change", run_id=run.id, context=ctx)
     return True
 
 

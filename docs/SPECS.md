@@ -8,7 +8,8 @@
 
 - IDs: UUIDv7. **PostgreSQL 18** provides a native `uuidv7()` → `DEFAULT uuidv7()` on the DB side (temporal ordering of indexes preserved); application-side generation remains possible to fix the ID before insert, never `gen_random_uuid()` (UUIDv4 is non-monotonic).
 - Timestamps: `timestamptz` UTC, `_at` suffix.
-- REST API: JSON, `/api/v1` (humans), `/worker/v1` (agents). Errors per RFC 9457.
+- REST API: JSON, `/api/v1` (humans), `/worker/v1` (agents). Errors per RFC 9457: `detail`, when present, is always a string (a structured value is rendered as JSON text); a validation failure is a 422 whose `errors[]` holds one entry per field (`loc` = `["body", "<field>"]`, `msg`), the rules a route checks itself included.
+- **Names** (`app/names.py`): a **stack**, an **environment** (create, clone §21.2) and a tier (§2.4) are named by the same slug rule — `^[a-z0-9][a-z0-9-]*$`, at most 63 characters for stacks and environments (no `:`, the OIDC `sub` delimiter §10.2, no `/`, no whitespace). A **variable** name is a Terraform identifier — `^[A-Za-z_][A-Za-z0-9_-]*$` — whatever its kind (it becomes `TF_VAR_<name>` or an env var name). Checked on what a request writes: a create, or a `PATCH` that **changes** the name; a row that predates a rule keeps its name, and resending it unchanged (the front sends the whole form) is not refused. An import (§22) restores names as exported.
 - Secrets at rest: AES-256-GCM, master key `STACKD_ENCRYPTION_KEY`. **Random 96-bit nonce per encryption**, stored with the ciphertext (`nonce || ciphertext || tag`) — never reuse a nonce with the same key (loss of GCM confidentiality).
 - Terraform/OpenTofu: invoked exclusively via CLI by the worker.
 
@@ -258,7 +259,8 @@ variable_set_attachments (
 3. variable sets attached to the stack   (by increasing priority)
 4. variable sets attached to the env     (by increasing priority)
 5. stack variables (environment_id NULL)
-6. environment variables                 ← always wins
+6. environment variables                 ← wins within this resolution (dependency inputs are laid
+                                           over it at claim — "Effective precedence" below)
 ```
 
 A set's **selector** (`{label: value}`) auto-attaches it to every environment whose effective labels (`stack.labels` + `env.labels`, env wins on conflict) contain all of its key=value pairs — equality AND-match, no operators (deliberately not the deferred OPA engine, PLAN §7). It sits at the same weakest layer as `auto_attach`; explicit attachments remain stronger.
@@ -268,6 +270,39 @@ A set's **selector** (`{label: value}`) auto-attaches it to every environment wh
 **No orphan attachments.** Since there is no FK, deleting a stack, an environment or a tier removes the attachments targeting it — for a stack, also those targeting its environments — in the deletion's transaction, each audited `variable_set.detached` (context `reason`: `stack_deleted` | `environment_deleted` | `tier_deleted`). An attach locks its stack/env/tier row `FOR KEY SHARE` against the deletion's `FOR UPDATE`.
 
 At equal name and kind, the upper layer overrides. Two sources outside resolution are added at claim time: upstream outputs (`dependency:`) and mocks (`mock`) — see §9.
+
+**Effective precedence — who wins on a name clash (what the claim payload does, §7.2).** "Environment variables always win" holds *within the resolution above* only. The claim then lays the dependency inputs over it, so the full order of a **terraform** variable, weakest to strongest, is:
+
+```
+1. environment-kind variable named TF_VAR_<name>   (any layer — tofu reads the process env last)
+2. the resolution above, steps 1-6                 (terraform kind; the env variable wins there)
+3. dependency input: the upstream's real output    (`dependency:<stack/env>`, §9.3)
+4. dependency input: a mock                        (`mock` — only when there is no real output;
+                                                     across two dependencies feeding the same
+                                                     input, a mock is laid over a real value)
+5. a winning layered variable flagged `hcl`        (written to `zzz_stackd.auto.tfvars`, which tofu
+                                                     loads after `stackd.auto.tfvars.json` — and
+                                                     passes after it when the env has var_files)
+```
+
+So **a dependency output beats an environment variable of the same name** (steps 3-4 over 2) — unless that variable is `hcl` (step 5): the JSON file gets the dependency's value, the HCL file the variable's, and tofu keeps the later file's. A missing upstream output with no mock, or a reference to a sensitive output (never propagated, invariant 7), injects nothing: the claim fails the run (`missing_upstream_output:…`, §9.3). With a cloud integration (§10.5), an environment-kind static AWS credential is dropped whatever its layer. Proposed runs additionally get no sensitive variable (§13).
+
+**What the next run injects — `GET /environments/{id}/resolved-variables`.** The env's Inputs view; it follows exactly the order above (it shares the claim's walk of the dependency inputs, `app/variables/effective.py`) and never runs the claim. It returns **every candidate**, overridden ones included: each layer's variable in the order applied (weakest first), then each dependency input in the claim's order. An entry:
+
+| Field | Meaning |
+|---|---|
+| `name`, `injected_name` | the variable, and its injected name (`TF_VAR_<name>` for terraform kind and dependency inputs) |
+| `kind` | `terraform` \| `environment` \| **`dependency`** (an upstream output or a mock) |
+| `provenance` | `set:<name>` \| `stack` \| `env` \| `dependency:<stack/env>` \| `mock` — the words of `runs.variable_provenance` |
+| `value` | a layer's value (a string; `***` when sensitive); a dependency input's JSON value (any JSON type) or the mock's; `null` when there is none |
+| `sensitive`, `hcl` | the variable's flags; `sensitive: true` on a dependency input pointing at a sensitive output |
+| `shadowed`, `shadowed_by` | `true` when the next run does not inject this entry; `shadowed_by` is the provenance of the entry injected instead (`oidc`: dropped for the cloud integration's credentials, §10.5) |
+| `upstream`, `upstream_environment_id`, `output_name` | dependency inputs: the upstream `stack/env`, its id, the output read |
+| `mock` | the upstream has no real value yet: the mock is injected |
+| `missing` | neither a real value nor a mock — the next run fails at its claim |
+| `error` | why the next run fails on this input: `missing_upstream_output` \| `sensitive_output` |
+
+The fields after `value` are additive (absent from older APIs: read them as `false`/`null`). The entries a client shows as "injected" are those with `shadowed: false` and no `error`.
 
 **Writing a resolved value to disk (Phase D).** Resolution order above is unchanged — this is purely *how* the winning value reaches terraform. A terraform var with the **`hcl`** flag and a value is written **verbatim** (`name = <raw value>`) to a generated `zzz_stackd.auto.tfvars` (HCL), so real HCL syntax (`{ a = "b" }`, `["a","b"]`, function calls, expressions) parses with its native type; it is **excluded** from `stackd.auto.tfvars.json` so it is never defined twice. Every other terraform var (plain strings, and the dependency outputs / mocks added at claim — already typed JSONB) goes to `stackd.auto.tfvars.json`. Both files auto-load. The claim payload carries the split (`tfvars_json` + `hcl_tfvars`); sensitive hcl values remain in the masking table (§5.1). The snapshot of **provenances** (`{"TF_VAR_region": "set:common-aws", "TF_VAR_cidr": "env", "TF_VAR_vpc_id": "dependency:network/prod", "TF_VAR_nlb_dns": "mock"}`) is frozen in `runs.variable_provenance` for audit and the UI badge (DESIGN.md §5.2: "inherited from…", "overridden here", `MOCK`). Deleting an attached set → 409 with the list of attachments (explicit detachment required).
 
@@ -343,6 +378,17 @@ error nullable, created_at
 ```
 
 The drift (§19), VCS (§18) and external-secret (§15.5) columns are listed in their own sections.
+
+**Run relations (read-side, every run response).** Every endpoint returning a run — `GET /runs/{id}`, the run list of an environment (both views), the trigger/command/promote responses and confirm/discard/cancel — carries, besides the columns above (`claimed_at` and `confirmed_at` included), four derived fields computed at read time (`app/runs/relations.py`, a fixed number of queries per page, nothing stored):
+
+| Field | Value |
+|---|---|
+| `ended_by_user_id` uuid \| null | the human who ended the run: the user actor of its `→ discarded` / `→ canceled` transition (`run_events`), or — a stop the worker carried out (§4.1), whose transition's actor is the worker — the user of its `run.cancel_requested` audit. `null` for any other run and for a system cancel |
+| `triggered_run_ids` uuid[] | the runs whose `parent_run_id` is this run (a cascade's downstream runs, §9.2), oldest first — only those the caller may read (a cascade crosses spaces) |
+| `blocked_by_run_id` uuid \| null | a `queued` run: the run holding its environment's single active slot (the `one_active_run_per_env` index below), which it waits behind; else `null` |
+| `waiting_run_ids` uuid[] | the run holding the slot: the `queued` runs of its environment waiting behind it, oldest first (the claim's FIFO, §7.2); else `[]` |
+
+A run's triggered runs are found by `CREATE INDEX ix_runs_parent_run_id ON runs (parent_run_id) WHERE parent_run_id IS NOT NULL` (migration 0054).
 
 **Targeted and replace plans (`plan_options`).** `POST /environments/{id}/runs` accepts optional
 `targets` and `replace` lists of resource addresses, passed to the plan as `-target=<addr>` /
@@ -428,6 +474,8 @@ worker_commands: id, worker_id FK workers ON DELETE CASCADE, type text ("diagnos
 ```
 
 `worker_commands` is the downward queue: each row is delivered on the worker's next heartbeat and answered through `POST /worker/v1/commands/{id}/result` (delivery rules in §7.1).
+
+**Pool token and labels (admin).** The pool token is shown once, at creation or rotation; only its hash is stored. `POST /api/v1/worker-pools/{id}/token` rotates it: a new token, returned once (the pool's fields plus `token`, as at creation), the old one refused from then on (one transaction, audited `worker_pool.token_rotated`). Workers already registered keep their own worker tokens; a new registration and the on-demand launcher's calls (§7.6) need the new token. A pool's `labels` (`{key: value}` strings, at most 32, each key and value 1–128 characters without control characters) are editable through `PATCH /api/v1/worker-pools/{id}` (`labels`; `null` or `{}` clears them) — routing, not launch configuration: no `launch_config_changed_at` stamp. The pool's registered workers get their effective labels recomputed in the same transaction (the old pool keys dropped, the new ones laid on top), so a label taken off a prod pool stops matching at once; a key a worker declared itself and the old pool overrode comes back at its next registration only (meanwhile it matches fewer environments, never more). Audited in `worker_pool.updated` (`labels: {before, after}`).
 
 `offline` if heartbeat > 60 s — of silence while the API could hear it: a stretch in which the scheduler itself could not run (an API restart, a DB outage) is not counted, since heartbeats could not land either (§7.5); run whose job is executing on an offline worker (`preparing`, `planning`, `checking`, `applying`, `running`) → `failed (worker_lost)` once claimed more than 120 s ago (`stackd_worker_lost_seconds`; the job's claim time, not the time the worker went silent) — **except a job holding apply credentials** (an `applying` run, or a mutating command run §4.3), reclaimed only after the apply window = apply budget + grace (`apply_reclaim_window_seconds` = `stackd_apply_timeout_seconds` + `stackd_apply_lost_grace_seconds`, default 15 min + 5 min) so a healthy long apply is never failed mid-flight and two workers can't write the same env's state concurrently (§4.2). Its state token and apply OIDC token are minted for that same window (§10.2/§11.2), so by the time it is reclaimed they have expired. **A live worker that no longer runs the job** (a claim response lost to an API restart or a proxy error, terminal reports that never got through): its heartbeat lists the ids of the jobs it is running (§7.1), and each heartbeat that leaves out one of its executing runs — counted only once that run's claim is older than `stackd_worker_lost_seconds`, so a claim response still in flight or a beat sent before the claim never counts — increments `runs.unlisted_heartbeats` (a heartbeat listing it resets it). After **2** such heartbeats in a row the scheduler fails the run `failed (job_not_running)`, with the same claim-age cutoffs as `worker_lost` — a job holding apply credentials waits for the apply window, so two agents sharing a worker name, say, can never write the env's state concurrently. A `cancel_job` answered `running_here: false` by the run's worker (§4.1) ends it the same way at once, under the same cutoffs. An agent that sends no job ids (one predating the listing) is only reaped once offline. `unconfirmed` and `confirmed` runs are **never** reclaimed: their plan job is over and they wait on a human or on the apply claim. The apply needs nothing from the plan worker: any worker takes it past the affinity window (§7.2), clones the run's pinned commit and applies the **saved plan** it downloads from the API (§7.3) — never a re-plan. Workers are disposable, losing the plan worker must not fail them. Targeting by labels (dedicated prod pool recommended): `workers.labels` holds the worker's **effective** labels, computed at each registration — those the worker sends (`STACKD_WORKER_LABELS`, §7.1), then the pool's `labels` on top: the pool's win on a key both set, since they are set by an admin while the worker's are self-declared by its host (a worker of a `tier: dev` pool cannot claim itself into prod runs) — and the claim matches an environment's labels against them (§7.2).
 
@@ -764,6 +812,10 @@ space.created / space.member_set / space.member_removed            # Phase F mem
 stack.created / stack.updated / stack.deleted
 environment.created / environment.updated / environment.deleted   # created: also by a clone
                                   #   (context cloned_from, autodeploy, autodeploy_off_reason, §21.2)
+                                  # updated: written only when a field actually changed (a no-op
+                                  #   PATCH writes nothing); context fields = the changed field names,
+                                  #   changes = {field: {before, after}} for those fields only
+                                  #   (backend_config as "set"/null, never its content), name, tier
 audit.purged                      # retention purge of old audit events (§6.1) — actor system
 environment.head_refreshed        # manual head refresh (§9.6) — context: branch, old_sha, new_sha
 environment.inputs_discovered     # discover-inputs created placeholder env variables (§20.3)
@@ -822,7 +874,9 @@ cloud_integration.created / cloud_integration.updated / cloud_integration.delete
 oidc_key.rotated / oidc_key.retired            # issuer signing key (§3.11)
 worker_pool.created / worker_pool.deleted
 worker_pool.updated                            # launch config (§7.6): context fields + new values;
-                                               #   the key only as "changed"/"cleared", never its value
+                                               #   the key only as "changed"/"cleared", never its value;
+                                               #   labels (§3.7): labels {before, after}
+worker_pool.token_rotated                      # pool token rotated (§3.7) — context name; never the token
 worker.rejected                                # a non-docker runner refused in production (§7.4)
 worker.launch_failed                           # an on-demand launch failed (§7.6) — target the pool;
                                                #   context launch_id, error, external_id. Actor worker
@@ -861,12 +915,26 @@ GET /api/v1/audit/export?actor=&action=&target_kind=&target_id=&from_=&to=   (ad
 The export streams: rows are read through a server-side cursor (batches of 500) and written as they
 come, newest first, whatever the size of the filtered set.
 
-CSV columns: `created_at, actor_email, action, target_kind, target_id, context` — `context` is the
-event's context as JSON (what the list endpoint returns to the same admins): the "who" of a system
-action lives there, e.g. the approver of a rollout's auto-confirmation (§21.5).
+Each listed event carries, besides its stored columns, two display labels computed at read time
+(never stored, so a renamed stack shows its current name; a deleted target falls back to the name
+in `context`, else null):
+
+- `actor_label` — the user's email, `worker <name>` for a worker, `system`, `webhook`.
+- `target_label` — `<stack>/<env>` for an environment, `run <last 8 hex of the id> · <stack>/<env>`
+  for a run, `comment on run <short> · <stack>/<env>`, `dependency <upstream> → <downstream>`, and
+  `<kind> <name>` for the named kinds (`stack X`, `space X`, `pool X`, `worker X`, `tier X`,
+  `variable set X`, `variable X`, `hook X`, …), a user by their email.
+
+CSV columns: `created_at, actor_email, action, target_kind, target_id, target_label, context` —
+`actor_email` holds the actor label above (the email for a user, `system` / `worker <name>` /
+`webhook` otherwise, never empty), `target_label` the target label. `context` is the event's
+context as JSON (what the list endpoint returns to the same admins): the "who" of a system action
+lives there, e.g. the approver of a rollout's auto-confirmation (§21.5).
 
 Filtering by stack or environment goes through `target_kind`/`target_id`; there is no `stack=` /
-`environment=` filter.
+`environment=` filter. `target_kind=environment&target_id=<env>` returns the environment's own
+events **and** those of its runs (`target_kind=run` for a run of that environment) — what the
+environment's Activity tab needs.
 
 /audit page (filterable global journal), Activity tab per env (recent applies: who/when/commit/summary/logs), per-user view.
 
@@ -1482,8 +1550,10 @@ hooks:
   "check_results": {
     "results": [
       {"name": "fmt",       "status": "ok",   "detail": null,     "stage": "before_plan"},
-      {"name": "infracost", "status": "warn", "detail": "exit 1", "stage": "after_plan"},
-      {"name": "smoke",     "status": "warn", "detail": "timed out after 600s", "stage": "after_apply"}
+      {"name": "infracost", "status": "warn", "detail": "exit 1", "stage": "after_plan",
+       "source": "repo", "output": "Error: no API key\n..."},
+      {"name": "smoke",     "status": "warn", "detail": "timed out after 600s", "stage": "after_apply",
+       "source": "platform", "hook_id": "0197…", "hook_scope": "environment", "output": "..."}
     ],
     "checks": [
       {"name": "infracost", "status": "warn", "detail": "exit 1", "stage": "after_plan"},
@@ -1491,6 +1561,18 @@ hooks:
     ]
   }
   ```
+
+  Each result also says **where the check came from and what it printed**, so a reader can act on a
+  `warn`/`fail` without opening the logs:
+  - `source` — `repo` (`.stackd.yml`) or `platform` (DB hook); for a platform hook also `hook_id`
+    (the `hooks` row) and `hook_scope` (`stack` | `environment`, its `target_kind`). The claim's
+    platform hooks carry `id` and `scope` for that. The tripwire's `secret_leak_suspected` and
+    results from an older agent have none of them (absent = unknown, not repo).
+  - `output` — for a `warn` or `fail` only: the tail of what the hook printed (stdout and stderr
+    interleaved), at most the last **20 lines** and **2 KiB**, masked like the logs (§5.1: every
+    sensitive value replaced before it leaves the worker) and stripped of ANSI codes; null when it
+    printed nothing. The API keeps at most 2 KiB of it (the end), and drops it on an `ok` result. It
+    is the same text the log section holds — no new disclosure — and goes to the same readers.
 
 ---
 
@@ -2079,7 +2161,8 @@ GET|POST /api/v1/environments/{id}/variables ; PATCH|DELETE /api/v1/environments
 GET|POST /api/v1/variable-sets ; GET|PATCH|DELETE /api/v1/variable-sets/{id}
 GET|POST /api/v1/variable-sets/{id}/variables ; PATCH|DELETE /api/v1/variable-sets/{id}/variables/{vid}
 GET|POST /api/v1/variable-sets/{id}/attachments ; DELETE /api/v1/variable-sets/{id}/attachments/{aid}
-GET /api/v1/environments/{id}/resolved-variables    # merged view + provenance
+GET /api/v1/environments/{id}/resolved-variables    # what the next run injects (§3.4): layered
+                                                    #   entries + dependency entries, shadowed flags
 
 # Hooks (platform)
 GET|POST /api/v1/stacks/{id}/hooks ; PATCH|DELETE /api/v1/stacks/{id}/hooks/{hid}
@@ -2092,7 +2175,8 @@ GET|POST /api/v1/environments/{id}/notifications ; PATCH|DELETE /api/v1/environm
 POST /api/v1/environments/{id}/notifications/{tid}/test
 
 # In-app notifications (§17) — the caller's own feed
-GET /api/v1/notifications ; POST /api/v1/notifications/read
+GET /api/v1/notifications ; POST /api/v1/notifications/read { ids? }
+GET /api/v1/notifications/unread-count               # {unread}: unread and not resolved (§17.3)
 DELETE /api/v1/notifications/{nid} ; DELETE /api/v1/notifications     # the latter: clear read ones
 
 # Cloud integrations (OIDC)
@@ -2115,9 +2199,12 @@ GET  /api/v1/environments/{id}/runs ?limit=&before=&view=full|summary
                                     # newest first (created_at, id); limit 1–500, default 200; a
                                     # further page: header X-Next-Cursor = the page's last run id,
                                     # passed back as before (400 if no run of this env);
-                                    # view=summary omits check_results and variable_provenance
+                                    # view=summary omits check_results and variable_provenance;
+                                    # both views carry the run relations (§3.5)
 GET  /api/v1/runs/{id}              # adds run_group (§9.2) and confirmed_via: user | autodeploy |
-                                    # rollout (§21.5); both carry plan_options (§3.5)
+                                    # rollout (§21.5); both carry plan_options (§3.5) and the run
+                                    # relations ended_by_user_id, triggered_run_ids,
+                                    # blocked_by_run_id, waiting_run_ids (§3.5)
 POST /api/v1/runs/{id}/confirm | /discard | /cancel   # cancel of an executing run = a stop
                                     # request to its worker (§4.1); can_apply if it holds apply creds
 POST /api/v1/runs/{id}/vcs/resync                                          # §18.5
@@ -2143,7 +2230,7 @@ POST /api/v1/rollouts/{id}/approve | /retry | /cancel
 GET|POST /api/v1/runs/{id}/comments ; PATCH|DELETE /api/v1/runs/{id}/comments/{cid}
 
 # Audit (admin)
-GET /api/v1/audit ; GET /api/v1/audit/export
+GET /api/v1/audit ; GET /api/v1/audit/export     # actor_label/target_label, env filter incl. its runs (§6.4)
 
 # Users & permissions
 GET   /api/v1/users              # admin
@@ -2156,7 +2243,9 @@ GET /api/v1/tiers ; POST /api/v1/tiers ; PATCH|DELETE /api/v1/tiers/{id}
 # Workers & execution queue
 GET|POST /api/v1/worker-pools ; DELETE /api/v1/worker-pools/{id}       # admin
 PATCH /api/v1/worker-pools/{id}    # admin: launch config (§3.7, §7.6) — key write-only; an
-                                   #   incomplete on_demand config → 422, errors[].loc per field
+                                   #   incomplete on_demand config → 422, errors[].loc per field;
+                                   #   labels (§3.7) — the pool's workers relabelled at once
+POST /api/v1/worker-pools/{id}/token  # admin: rotate the pool token → pool + token (shown once)
 POST /api/v1/worker-pools/{id}/wakeup-probe  # admin: GET {wakeup_url}/probe → {ok, status, error}
 GET /api/v1/worker-pools/{id}/launches?limit=  # admin: recent on-demand launches (§7.6); live
                                                #   through the `pool:<id>` WS channel (§5.3)
@@ -2588,7 +2677,15 @@ own channel and invalidates the `["notifications"]` query on any signal (no payl
 ### 17.3 API
 
 `GET /api/v1/notifications` (current user, newest first, capped at 50) ; `POST /api/v1/notifications/read`
-(`{ids?}` — omit to mark all of the user's unread as read). Opening the bell marks all read.
+(`{ids?}` — the listed ids of the caller's own, or omit to mark all of the user's unread as read).
+Each item carries, computed at read time:
+- `run_state` — the current state of its run (null without a run, or when the run is gone).
+- `resolved` — the thing it asked for is settled: an `approval_request` whose run has left
+  `unconfirmed` (confirmed, discarded, canceled, superseded…), an `out_of_band_change` whose
+  environment is no longer flagged (§19.7). Always false for the informational kinds.
+
+`GET /api/v1/notifications/unread-count` → `{"unread": n}`: the caller's unread items that are not
+resolved — the bell's badge, so a settled approval no longer counts. Opening the bell marks all read.
 `DELETE /api/v1/notifications/{id}` dismisses one of the caller's own; `DELETE /api/v1/notifications`
 clears the caller's already-read ones (unread ones are kept).
 
@@ -2775,7 +2872,9 @@ output — and the job goes on. Detection never fails nor moves a run (`transiti
   edge into the flag only (not flagged yet): `out_of_band_detected_at` = now,
   `out_of_band_expected_*` = `base`, audit `environment.out_of_band_change_detected` (actor
   `system`) and the in-app `out_of_band_change` notification to the env's eligible approvers (the
-  drift audience, §19.4) — debounced while it stays flagged, like drift. A system observation, not a
+  drift audience, §19.4) — debounced while it stays flagged, like drift, and never sent to an
+  approver who still has an **unread** `out_of_band_change` for this environment (a flag cleared and
+  raised again before they read the first does not stack a second one). A system observation, not a
   human mutation: an `audit_event`, no `run_event` (those record transitions, §3.6).
 - **baseline** — `obs` becomes the baseline (`obs = base`: the job wrote nothing). It never raises
   nor clears the flag by itself.

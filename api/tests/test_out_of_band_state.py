@@ -298,3 +298,40 @@ async def test_backend_change_resets_the_baseline(client: httpx.AsyncClient) -> 
     async with SessionLocal() as s:
         row = await s.get(Environment, uuid.UUID(env))
         assert row is not None and row.state_lineage is None and row.out_of_band_run_id is None
+
+
+async def test_an_unread_alert_is_not_repeated_and_resolves_once_cleared(
+    client: httpx.AsyncClient,
+) -> None:
+    """§17.1: while a user's `out_of_band_change` for an env is unread, a new detection on that env
+    does not add another; once the flag clears, the item reads `resolved`."""
+    admin = await login(client, "admin")
+    alice = await login(client, "alice")
+    wh = await register_worker(client, admin, "oob-dedupe-pool")
+    env = await _unmanaged_env(client, admin, "oob-dedupe")
+
+    async def detect_then_ack(serial: int) -> None:
+        run, _ = await _plan(client, wh, admin, env)
+        assert (await _observe(client, wh, run, serial)).status_code == 200
+        assert (await _env(client, admin, env))["out_of_band_change"] is not None
+        ack = await client.post(
+            f"/api/v1/environments/{env}/out-of-band-change/acknowledge", headers=admin
+        )
+        assert ack.status_code in (200, 204), ack.text
+        await client.post(f"/api/v1/runs/{run}/cancel", headers=admin)
+        await event(client, wh, run, "job_canceled", phase="planning")
+
+    run0, _ = await _plan(client, wh, admin, env)
+    assert (await _observe(client, wh, run0, 1)).status_code == 200  # the baseline
+    await client.post(f"/api/v1/runs/{run0}/cancel", headers=admin)
+    await event(client, wh, run0, "job_canceled", phase="planning")
+
+    await detect_then_ack(2)
+    [first] = await _notifs(client, alice)
+    assert first["resolved"] is True  # acknowledged: nothing left to decide
+    await detect_then_ack(3)
+    assert len(await _notifs(client, alice)) == 1  # still unread: not told again
+
+    await client.post("/api/v1/notifications/read", headers=alice, json={"ids": [first["id"]]})
+    await detect_then_ack(4)
+    assert len(await _notifs(client, alice)) == 2  # read: the next detection is news again

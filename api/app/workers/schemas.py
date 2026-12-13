@@ -156,6 +156,22 @@ def check_launch_config(
         )
 
 
+def check_labels(v: dict[str, str] | None) -> dict[str, str] | None:
+    """Pool labels (§3.7): at most 32 `key: value` string pairs, each non-empty, ≤ 128
+    characters, no control character. Empty → None (no labels)."""
+    if not v:
+        return None
+    if len(v) > 32:
+        raise ValueError("at most 32 labels")
+    for key, value in v.items():
+        for part in (key, value):
+            if not part or len(part) > 128 or any(ord(c) < 32 or ord(c) == 127 for c in part):
+                raise ValueError(
+                    "label keys and values must be 1-128 characters, no control character"
+                )
+    return v
+
+
 class _LaunchConfig(BaseModel):
     @field_validator("wakeup_url", check_fields=False)
     @classmethod
@@ -197,6 +213,13 @@ class PoolUpdate(_LaunchConfig):
     wakeup_api_key: str | None = None
     max_launches: int | None = Field(default=None, ge=1, le=100)
     tools: dict[str, list[str]] | None = None
+    # The pool's routing labels (§3.7): `{}` or `null` clears them. Not launch configuration.
+    labels: dict[str, str] | None = None
+
+    @field_validator("labels")
+    @classmethod
+    def _labels(cls, v: dict[str, str] | None) -> dict[str, str] | None:
+        return check_labels(v)
 
     @model_validator(mode="after")
     def _not_null(self) -> PoolUpdate:

@@ -6,7 +6,7 @@ from tests.conftest_phase2 import login, make_env, make_stack
 
 
 async def _make_run(client: httpx.AsyncClient, admin: dict, name: str) -> str:
-    stack = await make_stack(client, admin, f"cmt-{name}")
+    stack = await make_stack(client, admin, f"cmt-{name.lower()}")
     env_id = await make_env(client, admin, stack, "dev", "dev")
     run = await client.post(f"/api/v1/environments/{env_id}/runs", headers=admin, json={})
     return run.json()["id"]

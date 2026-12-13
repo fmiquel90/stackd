@@ -170,3 +170,33 @@ async def test_a_run_planned_before_results_existed_keeps_its_checks(
 
     run_out = await _run(client, admin, run_id)
     assert run_out["check_results"] == {"checks": [old_warn], "results": [old_warn, apply_ok]}
+
+
+async def test_a_failed_checks_output_and_origin_are_stored_bounded(
+    client: httpx.AsyncClient,
+) -> None:
+    """§8.3: a warn/fail result's `output` (the masked tail of the hook's output) and its origin
+    (`source`, `hook_id`, `hook_scope`) are kept as reported; `output` is held to 2 KiB, its end
+    kept, and dropped from an ok result."""
+    admin, wh, run_id = await _plan_claimed(client, "checks-output")
+    hook_id = str(uuid.uuid4())
+    failed = {
+        **_check("tags", "fail", "after_plan"),
+        "source": "platform",
+        "hook_id": hook_id,
+        "hook_scope": "environment",
+        "output": "x" * 3000 + "\nmissing tag owner",
+    }
+    ok = {**_check("fmt", "ok", "before_init"), "source": "repo", "output": "noise"}
+    resp = await event(
+        client, wh, run_id, "job_failed", phase="after_plan", result={"checks": [ok, failed]}
+    )
+    assert resp.status_code == 200, resp.text
+    stored = (await _run(client, admin, run_id))["check_results"]
+    ok_out, fail_out = stored["results"]
+    assert ok_out["output"] is None and ok_out["source"] == "repo"
+    assert fail_out["hook_id"] == hook_id and fail_out["hook_scope"] == "environment"
+    assert fail_out["source"] == "platform"
+    assert fail_out["output"].endswith("missing tag owner")
+    assert len(fail_out["output"].encode()) == 2048
+    assert stored["checks"] == [fail_out]

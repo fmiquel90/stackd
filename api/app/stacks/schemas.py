@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 
 from app.enums import RepoAuthKind, Tool
 from app.models.stack import Stack
+from app.names import check_slug
 from app.stacks.paths import normalize_trigger_paths
 from app.workers.tools import valid_tool_version
 
@@ -23,6 +24,11 @@ class StackCreate(BaseModel):
     tool: Tool = Tool.opentofu
     tool_version: str
     labels: dict | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        return check_slug(v)  # §3.1: the environment/tier slug rule (app.names)
 
     @field_validator("tool_version")
     @classmethod

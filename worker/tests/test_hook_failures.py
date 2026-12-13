@@ -164,7 +164,14 @@ def test_a_failing_hook_fails_the_job_at_its_stage(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stage: str, source: str
 ) -> None:
     client, tofu = _run(monkeypatch, tmp_path, stage, source, on_failure="fail")
-    failed = {"name": "check", "status": "fail", "detail": "exit 3", "stage": stage}
+    failed = {
+        "name": "check",
+        "status": "fail",
+        "detail": "exit 3",
+        "stage": stage,
+        "source": source,
+        "output": None,  # `exit 3` prints nothing
+    }
     # After the apply, the infra has changed: its outputs are reported with the failure.
     outputs = {"outputs": OUTPUTS} if stage == "after_apply" else {}
     expected = {"phase": stage, "result": {"checks": [failed], **outputs}}
@@ -187,7 +194,14 @@ def test_a_warning_hook_lets_the_job_finish_and_is_reported(
     client, _tofu = _run(monkeypatch, tmp_path, stage, source, on_failure="warn")
     kind, kw = client.events[-1]
     assert kind == "phase_finished", client.events
-    warned = {"name": "check", "status": "warn", "detail": "exit 3", "stage": stage}
+    warned = {
+        "name": "check",
+        "status": "warn",
+        "detail": "exit 3",
+        "stage": stage,
+        "source": source,
+        "output": None,
+    }
     assert kw["result"]["checks"] == [warned]
 
 
@@ -209,6 +223,8 @@ def test_a_hook_past_its_timeout_is_killed_and_fails_by_its_on_failure(
         "status": on_failure,
         "detail": "timed out after 1s",
         "stage": "before_apply",
+        "source": source,
+        "output": "[stackd] timed out after 1s — process killed",
     }
     if on_failure == "fail":
         assert client.events[-1] == (
@@ -224,6 +240,9 @@ def test_a_hook_past_its_timeout_is_killed_and_fails_by_its_on_failure(
 class _Streamer:
     def emit(self, *args: Any, **kw: Any) -> None:
         pass
+
+    def mask(self, line: str) -> str:
+        return line
 
     def flush(self, timeout: float | None = None) -> bool:
         return True
@@ -264,7 +283,8 @@ def test_a_hooks_background_process_does_not_outlive_it(
     pid = int(pid_file.read_text())
     try:
         assert time.monotonic() - started < 3  # not the hook timeout's kill
-        assert (results, aborted) == ([{"name": "bg", "status": "ok", "detail": None}], False)
+        ok = {"name": "bg", "status": "ok", "detail": None, "source": source}
+        assert (results, aborted) == ([ok], False)
         deadline = time.monotonic() + 2
         while _running(pid) and time.monotonic() < deadline:
             time.sleep(0.02)
@@ -294,8 +314,8 @@ def test_a_job_failing_on_no_check_reports_the_checks_it_ran(
     kind, kw = client.events[-1]
     assert (kind, kw["phase"]) == ("job_failed", phase), client.events
     assert kw["result"]["error"]
-    warned = {"name": "check", "status": "warn", "detail": "exit 3"}
-    assert kw["result"]["checks"] == [{**warned, "stage": s} for s in ran]
+    warned = {"name": "check", "status": "warn", "detail": "exit 3", "source": "repo"}
+    assert kw["result"]["checks"] == [{**warned, "stage": s, "output": None} for s in ran]
 
 
 @pytest.mark.parametrize("phase", ["plan", "apply"])
@@ -307,5 +327,63 @@ def test_every_check_result_is_reported_with_its_stage(
     client, _tofu = _run(monkeypatch, tmp_path, stages[0], "repo", "fail", "true", stages)
     kind, kw = client.events[-1]
     assert kind == "phase_finished", client.events
-    ok = {"name": "check", "status": "ok", "detail": None}
+    ok = {"name": "check", "status": "ok", "detail": None, "source": "repo"}
     assert kw["result"]["checks"] == [{**ok, "stage": s} for s in stages]
+
+
+def test_a_failed_checks_output_is_the_masked_tail_of_what_it_printed(tmp_path: Path) -> None:
+    """§8.3: a warn/fail check carries `output` — the last ≤ 20 lines / ≤ 2 KiB of the hook's
+    combined stdout/stderr, masked exactly like the streamed logs, terminal escapes stripped — and
+    where it came from: `source`, and for a platform hook the API's `hook_id` / `hook_scope`."""
+    from agent.masking import Masker
+
+    streamed: list[str] = []
+
+    class _Recording(LogStreamer):
+        def emit(self, phase: str, lines: list[str], section: str | None = None) -> None:
+            streamed.extend(self.mask(line) for line in lines)
+
+        def flush(self, timeout: float | None = None) -> bool:
+            return True
+
+    streamer = _Recording(cast(ApiClient, None), "run-1", Masker(["s3cr3t-value"]))
+    script = (
+        "for i in $(seq 1 30); do echo line $i; done; "
+        "printf '\\033[31mmissing tag owner\\033[0m\\n'; "
+        "echo token=s3cr3t-value >&2; exit 2"
+    )
+    hooks = [
+        {
+            "name": "tags",
+            "command": script,
+            "on_failure": "warn",
+            "source": "platform",
+            "id": "0190aaaa-0000-7000-8000-000000000001",
+            "scope": "environment",
+        },
+        {"name": "lint", "command": "echo fine", "source": "repo"},
+        {"name": "big", "command": "python3 -c \"print('x' * 5000)\"; exit 1", "source": "repo"},
+    ]
+    results, aborted = run_hooks(
+        hooks,
+        tmp_path,
+        platform_env=dict(os.environ),
+        repo_env=dict(os.environ),
+        phase="planning",
+        streamer=cast(LogStreamer, streamer),
+    )
+    assert aborted is True
+    tags, lint, big = results
+    assert tags["status"] == "warn" and tags["detail"] == "exit 2"
+    assert tags["source"] == "platform"
+    assert tags["hook_id"] == "0190aaaa-0000-7000-8000-000000000001"
+    assert tags["hook_scope"] == "environment"
+    lines = tags["output"].split("\n")
+    assert len(lines) == 20
+    assert lines[-2:] == ["missing tag owner", "token=***"]
+    assert lines[0] == "line 13"
+    assert "s3cr3t-value" not in tags["output"]
+    assert "token=***" in streamed  # the logs masked it the same way
+    assert lint == {"name": "lint", "status": "ok", "detail": None, "source": "repo"}
+    assert big["status"] == "fail" and "hook_id" not in big
+    assert len(big["output"].encode()) <= 2048 and set(big["output"]) == {"x"}

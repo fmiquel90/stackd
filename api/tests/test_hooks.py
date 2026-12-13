@@ -30,6 +30,9 @@ async def test_platform_hook_crud_and_appears_in_claim(client: httpx.AsyncClient
     assert after_plan[0]["name"] == "tfsec"
     assert after_plan[0]["source"] == "platform"
     assert after_plan[0]["on_failure"] == "warn"
+    # Its id and scope, which the agent echoes on the check result (§8.3).
+    assert after_plan[0]["id"] == hook_id
+    assert after_plan[0]["scope"] == "stack"
 
     # Update + delete.
     upd = await client.patch(
