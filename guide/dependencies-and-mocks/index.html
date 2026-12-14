@@ -1384,6 +1384,10 @@ checked again at the apply claim: an input that falls back to a mock between con
 and apply fails the run (<code>dependency_mock:mock_apply_disabled</code>). Mocked runs are never
 autodeployed; PR (<code>proposed</code>) runs use mocks freely since they are plan-only.</p>
 </div>
+<p><strong>A mocked plan holds its environment.</strong> While it stays <code>unconfirmed</code>, it is the environment's
+active run, so when the upstream applies, the downstream run with the real values queues behind
+it. Stackd never discards the mocked run for you. The run page and the Overview say that a plan with
+real inputs is waiting, and offer <strong>Discard this run</strong> to let it go ahead.</p>
 <h2 id="cascade">Cascade<a class="headerlink" href="#cascade" title="Permanent link">&para;</a></h2>
 <p>On a tracked apply finishing (<code>applying → finished</code>), Stackd upserts the run's outputs into
 <code>env_outputs</code> (a <code>sensitive</code> one with no value, never propagated). It then walks the

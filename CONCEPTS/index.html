@@ -1919,8 +1919,11 @@ the strongest layer wins. From weakest to strongest:</p>
 <a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>3. variable sets attached to a stack       (by priority)
 <a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>4. variable sets attached to an environment (by priority)
 <a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>5. stack variables                         (common to all environments of the stack)
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>6. environment variables                   ← always wins
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>6. environment variables                   ← wins among the layers
 </code></pre></div>
+<p>A dependency input (§9 below) is laid over this result at claim time: an upstream output (or
+its mock) beats an environment variable of the same name, unless that variable is flagged <code>hcl</code>
+(SPECS §3.4).</p>
 <p>A <strong>variable set</strong> is a named, reusable bundle (e.g. <code>common-aws</code>, <code>datadog</code>, <code>region-eu</code>) you
 attach to many stacks and environments. <code>auto_attach: true</code> means "attach to every stack in the
 space"; a <code>selector</code> (<code>{label: value}</code>) attaches it to every environment whose labels (its stack's,

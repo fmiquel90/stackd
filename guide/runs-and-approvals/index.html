@@ -1510,7 +1510,9 @@ human. After <strong>confirm</strong>, a worker (not necessarily the same one) c
 drives the run to <strong><code>finished</code></strong>. An empty diff goes straight to <code>finished</code>; a
 failure to <code>failed</code>. A human (<code>writer</code>+) can <code>discard</code> an <code>unconfirmed</code> run (<strong>Discard</strong>), or
 <code>cancel</code> a <code>queued</code>, <code>confirmed</code> or <code>unconfirmed</code> one (<strong>Cancel run</strong>) — both end it at once, nothing
-applied. A run a worker is <strong>executing</strong> can be <strong>stopped</strong> (<strong>Stop run</strong> / <strong>Stop apply</strong>, the same
+applied. In the UI, each is one click, except on a <code>protected</code> environment, a four-eyes tier or a
+run someone else triggered, where a confirmation asks first (keyboard: <kbd>Shift</kbd>+<kbd>D</kbd> /
+<kbd>Shift</kbd>+<kbd>X</kbd>). A run a worker is <strong>executing</strong> can be <strong>stopped</strong> (<strong>Stop run</strong> / <strong>Stop apply</strong>, the same
 <code>POST /runs/{id}/cancel</code>): the stop is recorded and audited (<code>run.cancel_requested</code>), the worker is
 asked on its next heartbeat and interrupts the tool as a Ctrl-C would (SIGINT: tofu finishes the
 operation in flight and releases the state lock). A tool still running after the grace period
@@ -1603,7 +1605,8 @@ confirm it. A <a href="#rollouts">rollout</a>'s runs count its creator as their 
 <p>An authorized apply on an ordinary environment is one click (<strong>Confirm apply</strong>). Confirming where
 four-eyes applies (a tier flagged <code>requires_four_eyes</code>, a <code>protected</code> environment, or
 <code>require_second_pair_of_eyes</code>) or any <strong><code>destroy</code></strong> run (<strong>Confirm destroy</strong>) opens a confirmation
-popover: type the <strong>environment name</strong> + review a <code>+a ~c −d</code> plan summary. This
+popover: type <strong><code>stack/env</code></strong> (e.g. <code>demo-network/prod</code>) + review a <code>+a ~c −d</code> plan summary, the
+stale-plan caveat and the downstream runs the apply can trigger. This
 is a misclick safeguard only — it never bypasses <code>can_apply</code> (still evaluated server-side).</p>
 <h2 id="autodeploy-checks">Autodeploy &amp; checks<a class="headerlink" href="#autodeploy-checks" title="Permanent link">&para;</a></h2>
 <p>An environment with <code>autodeploy</code> auto-confirms when the plan is clean — <strong>but a <code>warn</code> check forces

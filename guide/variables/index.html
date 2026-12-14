@@ -515,6 +515,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Resolution order (6 layers)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#dependency-inputs-override-the-layers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependency inputs override the layers
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1317,6 +1334,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Resolution order (6 layers)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#dependency-inputs-override-the-layers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependency inputs override the layers
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1465,7 +1499,7 @@ expression instead (a list, a map, a number…).</p>
   T --&gt; B["3· sets attached to stack"]
   B --&gt; C["4· sets attached to env"]
   C --&gt; D["5· stack variables"]
-  D --&gt; E["6· environment variables&lt;br/&gt;(always wins)"]</code></pre>
+  D --&gt; E["6· environment variables&lt;br/&gt;(wins among the layers)"]</code></pre>
 <table>
 <thead>
 <tr>
@@ -1503,13 +1537,24 @@ expression instead (a list, a map, a number…).</p>
 <tr>
 <td>6</td>
 <td>environment variables</td>
-<td>— (always wins)</td>
+<td>— (wins among the layers)</td>
 </tr>
 </tbody>
 </table>
 <p>Only sets of the environment's own space take part. A <code>selector</code> (<code>{"label": "value", …}</code>) matches an env whose effective labels (stack labels + env labels, env wins) contain every pair. Two more sources are merged in at claim time but sit outside this order: upstream outputs (<code>dependency:</code>) and mocks (<code>mock</code>) — see <a href="../../CONCEPTS/">Concepts</a> and <a href="../../SPECS/">SPECS</a> §9.</p>
+<h3 id="dependency-inputs-override-the-layers">Dependency inputs override the layers<a class="headerlink" href="#dependency-inputs-override-the-layers" title="Permanent link">&para;</a></h3>
+<p>An input fed by a <a href="../dependencies-and-mocks/">dependency</a> is laid over the result above. So <strong>an upstream
+output beats an environment variable of the same name</strong>. A mock stands in when the upstream has no
+real value yet. The one exception is a variable flagged <code>hcl</code>: it is written to a file tofu reads
+last, so it keeps winning. An input whose upstream output is missing (with no mock) or sensitive
+injects nothing, and the run fails at its claim. The full order is in <a href="../../SPECS/">SPECS</a> §3.4.</p>
 <h2 id="inspecting-resolved-values">Inspecting resolved values<a class="headerlink" href="#inspecting-resolved-values" title="Permanent link">&para;</a></h2>
-<p><code>GET /environments/{id}/resolved-variables</code> returns the fully resolved set (layers 1–6; sensitive values masked <code>•••</code>), each entry tagged with its <code>injected_name</code> and <code>provenance</code>:</p>
+<p><code>GET /environments/{id}/resolved-variables</code> returns what the next run will inject, and why. It
+lists every candidate: the layers 1–6, then the dependency inputs (<code>kind: "dependency"</code>, with
+<code>upstream</code>, <code>output_name</code>, <code>mock</code>, <code>missing</code>, <code>error</code>). Sensitive values are masked <code>•••</code>. Each
+entry is tagged with its <code>injected_name</code> and <code>provenance</code>. An entry another one overrides has
+<code>shadowed: true</code> and <code>shadowed_by</code> (the winner's provenance). The environment's <strong>Inputs</strong> tab shows
+the same list grouped by injected name, overridden values struck through:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$ENV</span>/resolved-variables<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>jq
 </code></pre></div>
