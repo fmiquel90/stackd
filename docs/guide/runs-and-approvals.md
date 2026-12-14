@@ -15,7 +15,9 @@ human. After **confirm**, a worker (not necessarily the same one) claims the **a
 drives the run to **`finished`**. An empty diff goes straight to `finished`; a
 failure to `failed`. A human (`writer`+) can `discard` an `unconfirmed` run (**Discard**), or
 `cancel` a `queued`, `confirmed` or `unconfirmed` one (**Cancel run**) — both end it at once, nothing
-applied. A run a worker is **executing** can be **stopped** (**Stop run** / **Stop apply**, the same
+applied. In the UI, each is one click, except on a `protected` environment, a four-eyes tier or a
+run someone else triggered, where a confirmation asks first (keyboard: <kbd>Shift</kbd>+<kbd>D</kbd> /
+<kbd>Shift</kbd>+<kbd>X</kbd>). A run a worker is **executing** can be **stopped** (**Stop run** / **Stop apply**, the same
 `POST /runs/{id}/cancel`): the stop is recorded and audited (`run.cancel_requested`), the worker is
 asked on its next heartbeat and interrupts the tool as a Ctrl-C would (SIGINT: tofu finishes the
 operation in flight and releases the state lock). A tool still running after the grace period
@@ -92,7 +94,8 @@ confirm it. A [rollout](#rollouts)'s runs count its creator as their triggerer.
 An authorized apply on an ordinary environment is one click (**Confirm apply**). Confirming where
 four-eyes applies (a tier flagged `requires_four_eyes`, a `protected` environment, or
 `require_second_pair_of_eyes`) or any **`destroy`** run (**Confirm destroy**) opens a confirmation
-popover: type the **environment name** + review a `+a ~c −d` plan summary. This
+popover: type **`stack/env`** (e.g. `demo-network/prod`) + review a `+a ~c −d` plan summary, the
+stale-plan caveat and the downstream runs the apply can trigger. This
 is a misclick safeguard only — it never bypasses `can_apply` (still evaluated server-side).
 
 ## Autodeploy & checks

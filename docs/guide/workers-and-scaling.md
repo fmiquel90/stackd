@@ -104,7 +104,12 @@ A worker killed without draining (OOM, `kill -9`) can leave job containers still
 
 ## Create a pool
 
-Workers register to a **pool**, scoped to a space (`space_id` in the request, the `default` space otherwise). The pool token is shown once at creation and stored **hashed**. There is no rotate endpoint: if a token leaks, delete the pool and create a new one.
+Workers register to a **pool**, scoped to a space (`space_id` in the request, the `default` space otherwise). The pool token is shown once at creation and stored **hashed**. If a token leaks, rotate it: **Workers** → the pool → *Rotate token…*, or
+`POST /api/v1/worker-pools/{id}/token` (admin, audited `worker_pool.token_rotated`). It returns the
+new token once, and the old one stops working at once. Workers already registered keep running on
+their own worker tokens. A new registration, a worker re-registering after its token expired, and an
+on-demand launcher all need the new token, so update `worker.env` (or the file
+`STACKD_POOL_TOKEN_FILE` points to) everywhere.
 
 ```bash
 AUTH="Authorization: Bearer $TOKEN"

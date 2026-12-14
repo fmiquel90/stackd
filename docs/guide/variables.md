@@ -34,7 +34,7 @@ flowchart LR
   T --> B["3· sets attached to stack"]
   B --> C["4· sets attached to env"]
   C --> D["5· stack variables"]
-  D --> E["6· environment variables<br/>(always wins)"]
+  D --> E["6· environment variables<br/>(wins among the layers)"]
 ```
 
 | Layer | Source | Ordered by |
@@ -44,13 +44,26 @@ flowchart LR
 | 3 | variable sets attached to the stack | increasing `priority` |
 | 4 | variable sets attached to the env | increasing `priority` |
 | 5 | stack variables | — |
-| 6 | environment variables | — (always wins) |
+| 6 | environment variables | — (wins among the layers) |
 
 Only sets of the environment's own space take part. A `selector` (`{"label": "value", …}`) matches an env whose effective labels (stack labels + env labels, env wins) contain every pair. Two more sources are merged in at claim time but sit outside this order: upstream outputs (`dependency:`) and mocks (`mock`) — see [Concepts](../CONCEPTS.md) and [SPECS](../SPECS.md) §9.
 
+### Dependency inputs override the layers
+
+An input fed by a [dependency](dependencies-and-mocks.md) is laid over the result above. So **an upstream
+output beats an environment variable of the same name**. A mock stands in when the upstream has no
+real value yet. The one exception is a variable flagged `hcl`: it is written to a file tofu reads
+last, so it keeps winning. An input whose upstream output is missing (with no mock) or sensitive
+injects nothing, and the run fails at its claim. The full order is in [SPECS](../SPECS.md) §3.4.
+
 ## Inspecting resolved values
 
-`GET /environments/{id}/resolved-variables` returns the fully resolved set (layers 1–6; sensitive values masked `•••`), each entry tagged with its `injected_name` and `provenance`:
+`GET /environments/{id}/resolved-variables` returns what the next run will inject, and why. It
+lists every candidate: the layers 1–6, then the dependency inputs (`kind: "dependency"`, with
+`upstream`, `output_name`, `mock`, `missing`, `error`). Sensitive values are masked `•••`. Each
+entry is tagged with its `injected_name` and `provenance`. An entry another one overrides has
+`shadowed: true` and `shadowed_by` (the winner's provenance). The environment's **Inputs** tab shows
+the same list grouped by injected name, overridden values struck through:
 
 ```bash
 curl -s localhost:8000/api/v1/environments/$ENV/resolved-variables \

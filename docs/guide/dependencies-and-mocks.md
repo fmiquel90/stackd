@@ -77,6 +77,11 @@ validate config. A run that injected a mock is flagged `used_mocks=true`, audite
     and apply fails the run (`dependency_mock:mock_apply_disabled`). Mocked runs are never
     autodeployed; PR (`proposed`) runs use mocks freely since they are plan-only.
 
+**A mocked plan holds its environment.** While it stays `unconfirmed`, it is the environment's
+active run, so when the upstream applies, the downstream run with the real values queues behind
+it. Stackd never discards the mocked run for you. The run page and the Overview say that a plan with
+real inputs is waiting, and offer **Discard this run** to let it go ahead.
+
 ## Cascade
 
 On a tracked apply finishing (`applying → finished`), Stackd upserts the run's outputs into
