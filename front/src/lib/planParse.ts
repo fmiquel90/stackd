@@ -146,3 +146,37 @@ export function groupByAction(p: ParsedPlan): { action: PlanAction; resources: P
     resources: p.resources.filter((r) => r.action === action && !r.tagOnly),
   })).filter((g) => g.resources.length > 0);
 }
+
+/**
+ * Counts from the printed summary (`Plan: 1 to add, 0 to change, 0 to destroy.`, `No changes.`) —
+ * for a run whose `plan_summary` the API did not record (a plan that failed at a check).
+ */
+export function countsFromSummary(
+  summary: string | null,
+): { add: number; change: number; destroy: number } | null {
+  if (!summary) return null;
+  if (/^No changes\./m.test(summary)) return { add: 0, change: 0, destroy: 0 };
+  const line = /^(?:Plan|Destroy):.*$/m.exec(summary)?.[0];
+  if (!line) return null;
+  const n = (word: string) => Number(new RegExp(`(\\d+) to ${word}`).exec(line)?.[1] ?? 0);
+  return { add: n("add"), change: n("change"), destroy: n("destroy") };
+}
+
+/** A resource matches a plan search on its address, a changed attribute, or any body text (values). */
+export function resourceMatches(r: PlanResource, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return (
+    r.address.toLowerCase().includes(q) ||
+    r.changedAttributes.some((a) => a.toLowerCase().includes(q)) ||
+    r.notes.some((l) => l.toLowerCase().includes(q)) ||
+    r.body.some((l) => l.toLowerCase().includes(q))
+  );
+}
+
+/** Output lines (`Changes to Outputs:` body) matching a plan search — names and values. */
+export function outputMatches(p: ParsedPlan, query: string): number {
+  const q = query.trim().toLowerCase();
+  if (!q) return 0;
+  return p.outputs.slice(1).filter((l) => /^\s+[-+~]/.test(l) && l.toLowerCase().includes(q)).length;
+}

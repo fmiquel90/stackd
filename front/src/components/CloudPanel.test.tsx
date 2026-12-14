@@ -151,6 +151,7 @@ describe("cloud integration panel (DESIGN §5.8)", () => {
   });
 
   it("tests every plan role and lists the apply roles as untestable", async () => {
+    mocks.awsSetup.mockReturnValueOnce(new Promise(() => {})); // a refusal opens the AWS setup
     mocks.test.mockResolvedValueOnce({
       ok: false,
       results: [
@@ -180,9 +181,9 @@ describe("cloud integration panel (DESIGN §5.8)", () => {
     const results = screen.getByRole("table", { name: "Plan role test results" });
     const stateRow = within(results)
       .getAllByRole("row")
-      .find((r) => r.textContent?.includes("refused"))!;
+      .find((r) => r.textContent?.includes("Refused"))!;
     expect(stateRow).toHaveTextContent("tfstates");
-    expect(stateRow).toHaveTextContent("state backend");
+    expect(stateRow).toHaveTextContent("State backend");
     // Default + two profiles: three apply roles, never assumed.
     expect(
       within(results).getAllByText(/Not testable from the UI \(requires an apply-phase token\)/),
@@ -288,5 +289,65 @@ describe("cloud integration panel (DESIGN §5.8)", () => {
       expect(screen.getByText(/<KMS_KEY_ARN>/)).toBeInTheDocument(); // left as is until filled
       expect(mocks.put).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("cloud integration panel — after a save or a test", () => {
+  it("confirms a save, until the form changes again", async () => {
+    mocks.put.mockImplementationOnce((_env: string, body: object) =>
+      Promise.resolve({ ...INTEGRATION, ...body, warnings: [] }),
+    );
+    renderAs("admin", INTEGRATION);
+    const region = screen.getByLabelText(/^Region \(optional\)/);
+    fireEvent.change(region, { target: { value: "eu-west-3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    expect(screen.getByText(/Test the plan roles to check that AWS accepts them/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/^Region \(optional\)/), { target: { value: "eu-west-1" } });
+    expect(screen.queryByText("Saved")).not.toBeInTheDocument();
+  });
+
+  it("opens the AWS setup once an integration is created: AWS must trust Stackd first", async () => {
+    mocks.put.mockImplementationOnce((_env: string, body: object) =>
+      Promise.resolve({ ...INTEGRATION, ...body, id: "ci-new", warnings: [] }),
+    );
+    mocks.awsSetup.mockReturnValueOnce(new Promise(() => {}));
+    const qc = renderAs("admin", null);
+    fireEvent.click(screen.getByRole("button", { name: "Configure OIDC" }));
+    fireEvent.change(screen.getByLabelText(/^Plan role ARN/), {
+      target: { value: INTEGRATION.plan_role_arn },
+    });
+    fireEvent.change(screen.getByLabelText(/^Apply role ARN/), {
+      target: { value: INTEGRATION.apply_role_arn },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Cloud integration saved")).toBeInTheDocument();
+    expect(qc.getQueryData(["cloud-integration", "e1"])).toMatchObject({ id: "ci-new" });
+    const details = screen.getByText("AWS setup").closest("details")!;
+    expect(details.open).toBe(true);
+    await waitFor(() => expect(mocks.awsSetup).toHaveBeenCalledWith("e1"));
+  });
+
+  it("opens the AWS setup when AWS refuses a plan role", async () => {
+    mocks.test.mockResolvedValueOnce({
+      ok: false,
+      results: [
+        {
+          target: "default",
+          state_backend: false,
+          role_arn: INTEGRATION.plan_role_arn,
+          region: "eu-west-1",
+          ok: false,
+          error: "AccessDenied",
+        },
+      ],
+    });
+    mocks.awsSetup.mockReturnValueOnce(new Promise(() => {}));
+    renderAs("admin", INTEGRATION);
+    const details = screen.getByText("AWS setup").closest("details")!;
+    expect(details.open).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Test plan roles" }));
+    expect(await screen.findByText("AssumeRole refused")).toBeInTheDocument();
+    expect(details.open).toBe(true);
   });
 });

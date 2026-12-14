@@ -1,11 +1,10 @@
 import { useEffect } from "react";
 import { useLocation, useMatch } from "react-router-dom";
 import type { Run, User } from "@/api/types";
-import { useSpaceEnvs } from "@/features/data/spaceEnvs";
 import { shortId } from "@/lib/ids";
 import { outcomeOf } from "@/lib/runOutcome";
 import { useRunIdentity } from "./runIdentity";
-import { useSpaces } from "./SpaceContext";
+import { needsYouLabel, useNeedsYouCount, type NeedsYouCount } from "./needsYou";
 
 // The browser tab title (DESIGN §4.1): the most specific name first, so a row of pinned tabs stays
 // readable, and the "needs you" count up front, so a background tab tells its owner a decision is
@@ -34,13 +33,17 @@ export function composeTitle({
   subject,
   context,
   needsYou = 0,
+  incomplete = false,
 }: {
   subject?: string | null;
   context?: string | null;
   needsYou?: number;
+  /** Some environments failed to load: the count is a floor, shown `(2?)`. */
+  incomplete?: boolean;
 }): string {
   const head = [subject, context].filter(Boolean).join(" · ");
-  const count = needsYou > 0 ? `(${needsYou}) ` : "";
+  const label = needsYouLabel({ count: needsYou, incomplete });
+  const count = label ? `(${label}) ` : "";
   return `${count}${head ? `${head} — ` : ""}${BRAND}`;
 }
 
@@ -61,24 +64,28 @@ export function routeTitle(pathname: string): { subject?: string; context?: stri
   return {};
 }
 
-function useNeedsYouCount(user: User): number {
-  const { current } = useSpaces();
-  return useSpaceEnvs(current?.id, user).needsYou.length;
-}
-
-function RunTitle({ runId, needsYou }: { runId: string; needsYou: number }) {
+function RunTitle({ runId, needsYou }: { runId: string; needsYou: NeedsYouCount }) {
   const { run, env, stack } = useRunIdentity(runId);
   const where = stack && env ? `${stack.name}/${env.name} · ` : "";
   const subject = `${where}run ${shortId(runId)}`;
-  const title = composeTitle({ subject, context: run ? runStatusWord(run) : null, needsYou });
+  const title = composeTitle({
+    subject,
+    context: run ? runStatusWord(run) : null,
+    needsYou: needsYou.count,
+    incomplete: needsYou.incomplete,
+  });
   useEffect(() => {
     document.title = title;
   }, [title]);
   return null;
 }
 
-function RouteTitle({ pathname, needsYou }: { pathname: string; needsYou: number }) {
-  const title = composeTitle({ ...routeTitle(pathname), needsYou });
+function RouteTitle({ pathname, needsYou }: { pathname: string; needsYou: NeedsYouCount }) {
+  const title = composeTitle({
+    ...routeTitle(pathname),
+    needsYou: needsYou.count,
+    incomplete: needsYou.incomplete,
+  });
   useEffect(() => {
     document.title = title;
   }, [title]);

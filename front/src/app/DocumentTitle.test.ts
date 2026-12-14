@@ -43,3 +43,14 @@ describe("document title (DESIGN §4.1)", () => {
     ).toBe("failed during apply");
   });
 });
+
+describe("an incomplete needs-you count", () => {
+  it("is shown as a floor, never as a confident undercount", async () => {
+    const { composeTitle } = await import("./DocumentTitle");
+    const { needsYouLabel } = await import("./needsYou");
+    expect(composeTitle({ subject: "Queue", needsYou: 2, incomplete: true })).toBe("(2?) Queue — StackD");
+    expect(composeTitle({ subject: "Queue", needsYou: 0, incomplete: true })).toBe("(?) Queue — StackD");
+    expect(needsYouLabel({ count: 0, incomplete: false })).toBe("");
+    expect(needsYouLabel({ count: 3, incomplete: false })).toBe("3");
+  });
+});

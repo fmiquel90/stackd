@@ -17,6 +17,10 @@ interface SpaceCtx {
   /** Pages outside `/s/:space` (a run) declare the space of what they show. */
   setEntitySpace: (id: string | null) => void;
   loading: boolean;
+  /** The spaces query failed and nothing was loaded before: never read `list` as "no space". */
+  error: unknown;
+  /** Re-run the spaces (and stacks) queries after an error. */
+  retry: () => void;
 }
 
 const Ctx = createContext<SpaceCtx | null>(null);
@@ -56,6 +60,14 @@ export function SpaceProvider({ children }: { children: ReactNode }) {
     [current],
   );
 
+  const error = spaceList.isError && !spaceList.data ? spaceList.error : null;
+  const { refetch: refetchSpaces } = spaceList;
+  const { refetch: refetchStacks } = stackList;
+  const retry = useCallback(() => {
+    void refetchSpaces();
+    void refetchStacks();
+  }, [refetchSpaces, refetchStacks]);
+
   const value = useMemo<SpaceCtx>(
     () => ({
       list,
@@ -65,8 +77,20 @@ export function SpaceProvider({ children }: { children: ReactNode }) {
       spacePath,
       setEntitySpace,
       loading: spaceList.isLoading || stackList.isLoading,
+      error,
+      retry,
     }),
-    [list, current, fallback, setCurrentId, spacePath, spaceList.isLoading, stackList.isLoading],
+    [
+      list,
+      current,
+      fallback,
+      setCurrentId,
+      spacePath,
+      spaceList.isLoading,
+      stackList.isLoading,
+      error,
+      retry,
+    ],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

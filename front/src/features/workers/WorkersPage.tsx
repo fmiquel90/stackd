@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { observability, workers } from "@/api/resources";
@@ -9,17 +9,20 @@ import { Button } from "@/ui/Button";
 import { Dialog, DialogContent } from "@/ui/overlays";
 import {
   Badge,
-  Banner,
   EmptyState,
   Field,
   Input,
   NativeSelect,
+  PageHeader,
+  Pill,
+  Section,
   Skeleton,
   Table,
   Td,
   Th,
 } from "@/ui/primitives";
 import { cn } from "@/ui/cn";
+import { QueryError } from "@/ui/ProblemBanner";
 import { shortId } from "@/lib/ids";
 import { PoolsPanel } from "./PoolsPanel";
 
@@ -28,15 +31,64 @@ import { PoolsPanel } from "./PoolsPanel";
 
 const LONG_POLL = "/worker/v1/jobs/claim";
 
-function Metric({ label, value, failing }: { label: string; value: string | number; failing?: boolean }) {
+/** One health figure of the unboxed stat row: a quiet label over the value. Only a failing check is
+ *  coloured, and it carries a ✕ too (colour never alone). */
+function Metric({
+  label,
+  value,
+  failing,
+  help,
+}: {
+  label: string;
+  value: string | number;
+  failing?: boolean;
+  /** What the figure counts, under it. */
+  help?: ReactNode;
+}) {
   return (
-    <div className="flex min-w-[140px] flex-col rounded-base border border-line bg-surface px-3 py-2">
-      <span className="eyebrow text-muted">{label}</span>
-      <span className={cn("font-data text-[20px] leading-7", failing ? "text-st-failed" : "text-primary")}>
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <span className="eyebrow">{label}</span>
+      <span
+        className={cn(
+          "text-[20px] leading-7 font-semibold tabular-nums",
+          failing ? "text-st-failed" : "text-primary",
+        )}
+      >
         {failing && <span aria-hidden>✕ </span>}
         {value}
       </span>
+      {help && <span className="max-w-[32ch] text-[13px] text-muted">{help}</span>}
     </div>
+  );
+}
+
+/**
+ * A worker tool probe as the agent reports it: the first line of `tofu version` ("OpenTofu
+ * v1.12.2"), or — when the probe itself failed, which the agent reports as a raw Python error
+ * ("<error: [Errno 2] No such file or directory: 'terraform'>") — what that means.
+ */
+export function toolVersion(raw: unknown): string {
+  if (typeof raw !== "string" || !raw.trim()) return "—";
+  const err = /^<error:\s*(.*)>$/s.exec(raw.trim());
+  if (err) {
+    if (/no such file or directory|not found|errno 2/i.test(err[1])) return "not installed";
+    if (/timed out|timeout/i.test(err[1])) return "did not answer in time";
+    return `could not run (${readableError(err[1])})`;
+  }
+  return raw.trim().split("\n")[0];
+}
+
+/** A raw Python exception text, shortened to what a person can act on. */
+export function readableError(raw: unknown): string {
+  const text = typeof raw === "string" ? raw : raw == null ? "" : JSON.stringify(raw);
+  const lastLine = text.trim().split("\n").filter(Boolean).pop() ?? "";
+  return (
+    lastLine
+      // "PermissionError: …" → "…" (the exception class says nothing to a reader)
+      .replace(/^[A-Za-z_.]*(Error|Exception):\s*/, "")
+      // "[Errno 13] Permission denied: '/x'" → "Permission denied: '/x'"
+      .replace(/^\[Errno \d+\]\s*/, "")
+      .slice(0, 200) || "no detail"
   );
 }
 
@@ -52,9 +104,9 @@ function Labels({ labels }: { labels: Record<string, unknown> | null }) {
   return (
     <span className="flex flex-wrap gap-1">
       {entries.map(([k, v]) => (
-        <Badge key={k} className="normal-case tracking-normal">
+        <Pill key={k} className="font-data text-[12px]">
           {k}={String(v)}
-        </Badge>
+        </Pill>
       ))}
     </span>
   );
@@ -107,18 +159,34 @@ export function WorkersPage() {
     );
 
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-title font-semibold">Workers &amp; health</h1>
+    <div className="flex flex-col gap-8">
+      <PageHeader
+        title="Workers & health"
+        meta="The agents that execute runs, and how the platform is doing."
+      />
       {health.isError && (
-        <Banner tone="failed" role="alert" title="The API health endpoint does not answer.">
-          {(health.error as Error).message}
-        </Banner>
+        <QueryError
+          error={health.error}
+          title={
+            h
+              ? "The API health endpoint does not answer: the figures below may be out of date."
+              : "The API health endpoint does not answer."
+          }
+          onRetry={() => health.refetch()}
+        />
       )}
       {!h ? (
-        <Skeleton className="h-20 w-full" />
+        health.isError ? null : (
+          <div aria-busy="true">
+            <span role="status" className="sr-only">
+              Loading…
+            </span>
+            <Skeleton className="h-20 w-full" />
+          </div>
+        )
       ) : (
         <>
-          <div className="flex flex-wrap gap-2" aria-live="polite">
+          <div className="flex flex-wrap gap-x-10 gap-y-4 border-b border-line pb-6" aria-live="polite">
             <Metric label="API" value={h.status} failing={h.status !== "ok"} />
             <Metric label="Database" value={h.checks.database} failing={h.checks.database !== "ok"} />
             <Metric
@@ -127,26 +195,45 @@ export function WorkersPage() {
               failing={h.workers.total > 0 && h.workers.online === 0}
             />
             <Metric label="Runs active / queued" value={`${h.runs.active} / ${h.runs.queued}`} />
-            <Metric label="Recent warnings" value={h.log_buffer.recent_warn_error} />
+            <Metric
+              label="Warnings & errors"
+              value={h.log_buffer.recent_warn_error}
+              help={
+                <>
+                  WARNING and ERROR lines among the API&apos;s last {h.log_buffer.size} log lines — not failed
+                  runs.{" "}
+                  {isAdmin && (
+                    <a
+                      href="#platform-logs"
+                      className="link"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setParam("logs_level", "WARNING");
+                        document.getElementById("platform-logs")?.scrollIntoView({ block: "start" });
+                      }}
+                    >
+                      Show them
+                    </a>
+                  )}
+                </>
+              }
+            />
           </div>
 
-          <section aria-labelledby="workers-title" className="flex flex-col gap-2">
-            <h2 id="workers-title" className="text-section font-semibold">
-              Workers
-            </h2>
-            <p className="text-[12px] text-muted">
-              Grouped by pool. A run goes to a worker whose labels cover the environment's labels.
-            </p>
+          <Section
+            title="Workers"
+            description="Grouped by pool. A run goes to a worker whose labels cover the environment's labels."
+          >
             {h.workers.items.length === 0 ? (
               <EmptyState title="No worker registered.">
                 Create a pool below and start an agent with its token.
               </EmptyState>
             ) : (
               groupByPool(h.workers.items).map(([pool, items]) => (
-                <div key={pool ?? "(no pool)"} className="rounded-base border border-line bg-surface">
-                  <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-                    <span className="font-data text-[13px] font-semibold">{pool ?? "(no pool)"}</span>
-                    <span className="font-data text-[12px] text-muted">
+                <div key={pool ?? "(no pool)"} className="flex flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold">{pool ?? "(no pool)"}</span>
+                    <span className="text-[13px] text-muted tabular-nums">
                       {items.filter((w) => w.online).length}/{items.length} online
                     </span>
                     <Labels labels={items[0]?.pool_labels ?? null} />
@@ -167,7 +254,7 @@ export function WorkersPage() {
                       <tbody>
                         {items.map((w) => (
                           <tr key={w.id}>
-                            <Td className="whitespace-nowrap font-data text-[12px]">
+                            <Td className="whitespace-nowrap font-medium">
                               {w.name}
                               {w.launch_id && (
                                 <OneShotBadge
@@ -178,21 +265,21 @@ export function WorkersPage() {
                             </Td>
                             <Td
                               className={cn(
-                                "whitespace-nowrap font-data text-[12px]",
+                                "whitespace-nowrap",
                                 w.online ? "text-primary" : "text-st-failed",
                               )}
                             >
                               <span aria-hidden>{w.online ? "● " : "✕ "}</span>
                               {w.online ? "online" : "offline"}
                             </Td>
-                            <Td className="font-data text-[12px] text-muted">
+                            <Td className="text-muted tabular-nums">
                               {w.last_heartbeat_at ? relative(w.last_heartbeat_at) : "never"}
                             </Td>
                             <Td>
                               <Labels labels={w.labels} />
                             </Td>
                             <Td
-                              className="font-data text-[12px] text-muted"
+                              className="text-muted"
                               title={
                                 w.runner === "local"
                                   ? "Commands run as the agent's own user: trusted dev only"
@@ -203,7 +290,7 @@ export function WorkersPage() {
                             >
                               {w.runner ?? "—"}
                             </Td>
-                            <Td className="font-data text-[12px] text-muted">{w.version ?? "—"}</Td>
+                            <Td className="font-data text-[13px] text-muted">{w.version ?? "—"}</Td>
                             {isAdmin && (
                               <Td>
                                 <span className="flex gap-1">
@@ -229,7 +316,7 @@ export function WorkersPage() {
                 </div>
               ))
             )}
-          </section>
+          </Section>
         </>
       )}
 
@@ -243,7 +330,12 @@ export function WorkersPage() {
         />
       )}
       {isAdmin && (
-        <PlatformLogs workerId={params.get("worker") ?? ""} onWorker={(v) => setParam("worker", v || null)} />
+        <PlatformLogs
+          workerId={params.get("worker") ?? ""}
+          onWorker={(v) => setParam("worker", v || null)}
+          level={params.get("logs_level") ?? ""}
+          onLevel={(v) => setParam("logs_level", v || null)}
+        />
       )}
 
       <Dialog open={!!diag} onOpenChange={(v) => !v && setDiag(null)}>
@@ -280,21 +372,31 @@ function Diagnostics({ workerId }: { workerId: string }) {
   const disk = (r.disk ?? {}) as Record<string, number>;
   const logs = (r.recent_logs ?? []) as string[];
   const envNames = (r.env_var_names ?? []) as string[];
+  if (data?.status === "failed")
+    return (
+      <div role="alert" className="flex flex-col gap-1">
+        <p>The worker could not run the self-check.</p>
+        {r.error != null && (
+          <p className="text-[14px] text-muted">
+            Reason: <span className="font-data text-[13px]">{readableError(r.error)}</span>
+          </p>
+        )}
+      </div>
+    );
   if (data?.status !== "done")
     return (
-      <p className="font-data text-[12px] text-muted" role="status">
-        {data?.status === "failed"
-          ? "The worker could not run the bundle."
-          : "Waiting for the worker's next heartbeat…"}
+      <p className="text-muted" role="status">
+        Waiting for the worker&apos;s next heartbeat…
       </p>
     );
   return (
-    <div className="flex flex-col gap-2 font-data text-[12px]">
+    <div className="flex flex-col gap-2 font-data text-[13px]">
       <div>
         platform {String(r.platform)} · python {String(r.python)} · runner {String(r.runner)}
       </div>
       <div>
-        tofu {tools.tofu ?? "—"} · terraform {tools.terraform ?? "—"} · git {tools.git ?? "—"}
+        tofu {toolVersion(tools.tofu)} · terraform {toolVersion(tools.terraform)} · git{" "}
+        {toolVersion(tools.git)}
       </div>
       <div>
         disk {disk.free_gb} GB free of {disk.total_gb} GB ({disk.used_pct}% used)
@@ -336,27 +438,44 @@ function HttpDetail({ e }: { e: LogEntry }) {
   );
 }
 
-function PlatformLogs({ workerId, onWorker }: { workerId: string; onWorker: (v: string) => void }) {
-  const [level, setLevel] = useState("");
+function PlatformLogs({
+  workerId,
+  onWorker,
+  level,
+  onLevel: setLevel,
+}: {
+  workerId: string;
+  onWorker: (v: string) => void;
+  /** In the URL (`?logs_level=WARNING`): the health row links here filtered. */
+  level: string;
+  onLevel: (v: string) => void;
+}) {
   const [q, setQ] = useState("");
   const params: Record<string, string> = {};
   if (level) params.level = level;
   if (workerId) params.worker_id = workerId;
   if (q) params.q = q;
-  const { data } = useQuery({
+  const { data, isError, error, refetch } = useQuery({
     queryKey: ["logs", level, workerId, q],
     queryFn: () => observability.logs(params),
     refetchInterval: 5000,
   });
   return (
-    <section aria-labelledby="logs-title" className="flex flex-col gap-2">
-      <h2 id="logs-title" className="text-section font-semibold">
-        Platform logs
-      </h2>
-      <div className="flex flex-wrap items-end gap-2">
+    <Section
+      title={<span id="platform-logs">Platform logs</span>}
+      description="The API's recent log lines, newest first."
+    >
+      {isError && (
+        <QueryError
+          error={error}
+          title={data ? "The lines below may be out of date" : "The platform logs could not be loaded"}
+          onRetry={() => refetch()}
+        />
+      )}
+      <div className="flex flex-wrap items-end gap-3">
         <Field label="Level">
           <NativeSelect value={level} onChange={(e) => setLevel(e.target.value)}>
-            <option value="">all</option>
+            <option value="">All levels</option>
             <option value="INFO">INFO and above</option>
             <option value="WARNING">WARNING and above</option>
             <option value="ERROR">ERROR and above</option>
@@ -368,13 +487,13 @@ function PlatformLogs({ workerId, onWorker }: { workerId: string; onWorker: (v: 
         <Field label="Search">
           <Input value={q} onChange={(e) => setQ(e.target.value)} />
         </Field>
-        <span className="pb-2 font-data text-[12px] text-muted">{data?.total ?? 0} matches</span>
+        <span className="pb-2 text-[13px] text-muted tabular-nums">{data?.total ?? 0} matches</span>
       </div>
       <div
         tabIndex={0}
         role="region"
         aria-label="Platform log entries"
-        className="max-h-[460px] overflow-auto rounded-base border border-line bg-sunken p-2 font-data text-[12px] leading-[18px]"
+        className="max-h-[460px] overflow-auto rounded-base border border-line bg-sunken p-2 font-data text-[13px] leading-[18px]"
       >
         {(data?.items ?? []).map((e, i) => (
           <div key={`${e.ts}-${i}`} className="whitespace-pre-wrap">
@@ -389,7 +508,8 @@ function PlatformLogs({ workerId, onWorker }: { workerId: string; onWorker: (v: 
           </div>
         ))}
         {data && data.items.length === 0 && <span className="text-muted">No matching log.</span>}
+        {!data && !isError && <span className="text-muted">Loading…</span>}
       </div>
-    </section>
+    </Section>
   );
 }

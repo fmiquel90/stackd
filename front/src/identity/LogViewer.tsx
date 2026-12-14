@@ -14,7 +14,7 @@ import type { LogChunk } from "@/api/types";
 import { LogModelBuilder, type LogLine, type LogModel, type LogRow, type LogSection } from "@/lib/logModel";
 import { formatDuration } from "@/lib/time";
 import { Button } from "@/ui/Button";
-import { Input, Kbd } from "@/ui/primitives";
+import { Input } from "@/ui/primitives";
 import { cn } from "@/ui/cn";
 import { AnsiText, stripAnsi } from "./Ansi";
 
@@ -44,8 +44,16 @@ export interface LogViewerProps {
   live: boolean;
   /** Hook names whose check failed — their section header says so. */
   failedHooks?: string[];
-  /** `phase.n` line to scroll to and highlight on mount (from `?line=`). */
+  /** `phase.n` line to scroll to and highlight (from `?line=`); followed when it changes. */
   initialLine?: string | null;
+  /** `initialLine` is an explicit request (a `?line=` deep link, "Jump to first error"): scrolling to
+   * it also brings the viewer into the page's view. Not for the automatic first error of a failed run. */
+  revealPage?: boolean;
+  /** The line "First error" / `e` jumps to: the first `Error:` line, else the failing hook's section
+   * (the page knows both). Defaults to the first `Error:` line. */
+  errorLine?: string | null;
+  /** Changing it scrolls to `initialLine` again, page included (a repeated "Jump to first error"). */
+  revealKey?: number;
   /** Called when a line number is clicked (the page writes `?line=` and copies the URL). */
   onLineLink?: (id: string) => void;
   /** Rendered under a line (inline review threads, SPECS §16). */
@@ -54,6 +62,10 @@ export interface LogViewerProps {
   lineAction?: (line: LogLine) => ReactNode;
   /** Height of the scroll area (the run page fills the viewport). */
   className?: string;
+  /** Marks the search field so a page shortcut (`/`) can focus it. */
+  searchId?: string;
+  /** The first fetch is still in flight (or being retried): say so instead of "waiting for lines". */
+  loading?: boolean;
 }
 
 export function LogViewer({
@@ -61,10 +73,15 @@ export function LogViewer({
   live,
   failedHooks = [],
   initialLine,
+  revealPage: revealPageProp,
+  errorLine,
+  revealKey,
   onLineLink,
   renderAfterLine,
   lineAction,
   className,
+  searchId,
+  loading,
 }: LogViewerProps) {
   const model = useLogModel(chunks);
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
@@ -74,10 +91,17 @@ export function LogViewer({
   const [following, setFollowing] = useState(live && !initialLine);
   const [query, setQuery] = useState("");
   const [hit, setHit] = useState(0);
-  const [target, setTarget] = useState<string | null>(initialLine ?? null);
+  // The line to scroll to and highlight. `n` counts requests (the same line can be asked again);
+  // `page`: an explicit jump, which scrolls the page too.
+  const [jump, setJump] = useState<{ id: string; n: number; page: boolean } | null>(
+    initialLine ? { id: initialLine, n: 1, page: !!revealPageProp } : null,
+  );
+  const target = jump?.id ?? null;
   const [seenCount, setSeenCount] = useState(model.lines.length);
   const ref = useRef<VirtuosoHandle>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const errorId = errorLine ?? (model.firstError >= 0 ? model.lines[model.firstError].id : null);
 
   const failedSet = useMemo(() => new Set(failedHooks.map((h) => `hook:${h}`)), [failedHooks]);
 
@@ -102,32 +126,47 @@ export function LogViewer({
     return model.lines.filter((l) => searchText(l).includes(q)).map((l) => l.id);
   }, [model, query]);
 
-  const reveal = (id: string) => {
+  /** Expand the line's section if collapsed (pure: returns the next set, or the same one). */
+  const expandFor = (c: Set<number>, id: string) => {
     const line = model.lines.find((l) => l.id === id);
-    if (line && collapsed.has(line.sectionIndex)) {
-      setCollapsed((c) => {
-        const n = new Set(c);
-        n.delete(line.sectionIndex);
-        return n;
-      });
-    }
+    if (!line || !c.has(line.sectionIndex)) return c;
+    const n = new Set(c);
+    n.delete(line.sectionIndex);
+    return n;
+  };
+  const reveal = (id: string, page = false) => {
+    setCollapsed((c) => expandFor(c, id));
     setFollowing(false);
-    scrolledTo.current = null;
-    setTarget(id);
+    setJump((j) => ({ id, n: (j?.n ?? 0) + 1, page }));
   };
 
-  // Scroll to the target once it is in the item list (after an expand, or on mount) — once: later
-  // chunks must not pull the view back to it.
-  const scrolledTo = useRef<string | null>(null);
-  useEffect(() => {
-    if (!target || scrolledTo.current === target) return;
-    const i = indexOfLine(target);
-    if (i >= 0) {
-      ref.current?.scrollToIndex({ index: i, align: "center" });
-      scrolledTo.current = target;
+  // A new `?line=` while mounted (a rail segment, "Jump to first error" with the Logs tab already
+  // open, a pasted link), or the same one asked again (`revealKey`): follow it. Adjusted during
+  // render, from the props, rather than in an effect.
+  const [seen, setSeen] = useState({ line: initialLine ?? null, key: revealKey });
+  if (seen.line !== (initialLine ?? null) || seen.key !== revealKey) {
+    const again = seen.key !== revealKey;
+    setSeen({ line: initialLine ?? null, key: revealKey });
+    if (initialLine && (again || seen.line !== initialLine)) {
+      setCollapsed((c) => expandFor(c, initialLine));
+      setFollowing(false);
+      setJump((j) => ({ id: initialLine, n: (j?.n ?? 0) + 1, page: again || !!revealPageProp }));
     }
+  }
+
+  // Scroll to the target once it is in the item list (after an expand, or on mount) — once per
+  // request: later chunks must not pull the view back to it. An explicit jump also scrolls the page,
+  // so the line is on screen and not only inside a viewer sitting below the fold.
+  const done = useRef(0);
+  useEffect(() => {
+    if (!jump || done.current === jump.n) return;
+    const i = indexOfLine(jump.id);
+    if (i < 0) return;
+    ref.current?.scrollToIndex({ index: i, align: "center" });
+    done.current = jump.n;
+    if (jump.page) rootRef.current?.scrollIntoView?.({ block: "nearest" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target, items]);
+  }, [jump, items]);
 
   const newLines = following ? 0 : Math.max(0, model.lines.length - seenCount);
 
@@ -157,7 +196,7 @@ export function LogViewer({
     } else if (k === "f") setFull((v) => !v);
     else if (k === "t") setTimestamps((v) => !v);
     else if (k === "w") setWrap((v) => !v);
-    else if (k === "e" && model.firstError >= 0) reveal(model.lines[model.firstError].id);
+    else if (k === "e" && errorId) reveal(errorId, true);
     else if (k === "n") step(1);
     else if (k === "N") step(-1);
     else if (k === "Escape" && full) setFull(false);
@@ -182,20 +221,24 @@ export function LogViewer({
     // (DESIGN §4.3) apply while focus is inside it — hence a focusable region with a key handler.
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <div
+      ref={rootRef}
       role="region"
       aria-label="Run logs"
       tabIndex={0}
       onKeyDown={onKeyDown}
       className={cn(
-        "flex flex-col overflow-hidden rounded-base border border-line bg-sunken",
+        // Scroll margins: the sticky decision bar (≥ 768 px) and the docked action bar (phone).
+        "flex scroll-mt-40 scroll-mb-4 flex-col overflow-hidden rounded-base border border-line bg-sunken max-md:scroll-mb-36",
         full ? "fixed inset-0 z-50 rounded-none border-0" : className,
       )}
     >
-      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-2 py-1.5">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-line bg-surface px-2.5 py-2">
         <Input
           ref={searchRef}
           type="search"
           value={query}
+          data-search={searchId}
+          aria-label="Search the logs"
           placeholder="Search logs ( / )"
           onChange={(e) => {
             setQuery(e.target.value);
@@ -205,10 +248,10 @@ export function LogViewer({
             if (e.key === "Enter") step(e.shiftKey ? -1 : 1);
             if (e.key === "Escape") setQuery("");
           }}
-          className="h-7 w-56"
+          className="h-8 w-56 max-sm:w-full max-sm:min-w-0 max-sm:basis-full"
         />
         {query && (
-          <span className="flex items-center gap-1 font-data text-[12px] text-muted" aria-live="polite">
+          <span className="flex items-center gap-1 text-[13px] text-muted tabular-nums" aria-live="polite">
             {hits.length ? `${hit + 1}/${hits.length}` : "0 matches"}
             <button
               type="button"
@@ -229,19 +272,41 @@ export function LogViewer({
           </span>
         )}
         <span className="flex-1" />
-        {model.errorCount > 0 && (
-          <Button size="sm" variant="secondary" onClick={() => reveal(model.lines[model.firstError].id)}>
+        {errorId && (
+          <Button
+            size="sm"
+            variant="secondary"
+            title="Shortcut: e"
+            aria-keyshortcuts="e"
+            onClick={() => reveal(errorId, true)}
+          >
             <span className="text-st-failed" aria-hidden>
               ✕
             </span>
-            First error ({model.errorCount}) <Kbd>e</Kbd>
+            {model.errorCount > 0 ? `First error (${model.errorCount})` : "Failing hook"}
           </Button>
         )}
-        <Button size="sm" variant="ghost" aria-pressed={timestamps} onClick={() => setTimestamps((v) => !v)}>
-          Timestamps <Kbd>t</Kbd>
+        <Button
+          size="sm"
+          variant="ghost"
+          title="Shortcut: t"
+          aria-keyshortcuts="t"
+          aria-pressed={timestamps}
+          className="aria-pressed:bg-raised"
+          onClick={() => setTimestamps((v) => !v)}
+        >
+          Timestamps
         </Button>
-        <Button size="sm" variant="ghost" aria-pressed={wrap} onClick={() => setWrap((v) => !v)}>
-          Wrap <Kbd>w</Kbd>
+        <Button
+          size="sm"
+          variant="ghost"
+          title="Shortcut: w"
+          aria-keyshortcuts="w"
+          aria-pressed={wrap}
+          className="aria-pressed:bg-raised"
+          onClick={() => setWrap((v) => !v)}
+        >
+          Wrap
         </Button>
         <Button size="sm" variant="ghost" onClick={download} icon={<Download size={13} aria-hidden />}>
           Save
@@ -250,9 +315,11 @@ export function LogViewer({
           size="sm"
           variant="ghost"
           onClick={() => setFull((v) => !v)}
+          title="Shortcut: f"
+          aria-keyshortcuts="f"
           icon={full ? <Minimize2 size={13} aria-hidden /> : <Maximize2 size={13} aria-hidden />}
         >
-          {full ? "Exit full screen" : "Full screen"} <Kbd>f</Kbd>
+          {full ? "Exit full screen" : "Full screen"}
         </Button>
         {full && (
           <button
@@ -268,8 +335,12 @@ export function LogViewer({
 
       <div className="relative min-h-0 flex-1">
         {model.lines.length === 0 ? (
-          <p className="p-3 font-data text-[12px] text-muted">
-            {live ? "Waiting for the first log lines…" : "No logs for this run."}
+          <p className="p-4 text-[14px] text-muted">
+            {loading
+              ? "Loading the logs…"
+              : live
+                ? "Waiting for the first log lines…"
+                : "No logs for this run."}
           </p>
         ) : (
           <Virtuoso
@@ -277,7 +348,14 @@ export function LogViewer({
             style={{ height: "100%" }}
             data={items}
             followOutput={following ? "auto" : false}
-            initialTopMostItemIndex={following ? items.length - 1 : 0}
+            // Open at the target line (deep link, first error), the tail when following, else the top.
+            initialTopMostItemIndex={
+              following
+                ? items.length - 1
+                : target && indexOfLine(target) >= 0
+                  ? { index: indexOfLine(target), align: "center" }
+                  : 0
+            }
             atBottomStateChange={(atBottom) => {
               if (atBottom) {
                 setFollowing(live);
@@ -357,17 +435,17 @@ function SectionHeader({
       type="button"
       onClick={onToggle}
       aria-expanded={!collapsed}
-      className="flex w-full items-center gap-2 border-y border-line bg-surface px-2 py-1 text-left hover:bg-raised"
+      className="flex w-full items-center gap-2 border-y border-line bg-surface px-2.5 py-1.5 text-left text-[14px] hover:bg-raised"
     >
       <Chevron size={14} strokeWidth={1.5} aria-hidden className="text-muted" />
       <span className="font-semibold">{section.title}</span>
-      <span className="font-data text-[12px] text-muted">
+      <span className="text-[13px] text-muted tabular-nums">
         {section.count} line{section.count > 1 ? "s" : ""}
         {section.durationSeconds !== null ? ` · ${formatDuration(section.durationSeconds)}` : ""}
       </span>
       {failed && (
-        <span className="eyebrow ml-auto text-st-failed">
-          <span aria-hidden>✕ </span>failed
+        <span className="ml-auto text-[13px] font-medium text-st-failed">
+          <span aria-hidden>✕ </span>Failed
         </span>
       )}
     </button>
@@ -401,7 +479,7 @@ function Line({
       <div
         className={cn(
           // 24 px rows: the line-number and comment targets meet WCAG 2.5.8 with any pointer.
-          "group flex items-start font-data text-[12px] leading-6",
+          "group flex items-start font-data text-[13px] leading-6",
           targeted && "bg-raised outline outline-1 -outline-offset-1 outline-ring",
           hit && !targeted && "bg-raised",
           line.isError && "border-l-2 border-st-failed",
@@ -416,18 +494,14 @@ function Line({
         >
           {line.n}
         </button>
-        {timestamps && <span className="w-16 shrink-0 text-muted select-none">{line.t}</span>}
+        {timestamps && <span className="w-[4.5rem] shrink-0 pr-3 text-muted select-none">{line.t}</span>}
         <span
-          className={cn(
-            "min-w-0 flex-1 pr-2",
-            wrap ? "break-words whitespace-pre-wrap" : "whitespace-pre",
-            matched && "underline decoration-ring",
-          )}
+          className={cn("min-w-0 flex-1 pr-2", wrap ? "break-words whitespace-pre-wrap" : "whitespace-pre")}
         >
-          <AnsiText text={line.msg || " "} />
+          <AnsiText text={line.msg || " "} query={matched ? query : undefined} />
         </span>
         {action && (
-          <span className="shrink-0 pr-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+          <span className="relative shrink-0 pr-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
             {action}
           </span>
         )}

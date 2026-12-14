@@ -32,9 +32,12 @@ def _database() -> Iterator[str]:
 @pytest_asyncio.fixture(scope="session", autouse=True)
 async def _seed(_database: str) -> None:
     # Default space must exist before stacks/variable sets can be created (SPECS §3.0).
-    from app.seed import seed
+    import app.seed as seed_module
 
-    await seed()
+    # The seed writes the pool token to the dev mount when that directory exists; on a machine that
+    # runs the dev stack, the test DB's fresh token would replace the live worker's (it then 401s).
+    seed_module.TOKEN_PATH = "/nonexistent/stackd-tests/pool.token"
+    await seed_module.seed()
 
 
 @pytest_asyncio.fixture

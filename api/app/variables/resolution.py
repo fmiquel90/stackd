@@ -111,20 +111,26 @@ async def _sets_for_env(
 
 
 async def resolve_variables(
-    session: AsyncSession, env: Environment, *, reveal_sensitive: bool = False
+    session: AsyncSession,
+    env: Environment,
+    *,
+    reveal_sensitive: bool = False,
+    layers: list[ResolvedVariable] | None = None,
 ) -> list[ResolvedVariable]:
     """Resolve the effective variables for an environment.
 
     Order (weakest→strongest, §3.4): auto_attach sets < stack-attached sets < env-attached sets
     < stack variables < env variables. At equal (kind, name) the stronger layer wins.
     Sensitive values are masked (None) unless `reveal_sensitive` (claim time only, §7.2).
+    `layers`, when given, receives every layer's variable in the order applied — the overridden
+    ones included (the resolved-variables view, §3.4).
     """
     stack = await session.get(Stack, env.stack_id)
     assert stack is not None
     merged: dict[tuple[VariableKind, str], ResolvedVariable] = {}
 
     def apply(var: Variable, provenance: str) -> None:
-        merged[_key(var)] = ResolvedVariable(
+        merged[_key(var)] = rv = ResolvedVariable(
             name=var.name,
             kind=var.kind,
             sensitive=var.sensitive,
@@ -136,6 +142,8 @@ async def resolve_variables(
             secret_fallback_mode=var.secret_fallback_mode,
             secret_fallback_encrypted=var.secret_fallback_encrypted,
         )
+        if layers is not None:
+            layers.append(rv)
 
     # Layers 1-3: variable sets.
     for vset, _ in await _sets_for_env(session, env, stack):

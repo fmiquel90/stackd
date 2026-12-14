@@ -15,8 +15,9 @@ describe("service account rules", () => {
 
   it("offers a service account reader or writer only at instance level", () => {
     expect(rolesFor("service", "instance", "reader")).toEqual(["reader", "writer"]);
-    // Up to a space's admin through its memberships (SPECS §23).
-    expect(rolesFor("service", "space", "reader")).toEqual(["reader", "writer", "approver", "admin"]);
+    // Up to a space's admin through its memberships (SPECS §23) — never approver: it never decides.
+    expect(rolesFor("service", "space", "reader")).toEqual(["reader", "writer", "admin"]);
+    expect(rolesFor("service", "space", "approver")).toEqual(["reader", "writer", "approver", "admin"]);
     expect(rolesFor("human", "instance", "reader")).toContain("admin");
     // A role the account somehow holds stays visible rather than silently replaced.
     expect(rolesFor("service", "instance", "admin")).toEqual(["reader", "writer", "admin"]);

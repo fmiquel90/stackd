@@ -16,8 +16,10 @@ from app.dependencies.service import group_status
 from app.enums import Role, RunEventActor, RunState, TriggeredBy
 from app.errors import ProblemException
 from app.models.run import Run, RunEvent
+from app.models.user import User
 from app.models.vcs import VcsOutbox
 from app.runs.logs_archive import iter_text, list_phases, load_chunks, valid_phase
+from app.runs.relations import run_relations
 from app.runs.schemas import (
     CommandTriggerIn,
     LogChunkOut,
@@ -48,9 +50,9 @@ DbSession = Annotated[AsyncSession, Depends(get_session)]
 )
 async def create_run(
     env_id: uuid.UUID, body: TriggerRunIn, user: CurrentUser, session: DbSession
-) -> Run:
+) -> RunOut:
     env = await guard_env_id(session, user, env_id, min_role=Role.writer)
-    return await trigger_run(
+    run = await trigger_run(
         session,
         env,
         run_type=body.type,
@@ -61,6 +63,7 @@ async def create_run(
         secret_overrides=body.secret_overrides,
         plan_options=body.plan_options(),
     )
+    return await run_out(session, user, run)
 
 
 @router.post(
@@ -70,14 +73,15 @@ async def create_run(
 )
 async def run_command(
     env_id: uuid.UUID, body: CommandTriggerIn, user: CurrentUser, session: DbSession
-) -> Run:
+) -> RunOut:
     """Run a one-off allowlisted tofu/terraform subcommand (import, state rm, …) as a `command`
     run. Read-only commands need writer; mutating ones additionally require can_apply, and
     `force-unlock` the admin role (§4.3)."""
     env = await guard_env_id(session, user, env_id, min_role=Role.writer)
-    return await trigger_command_run(
+    run = await trigger_command_run(
         session, env, user, command=body.command, args=body.args, commit_sha=body.commit_sha
     )
+    return await run_out(session, user, run)
 
 
 @router.post(
@@ -85,7 +89,9 @@ async def run_command(
     response_model=RunOut,
     status_code=201,
 )
-async def promote(env_id: uuid.UUID, body: PromoteIn, user: CurrentUser, session: DbSession) -> Run:
+async def promote(
+    env_id: uuid.UUID, body: PromoteIn, user: CurrentUser, session: DbSession
+) -> RunOut:
     """Promote the commit currently applied on `from_environment_id` to this environment (same
     stack). Creates a tracked run pinned to that commit; the apply is gated as usual at confirm."""
     target = await guard_env_id(session, user, env_id, min_role=Role.writer)
@@ -96,7 +102,7 @@ async def promote(env_id: uuid.UUID, body: PromoteIn, user: CurrentUser, session
         min_role=Role.writer,
         not_found="Source environment not found",
     )
-    return await promote_run(session, source, target, user)
+    return await run_out(session, user, await promote_run(session, source, target, user))
 
 
 RUN_LIST_DEFAULT_LIMIT = 200
@@ -154,17 +160,23 @@ async def list_runs(
         rows = rows[:limit]
         headers["X-Next-Cursor"] = str(rows[-1].id)
     adapter = _RUN_LIST_ADAPTERS[view]
+    outs = adapter.validate_python(rows)
+    relations = await run_relations(session, rows, await accessible_space_ids(session, user))
+    for out in outs:
+        out.set_relations(relations[out.id])
     return Response(
-        adapter.dump_json(adapter.validate_python(rows)),
+        adapter.dump_json(outs),
         media_type="application/json",
         headers=headers,
     )
 
 
-@router.get("/runs/{run_id}", response_model=RunOut)
-async def get_run(run_id: uuid.UUID, user: CurrentUser, session: DbSession) -> RunOut:
-    run = await guard_run_id(session, user, run_id)
+async def run_out(session: AsyncSession, user: User, run: Run) -> RunOut:
+    """A single run as every single-run endpoint returns it: the run, its relations (§3.5), its
+    group and how it was confirmed."""
     out = RunOut.model_validate(run)
+    spaces = await accessible_space_ids(session, user)
+    out.set_relations((await run_relations(session, [run], spaces))[run.id])
     # The group: the one it carries, or the one it roots (a run whose apply cascaded, §9.4).
     group_id = run.run_group_id
     if (
@@ -177,7 +189,6 @@ async def get_run(run_id: uuid.UUID, user: CurrentUser, session: DbSession) -> R
     if group_id is not None:
         # A group can cross spaces (dependency edges do): its status counts the runs the caller
         # may read only (§9.2).
-        spaces = await accessible_space_ids(session, user)
         out.run_group = RunGroupOut(
             id=group_id, status=await group_status(session, group_id, spaces)
         )
@@ -196,27 +207,33 @@ async def get_run(run_id: uuid.UUID, user: CurrentUser, session: DbSession) -> R
     return out
 
 
+@router.get("/runs/{run_id}", response_model=RunOut)
+async def get_run(run_id: uuid.UUID, user: CurrentUser, session: DbSession) -> RunOut:
+    return await run_out(session, user, await guard_run_id(session, user, run_id))
+
+
 @router.post("/runs/{run_id}/confirm", response_model=RunOut)
-async def confirm(run_id: uuid.UUID, user: CurrentUser, session: DbSession) -> Run:
-    return await confirm_run(session, await guard_run_id(session, user, run_id), user)
+async def confirm(run_id: uuid.UUID, user: CurrentUser, session: DbSession) -> RunOut:
+    run = await confirm_run(session, await guard_run_id(session, user, run_id), user)
+    return await run_out(session, user, run)
 
 
 @router.post(
     "/runs/{run_id}/discard",
     response_model=RunOut,
 )
-async def discard(run_id: uuid.UUID, user: CurrentUser, session: DbSession) -> Run:
+async def discard(run_id: uuid.UUID, user: CurrentUser, session: DbSession) -> RunOut:
     run = await guard_run_id(session, user, run_id, min_role=Role.writer)
-    return await discard_run(session, run, user)
+    return await run_out(session, user, await discard_run(session, run, user))
 
 
 @router.post(
     "/runs/{run_id}/cancel",
     response_model=RunOut,
 )
-async def cancel(run_id: uuid.UUID, user: CurrentUser, session: DbSession) -> Run:
+async def cancel(run_id: uuid.UUID, user: CurrentUser, session: DbSession) -> RunOut:
     run = await guard_run_id(session, user, run_id, min_role=Role.writer)
-    return await cancel_run(session, run, user)
+    return await run_out(session, user, await cancel_run(session, run, user))
 
 
 @router.post(

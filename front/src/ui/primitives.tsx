@@ -1,6 +1,9 @@
 import {
+  cloneElement,
   forwardRef,
+  isValidElement,
   useEffect,
+  useId,
   useRef,
   useState,
   type HTMLAttributes,
@@ -22,7 +25,7 @@ import { isoLocal, relative } from "@/lib/time";
 
 // On phones: 44 px tall (touch target) and 16 px text, below which iOS zooms into a focused field.
 const CONTROL =
-  "h-8 rounded-base border border-control bg-base px-2 font-data text-ui text-primary placeholder:text-muted disabled:cursor-not-allowed disabled:border-dashed disabled:text-muted max-md:h-11 max-md:text-[16px]";
+  "h-9 rounded-base border border-control bg-base px-3 font-sans text-ui text-primary placeholder:text-muted disabled:cursor-not-allowed disabled:border-dashed disabled:text-muted max-md:h-11 max-md:text-[16px]";
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input(
   { className, ...rest },
@@ -51,13 +54,48 @@ export const Checkbox = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HT
   },
 );
 
-export function Field({ label, help, children }: { label: string; help?: ReactNode; children: ReactNode }) {
+export function Field({
+  label,
+  help,
+  error,
+  children,
+}: {
+  label: string;
+  help?: ReactNode;
+  /** What the API (or the form) found wrong with this field — glyph and words, not colour alone. */
+  error?: string;
+  children: ReactNode;
+}) {
+  const id = useId();
+  // The help and the error describe the control; they stay out of its label (its accessible name).
+  const described = [error && `${id}-error`, help && `${id}-help`].filter(Boolean).join(" ") || undefined;
+  const control =
+    described &&
+    isValidElement<{ "aria-describedby"?: string; "aria-invalid"?: boolean }>(children) &&
+    !children.props["aria-describedby"]
+      ? cloneElement(children, {
+          "aria-describedby": described,
+          ...(error && children.props["aria-invalid"] === undefined ? { "aria-invalid": true } : {}),
+        })
+      : children;
   return (
-    <label className="flex flex-col gap-1">
-      <span className="eyebrow text-muted">{label}</span>
-      {children}
-      {help && <span className="text-[12px] text-muted">{help}</span>}
-    </label>
+    <div className="flex flex-col gap-1">
+      <label className="flex flex-col gap-1">
+        <span className="eyebrow text-muted">{label}</span>
+        {control}
+      </label>
+      {error && (
+        <span id={`${id}-error`} className="text-[13px] text-st-failed">
+          <span aria-hidden>✕ </span>
+          {error}
+        </span>
+      )}
+      {help && (
+        <span id={`${id}-help`} className="text-[13px] text-muted">
+          {help}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -114,7 +152,9 @@ export function Th({ className, ...rest }: ThHTMLAttributes<HTMLTableCellElement
   return (
     <th
       className={cn(
-        "eyebrow sticky top-0 border-b border-line bg-surface px-2.5 py-1.5 font-medium text-muted",
+        // v2.1: no filled header band — a quiet label row over a single rule (the base background
+        // only so a sticky header still hides the rows scrolling under it).
+        "eyebrow sticky top-0 border-b border-line bg-base px-3 py-2 font-medium text-muted",
         className,
       )}
       {...rest}
@@ -123,7 +163,7 @@ export function Th({ className, ...rest }: ThHTMLAttributes<HTMLTableCellElement
 }
 
 export function Td({ className, ...rest }: TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn("border-b border-line px-2.5 py-1.5 align-middle", className)} {...rest} />;
+  return <td className={cn("border-b border-line px-3 py-2.5 align-middle", className)} {...rest} />;
 }
 
 /* ---------- Badges ---------- */
@@ -169,14 +209,17 @@ export function Badge({
   return (
     <span
       title={title}
+      data-badge=""
       className={cn(
-        "eyebrow inline-flex h-5 shrink-0 items-center gap-1 rounded-badge border px-1.5 whitespace-nowrap",
-        solid ? TONE_SOLID[tone] : TONE_TEXT[tone],
+        // v2.1: no box. An outlined badge is just a coloured glyph + word; only the solid form (the
+        // personal "needs you" signal) is a filled pill, so it is the one thing that stands out.
+        "inline-flex h-6 shrink-0 items-center gap-1.5 text-[13px] leading-none font-medium whitespace-nowrap",
+        solid ? cn("rounded-badge border px-2.5", TONE_SOLID[tone]) : TONE_TEXT[tone],
         className,
       )}
     >
       {glyph && (
-        <span aria-hidden className="font-data text-[12px] leading-none">
+        <span aria-hidden className="font-data text-[14px] leading-none">
           {glyph}
         </span>
       )}
@@ -191,7 +234,7 @@ export type BannerTone = "info" | "decision" | "failed" | "mock";
 
 const BANNER: Record<BannerTone, { cls: string; icon: ReactNode }> = {
   info: {
-    cls: "bg-surface border-control",
+    cls: "bg-raised border-transparent",
     icon: <Info size={16} strokeWidth={1.5} className="text-muted" aria-hidden />,
   },
   decision: {
@@ -257,7 +300,7 @@ export function Kbd({ children }: { children: ReactNode }) {
     // Visual hint only: the control carries the shortcut in aria-keyshortcuts (not in its name).
     <kbd
       aria-hidden
-      className="inline-flex h-5 min-w-5 items-center justify-center rounded-badge border border-current px-1 font-data text-[11px] font-normal"
+      className="inline-flex h-5 min-w-5 items-center justify-center rounded-badge border border-current px-1 font-data text-[12px] font-normal"
     >
       {children}
     </kbd>
@@ -278,7 +321,7 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-start gap-2 rounded-base border border-dashed border-control px-4 py-6">
+    <div className="flex flex-col items-start gap-2 rounded-base bg-surface px-5 py-6">
       <div className="text-section font-semibold">{title}</div>
       {children && <div className="text-muted">{children}</div>}
       {action}
@@ -325,12 +368,94 @@ export function Sha({ value, copy }: { value: string | null; copy?: boolean }) {
   );
 }
 
-/** Relative time in mono, the absolute ISO form on hover (DESIGN §7). */
+/** Relative time ("3m ago"), the absolute ISO form on hover (DESIGN §7). v2.1: sans with tabular
+ *  figures — it is prose-like, not a machine identifier. */
 export function RelativeTime({ value, className }: { value: string | null; className?: string }) {
-  if (!value) return <span className="font-data text-muted">—</span>;
+  if (!value) return <span className="text-muted">—</span>;
   return (
-    <time dateTime={value} title={isoLocal(value)} className={cn("font-data", className)}>
+    <time dateTime={value} title={isoLocal(value)} className={cn("tabular-nums", className)}>
       {relative(value)}
     </time>
+  );
+}
+
+/* ---------- Page structure (v2.1) ---------- */
+
+/** A neutral property tag (tier, "protected", a label) — quiet grey pill, never a state colour. */
+export function Pill({
+  children,
+  className,
+  title,
+}: {
+  children: ReactNode;
+  className?: string;
+  title?: string;
+}) {
+  return (
+    <span
+      title={title}
+      className={cn(
+        "inline-flex h-6 shrink-0 items-center gap-1 rounded-badge bg-raised px-2 text-[13px] leading-none whitespace-nowrap text-muted",
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** Page header: one title, an optional muted meta line under it, the page's actions on the right. */
+export function PageHeader({
+  title,
+  meta,
+  actions,
+  className,
+}: {
+  title: ReactNode;
+  meta?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <header className={cn("flex flex-wrap items-start justify-between gap-x-6 gap-y-3", className)}>
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <h1 className="text-title font-semibold break-words">{title}</h1>
+        {meta && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-muted">{meta}</div>
+        )}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </header>
+  );
+}
+
+/** A titled block of a page: heading, an optional one-paragraph description, then the content. */
+export function Section({
+  title,
+  description,
+  actions,
+  children,
+  className,
+  headingLevel = 2,
+}: {
+  title: ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
+  children?: ReactNode;
+  className?: string;
+  headingLevel?: 2 | 3;
+}) {
+  const H = headingLevel === 2 ? "h2" : "h3";
+  return (
+    <section className={cn("flex flex-col gap-3", className)}>
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <H className="text-section font-semibold">{title}</H>
+          {description && <p className="max-w-[72ch] text-[14px] text-muted">{description}</p>}
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      </div>
+      {children}
+    </section>
   );
 }

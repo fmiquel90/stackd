@@ -35,6 +35,9 @@ class Streamer:
     def __init__(self) -> None:
         self.lines: list[str] = []
 
+    def mask(self, line: str) -> str:
+        return line
+
     def emit(self, phase: str, lines: list[str], section: str | None = None) -> None:
         self.lines.extend(lines)
 

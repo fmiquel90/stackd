@@ -114,8 +114,8 @@ async def _get_pool(session: AsyncSession, pool_id: uuid.UUID) -> WorkerPool:
 async def update_pool(
     pool_id: uuid.UUID, body: PoolUpdate, user: CurrentUser, session: DbSession
 ) -> PoolOut:
-    """Edit the launch configuration (§7.6). Audited with the changed fields — the key only as
-    `changed`/`cleared`, never its value."""
+    """Edit the launch configuration (§7.6) and the routing labels (§3.7). Audited with the
+    changed fields — the key only as `changed`/`cleared`, never its value."""
     pool = await _get_pool(session, pool_id)
     sent = body.model_fields_set
     new = {f: getattr(body, f) if f in sent else getattr(pool, f) for f in _LAUNCH_FIELDS}
@@ -140,6 +140,14 @@ async def update_pool(
         # The launches that failed under the previous configuration no longer hold the pool
         # back (§7.6).
         pool.launch_config_changed_at = datetime.now(UTC)
+    if "labels" in sent and (body.labels or None) != (pool.labels or None):
+        # Routing, not launch configuration: no backoff reset. The pool's registered workers get
+        # the new labels now, not at their next registration (§3.7).
+        old_labels = pool.labels or {}
+        pool.labels = body.labels or None
+        await _relabel_workers(session, pool.id, old_labels, pool.labels or {})
+        changes["labels"] = {"before": old_labels or None, "after": pool.labels}
+    if changes:
         await record_audit(
             session,
             action="worker_pool.updated",
@@ -153,6 +161,47 @@ async def update_pool(
         await session.commit()
         await session.refresh(pool)
     return PoolOut.of(pool)
+
+
+async def _relabel_workers(
+    session: AsyncSession,
+    pool_id: uuid.UUID,
+    old: dict[str, Any],
+    new: dict[str, Any],
+) -> None:
+    """Recompute the effective labels of the pool's workers (§3.7) after its labels changed: the
+    old pool keys are dropped, the new ones laid on top. A key the worker had declared itself and
+    the old pool overrode is not restored until it registers again — it matches fewer
+    environments meanwhile, never more."""
+    workers = (await session.execute(select(Worker).where(Worker.pool_id == pool_id))).scalars()
+    for w in workers:
+        own = {k: v for k, v in (w.labels or {}).items() if k not in old}
+        w.labels = {**own, **new} or None
+
+
+@router.post("/worker-pools/{pool_id}/token", response_model=PoolCreated, dependencies=[Admin])
+async def rotate_pool_token(
+    pool_id: uuid.UUID, user: CurrentUser, session: DbSession
+) -> PoolCreated:
+    """Rotate the pool token (§3.7): a new one, returned once; the old one stops working at once
+    (only the new hash is stored). Workers already registered keep their own worker tokens; a new
+    registration and the on-demand launcher's calls (§7.6) need the new token."""
+    pool = await _get_pool(session, pool_id)
+    token = secrets.token_urlsafe(32)
+    pool.token_hash = hash_token(token)
+    await record_audit(
+        session,
+        action="worker_pool.token_rotated",
+        actor_kind=AuditActorKind.user,
+        actor_id=user.id,
+        actor_email=user.email,
+        target_kind="worker_pool",
+        target_id=pool.id,
+        context={"name": pool.name},
+    )
+    await session.commit()
+    await session.refresh(pool)
+    return PoolCreated(**PoolOut.of(pool).model_dump(), token=token)
 
 
 @router.post(

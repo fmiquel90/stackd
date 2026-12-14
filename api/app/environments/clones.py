@@ -31,6 +31,7 @@ from app.models.tier import Tier
 from app.models.user import User
 from app.models.variable import Variable
 from app.models.variable_set import VariableSet, VariableSetAttachment
+from app.names import check_slug
 from app.spaces import guard_env_id, require_space_access
 from app.variables.resolution import _selector_matches, resolve_variables
 
@@ -66,6 +67,11 @@ class CloneIn(BaseModel):
     copy_cloud_integration: bool = False
     # Preview (DESIGN §5.11): everything is computed and validated, then rolled back.
     dry_run: bool = False
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        return check_slug(v)  # a new environment: the slug rule of §3.2 (app.names)
 
 
 # Settings a clone copies from its reference (§21.2); `allow_mock_apply` / `allow_fallback_apply`

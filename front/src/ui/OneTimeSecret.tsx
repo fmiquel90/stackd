@@ -14,19 +14,19 @@ export function OneTimeSecret({ label, value, hint }: { label: string; value: st
       icon={<KeyRound size={16} strokeWidth={1.5} className="text-st-decision" aria-hidden />}
       title={`${label} — copy it now: you won't see it again.`}
     >
-      <span className="mt-1 flex items-center gap-1">
+      <span className="mt-2 flex items-center gap-1">
         <Input
           readOnly
           aria-label={label}
           value={value}
           spellCheck={false}
           autoComplete="off"
-          className="min-w-0 flex-1 bg-sunken"
+          className="min-w-0 flex-1 bg-sunken font-mono"
           onFocus={(e) => e.currentTarget.select()}
         />
         <CopyButton value={value} label={`Copy ${label.toLowerCase()}`} />
       </span>
-      <span className="mt-1 block text-[12px] text-muted">
+      <span className="mt-1 block text-[13px] text-muted">
         Stackd stores only its hash: once this is closed, it is gone.{hint ? ` ${hint}` : ""}
       </span>
     </Banner>

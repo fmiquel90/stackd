@@ -1,16 +1,16 @@
 import { useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { cloudApi, type CloudIntegration } from "@/api/resources";
+import { cloudApi, type CloudIntegration, type CloudTestReport } from "@/api/resources";
 import { useIsAdmin } from "@/auth/session";
 import { Button } from "@/ui/Button";
 import {
-  Badge,
   Banner,
   EmptyState,
   Field,
   Input,
   NativeSelect,
+  Pill,
   Skeleton,
   Table,
   Td,
@@ -50,6 +50,10 @@ export function CloudPanel({
 }) {
   const isAdmin = useIsAdmin();
   const [creating, setCreating] = useState(false);
+  // What the last save or test of this visit says: the confirmation under Save, and whether the AWS
+  // setup opens by itself (an integration just created, or a plan role AWS refused, is not working yet).
+  const [saved, setSaved] = useState<"created" | "updated" | null>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
   const query = useQuery({ queryKey: ["cloud-integration", envId], queryFn: () => cloudApi.get(envId) });
 
   if (query.isLoading) return <Skeleton className="h-32 w-full" />;
@@ -67,7 +71,7 @@ export function CloudPanel({
               Configure OIDC
             </Button>
           ) : (
-            <p className="text-[12px] text-muted">{ADMIN_ONLY}</p>
+            <p className="text-[13px] text-muted">{ADMIN_ONLY}</p>
           )
         }
       >
@@ -92,19 +96,31 @@ export function CloudPanel({
           ci={ci}
           managedState={managedState}
           backendProfile={"profile" in (backendConfig ?? {})}
-          onClosed={() => setCreating(false)}
+          onClosed={() => {
+            setCreating(false);
+            setSaved(null);
+            setSetupOpen(false);
+          }}
+          saved={saved}
+          onSaved={(created) => {
+            setSaved(created ? "created" : "updated");
+            if (created) setSetupOpen(true);
+          }}
+          onTested={(report) => {
+            if (!report.ok) setSetupOpen(true);
+          }}
         />
       ) : (
         <CloudReadOnly ci={ci!} managedState={managedState} />
       )}
-      {ci && <AwsSetupSection envId={envId} />}
+      {ci && <AwsSetupSection envId={envId} open={setupOpen} onOpenChange={setSetupOpen} />}
     </div>
   );
 }
 
 function StateNote({ managedState }: { managedState: boolean }) {
   return managedState ? (
-    <p className="text-[12px] text-muted">
+    <p className="text-[13px] text-muted">
       State is managed by Stackd: Terraform reaches it through Stackd&apos;s HTTP backend with a per-job
       token, so it needs no AWS identity.
     </p>
@@ -115,7 +131,7 @@ function CloudReadOnly({ ci, managedState }: { ci: CloudIntegration; managedStat
   const profiles = Object.entries(ci.profiles).sort(([a], [b]) => a.localeCompare(b));
   return (
     <div className="flex flex-col gap-3">
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[12px]">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[14px]">
         <dt className="text-muted">Provider</dt>
         <dd>AWS</dd>
         <dt className="text-muted">Plan role</dt>
@@ -125,18 +141,18 @@ function CloudReadOnly({ ci, managedState }: { ci: CloudIntegration; managedStat
         <dt className="text-muted">Region</dt>
         <dd className="font-data">{ci.region ?? "—"}</dd>
         <dt className="text-muted">Session duration</dt>
-        <dd className="font-data">{ci.session_duration} s</dd>
+        <dd className="tabular-nums">{ci.session_duration} s</dd>
         {!managedState && (
           <>
             <dt className="text-muted">State backend identity</dt>
-            <dd className="font-data">{ci.state_profile ? `profile ${ci.state_profile}` : "none"}</dd>
+            <dd>{ci.state_profile ? `profile ${ci.state_profile}` : "none"}</dd>
           </>
         )}
       </dl>
       <StateNote managedState={managedState} />
       {profiles.length > 0 && (
         <div className="overflow-x-auto">
-          <Table className="text-[12px]">
+          <Table className="text-[13px]">
             <thead>
               <tr>
                 <Th>Profile</Th>
@@ -151,7 +167,7 @@ function CloudReadOnly({ ci, managedState }: { ci: CloudIntegration; managedStat
                   <Td className="font-data">
                     {name}
                     {name === ci.state_profile && !managedState && (
-                      <Badge className="ml-2">state backend</Badge>
+                      <Pill className="ml-2">State backend</Pill>
                     )}
                   </Td>
                   <Td className="font-data break-all">{p.plan_role_arn}</Td>
@@ -163,14 +179,14 @@ function CloudReadOnly({ ci, managedState }: { ci: CloudIntegration; managedStat
           </Table>
         </div>
       )}
-      <p className="text-[12px] text-muted">Read-only. {ADMIN_ONLY}</p>
+      <p className="text-[13px] text-muted">Read-only. {ADMIN_ONLY}</p>
     </div>
   );
 }
 
 function FieldError({ id, message }: { id: string; message?: string }) {
   return message ? (
-    <span id={id} className="text-[12px] text-st-failed">
+    <span id={id} className="text-[13px] text-st-failed">
       {message}
     </span>
   ) : null;
@@ -241,6 +257,9 @@ function CloudEditor({
   managedState,
   backendProfile,
   onClosed,
+  saved = null,
+  onSaved,
+  onTested,
 }: {
   envId: string;
   envName: string;
@@ -248,6 +267,10 @@ function CloudEditor({
   managedState: boolean;
   backendProfile: boolean;
   onClosed: () => void;
+  /** The last save of this visit, confirmed under Save until the form changes again. */
+  saved?: "created" | "updated" | null;
+  onSaved?: (created: boolean) => void;
+  onTested?: (report: CloudTestReport) => void;
 }) {
   const qc = useQueryClient();
   const key = ["cloud-integration", envId];
@@ -264,12 +287,13 @@ function CloudEditor({
 
   const save = useMutation({
     mutationFn: () => cloudApi.put(envId, toPayload(form)),
-    onSuccess: (saved) => {
-      qc.setQueryData(key, saved);
+    onSuccess: (next) => {
+      onSaved?.(!ci);
+      qc.setQueryData(key, next);
       void qc.invalidateQueries({ queryKey: awsSetupKey(envId) });
     },
   });
-  const test = useMutation({ mutationFn: () => cloudApi.test(envId) });
+  const test = useMutation({ mutationFn: () => cloudApi.test(envId), onSuccess: (r) => onTested?.(r) });
   const remove = useMutation({
     mutationFn: () => cloudApi.remove(envId),
     onSuccess: () => {
@@ -320,9 +344,9 @@ function CloudEditor({
       }}
     >
       <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-2 text-[12px]">
-          <span className="eyebrow text-muted">Provider</span>
-          <Badge>AWS</Badge>
+        <div className="flex items-center gap-2 text-[13px]">
+          <span className="eyebrow">Provider</span>
+          <Pill>AWS</Pill>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           {field("plan_role_arn", "Plan role ARN", "Assumed by plan jobs: read-only.")}
@@ -338,12 +362,12 @@ function CloudEditor({
       </div>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="eyebrow mb-1 text-muted">State backend identity</legend>
+        <legend className="eyebrow mb-1.5">State backend identity</legend>
         {managedState ? (
           <StateNote managedState />
         ) : (
           <>
-            <p className="text-[12px] text-muted">
+            <p className="text-[13px] text-muted">
               The identity <span className="font-data">init</span> uses to reach this environment&apos;s own
               backend, often in a shared account. It is passed last, as{" "}
               <span className="font-data">-backend-config=profile=&lt;name&gt;</span>: it wins over a profile
@@ -357,7 +381,7 @@ function CloudEditor({
                   {rowField(stateRow, "region", "State profile region (optional)", false)}
                   <div className="flex flex-col gap-1">
                     {rowField(stateRow, "plan_role_arn", "State plan role ARN", false)}
-                    <span className="text-[12px] text-muted">
+                    <span className="text-[13px] text-muted">
                       Reads the state and takes the lock: <span className="font-data">s3:GetObject</span>,{" "}
                       <span className="font-data">s3:ListBucket</span>, and Put/Delete on{" "}
                       <span className="font-data">&lt;key&gt;.tflock</span> (or the DynamoDB lock table).
@@ -365,10 +389,10 @@ function CloudEditor({
                   </div>
                   <div className="flex flex-col gap-1">
                     {rowField(stateRow, "apply_role_arn", "State apply role ARN", false)}
-                    <span className="text-[12px] text-muted">Also writes the state object.</span>
+                    <span className="text-[13px] text-muted">Also writes the state object.</span>
                   </div>
                 </div>
-                <p className="text-[12px] text-muted">
+                <p className="text-[13px] text-muted">
                   It is a named profile like those below: a{" "}
                   <span className="font-data">terraform_remote_state</span> block naming it reads with it too;
                   one naming no profile uses the default role.
@@ -381,7 +405,7 @@ function CloudEditor({
               </div>
             ) : (
               <div className="flex flex-wrap items-end gap-2">
-                <p className="w-full text-[12px] text-muted">
+                <p className="w-full text-[13px] text-muted">
                   None: <span className="font-data">init</span> uses the backend&apos;s own configuration,
                   else the default role.
                 </p>
@@ -416,7 +440,7 @@ function CloudEditor({
               </div>
             )}
             {errors.state && (
-              <p role="alert" className="text-[12px] text-st-failed">
+              <p role="alert" className="text-[13px] text-st-failed">
                 {errors.state}
               </p>
             )}
@@ -425,15 +449,15 @@ function CloudEditor({
       </fieldset>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="eyebrow mb-1 text-muted">Named AWS profiles</legend>
-        <p className="text-[12px] text-muted">
+        <legend className="eyebrow mb-1.5">Named AWS profiles</legend>
+        <p className="text-[13px] text-muted">
           For Terraform that names a profile (<span className="font-data">profile = &quot;…&quot;</span> in a
           provider, a backend or a remote state): each name assumes its own plan or apply role with the
           run&apos;s token. Code that names no profile uses the default roles above.
         </p>
         {tableRows.length > 0 && (
           <div className="overflow-x-auto">
-            <Table className="text-[12px]">
+            <Table className="text-[13px]">
               <thead>
                 <tr>
                   <Th>Name</Th>
@@ -453,7 +477,7 @@ function CloudEditor({
                       <Td className="align-top">
                         {rowField(r, "name", `${label} name`)}
                         {r.id === form.stateRow && (
-                          <Badge className="mt-1">state backend (unused: managed state)</Badge>
+                          <Pill className="mt-1">State backend (unused: managed state)</Pill>
                         )}
                       </Td>
                       <Td className="align-top">{rowField(r, "plan_role_arn", `${label} plan role ARN`)}</Td>
@@ -493,7 +517,7 @@ function CloudEditor({
             Add profile
           </Button>
           {form.rows.length >= MAX_PROFILES && (
-            <span className="text-[12px] text-muted">At most {MAX_PROFILES} profiles.</span>
+            <span className="text-[13px] text-muted">At most {MAX_PROFILES} profiles.</span>
           )}
         </div>
       </fieldset>
@@ -512,7 +536,7 @@ function CloudEditor({
               title={`Remove the cloud integration of ${envName}`}
               consequence={
                 <>
-                  Runs on <span className="font-data">{envName}</span> will no longer get OIDC credentials:
+                  Runs on <span className="font-medium">{envName}</span> will no longer get OIDC credentials:
                   they fall back to the static AWS credentials of their variables, else the worker&apos;s own.
                   Its named profiles and state backend identity go with it.
                 </>
@@ -529,14 +553,21 @@ function CloudEditor({
         )}
       </div>
       {invalid > 0 && (
-        <p className="text-[12px] text-muted">
+        <p className="text-[13px] text-muted">
           Save is blocked: {invalid} {invalid === 1 ? "field" : "fields"} to fill in or fix.
         </p>
       )}
       {invalid === 0 && ci && dirty && (
-        <p className="text-[12px] text-muted">
+        <p className="text-[13px] text-muted">
           Unsaved changes. The test assumes the saved plan roles: save first.
         </p>
+      )}
+      {saved && ci && !dirty && !save.error && (
+        <Banner tone="info" role="status" title={saved === "created" ? "Cloud integration saved" : "Saved"}>
+          {saved === "created"
+            ? "Runs on this environment get these roles from their next job. AWS must trust Stackd first: create the OIDC identity provider and the trust policies listed in AWS setup below, then test the plan roles."
+            : "Runs on this environment use these roles from their next job. Test the plan roles to check that AWS accepts them."}
+        </Banner>
       )}
       {save.error && <ProblemBanner error={save.error} title="The API refused the cloud integration" />}
       {test.data && ci && <PlanRoleTestResults ci={ci} report={test.data} />}

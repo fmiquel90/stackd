@@ -52,11 +52,22 @@ class DependencyResolution:
         return bool(self.mock_inputs)
 
 
-async def resolve_dependency_inputs(
-    session: AsyncSession, env: Environment
-) -> DependencyResolution:
-    """Resolve incoming dependency inputs (§9.3): real value > mock > explicit error."""
-    res = DependencyResolution()
+@dataclass
+class DependencyInput:
+    """One output reference as the claim sees it (§9.3), in the claim's order."""
+
+    dependency_id: uuid.UUID
+    upstream_env_id: uuid.UUID
+    label: str  # "stack/env" of the upstream ("upstream" if it is gone)
+    ref: OutputReference
+    output: EnvOutput | None  # the upstream's captured output, if any
+
+
+async def dependency_inputs(session: AsyncSession, env: Environment) -> list[DependencyInput]:
+    """The env's incoming output references with the upstream output each would read now — the
+    single walk behind both the claim (`resolve_dependency_inputs`) and the "what the next run
+    injects" view (`GET /environments/{id}/resolved-variables`, §3.4), so they cannot disagree."""
+    out: list[DependencyInput] = []
     deps = (
         (
             await session.execute(
@@ -90,21 +101,32 @@ async def resolve_dependency_inputs(
                     )
                 )
             ).scalar_one_or_none()
-            injected = f"TF_VAR_{ref.input_name}"
+            out.append(DependencyInput(dep.id, dep.upstream_env_id, label, ref, output))
+    return out
 
-            if output is not None and output.sensitive:
-                raise DependencyError(
-                    f"output_reference points to sensitive output '{ref.output_name}'"
-                )
-            if output is not None:
-                res.resolved_inputs[ref.input_name] = output.value
-                res.provenance[injected] = f"dependency:{label}"
-            elif ref.mock_value is not None:
-                res.mock_inputs[ref.input_name] = ref.mock_value
-                res.provenance[injected] = "mock"
-                res.consumed_mocks.append(ref.input_name)
-            else:
-                raise DependencyError(f"missing_upstream_output:{label}:{ref.output_name}")
+
+async def resolve_dependency_inputs(
+    session: AsyncSession, env: Environment
+) -> DependencyResolution:
+    """Resolve incoming dependency inputs (§9.3): real value > mock > explicit error."""
+    res = DependencyResolution()
+    for item in await dependency_inputs(session, env):
+        ref, output, label = item.ref, item.output, item.label
+        injected = f"TF_VAR_{ref.input_name}"
+
+        if output is not None and output.sensitive:
+            raise DependencyError(
+                f"output_reference points to sensitive output '{ref.output_name}'"
+            )
+        if output is not None:
+            res.resolved_inputs[ref.input_name] = output.value
+            res.provenance[injected] = f"dependency:{label}"
+        elif ref.mock_value is not None:
+            res.mock_inputs[ref.input_name] = ref.mock_value
+            res.provenance[injected] = "mock"
+            res.consumed_mocks.append(ref.input_name)
+        else:
+            raise DependencyError(f"missing_upstream_output:{label}:{ref.output_name}")
     return res
 
 

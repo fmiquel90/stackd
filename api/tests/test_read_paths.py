@@ -160,10 +160,18 @@ async def test_audit_export_streams_every_row_across_batches(client: httpx.Async
     assert resp.headers["content-type"].startswith("text/csv")
     assert resp.headers["content-disposition"] == "attachment; filename=audit.csv"
     rows = list(csv.reader(io.StringIO(resp.text)))
-    assert rows[0] == ["created_at", "actor_email", "action", "target_kind", "target_id", "context"]
+    assert rows[0] == [
+        "created_at",
+        "actor_email",
+        "action",
+        "target_kind",
+        "target_id",
+        "target_label",
+        "context",
+    ]
     body = rows[1:]
     assert len(body) == n
-    assert [r[5] for r in body] == [f'{{"i": {i}}}' for i in range(1, n + 1)]  # newest first
+    assert [r[6] for r in body] == [f'{{"i": {i}}}' for i in range(1, n + 1)]  # newest first
 
     empty = await client.get("/api/v1/audit/export", headers=admin, params={"action": "none.x"})
     assert list(csv.reader(io.StringIO(empty.text))) == [rows[0]]

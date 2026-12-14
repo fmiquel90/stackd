@@ -64,11 +64,23 @@ _QUIET_PREFIXES = (
 )
 
 
+# The worker's long-poll claim (§7.2) holds the request open up to the poll wait by design: its
+# duration is no slowness, and an empty answer (204 after the wait) is the idle steady state.
+_LONG_POLL_PATHS = ("/worker/v1/jobs/claim",)
+# The SPA calls `/auth/refresh` at every page load to find out whether a session exists: a 401
+# there is the expected "no session" answer, not a problem worth a warning (Health counts them).
+_EXPECTED_401_PATHS = ("/api/v1/auth/refresh",)
+
+
 def _access_level(method: str, status: int, duration_ms: float, path: str) -> int:
     if status >= 500:
         return logging.ERROR
+    if status == 401 and path in _EXPECTED_401_PATHS:
+        return logging.INFO
     if status >= 400:
         return logging.WARNING
+    if path in _LONG_POLL_PATHS:
+        return logging.DEBUG  # a claim, empty (204) or not: every idle worker's steady state
     if duration_ms > 1500:
         return logging.WARNING  # slow successful request still worth surfacing
     if any(path.startswith(p) for p in _QUIET_PREFIXES) or method == "GET":

@@ -45,6 +45,9 @@ async def platform_hooks(
                 "command": h.command,
                 "on_failure": h.on_failure.value,
                 "source": "platform",
+                # Echoed back on the hook's check result (§8.3): the run page links the definition.
+                "id": str(h.id),
+                "scope": h.target_kind.value,  # "stack" | "environment"
             }
         )
     return grouped

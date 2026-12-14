@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import subprocess
 import threading
@@ -82,6 +83,10 @@ class LogStreamer:
         self._abandoned = False
         self._sender: threading.Thread | None = None
         self._failing = False  # the sender's own: an outage is logged once, not per chunk
+
+    def mask(self, line: str) -> str:
+        """A line masked exactly as `emit` masks what it ships (§5.1)."""
+        return self._masker.mask(line)
 
     def emit(self, phase: str, lines: list[str], section: str | None = None) -> None:
         if not lines:
@@ -208,6 +213,48 @@ class LogStreamer:
             sender = self._sender
         if sender is not None and delivered:
             sender.join(timeout=1)
+
+
+# A warn/fail check's `output` (§8.3): the tail of what its hook printed, for the run page.
+OUTPUT_TAIL_LINES = 20
+OUTPUT_TAIL_BYTES = 2048
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+
+
+def _tail_bytes(text: str, limit: int) -> str:
+    """The end of `text` within `limit` UTF-8 bytes, never splitting a character."""
+    raw = text.encode()
+    if len(raw) <= limit:
+        return text
+    return raw[-limit:].decode("utf-8", errors="ignore")
+
+
+class OutputTail:
+    """The last lines of one command's output (stdout and stderr merged), masked exactly like the
+    streamed logs (`LogStreamer.mask`), terminal escapes stripped: a check's `output` (§8.3).
+    Bounded while it runs — at most OUTPUT_TAIL_LINES lines of at most OUTPUT_TAIL_BYTES each."""
+
+    def __init__(self, mask: Callable[[str], str]) -> None:
+        self._mask = mask
+        self._lines: deque[str] = deque(maxlen=OUTPUT_TAIL_LINES)
+
+    def add(self, line: str) -> None:
+        clean = _ANSI.sub("", self._mask(line)).rstrip("\r")
+        self._lines.append(_tail_bytes(clean, OUTPUT_TAIL_BYTES))
+
+    def text(self) -> str | None:
+        """The tail, ≤ OUTPUT_TAIL_LINES lines and ≤ OUTPUT_TAIL_BYTES bytes (whole lines kept
+        when they fit, older ones dropped first), or None when the command printed nothing."""
+        lines = list(self._lines)
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        while lines and not lines[-1].strip():
+            lines.pop()
+        while len(lines) > 1 and len("\n".join(lines).encode()) > OUTPUT_TAIL_BYTES:
+            lines.pop(0)
+        if not lines:
+            return None
+        return _tail_bytes("\n".join(lines), OUTPUT_TAIL_BYTES)
 
 
 class _LogBatch:
@@ -438,10 +485,11 @@ def _stream_proc(
     timeout: int,
     transform: Callable[[str], str | list[str] | None],
     runner: Runner = LOCAL,
+    tail: OutputTail | None = None,
 ) -> int:
     """Run a command on `runner`, applying `transform` to each output line before streaming it
     (return None to skip a line, or a list to expand one line into several). Past `timeout` the
-    command is killed: exit 124, like coreutils `timeout`."""
+    command is killed: exit 124, like coreutils `timeout`. `tail` keeps the last streamed lines."""
     token = current_cancel()
     if token is not None and token.should_stop:
         raise JobCanceled  # asked to stop between two commands: don't start the next one
@@ -450,7 +498,11 @@ def _stream_proc(
     def on_line(line: str) -> None:
         out = transform(line)
         if out is not None:
-            batch.add([out] if isinstance(out, str) else out)
+            lines = [out] if isinstance(out, str) else out
+            batch.add(lines)
+            if tail is not None:
+                for kept in lines:
+                    tail.add(kept)
 
     try:
         rc, timed_out = runner.stream(cmd, cwd, env, timeout=timeout, on_line=on_line)
@@ -464,9 +516,10 @@ def _stream_proc(
         streamer.emit(phase, ["[stackd] stopped on request"], section=section)
         raise JobCanceled
     if timed_out:
-        streamer.emit(
-            phase, [f"[stackd] timed out after {timeout}s — process killed"], section=section
-        )
+        killed = f"[stackd] timed out after {timeout}s — process killed"
+        streamer.emit(phase, [killed], section=section)
+        if tail is not None:
+            tail.add(killed)
     # The command's output reaches the API before what the job reports next — bounded: an API
     # that does not take it only delays the job, the lines stay queued.
     streamer.flush()
@@ -483,6 +536,7 @@ def run_command(
     streamer: LogStreamer,
     timeout: int = _DEFAULT_TIMEOUT_SECONDS,
     runner: Runner = LOCAL,
+    tail: OutputTail | None = None,
 ) -> int:
     """Run a command, streaming masked stdout/stderr to the API. Returns the exit code."""
     return _stream_proc(
@@ -495,6 +549,7 @@ def run_command(
         timeout=timeout,
         transform=lambda line: line,
         runner=runner,
+        tail=tail,
     )
 
 
@@ -573,12 +628,17 @@ def run_hooks(
     secrets / cloud creds) and `runner.for_repo()` — on the docker runner, a container that sees the
     checkout only; platform hooks get `platform_env` and the job's runner, and run inside
     `platform_files()` (the secret files only they may read, on disk only while one of them
-    runs). `bound` cuts a hook's timeout to the job's credential deadline (agent.deadline)."""
+    runs). `bound` cuts a hook's timeout to the job's credential deadline (agent.deadline).
+
+    Each result names its `source` (`platform` | `repo`) and, for a platform hook, the API's
+    `hook_id` / `hook_scope` when the job carries them; a warn/fail result carries `output`, the
+    tail of the hook's masked output (OutputTail), so the run page can show why it failed."""
     results: list[dict] = []
     for hook in hooks:
         section = f"hook:{hook['name']}"
         repo = hook.get("source") == "repo"
         timeout = bound(_hook_timeout()) if bound else _hook_timeout()
+        tail = OutputTail(streamer.mask)
         with nullcontext() if repo else platform_files():
             code = run_command(
                 ["sh", "-c", hook["command"]],
@@ -589,14 +649,28 @@ def run_hooks(
                 streamer=streamer,
                 timeout=timeout,
                 runner=runner.for_repo() if repo else runner,
+                tail=tail,
             )
+        origin: dict[str, Any] = {"source": "repo" if repo else "platform"}
+        if not repo:
+            for key, field_name in (("id", "hook_id"), ("scope", "hook_scope")):
+                if isinstance(hook.get(key), str):
+                    origin[field_name] = hook[key]
         if code == 0:
-            results.append({"name": hook["name"], "status": "ok", "detail": None})
+            results.append({"name": hook["name"], "status": "ok", "detail": None, **origin})
             continue
         on_failure = hook.get("on_failure", "fail")
         status = "fail" if on_failure == "fail" else "warn"
         detail = f"timed out after {timeout}s" if code == 124 else f"exit {code}"
-        results.append({"name": hook["name"], "status": status, "detail": detail})
+        results.append(
+            {
+                "name": hook["name"],
+                "status": status,
+                "detail": detail,
+                **origin,
+                "output": tail.text(),
+            }
+        )
         if status == "fail":
             return results, True
     return results, False

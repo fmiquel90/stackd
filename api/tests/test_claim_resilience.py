@@ -179,8 +179,12 @@ async def test_transient_failure_backs_off_and_lets_the_queue_move(
     the claim for a growing backoff: the run behind it is claimed meanwhile."""
     admin = await login(client, "admin")
     wh = await register_worker(client, admin, f"pool-claim-backoff-{code}")
-    stuck = await _trigger(client, admin, await _env(client, admin, f"claim-backoff-a-{code}"))
-    behind = await _trigger(client, admin, await _env(client, admin, f"claim-backoff-b-{code}"))
+    stuck = await _trigger(
+        client, admin, await _env(client, admin, f"claim-backoff-a-{code}".replace("_", "-"))
+    )
+    behind = await _trigger(
+        client, admin, await _env(client, admin, f"claim-backoff-b-{code}".replace("_", "-"))
+    )
     real = worker_router.build_job_payload
 
     async def failing_build(session: object, run: Run) -> dict:

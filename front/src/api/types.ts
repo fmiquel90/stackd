@@ -131,11 +131,30 @@ export interface OutOfBandChange {
 export interface ResolvedVariable {
   name: string;
   injected_name: string;
-  kind: VariableKind;
+  /** "dependency": an upstream output (or its mock) the next run adds at claim time (SPECS §12). */
+  kind: VariableKind | "dependency";
   sensitive: boolean;
   hcl: boolean;
+  /** "set:<name>" | "stack" | "env" | "dependency:<stack/env>" | "mock". */
   provenance: string;
-  value: string | null;
+  /** A layer's value is a string (masked when sensitive); a dependency input's is the output's JSON
+   * value (any JSON type) or the mock's; null when there is none (missing, sensitive). */
+  value: unknown;
+  /** Overridden: the next run does not inject this entry. */
+  shadowed?: boolean;
+  /** The provenance of the value injected instead ("oidc": dropped for the cloud integration). */
+  shadowed_by?: string | null;
+  /** Dependency entries: the upstream environment, as "stack/env". */
+  upstream?: string | null;
+  upstream_environment_id?: string | null;
+  /** Dependency entries: the upstream output read. */
+  output_name?: string | null;
+  /** Dependency entries: the upstream has no real value yet; `value` holds the mock. */
+  mock?: boolean;
+  /** Dependency entries: no output and no mock — the next run fails at its claim. */
+  missing?: boolean;
+  /** Why the next run fails on this input: "missing_upstream_output" | "sensitive_output". */
+  error?: string | null;
 }
 
 export interface VariableSet {
@@ -181,6 +200,13 @@ export type CheckResult = {
   status: string; // "ok" | "warn" | "fail"
   detail?: string | null;
   stage?: string;
+  /** Tail of the hook's output (stdout/stderr), when the API records it. */
+  output?: string | null;
+  /** `platform` (DB hook) or `repo` (`.stackd.yml`), when known. */
+  source?: string | null;
+  hook_id?: string | null;
+  /** Platform hooks: where the hook is defined (`stack` or `environment`). */
+  hook_scope?: string | null;
 };
 
 export type RunType = "tracked" | "proposed" | "destroy" | "command";
@@ -232,6 +258,14 @@ export interface Run {
   confirmed_at: string | null;
   finished_at: string | null;
   created_at: string;
+  /** Who discarded or canceled the run (null: the system, or not recorded). */
+  ended_by_user_id?: string | null;
+  /** Runs this run triggered downstream (cascade), once it finished. */
+  triggered_run_ids?: string[];
+  /** A queued run: the run holding its environment. */
+  blocked_by_run_id?: string | null;
+  /** Runs queued behind this one on its environment. */
+  waiting_run_ids?: string[];
 }
 
 export interface LogChunk {
@@ -262,6 +296,10 @@ export interface UserNotification {
   context: Record<string, unknown> | null;
   read: boolean;
   created_at: string;
+  /** The run's current state, when the API sends it (newer APIs). */
+  run_state?: string | null;
+  /** A decision request whose run no longer waits for anyone (newer APIs). */
+  resolved?: boolean;
 }
 
 // Plan-review comment (SPECS §16). `anchor` is null for a general thread, or pins it to the plan.
@@ -297,6 +335,10 @@ export interface AuditEvent {
   action: string;
   target_kind: string | null;
   target_id: string | null;
+  /** Who acted, in words (an email, `worker <name>`, `system`), when the API sends it (newer APIs). */
+  actor_label?: string | null;
+  /** The target in words ("demo-app/prod", "pool prod-aws"), when the API sends it (newer APIs). */
+  target_label?: string | null;
   context: Record<string, unknown> | null;
   created_at: string;
 }

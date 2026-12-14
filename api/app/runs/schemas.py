@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from app.enums import RunState, RunType, TriggeredBy
 from app.runs.commands import check_addresses
+from app.runs.relations import RunRelations
 
 # A git ref/SHA must start alphanumeric (so it can never be parsed as a git `-option`) and stay
 # within a safe charset — blocks argument injection into the worker's git fetch/checkout.
@@ -117,6 +118,20 @@ class RunSummaryOut(BaseModel):
     confirmed_at: datetime | None
     finished_at: datetime | None
     created_at: datetime
+    # Run relations (§3.5), derived at read time (app.runs.relations), on every run response:
+    # the human who discarded / canceled it (else None); the runs it triggered (parent_run_id);
+    # for a queued run, the run holding its environment's active slot; for the slot's holder, the
+    # queued runs of its environment waiting behind it.
+    ended_by_user_id: uuid.UUID | None = None
+    triggered_run_ids: list[uuid.UUID] = []
+    blocked_by_run_id: uuid.UUID | None = None
+    waiting_run_ids: list[uuid.UUID] = []
+
+    def set_relations(self, rel: RunRelations) -> None:
+        self.ended_by_user_id = rel.ended_by_user_id
+        self.triggered_run_ids = rel.triggered_run_ids
+        self.blocked_by_run_id = rel.blocked_by_run_id
+        self.waiting_run_ids = rel.waiting_run_ids
 
 
 class RunOut(RunSummaryOut):

@@ -434,9 +434,8 @@ async def test_rejects_url_resolving_to_private_ip(
     assert r.headers["content-type"] == "application/problem+json"
     [err] = r.json()["errors"]
     assert err["loc"] == ["body", "url"]
-    assert err["msg"] == (
-        "Value error, url host 'internal.example' resolves to a non-public address (10.0.0.7)"
-    )
+    # Pydantic's "Value error, " prefix is dropped: the message is shown as is on the field.
+    assert err["msg"] == "url host 'internal.example' resolves to a non-public address (10.0.0.7)"
 
     ok = await client.post(base, headers=admin, json={**body, "url": "https://hooks.example/x"})
     assert ok.status_code == 201, ok.text

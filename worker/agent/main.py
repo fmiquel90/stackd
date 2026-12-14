@@ -301,7 +301,13 @@ def _apply_repo_hook_policy(
             if h.get("source") == "repo":
                 detail = "skipped: this tier does not allow repo hooks at the apply stages"
                 checks.append(
-                    {"name": h["name"], "status": "warn", "detail": detail, "stage": stage}
+                    {
+                        "name": h["name"],
+                        "status": "warn",
+                        "detail": detail,
+                        "stage": stage,
+                        "source": "repo",
+                    }
                 )
                 streamer.emit(
                     "applying",

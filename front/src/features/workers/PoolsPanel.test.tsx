@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn(),
   probe: vi.fn(),
   launches: vi.fn(),
+  rotateToken: vi.fn(),
 }));
 vi.mock("@/api/resources", () => ({ pools: mocks }));
 
@@ -74,7 +75,7 @@ describe("pool creation", () => {
   it("creates a manual pool as before", async () => {
     mocks.create.mockResolvedValue({ ...MANUAL, id: "p2", name: "vm", token: "tok" });
     renderPanel([]);
-    fireEvent.change(screen.getByLabelText("New pool"), { target: { value: "vm" } });
+    fireEvent.change(screen.getByLabelText("Pool name"), { target: { value: "vm" } });
     fireEvent.click(screen.getByRole("button", { name: "Create pool" }));
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith({
@@ -82,14 +83,39 @@ describe("pool creation", () => {
         launch_mode: "manual",
       }),
     );
-    expect(await screen.findByText(/Agent token for vm/)).toBeInTheDocument();
+    expect(await screen.findByText(/Pool token for vm/)).toBeInTheDocument();
+    // The next step comes with the token: the worker's own variable names and a start command.
+    expect(screen.getByLabelText("worker.env")).toHaveTextContent("STACKD_POOL_TOKEN=tok");
+    expect(screen.getByLabelText("worker.env")).toHaveTextContent("STACKD_API_URL=http://localhost:8000");
+    expect(screen.getByLabelText("Start the agent")).toHaveTextContent("--env-file worker.env");
+  });
+
+  it("sends the labels typed at creation", async () => {
+    mocks.create.mockResolvedValue({
+      ...MANUAL,
+      id: "p2",
+      name: "prod",
+      labels: { tier: "prod" },
+      token: "tok",
+    });
+    renderPanel([]);
+    fireEvent.change(screen.getByLabelText("Pool name"), { target: { value: "prod" } });
+    fireEvent.change(screen.getByLabelText("Labels (optional)"), { target: { value: "tier=prod" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create pool" }));
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledWith({
+        name: "prod",
+        labels: { tier: "prod" },
+        launch_mode: "manual",
+      }),
+    );
   });
 
   it("validates an on-demand pool before sending it", async () => {
     mocks.create.mockResolvedValue({ ...ON_DEMAND, id: "p2", name: "lab", token: "tok" });
     renderPanel([]);
     const form = screen.getByRole("form", { name: "Create a pool" });
-    fireEvent.change(within(form).getByLabelText("New pool"), { target: { value: "lab" } });
+    fireEvent.change(within(form).getByLabelText("Pool name"), { target: { value: "lab" } });
     fireEvent.click(within(form).getByRole("radio", { name: /On demand/ }));
     fireEvent.click(within(form).getByRole("button", { name: "Create pool" }));
     expect(within(form).getAllByText("Required for an on-demand pool.")).toHaveLength(2);
@@ -126,7 +152,7 @@ describe("pool creation", () => {
     );
     renderPanel([]);
     const form = screen.getByRole("form", { name: "Create a pool" });
-    fireEvent.change(within(form).getByLabelText("New pool"), { target: { value: "vm" } });
+    fireEvent.change(within(form).getByLabelText("Pool name"), { target: { value: "vm" } });
     fireEvent.click(within(form).getByRole("radio", { name: /On demand/ }));
     fireEvent.change(within(form).getByLabelText(/^Wake-up URL/), {
       target: { value: "https://launcher.example.com/prod" },
@@ -149,7 +175,7 @@ describe("pool creation", () => {
     );
     renderPanel([]);
     const form = screen.getByRole("form", { name: "Create a pool" });
-    fireEvent.change(within(form).getByLabelText("New pool"), { target: { value: "vm" } });
+    fireEvent.change(within(form).getByLabelText("Pool name"), { target: { value: "vm" } });
     fireEvent.click(within(form).getByRole("button", { name: "Create pool" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("The API refused the pool");
@@ -323,8 +349,8 @@ describe("recent launches", () => {
     expect(screen.getByRole("button", { name: "Launches of aws" })).toHaveAttribute("aria-expanded", "true");
     expect(await screen.findByText("wakeup_unanswered: HTTP 403")).toBeInTheDocument();
     expect(mocks.launches).toHaveBeenCalledWith("p1", 20);
-    expect(screen.getByText("failed", { selector: ".eyebrow" })).toBeInTheDocument();
-    expect(screen.getByText("registered", { selector: ".eyebrow" })).toBeInTheDocument();
+    expect(screen.getByText("failed", { selector: "[data-badge]" })).toBeInTheDocument();
+    expect(screen.getByText("registered", { selector: "[data-badge]" })).toBeInTheDocument();
     expect(screen.getByText("…/0123456789abcdef")).toHaveAttribute(
       "title",
       "arn:aws:ecs:eu-west-1:123456789012:task/stackd/0123456789abcdef",
@@ -337,5 +363,42 @@ describe("recent launches", () => {
     // A pending launch shows its last wake-up's failure; a failed one only its terminal error.
     expect(screen.getByText("last wake-up: timeout")).toBeInTheDocument();
     expect(screen.queryByText("last wake-up: HTTP 403")).toBeNull();
+  });
+});
+
+describe("pool token and labels", () => {
+  it("rotates a token behind a confirmation and shows the new one with the start command", async () => {
+    mocks.rotateToken.mockResolvedValue({ ...MANUAL, token: "new-tok" });
+    renderPanel([MANUAL]);
+    fireEvent.click(screen.getByRole("button", { name: "Rotate token… of default" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Rotate the token of default" }));
+    await waitFor(() => expect(mocks.rotateToken).toHaveBeenCalledWith("p0"));
+    expect(await screen.findByLabelText("Pool token for default")).toHaveValue("new-tok");
+    expect(screen.getByText(/previous token no longer works/)).toBeInTheDocument();
+  });
+
+  it("says plainly when the API cannot rotate a token", async () => {
+    mocks.rotateToken.mockRejectedValue(new ApiError(404, "Not Found"));
+    renderPanel([MANUAL]);
+    fireEvent.click(screen.getByRole("button", { name: "Rotate token… of default" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Rotate the token of default" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("cannot rotate a pool token");
+  });
+
+  it("edits the pool's labels", async () => {
+    mocks.update.mockResolvedValue({ ...MANUAL, labels: { tier: "prod" } });
+    renderPanel([{ ...MANUAL, labels: { tier: "dev" } }]);
+    expect(screen.getByText("tier=dev")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Labels… of default" }));
+    const dialog = screen.getByRole("dialog");
+    const input = within(dialog).getByLabelText("Labels");
+    expect(input).toHaveValue("tier=dev");
+    fireEvent.change(input, { target: { value: "tier" } });
+    expect(within(dialog).getByText(/is not key=value/)).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: "tier=prod, region=eu" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save labels" }));
+    await waitFor(() =>
+      expect(mocks.update).toHaveBeenCalledWith("p0", { labels: { tier: "prod", region: "eu" } }),
+    );
   });
 });

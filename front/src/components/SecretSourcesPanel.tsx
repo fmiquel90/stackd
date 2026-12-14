@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type NewSecretSource, type SecretProvider, secretSourcesApi } from "@/api/resources";
-import { Badge, Button, Card, DeleteButton, Field, ItemTile, Select, TextInput } from "@/components/ui";
+import { Badge, Button, DeleteButton, ItemTile, Select, TextInput } from "@/components/ui";
+import { Field } from "@/ui/primitives";
+import { ProblemBanner, QueryError, fieldError } from "@/ui/ProblemBanner";
 
 // Per-provider specifics: the credential's name and the reference (locator) format both differ —
 // e.g. Proton Pass uses pass://… while Vault/AWS would use their own. Add an entry per provider.
@@ -18,7 +20,8 @@ const PROVIDERS: Record<SecretProvider, { label: string; credential: string; ref
 export function SecretSourcesPanel({ spaceId }: { spaceId: string }) {
   const qc = useQueryClient();
   const key = ["secret-sources", spaceId];
-  const { data } = useQuery({ queryKey: key, queryFn: () => secretSourcesApi.list(spaceId) });
+  const query = useQuery({ queryKey: key, queryFn: () => secretSourcesApi.list(spaceId) });
+  const { data } = query;
   const [form, setForm] = useState<NewSecretSource>({
     name: "",
     provider: "proton_pass",
@@ -48,9 +51,8 @@ export function SecretSourcesPanel({ spaceId }: { spaceId: string }) {
   });
 
   return (
-    <Card>
-      <div className="mb-1 text-[13px] font-medium">Secret sources</div>
-      <div className="mb-2 text-[12px] text-muted">
+    <div className="flex flex-col">
+      <div className="mb-3 max-w-[72ch] text-[14px] text-muted">
         Inject variable values straight from a secrets manager. A variable points at a source via a
         provider-specific reference (for {PROVIDERS[form.provider].label}:{" "}
         <span className="font-data">{PROVIDERS[form.provider].refExample}</span>); the value is fetched live
@@ -62,7 +64,7 @@ export function SecretSourcesPanel({ spaceId }: { spaceId: string }) {
           <ItemTile key={s.id}>
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="font-data text-[13px] font-medium">{s.name}</span>
+                <span className="text-[14px] font-medium">{s.name}</span>
                 <Badge>{PROVIDERS[s.provider]?.label ?? s.provider}</Badge>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -70,6 +72,7 @@ export function SecretSourcesPanel({ spaceId }: { spaceId: string }) {
                   onClick={() => {
                     setRotatingId((cur) => (cur === s.id ? null : s.id));
                     setNewSecret("");
+                    rotate.reset();
                   }}
                 >
                   Rotate token
@@ -79,13 +82,16 @@ export function SecretSourcesPanel({ spaceId }: { spaceId: string }) {
             </div>
             {rotatingId === s.id && (
               <form
-                className="mt-2 flex items-end gap-2"
+                className="mt-2 flex flex-wrap items-start gap-2 [&>button]:mt-5"
                 onSubmit={(e) => {
                   e.preventDefault();
                   rotate.mutate(s.id);
                 }}
               >
-                <Field label={`New ${PROVIDERS[s.provider]?.credential ?? "token"} (write-only)`}>
+                <Field
+                  label={`New ${PROVIDERS[s.provider]?.credential ?? "token"} (write-only)`}
+                  error={fieldError(rotate.error, "bootstrap_secret")}
+                >
                   <TextInput
                     type="password"
                     value={newSecret}
@@ -101,27 +107,44 @@ export function SecretSourcesPanel({ spaceId }: { spaceId: string }) {
                 </Button>
               </form>
             )}
+            {rotatingId === s.id && rotate.error != null && (
+              <div className="mt-2">
+                <ProblemBanner error={rotate.error} title={`The token of ${s.name} was not rotated`} />
+              </div>
+            )}
           </ItemTile>
         ))}
-        {!data && <span className="text-[12px] text-muted">Loading…</span>}
-        {data && data.length === 0 && <span className="text-[12px] text-muted">No secret source yet.</span>}
+        {!data && !query.isError && (
+          <span role="status" className="text-[13px] text-muted">
+            Loading…
+          </span>
+        )}
+        {query.isError && !data && (
+          <QueryError
+            error={query.error}
+            title="The secret sources could not be loaded"
+            onRetry={() => void query.refetch()}
+          />
+        )}
+        {remove.error && <ProblemBanner error={remove.error} title="The source was not deleted" />}
+        {data && data.length === 0 && <span className="text-[13px] text-muted">No secret source yet.</span>}
       </div>
 
       <form
-        className="mt-3 flex flex-wrap items-end gap-2"
+        className="mt-3 flex flex-wrap items-start gap-2 [&>button]:mt-5"
         onSubmit={(e) => {
           e.preventDefault();
           create.mutate();
         }}
       >
-        <Field label="Name">
+        <Field label="Name" error={fieldError(create.error, "name")}>
           <TextInput
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
             required
           />
         </Field>
-        <Field label="Provider">
+        <Field label="Provider" error={fieldError(create.error, "provider")}>
           <Select
             value={form.provider}
             onChange={(e) => setForm({ ...form, provider: e.target.value as NewSecretSource["provider"] })}
@@ -135,7 +158,7 @@ export function SecretSourcesPanel({ spaceId }: { spaceId: string }) {
             )}
           </Select>
         </Field>
-        <Field label="Bootstrap token (write-only)">
+        <Field label="Bootstrap token (write-only)" error={fieldError(create.error, "bootstrap_secret")}>
           <TextInput
             type="password"
             value={form.bootstrap_secret}
@@ -149,11 +172,11 @@ export function SecretSourcesPanel({ spaceId }: { spaceId: string }) {
         </Button>
       </form>
 
-      {(create.isError || remove.isError || rotate.isError) && (
-        <div className="mt-2 font-data text-[12px] text-st-failed">
-          {((create.error ?? remove.error ?? rotate.error) as Error).message}
+      {create.error && (
+        <div className="mt-2">
+          <ProblemBanner error={create.error} title="The source was not added" />
         </div>
       )}
-    </Card>
+    </div>
   );
 }

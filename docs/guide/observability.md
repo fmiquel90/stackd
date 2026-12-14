@@ -97,8 +97,11 @@ Levels are chosen so that the default stream is the *interesting* stream:
 
 - **INFO** — mutations (non-`GET` requests) and domain events (`run.transition`,
   `worker.claim`, …).
-- **DEBUG** — reads (`GET`), polls and heartbeats. Hidden by default (they're noise).
-- **WARNING** — all `4xx` responses, and any request slower than 1.5 s.
+- **DEBUG** — reads (`GET`), polls, heartbeats and the worker's claim long-poll (an idle
+  worker's steady state, however long it waits). Hidden by default (they're noise).
+- **WARNING** — `4xx` responses, and any request slower than 1.5 s. The one exception is the
+  `401` of `/auth/refresh` when there is no session: the SPA asks at every page load, so that
+  answer is expected and logs `INFO`.
 - **ERROR** — all `5xx` responses.
 
 Set `STACKD_LOG_LEVEL=DEBUG` to surface the polls and heartbeats too when you're

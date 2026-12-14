@@ -579,8 +579,9 @@ curl -s "localhost:8000/api/v1/audit?action=run.applied" -H "$AUTH" | jq   # who
   so you can correlate a request across all its log lines.
 
 **Log levels carry signal, not volume:** mutations and domain events (`run.transition`,
-`worker.claim`, …) are `INFO`; reads, polls and heartbeats are `DEBUG` (hidden by default); all 4xx
-are `WARNING`, 5xx are `ERROR`. Set `STACKD_LOG_LEVEL=DEBUG` to see everything.
+`worker.claim`, …) are `INFO`; reads, polls, heartbeats and the worker's claim long-poll are `DEBUG`
+(hidden by default); 4xx are `WARNING` (except the 401 of `/auth/refresh` when no session exists — the SPA asks at every page load — which is `INFO`), 5xx are
+`ERROR`. Set `STACKD_LOG_LEVEL=DEBUG` to see everything.
 
 - **Worker diagnostics**: from the Workers page, a per-worker button runs the read-only bundle
   (§7) — the simplest remote debug without opening a shell.
