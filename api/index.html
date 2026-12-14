@@ -1292,7 +1292,9 @@
 a per-job state token), the OIDC issuer (<code>/.well-known/openid-configuration</code>, <code>/oidc/jwks</code>), and
 two unauthenticated probes, <code>/healthz</code> and <code>/metrics</code> (Prometheus).</p>
 <p>Errors follow <strong>RFC 9457</strong> (<code>application/problem+json</code>); validation errors are a 422 problem with
-an <code>errors</code> list. A few sensitive routes are rate-limited per client IP (in-process, per replica) and
+an <code>errors</code> list; <code>detail</code> is always a string. Stack, environment and tier names are slugs
+(<code>^[a-z0-9][a-z0-9-]*$</code>, ≤ 63 characters) and variable names Terraform identifiers
+(<code>^[A-Za-z_][A-Za-z0-9_-]*$</code>) — checked on create and on a rename, not on existing rows. A few sensitive routes are rate-limited per client IP (in-process, per replica) and
 answer <strong>429</strong> when the bucket is empty: the Google login callback and <code>/auth/refresh</code> (30/min),
 <code>POST /webhooks/github</code> (120/min) and <code>POST /environments/{id}/discover-inputs</code> (10/min). Every
 response carries an <code>X-Request-ID</code> header (echoed from the request when it sends one).</p>
@@ -1350,7 +1352,7 @@ exhaustive list):</p>
 </tr>
 <tr>
 <td>Environments</td>
-<td><code>POST /stacks/{id}/environments</code>, <code>GET/PATCH/DELETE /environments/{id}</code> (settings, incl. the repo <code>var_files</code> passed as <code>-var-file=</code>, SPECS §3.4), <code>GET /environments/{id}/resolved-variables</code>, <code>POST /environments/{id}/refresh-head</code>, <code>POST /environments/{id}/discover-inputs</code>, <code>POST /environments/{id}/out-of-band-change/acknowledge</code> (a state changed outside Stackd, SPECS §19.7)</td>
+<td><code>POST /stacks/{id}/environments</code>, <code>GET/PATCH/DELETE /environments/{id}</code> (settings, incl. the repo <code>var_files</code> passed as <code>-var-file=</code>, SPECS §3.4), <code>GET /environments/{id}/resolved-variables</code> (what the next run injects: layered entries with <code>shadowed</code>/<code>shadowed_by</code>, plus <code>kind: "dependency"</code> entries with <code>upstream</code>, <code>output_name</code>, <code>mock</code>, <code>missing</code>, SPECS §3.4), <code>POST /environments/{id}/refresh-head</code>, <code>POST /environments/{id}/discover-inputs</code>, <code>POST /environments/{id}/out-of-band-change/acknowledge</code> (a state changed outside Stackd, SPECS §19.7)</td>
 </tr>
 <tr>
 <td>Variables &amp; sets</td>
@@ -1358,7 +1360,7 @@ exhaustive list):</p>
 </tr>
 <tr>
 <td>Runs</td>
-<td><code>POST /environments/{id}/runs</code> (optional <code>targets</code>/<code>replace</code>: a targeted / replace plan), <code>/commands</code> (incl. <code>force-unlock</code> on an unmanaged backend, admin), <code>/promote</code>; <code>GET /environments/{id}/runs</code> (newest first, <code>limit</code> ≤ 500 — default 200, next page via the <code>X-Next-Cursor</code> header passed back as <code>before</code>; <code>view=summary</code> drops <code>check_results</code>/<code>variable_provenance</code>); <code>GET /runs/{id}</code>, <code>POST /runs/{id}/confirm</code>/<code>discard</code>/<code>cancel</code>, <code>GET /runs/{id}/logs</code> (<code>phase</code>, <code>after_seq</code>, <code>limit</code>; + <code>/logs/download</code>)/<code>plan</code>/<code>checks</code>, <code>POST /runs/{id}/vcs/resync</code></td>
+<td><code>POST /environments/{id}/runs</code> (optional <code>targets</code>/<code>replace</code>: a targeted / replace plan), <code>/commands</code> (incl. <code>force-unlock</code> on an unmanaged backend, admin), <code>/promote</code>; <code>GET /environments/{id}/runs</code> (newest first, <code>limit</code> ≤ 500 — default 200, next page via the <code>X-Next-Cursor</code> header passed back as <code>before</code>; <code>view=summary</code> drops <code>check_results</code>/<code>variable_provenance</code>); <code>GET /runs/{id}</code> (both carry <code>ended_by_user_id</code>, <code>triggered_run_ids</code>, <code>blocked_by_run_id</code>, <code>waiting_run_ids</code>, SPECS §3.5), <code>POST /runs/{id}/confirm</code>/<code>discard</code>/<code>cancel</code>, <code>GET /runs/{id}/logs</code> (<code>phase</code>, <code>after_seq</code>, <code>limit</code>; + <code>/logs/download</code>)/<code>plan</code>/<code>checks</code>, <code>POST /runs/{id}/vcs/resync</code></td>
 </tr>
 <tr>
 <td>Rollouts</td>
@@ -1386,7 +1388,7 @@ exhaustive list):</p>
 </tr>
 <tr>
 <td>Notifications</td>
-<td>targets: <code>GET/POST/PATCH/DELETE /stacks/{id}/notifications</code> and <code>/environments/{id}/notifications</code>, plus <code>…/{tid}/test</code>; your in-app feed: <code>GET /notifications</code>, <code>POST /notifications/read</code>, <code>DELETE /notifications/{nid}</code>, <code>DELETE /notifications</code></td>
+<td>targets: <code>GET/POST/PATCH/DELETE /stacks/{id}/notifications</code> and <code>/environments/{id}/notifications</code>, plus <code>…/{tid}/test</code>; your in-app feed: <code>GET /notifications</code> (each with <code>run_state</code> and <code>resolved</code>), <code>GET /notifications/unread-count</code> (<code>{unread}</code>, resolved ones excluded), <code>POST /notifications/read</code> (<code>{ids?}</code>), <code>DELETE /notifications/{nid}</code>, <code>DELETE /notifications</code></td>
 </tr>
 <tr>
 <td>Service accounts</td>
@@ -1398,7 +1400,7 @@ exhaustive list):</p>
 </tr>
 <tr>
 <td>Audit</td>
-<td><code>GET /audit</code> (filters), <code>GET /audit/export</code> (CSV, streamed) — both admin-only</td>
+<td><code>GET /audit</code> (filters; each event with <code>actor_label</code> and <code>target_label</code>; <code>target_kind=environment&amp;target_id=</code> includes that environment's runs), <code>GET /audit/export</code> (CSV, streamed, with a <code>target_label</code> column) — both admin-only</td>
 </tr>
 <tr>
 <td>Webhooks</td>
@@ -1410,7 +1412,7 @@ exhaustive list):</p>
 </tr>
 <tr>
 <td>Workers</td>
-<td><code>GET/POST /worker-pools</code>, <code>PATCH/DELETE /worker-pools/{id}</code> (an incomplete on-demand config is a 422 with one <code>errors[]</code> entry per missing field), <code>POST /worker-pools/{id}/wakeup-probe</code>, <code>GET /worker-pools/{id}/launches</code> (recent on-demand launches, <code>limit</code> ≤ 200; <code>error</code> the failure reason, <code>last_wakeup_error</code> the last wake-up's failure) (admin), <code>GET /workers</code> (<code>launch_id</code> set on a one-shot worker), <code>GET /queue</code> (blocking reasons, incl. <code>launching</code> / <code>launch_failed</code> with <code>launch_error</code> for on-demand pools), <code>GET/POST /workers/{id}/diagnostics</code> (admin)</td>
+<td><code>GET/POST /worker-pools</code>, <code>PATCH/DELETE /worker-pools/{id}</code> (<code>labels</code> editable — the pool's workers relabelled at once; an incomplete on-demand config is a 422 with one <code>errors[]</code> entry per missing field), <code>POST /worker-pools/{id}/token</code> (rotate the pool token, shown once), <code>POST /worker-pools/{id}/wakeup-probe</code>, <code>GET /worker-pools/{id}/launches</code> (recent on-demand launches, <code>limit</code> ≤ 200; <code>error</code> the failure reason, <code>last_wakeup_error</code> the last wake-up's failure) (admin), <code>GET /workers</code> (<code>launch_id</code> set on a one-shot worker), <code>GET /queue</code> (blocking reasons, incl. <code>launching</code> / <code>launch_failed</code> with <code>launch_error</code> for on-demand pools), <code>GET/POST /workers/{id}/diagnostics</code> (admin)</td>
 </tr>
 <tr>
 <td>Observability</td>

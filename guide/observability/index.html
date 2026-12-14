@@ -1509,8 +1509,11 @@ request across all the log lines it produced.</p>
 <ul>
 <li><strong>INFO</strong> — mutations (non-<code>GET</code> requests) and domain events (<code>run.transition</code>,
   <code>worker.claim</code>, …).</li>
-<li><strong>DEBUG</strong> — reads (<code>GET</code>), polls and heartbeats. Hidden by default (they're noise).</li>
-<li><strong>WARNING</strong> — all <code>4xx</code> responses, and any request slower than 1.5 s.</li>
+<li><strong>DEBUG</strong> — reads (<code>GET</code>), polls, heartbeats and the worker's claim long-poll (an idle
+  worker's steady state, however long it waits). Hidden by default (they're noise).</li>
+<li><strong>WARNING</strong> — <code>4xx</code> responses, and any request slower than 1.5 s. The one exception is the
+  <code>401</code> of <code>/auth/refresh</code> when there is no session: the SPA asks at every page load, so that
+  answer is expected and logs <code>INFO</code>.</li>
 <li><strong>ERROR</strong> — all <code>5xx</code> responses.</li>
 </ul>
 <p>Set <code>STACKD_LOG_LEVEL=DEBUG</code> to surface the polls and heartbeats too when you're

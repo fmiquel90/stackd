@@ -1073,6 +1073,28 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#ux-review-fixes-2026-12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        UX review fixes (2026-12)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-changed-in-v21-visual-pass-2026-12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What changed in v2.1 (visual pass, 2026-12)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-changed-in-v2-front-end-redesign-2026-10" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1558,6 +1580,28 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#ux-review-fixes-2026-12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        UX review fixes (2026-12)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-changed-in-v21-visual-pass-2026-12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What changed in v2.1 (visual pass, 2026-12)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-changed-in-v2-front-end-redesign-2026-10" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1968,6 +2012,95 @@
 <blockquote>
 <p>Companion to PLAN.md and SPECS.md. This document locks in the design decisions for the interface: visual direction, tokens, navigation, patterns for the key screens. Goal: that every screen built (by a human or by Claude Code) is consistent without re-litigating the choices.</p>
 </blockquote>
+<h2 id="ux-review-fixes-2026-12">UX review fixes (2026-12)<a class="headerlink" href="#ux-review-fixes-2026-12" title="Permanent link">&para;</a></h2>
+<p><code>docs/redesign/UX-REVIEW-v2.1.md</code> listed what the product got wrong in use; the decisions it raised
+are settled here: <strong>type <code>stack/env</code></strong> to confirm (§5.2); <strong>Discard/Cancel friction</strong> on protected /
+four-eyes envs and on others' runs, shortcuts <code>Shift+D</code> / <code>Shift+X</code> (§4.3, §5.7); a <strong>mocked plan
+with a real-input plan waiting behind it</strong> is signalled (banners and links on both runs and in the
+attention zone), never superseded automatically; <strong>one label set</strong> for variable-set selection and
+worker routing, explained on the field and warned about when no online worker carries it; and the
+rule <strong>an error is never an empty state</strong> — a query that failed says so with Retry; a cell that could
+not load reads "Couldn't load", never "Never run"; the Plan tab of an unconfirmed run that cannot show
+its plan says "Plan unavailable", and the confirmation repeats it.</p>
+<h2 id="what-changed-in-v21-visual-pass-2026-12">What changed in v2.1 (visual pass, 2026-12)<a class="headerlink" href="#what-changed-in-v21-visual-pass-2026-12" title="Permanent link">&para;</a></h2>
+<p>v2.1 is a readability pass inspired by Scalr's interface: same information, same tokens, same
+behaviour, less visual noise. It <strong>supersedes</strong> the rules below where they conflict (the tables of
+§3.3 and §3.4 are updated in place; older sections that still say "uppercase mono" describe v2).
+Before/after screenshots: <code>docs/redesign/screenshots/v2.1/</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>v2</th>
+<th>v2.1</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Base size</td>
+<td>UI 13 px, data 12 px, eyebrow 11 px</td>
+<td>UI <strong>14 px</strong>, data 13 px, eyebrow 12 px, section 15 px, title 20 px</td>
+</tr>
+<tr>
+<td>Labels (eyebrow)</td>
+<td>mono, uppercase, tracked</td>
+<td><strong>sans, sentence case</strong>, <code>text-secondary</code></td>
+</tr>
+<tr>
+<td>Mono</td>
+<td>everything from the system</td>
+<td><strong>machine identifiers only</strong>: run ids, SHAs, resource addresses, paths/URLs, variable/output keys, <code>key=value</code> labels, logs/code, diff counts. Names (stack, env, pool, tier, space), emails, statuses, relative times are <strong>sans</strong> (<code>tabular-nums</code> where figures align)</td>
+</tr>
+<tr>
+<td>State badges</td>
+<td>outlined box, uppercase label</td>
+<td><strong>glyph + sentence-case word, no box</strong>; only the personal <em>needs you</em> is a filled pill — the one thing that stands out</td>
+</tr>
+<tr>
+<td>Properties</td>
+<td>loose words / bordered chips</td>
+<td>neutral grey <strong><code>Pill</code></strong> (tier, protected, four-eyes, launch mode…)</td>
+</tr>
+<tr>
+<td>Links in tables</td>
+<td>underlined</td>
+<td><code>cell-link</code>: medium weight, underline on hover/focus only</td>
+</tr>
+<tr>
+<td>Tables</td>
+<td>bordered box, filled header band</td>
+<td>flat: a quiet header row over one rule, 10 × 12 px cells</td>
+</tr>
+<tr>
+<td>Structure</td>
+<td>bordered panels</td>
+<td>whitespace + headings: <code>PageHeader</code> (title, muted meta line, actions), <code>Section</code> (heading, ≤ 72 ch description, content); cards only for repeated editable items</td>
+</tr>
+<tr>
+<td>Run page</td>
+<td>tinted decision bar, many lines, kbd hints</td>
+<td>one headline + one muted context line, the rest under <em>Details</em>; ghost Cancel/Discard, one primary; rail as selectable cards that drive the right pane</td>
+</tr>
+<tr>
+<td>Overview</td>
+<td>tinted attention rows, mini rails in cells</td>
+<td>amber left edge only (no fill); badge-only cells</td>
+</tr>
+<tr>
+<td>Radius</td>
+<td>4 px, 2 px badges, no pills</td>
+<td>6 px; badges and <code>Pill</code> fully rounded</td>
+</tr>
+<tr>
+<td>Controls</td>
+<td>32 px, mono values</td>
+<td>36 px (44 px &lt; 768 px), sans values</td>
+</tr>
+</tbody>
+</table>
+<p>Unchanged: the state language and its colours (§3.2), amber = a human decision, magenta = mocked,
+the environment summary rule (§2.3), typed-name friction, destroys never hidden, no browser storage,
+tokens only, no shadows.</p>
 <h2 id="what-changed-in-v2-front-end-redesign-2026-10">What changed in v2 (front-end redesign, 2026-10)<a class="headerlink" href="#what-changed-in-v2-front-end-redesign-2026-10" title="Permanent link">&para;</a></h2>
 <p>v2 follows the stage-1 audit (<code>docs/redesign/AUDIT.md</code>, direction A "Blueprint, finished", validated).
 Section numbers are kept so existing references (<code>DESIGN §5.2</code>, <code>§7</code>, <code>§8</code>…) still point to the same
@@ -2073,7 +2206,7 @@ subject. Changes versus v1:</p>
 </tr>
 </tbody>
 </table>
-<p>What did <strong>not</strong> change: dark-first, density, flat and ruled, "data is mono", the phase rail as
+<p>What did <strong>not</strong> change in v2 (v2.1 later relaxed density and "data is mono", see above): dark-first, density, flat and ruled, "data is mono", the phase rail as
 signature, amber = needs a human, magenta = mocked modifier, typed-name friction, destroys never
 hidden, no browser storage, tokens only, WS invalidates queries (logs streamed).</p>
 <p>Items that need API work are listed in <code>docs/redesign/AUDIT.md</code> §6 (A1–A14); every screen below is
@@ -2490,7 +2623,7 @@ the <code>⏸</code> glyph and the "needs you" label as well.</p>
 <p><strong>Disabled controls</strong> do not use opacity. They use <code>text-secondary</code> on <code>bg-raised</code> with a dashed
 <code>border-control</code>, keep ≥ 4.5:1, and always carry their reason (§5.2).</p>
 <h3 id="32-state-language-identical-semantics-in-both-themes">3.2 State language (identical semantics in both themes)<a class="headerlink" href="#32-state-language-identical-semantics-in-both-themes" title="Permanent link">&para;</a></h3>
-<p><strong>Run states</strong> — badge = glyph + uppercase mono label + colour:</p>
+<p><strong>Run states</strong> — badge = glyph + label + colour (v2.1: sentence-case sans label, no box except the <em>needs you</em> pill):</p>
 <table>
 <thead>
 <tr>
@@ -2685,38 +2818,38 @@ button unrelated to a success, never amber for telemetry or log severity.</p>
 <tr>
 <td>Display</td>
 <td>IBM Plex Sans SemiBold, tracking −1 %</td>
-<td>20 / 28</td>
+<td>24 / 32</td>
 <td>login, empty states only</td>
 </tr>
 <tr>
 <td>Page title</td>
 <td>IBM Plex Sans SemiBold</td>
-<td>16 / 24</td>
-<td>one per page</td>
+<td>20 / 28</td>
+<td>one per page (<code>PageHeader</code>)</td>
 </tr>
 <tr>
 <td>Section</td>
 <td>IBM Plex Sans SemiBold</td>
-<td>14 / 20</td>
-<td>panel and tab-section headings</td>
+<td>15 / 22</td>
+<td>panel and tab-section headings (<code>Section</code>)</td>
 </tr>
 <tr>
 <td>UI body</td>
 <td>IBM Plex Sans Regular</td>
-<td>13 / 20</td>
-<td>navigation, forms, prose</td>
+<td>14 / 22</td>
+<td>navigation, forms, prose, names, emails, statuses</td>
 </tr>
 <tr>
 <td>Data</td>
 <td>JetBrains Mono Regular, <code>tabular-nums</code></td>
-<td>12 / 18</td>
-<td>IDs, SHAs, addresses, values, durations, tables, logs (logs 12 / 18)</td>
+<td>13 / 20</td>
+<td>IDs, SHAs, addresses, keys, diff counts, logs</td>
 </tr>
 <tr>
 <td>Eyebrow</td>
-<td>JetBrains Mono Medium, uppercase, tracking +4 %</td>
-<td>11 / 16</td>
-<td>column headers, badge labels, field labels</td>
+<td>IBM Plex Sans Medium, sentence case, <code>text-secondary</code></td>
+<td>12 / 16</td>
+<td>column headers, field labels, group titles</td>
 </tr>
 <tr>
 <td>Big number</td>
@@ -2726,8 +2859,9 @@ button unrelated to a success, never amber for telemetry or log severity.</p>
 </tr>
 </tbody>
 </table>
-<p><strong>"Data is mono" rule</strong>: everything that comes from the system — a <code>commit abc1234</code>, a <code>vpc-0f3a…</code>, a
-<code>+3 ~1 −0</code>, a duration — is in mono; everything the interface says is in Sans. Weights: 400, 500
+<p><strong>Mono for identifiers (v2.1)</strong>: a <code>commit abc1234</code>, a <code>vpc-0f3a…</code>, a <code>+3 ~1 −0</code>, a variable key, a
+log line are mono; names people chose (stacks, environments, pools, tiers), emails, statuses and
+relative times are Sans, with <code>tabular-nums</code> where figures must align. Weights: 400, 500
 (mono labels), 600. Fonts are <strong>self-hosted</strong> (<code>@fontsource</code>), Latin subset, only weights Sans 400/600 and
 Mono 400/500 imported (<code>main.tsx</code>), <code>font-display: swap</code>. Preloading and fallback metric overrides
 (against layout shift) are <strong>[not built yet]</strong>.</p>
@@ -2737,9 +2871,9 @@ change every ~65 s, so a prefix makes runs planned moments apart look identical.
 first seven characters (git's convention).</p>
 <h3 id="34-spacing-radius-elevation">3.4 Spacing, radius, elevation<a class="headerlink" href="#34-spacing-radius-elevation" title="Permanent link">&para;</a></h3>
 <ul>
-<li>4 px grid. Dense table cell padding 6 × 10 px (row height 32 px); comfortable rows (attention zone, run history) 8 × 12 px (36 px); forms 12 px gaps.</li>
+<li>4 px grid. Table cell padding 10 × 12 px (row height ~42 px); attention rows 48 px min; forms: 16 px between fields, 32 px between groups, one column ≤ 768 px.</li>
 <li>Page gutters: 24 px ≥ 1024 px, 16 px below.</li>
-<li>Radius: 4 px everywhere, 2 px on badges. No pills.</li>
+<li>Radius: 6 px everywhere; badges, the <em>needs you</em> pill and <code>Pill</code> fully rounded.</li>
 <li>Elevation: no shadows. Overlays (popover, dropdown, dialog, sheet) are <code>bg-raised</code> with a 1 px <code>border-control</code> border; modal dialogs add the <code>overlay</code> scrim.</li>
 <li>Iconography: Lucide, 16 px, stroke 1.5, always accompanied by a visible label when the action is destructive or state-changing. Pure icon buttons are allowed only for non-destructive tools (copy, refresh, collapse) and always have an <code>aria-label</code> and a tooltip.</li>
 </ul>
@@ -3039,9 +3173,9 @@ state-changing action without the same friction as the button it mirrors.</p>
 <td>tabs Plan, Checks, Logs, Inputs, Discussion</td>
 </tr>
 <tr>
-<td><code>c</code> / <code>d</code> / <code>x</code></td>
+<td><code>c</code> / <code>Shift+D</code> / <code>Shift+X</code></td>
 <td>run page</td>
-<td>Confirm (opens its friction), Discard, Cancel — only when enabled</td>
+<td>Confirm (opens its friction), Discard, Cancel — only when enabled, each opening the same friction as its button (a bare <code>d</code> / <code>x</code> acted in one keystroke: changed after the 2026-12 UX review)</td>
 </tr>
 <tr>
 <td><code>f</code>, <code>t</code>, <code>w</code>, <code>e</code></td>
@@ -3202,9 +3336,12 @@ visible text</strong> under the bar (and as <code>aria-describedby</code>), neve
 one click (the button shows a spinner, double submission impossible). On a <strong>four-eyes env</strong> (as
 above) or <strong>any <code>destroy</code></strong>, Confirm opens a <strong>popover anchored to the button</strong> (a bottom sheet on
 mobile) containing: the plan summary in big mono; the <strong>list of destroyed and replaced addresses</strong>
-(from PlanDiff — never truncated, scrolls if long); the cascade preview; and a text field "Type
-<code>prod</code> to confirm". The submit button reads "Confirm apply on prod" / "Confirm destroy on staging" and
-is enabled only when the typed name matches exactly. The popover is a misclick safeguard, not a
+(from PlanDiff — never truncated, scrolls if long); the cascade preview; the stale-plan caveat when
+the plan's commit is behind the branch head; a warning when the plan could not be displayed; and a
+text field "Type <code>demo-network/prod</code> to confirm" — <strong><code>stack/env</code> since the 2026-12 UX review</strong>: every
+stack has a <code>prod</code>, so the env name alone proved nothing about <em>which</em> prod. The submit button reads
+"Confirm apply on demo-network/prod" / "Confirm destroy on …" and is enabled only when the typed text
+matches exactly. An API refusal is shown inside the popover, not behind it. The popover is a misclick safeguard, not a
 permission check (<code>can_apply</code> is still evaluated by the API).</p>
 <p><strong>Banners</strong> (between the bar and the tabs, at most one of each, in this order):
 - <strong>Stop requested</strong> (neutral): while an executing run has <code>cancel_requested_at</code> — "Stop requested — waiting for the worker." and what the worker does (interrupts the tool as a Ctrl-C would; the run ends when the worker reports it).
@@ -3304,7 +3441,15 @@ waited more than 2 minutes.</p>
 <tbody>
 <tr>
 <td>Delete a stack, an environment, a worker pool, a variable set, a tier</td>
-<td>type the name (dialog)</td>
+<td>type the name (dialog); the dialog says cloud resources are not destroyed and what goes with it, and refuses up front while a run is active</td>
+</tr>
+<tr>
+<td><strong>Discard</strong> or <strong>Cancel</strong> a run on a protected env, on a four-eyes tier, or a run someone else triggered (2026-12 UX review)</td>
+<td>confirmation popover anchored to the button (not typed); elsewhere one click. The terminal headline names who discarded / canceled</td>
+</tr>
+<tr>
+<td>Move an environment to a tier that drops four-eyes or widens who may apply; turn <strong>off</strong> managed state on an env that has state</td>
+<td>type the env name (dialog stating the effect)</td>
 </tr>
 <tr>
 <td><strong>Turn off</strong> <code>requires_four_eyes</code> on a tier, <code>protected</code> or <code>require_second_pair_of_eyes</code> on an env; turn <strong>on</strong> <code>allow_mock_apply</code> / <code>allow_fallback_apply</code> on an env or <code>repo_hooks_at_apply</code> on a tier</td>
@@ -3471,7 +3616,7 @@ approval)" — never a plain "confirmed by alice": she approved the rollout, not
 <li><strong>Tokens</strong>: <code>styles/tokens.css</code> defines the variables of §3 for <code>[data-theme="dark"]</code> and <code>[data-theme="light"]</code>; <code>index.css</code> maps them into Tailwind under distinct utility names, since <code>@theme</code> re-emits its variables and a same-name alias would be a cycle (<code>bg-base</code>/<code>surface</code>/<code>raised</code>/<code>sunken</code>, <code>border-line</code>, <code>border-control</code>, <code>bg-scrim</code>, <code>text-primary</code>, <code>text-muted</code> = text-secondary, <code>ring</code>, <code>logo</code>, <code>text-onfill</code>, <code>text-st-&lt;state&gt;</code>, <code>text-mocked</code>, <code>bg-tint-&lt;state&gt;</code>, <code>text-df-&lt;action&gt;</code>…), plus the type scale (<code>text-eyebrow</code> … <code>text-display</code>) and radii (<code>rounded-base</code>, <code>rounded-badge</code>). <strong>Components use Tailwind utilities only</strong>: no <code>style={{…}}</code> except for computed geometry (virtualized heights, graph positions). Enforced by a lint rule (<code>no-restricted-syntax</code> on colour properties inside <code>style</code> attributes, plus <code>no-restricted-globals</code> / <code>no-restricted-properties</code> on <code>localStorage</code> / <code>sessionStorage</code>) and by <code>pnpm check:invariants</code> in CI (<code>front/scripts/check-invariants.mjs</code>: no browser storage, no hex / <code>rgb()</code> / <code>hsl()</code> literal outside <code>tokens.css</code>, no <code>text-base</code> — a colour here, not a size).</li>
 <li><strong>Theme</strong>: follows <code>prefers-color-scheme</code>; the user menu toggle, Settings → Preferences or ⌘K overrides it <strong>in memory</strong> (lost on reload) — persistence needs a profile field (AUDIT A8). <code>&lt;html data-theme&gt;</code> is set before first paint by an inline script that reads only <code>matchMedia</code>.</li>
 <li><strong>Folder structure</strong>:</li>
-<li><code>src/ui/</code> — re-skinned primitives: Button (<code>primary</code>, <code>secondary</code>, <code>ghost</code>, <code>decision</code>, <code>danger</code>; sizes <code>sm</code>, <code>md</code>, <code>touch</code>), Input, NativeSelect, Checkbox, Field, Tabs, Table (<code>Th</code>, <code>Td</code>), Badge, Banner (<code>info</code>, <code>decision</code>, <code>failed</code>, <code>mock</code>), Kbd, Skeleton, EmptyState, CopyButton, RelativeTime, Sha (<code>primitives.tsx</code>); Dialog, Sheet, Popover, Menu (DropdownMenu), Tooltip (<code>overlays.tsx</code>); ConfirmPopover, TypeNameDialog; OneTimeSecret (a credential the API returns once: read-only field, copy, "you won't see it again"), ProblemBanner (an API refusal: detail, and a 422's fields at fault), ErrorBoundary / RouteErrorBoundary (§7 render failures); <code>cn</code>, <code>useMediaQuery</code>. No IconButton or Switch primitive (icon-only tools are <code>Button</code>s with an <code>aria-label</code>); ⌘K uses <code>cmdk</code> directly in <code>app/CommandPalette.tsx</code>.</li>
+<li><code>src/ui/</code> — re-skinned primitives: Button (<code>primary</code>, <code>secondary</code>, <code>ghost</code>, <code>decision</code>, <code>danger</code>; sizes <code>sm</code>, <code>md</code>, <code>touch</code>), Input, NativeSelect, Checkbox, Field, Tabs, Table (<code>Th</code>, <code>Td</code>), Badge, Banner (<code>info</code>, <code>decision</code>, <code>failed</code>, <code>mock</code>), Kbd, Skeleton, EmptyState, CopyButton, RelativeTime, Sha, and since v2.1 the page structure <code>PageHeader</code>, <code>Section</code> and the neutral <code>Pill</code> (<code>primitives.tsx</code>); Dialog, Sheet, Popover, Menu (DropdownMenu), Tooltip (<code>overlays.tsx</code>); ConfirmPopover, TypeNameDialog; OneTimeSecret (a credential the API returns once: read-only field, copy, "you won't see it again"), ProblemBanner (an API refusal: detail, and a 422's fields at fault), ErrorBoundary / RouteErrorBoundary (§7 render failures); <code>cn</code>, <code>useMediaQuery</code>. No IconButton or Switch primitive (icon-only tools are <code>Button</code>s with an <code>aria-label</code>); ⌘K uses <code>cmdk</code> directly in <code>app/CommandPalette.tsx</code>.</li>
 <li><code>src/identity/</code> — the identity components, each with a Ladle story (below), plus <code>TypeToConfirm</code> and the shared story fixtures.</li>
 <li><code>src/app/</code> — the shell: routes and nav (<code>AppShell</code>, <code>nav.ts</code>), space context, ⌘K, keyboard map, theme, live-region announcer, notification bell, login, walkthrough, brand.</li>
 <li><code>src/features/&lt;domain&gt;/</code> — <code>overview</code>, <code>runs</code>, <code>environments</code>, <code>stacks</code>, <code>graph</code>, <code>queue</code>, <code>workers</code>, <code>audit</code>, <code>variableSets</code>, <code>settings</code>, <code>rollouts</code> (rollouts and the clone dialog), <code>data</code> (<code>useSpaceEnvs</code>, the space-wide env summaries shared by the overview, the graph, the run page and the nav badge): page components, their queries and local components. A page file stays under ~250 lines; data hooks live next to it (<code>useRunPage</code>, <code>useSpaceEnvs</code>).</li>
@@ -3547,7 +3692,7 @@ approval)" — never a plain "confirmed by alice": she approved the rollout, not
 <li>Revealing a sensitive value, anywhere, in any form.</li>
 <li>Toasts for background events; unsolicited animations beyond the rail's pulse; moving the user's focus on a real-time event.</li>
 <li>Inline colour styles, hard-coded colours, browser storage.</li>
-<li>Any system text (ID, SHA, value, duration, timestamp) in the UI font: data is mono, always.</li>
+<li>A machine identifier (ID, SHA, address, key, value, log line) in the UI font — and, since v2.1, a name, email or status in mono.</li>
 </ul>
 
 

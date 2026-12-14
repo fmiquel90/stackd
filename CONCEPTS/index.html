@@ -2417,8 +2417,9 @@ and its hot rows purged 7 days later — the run page reads either tier transpar
   so you can correlate a request across all its log lines.</li>
 </ul>
 <p><strong>Log levels carry signal, not volume:</strong> mutations and domain events (<code>run.transition</code>,
-<code>worker.claim</code>, …) are <code>INFO</code>; reads, polls and heartbeats are <code>DEBUG</code> (hidden by default); all 4xx
-are <code>WARNING</code>, 5xx are <code>ERROR</code>. Set <code>STACKD_LOG_LEVEL=DEBUG</code> to see everything.</p>
+<code>worker.claim</code>, …) are <code>INFO</code>; reads, polls, heartbeats and the worker's claim long-poll are <code>DEBUG</code>
+(hidden by default); 4xx are <code>WARNING</code> (except the 401 of <code>/auth/refresh</code> when no session exists — the SPA asks at every page load — which is <code>INFO</code>), 5xx are
+<code>ERROR</code>. Set <code>STACKD_LOG_LEVEL=DEBUG</code> to see everything.</p>
 <ul>
 <li><strong>Worker diagnostics</strong>: from the Workers page, a per-worker button runs the read-only bundle
   (§7) — the simplest remote debug without opening a shell.</li>

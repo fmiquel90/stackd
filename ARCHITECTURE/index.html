@@ -1506,7 +1506,7 @@ environment when a check differs from the last pair it saw — a write made outs
 §19.7). Best effort: never fails nor moves the run.</p>
 <p><strong>Hooks and checks.</strong> Platform hooks run first, then the repo's <code>.stackd.yml</code> hooks; a repo hook gets
 no secret (an allowlisted env, a masked <code>plan.json</code>, no tfvars, token file or AWS config file on disk). Every check
-result, with the stage it ran at, is kept on the run (<code>check_results</code>). A failing <code>fail</code> check stops
+result, with the stage it ran at and its origin (<code>source</code> repo/platform, the platform hook's id and scope), is kept on the run (<code>check_results</code>); a <code>warn</code>/<code>fail</code> also keeps the masked tail of what the hook printed (<code>output</code>, ≤ 20 lines / 2 KiB). A failing <code>fail</code> check stops
 the job at its stage; a failing <code>after_apply</code> check fails the run after the infrastructure changed:
 its outputs are recorded, nothing cascades. At the apply stages, repo hooks run only on a tier with
 <code>repo_hooks_at_apply</code> (off by default); otherwise each is skipped with a <code>warn</code> check.</p>
