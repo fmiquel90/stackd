@@ -140,8 +140,12 @@ the strongest layer wins. From weakest to strongest:
 3. variable sets attached to a stack       (by priority)
 4. variable sets attached to an environment (by priority)
 5. stack variables                         (common to all environments of the stack)
-6. environment variables                   ← always wins
+6. environment variables                   ← wins among the layers
 ```
+
+A dependency input (§9 below) is laid over this result at claim time: an upstream output (or
+its mock) beats an environment variable of the same name, unless that variable is flagged `hcl`
+(SPECS §3.4).
 
 A **variable set** is a named, reusable bundle (e.g. `common-aws`, `datadog`, `region-eu`) you
 attach to many stacks and environments. `auto_attach: true` means "attach to every stack in the
