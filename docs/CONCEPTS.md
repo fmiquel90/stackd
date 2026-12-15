@@ -140,8 +140,12 @@ the strongest layer wins. From weakest to strongest:
 3. variable sets attached to a stack       (by priority)
 4. variable sets attached to an environment (by priority)
 5. stack variables                         (common to all environments of the stack)
-6. environment variables                   ← always wins
+6. environment variables                   ← wins among the layers
 ```
+
+A dependency input (§9 below) is laid over this result at claim time: an upstream output (or
+its mock) beats an environment variable of the same name, unless that variable is flagged `hcl`
+(SPECS §3.4).
 
 A **variable set** is a named, reusable bundle (e.g. `common-aws`, `datadog`, `region-eu`) you
 attach to many stacks and environments. `auto_attach: true` means "attach to every stack in the
@@ -520,7 +524,7 @@ curl -s -X PUT localhost:8000/api/v1/environments/$PROD/cloud-integration -H "$A
   "apply_role_arn":"arn:aws:iam::123:role/stackd-prod-apply","region":"eu-west-1",
   "profiles":{"tfstates":{"plan_role_arn":"arn:aws:iam::456789012345:role/tfstates-plan",
                           "apply_role_arn":"arn:aws:iam::456789012345:role/tfstates-apply"}}}'
-curl -s -X POST localhost:8000/api/v1/environments/$PROD/cloud-integration/test -H "$AUTH"  # verify AssumeRole
+curl -s -X POST localhost:8000/api/v1/environments/$PROD/cloud-integration/test -H "$AUTH"  # assume every plan role
 ```
 
 ---
@@ -579,8 +583,9 @@ curl -s "localhost:8000/api/v1/audit?action=run.applied" -H "$AUTH" | jq   # who
   so you can correlate a request across all its log lines.
 
 **Log levels carry signal, not volume:** mutations and domain events (`run.transition`,
-`worker.claim`, …) are `INFO`; reads, polls and heartbeats are `DEBUG` (hidden by default); all 4xx
-are `WARNING`, 5xx are `ERROR`. Set `STACKD_LOG_LEVEL=DEBUG` to see everything.
+`worker.claim`, …) are `INFO`; reads, polls, heartbeats and the worker's claim long-poll are `DEBUG`
+(hidden by default); 4xx are `WARNING` (except the 401 of `/auth/refresh` when no session exists — the SPA asks at every page load — which is `INFO`), 5xx are
+`ERROR`. Set `STACKD_LOG_LEVEL=DEBUG` to see everything.
 
 - **Worker diagnostics**: from the Workers page, a per-worker button runs the read-only bundle
   (§7) — the simplest remote debug without opening a shell.

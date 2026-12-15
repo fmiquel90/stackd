@@ -85,7 +85,7 @@ const OFF_REASON: Record<string, string> = {
 
 function where(x: { stack: string; environment: string }) {
   return (
-    <span className="font-data">
+    <span className="font-medium">
       {x.stack}/{x.environment}
     </span>
   );
@@ -104,7 +104,7 @@ export function CloneNotes({ result }: { result: CloneResult }) {
     }
   const off = result.environments.filter((e) => e.autodeploy_off_reason);
   return (
-    <div className="flex flex-col gap-1 text-[12px]">
+    <div className="flex flex-col gap-1 text-[13px]">
       <p>
         <span className="text-muted">Labels attach: </span>
         {sets.size === 0 ? (
@@ -113,7 +113,7 @@ export function CloneNotes({ result }: { result: CloneResult }) {
           [...sets].map(([name, s], i) => (
             <span key={name}>
               {i > 0 && ", "}
-              <span className="font-data">{name}</span>
+              <span className="font-medium">{name}</span>
               {s.isNew && <span className="text-muted"> (new: the model does not get it)</span>}
               {s.stacks.length < result.environments.length && (
                 <span className="text-muted"> in {s.stacks.join(", ")}</span>
@@ -131,7 +131,7 @@ export function CloneNotes({ result }: { result: CloneResult }) {
                 {n.item === "variable" ? "variable" : "attachment of the set"}{" "}
                 <span className="font-data">{n.name}</span> in {where(n)} — it would shadow{" "}
                 <span className="font-data">{n.keys.join(", ")}</span> of{" "}
-                <span className="font-data">{n.label_sets.join(", ")}</span>
+                <span className="font-medium">{n.label_sets.join(", ")}</span>
               </li>
             ))}
           </ul>
@@ -142,7 +142,7 @@ export function CloneNotes({ result }: { result: CloneResult }) {
           {off.map((e) => (
             <li key={e.id}>
               Autodeploy off in{" "}
-              <span className="font-data">
+              <span className="font-medium">
                 {e.stack_name}/{e.name}
               </span>
               : {OFF_REASON[e.autodeploy_off_reason ?? ""] ?? e.autodeploy_off_reason}
@@ -173,28 +173,28 @@ export function CloneWarnings({ warnings }: { warnings: CloneWarning[] }) {
   if (warnings.length === 0) return null;
   return (
     <Banner tone="info" title="Check before creating">
-      <ul className="flex flex-col gap-1 text-[12px]">
+      <ul className="flex flex-col gap-1 text-[13px]">
         {warnings.map((w) => (
           <li key={`${w.kind}-${w.stack}`}>
             <span className="font-semibold">Warning: </span>
             {w.kind === "reference_upstream" ? (
               <>
-                {where(w)} will depend on <span className="font-data">{w.upstream}</span> — the model itself,
-                in a stack not cloned, not a shared environment (e.g. the old region&apos;s network). Clone
-                that stack too, or re-wire the edge afterwards.
+                {where(w)} will depend on <span className="font-medium">{w.upstream}</span> — the model
+                itself, in a stack not cloned, not a shared environment (e.g. the old region&apos;s network).
+                Clone that stack too, or re-wire the edge afterwards.
               </>
             ) : (
               <>
-                {where(w)} moves from tier <span className="font-data">{w.reference_tier}</span> to{" "}
-                <span className="font-data">{w.tier}</span> but keeps the model&apos;s hooks
+                {where(w)} moves from tier <span className="font-medium">{w.reference_tier}</span> to{" "}
+                <span className="font-medium">{w.tier}</span> but keeps the model&apos;s hooks
                 {kept(w).length > 0 && (
                   <>
                     {" "}
-                    and <span className="font-data">{kept(w).join("; ")}</span>
+                    and <span className="font-medium">{kept(w).join("; ")}</span>
                   </>
                 )}{" "}
-                — set up for <span className="font-data">{w.reference_tier}</span>; check they belong in{" "}
-                <span className="font-data">{w.tier}</span>.
+                — set up for <span className="font-medium">{w.reference_tier}</span>; check they belong in{" "}
+                <span className="font-medium">{w.tier}</span>.
               </>
             )}
           </li>
@@ -357,7 +357,7 @@ export function NewEnvironmentDialog({
               </NativeSelect>
             </Field>
             <fieldset className="flex flex-col gap-1">
-              <legend className="eyebrow mb-1 text-muted">Stacks</legend>
+              <legend className="eyebrow mb-1.5">Stacks</legend>
               {withRef.map((e) => (
                 <label key={e.stack.id} className="flex items-center gap-2 text-ui">
                   <Checkbox
@@ -369,27 +369,26 @@ export function NewEnvironmentDialog({
                       setExcluded(next);
                     }}
                   />
-                  <span className="font-data">{e.stack.name}</span>
+                  <span className="font-medium">{e.stack.name}</span>
                 </label>
               ))}
               {without.map((s) => (
                 <label key={s} className="flex items-center gap-2 text-ui text-muted">
                   <Checkbox checked={false} disabled />
-                  <span className="font-data">{s}</span>
+                  <span className="font-medium">{s}</span>
                   <span>
-                    — no <span className="font-data">{ref}</span> environment to model on
+                    — no <span className="font-medium">{ref}</span> environment to model on
                   </span>
                 </label>
               ))}
               {selected.length === 0 && withRef.length > 0 && (
-                <p role="alert" className="text-[12px]">
+                <p role="alert" className="text-[13px]">
                   Choose at least one stack.
                 </p>
               )}
             </fieldset>
             <Field label="New environment name">
               <Input
-                className="font-data"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="prod-euw3"
@@ -430,7 +429,7 @@ export function NewEnvironmentDialog({
               />
             </Field>
             {parsed.errors.length > 0 && (
-              <ul id="clone-label-errors" role="alert" className="-mt-2 flex flex-col text-[12px]">
+              <ul id="clone-label-errors" role="alert" className="-mt-2 flex flex-col text-[13px]">
                 {parsed.errors.map((m) => (
                   <li key={m}>
                     <span aria-hidden>✕ </span>
@@ -442,21 +441,21 @@ export function NewEnvironmentDialog({
             <section
               aria-label="What these settings attach"
               aria-live="polite"
-              className="rounded-base border border-line px-3 py-2"
+              className="rounded-base bg-surface px-4 py-3"
             >
               {!ready ? (
-                <p className="text-[12px] text-muted">
+                <p className="text-[13px] text-muted">
                   Name the environment to see which variable sets its labels attach.
                 </p>
               ) : hint.error ? (
-                <p className="text-[12px]">
+                <p className="text-[13px]">
                   <span className="text-muted">Preview unavailable: </span>
                   {errorText(hint.error)}
                 </p>
               ) : hint.data ? (
                 <CloneNotes result={hint.data} />
               ) : (
-                <p className="text-[12px] text-muted">Checking…</p>
+                <p className="text-[13px] text-muted">Checking…</p>
               )}
             </section>
             {isAdmin && (
@@ -482,15 +481,13 @@ export function NewEnvironmentDialog({
         ) : (
           <div className="flex flex-col gap-3 text-ui">
             <section aria-label="Environments">
-              <h3 className="mb-1 text-[12px] font-semibold uppercase text-muted">
-                {done ? "Created" : "Will create"}
-              </h3>
-              <ul className="font-data text-[12px]">
+              <h3 className="mb-1.5 text-[14px] font-semibold">{done ? "Created" : "Will create"}</h3>
+              <ul className="flex flex-col gap-0.5 text-[14px]">
                 {shown.environments.map((e) =>
                   done ? (
                     <li key={e.id}>
                       <Link
-                        className="link"
+                        className="cell-link"
                         to={`${spaceBase}/stacks/${encodeURIComponent(e.stack_name)}/envs/${encodeURIComponent(e.name)}`}
                       >
                         {e.stack_name}/{e.name}
@@ -499,12 +496,15 @@ export function NewEnvironmentDialog({
                     </li>
                   ) : (
                     <li key={e.id}>
-                      {e.stack_name}/{e.name} <span className="text-muted">· {e.tier}</span>
+                      <span className="font-medium">
+                        {e.stack_name}/{e.name}
+                      </span>{" "}
+                      <span className="text-muted">· {e.tier}</span>
                     </li>
                   ),
                 )}
               </ul>
-              <p className="mt-1 text-[12px] text-muted">
+              <p className="mt-1 text-[13px] text-muted">
                 With the model&apos;s settings, platform hooks, variable-set attachments, notification targets
                 and non-secret variables — except what would shadow a set its labels attach. Never copied:
                 secret values, mock or fallback apply permissions.
@@ -514,8 +514,8 @@ export function NewEnvironmentDialog({
             <CloneNotes result={shown} />
             {shown.edges.length > 0 && (
               <section aria-label="Dependencies">
-                <h3 className="mb-1 text-[12px] font-semibold uppercase text-muted">Dependencies</h3>
-                <ul className="font-data text-[12px]">
+                <h3 className="mb-1.5 text-[14px] font-semibold">Dependencies</h3>
+                <ul className="flex flex-col gap-0.5 text-[14px]">
                   {shown.edges.map((d) => (
                     <li key={`${d.upstream_env_id}-${d.downstream_env_id}`}>
                       {envName(d.upstream_env_id)} → {envName(d.downstream_env_id)}
@@ -529,15 +529,15 @@ export function NewEnvironmentDialog({
             )}
             {(shown.missing_secrets.length > 0 || shown.to_configure.length > 0) && (
               <section aria-label="Left to fill in">
-                <h3 className="mb-1 text-[12px] font-semibold uppercase text-muted">Left to fill in</h3>
-                <ul className="flex flex-col gap-0.5 text-[12px]">
+                <h3 className="mb-1.5 text-[14px] font-semibold">Left to fill in</h3>
+                <ul className="flex flex-col gap-0.5 text-[13px]">
                   {shown.missing_secrets.map((m) => (
                     <li key={`${m.stack}-${m.name}`}>
                       <span aria-hidden>☐ </span>
                       secret <span className="font-data">{m.name}</span> in{" "}
                       {done ? (
                         <Link
-                          className="link font-data"
+                          className="cell-link"
                           to={`${spaceBase}/stacks/${encodeURIComponent(m.stack)}/envs/${encodeURIComponent(m.environment)}?tab=inputs`}
                         >
                           {m.stack}/{m.environment}
@@ -548,10 +548,8 @@ export function NewEnvironmentDialog({
                       {m.falls_back_to && (
                         <span>
                           {" "}
-                          — until then it resolves to the <span className="font-data">
-                            {m.falls_back_to}
-                          </span>{" "}
-                          value
+                          — until then it resolves to the{" "}
+                          <span className="font-medium">{m.falls_back_to}</span> value
                         </span>
                       )}
                     </li>
@@ -584,7 +582,8 @@ export function NewEnvironmentDialog({
                         onRollOut(done.environments[0]?.name ?? name);
                       }}
                     >
-                      Roll out {done.environments[0]?.name ?? name}…
+                      {/* No "…": it creates the rollout at once (awaiting approval) and opens it. */}
+                      Roll out {done.environments[0]?.name ?? name}
                     </Button>
                   )}
                 </>

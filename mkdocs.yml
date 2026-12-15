@@ -4,6 +4,9 @@ repo_url: https://github.com/fmiquel90/stackd
 repo_name: fmiquel90/stackd
 edit_uri: edit/main/docs/
 
+exclude_docs: |
+  redesign/
+
 extra_css:
   - assets/brand.css
 
@@ -73,6 +76,7 @@ nav:
       - Backup & restore: guide/backup-restore.md
       - Cloud credentials (OIDC): guide/cloud-credentials.md
       - Workers & scaling: guide/workers-and-scaling.md
+      - On-demand workers (AWS Fargate): guide/on-demand-workers.md
       - Notifications: guide/notifications.md
       - Observability: guide/observability.md
   - Concepts: CONCEPTS.md

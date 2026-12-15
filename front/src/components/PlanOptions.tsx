@@ -27,7 +27,7 @@ export function toPlanOptions(targets: string, replace: string): PlanOptions | n
 }
 
 const TEXTAREA =
-  "min-h-16 w-full rounded-base border border-control bg-base px-2 py-1.5 font-data text-[12px] text-primary placeholder:text-muted";
+  "min-h-16 w-full rounded-base border border-control bg-base px-3 py-2 font-data text-[13px] text-primary placeholder:text-muted";
 
 /** "Advanced options" disclosure of the trigger-run UI. `allowReplace=false` for a destroy run. */
 export function PlanOptionsFields({
@@ -46,9 +46,11 @@ export function PlanOptionsFields({
   defaultOpen?: boolean;
 }) {
   return (
-    <details className="rounded-base border border-line px-3 py-2" open={defaultOpen || undefined}>
-      <summary className="min-h-6 cursor-pointer py-1 eyebrow text-muted">Advanced options</summary>
-      <div className="mt-2 flex flex-col gap-3">
+    <details className="group" open={defaultOpen || undefined}>
+      <summary className="min-h-6 cursor-pointer py-1 text-[14px] font-medium text-muted hover:text-primary">
+        Advanced options
+      </summary>
+      <div className="mt-3 flex flex-col gap-4">
         <Field
           label="Target addresses (-target)"
           help="One resource address per line. A targeted plan changes only these (and what they depend on); its apply is partial: it does not clear drift and is not a promotion source."
@@ -74,7 +76,7 @@ export function PlanOptionsFields({
             />
           </Field>
         )}
-        <p className="text-[12px] text-muted">
+        <p className="text-[14px] text-muted">
           A run with options always stops for a human confirmation, even on an autodeploy environment.
         </p>
       </div>
@@ -98,7 +100,7 @@ export function PlanOptionsChips({ options }: { options: PlanOptions | null | un
             {g.label}
           </Badge>
           {g.addrs.map((a) => (
-            <span key={a} className="font-data text-[12px] text-primary">
+            <span key={a} className="font-data text-[13px] text-primary">
               {a}
             </span>
           ))}

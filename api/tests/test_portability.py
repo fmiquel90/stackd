@@ -12,6 +12,7 @@ from app.crypto import decrypt
 from app.db import SessionLocal
 from app.models.audit import AuditEvent
 from app.models.environment import Environment
+from app.models.oidc import CloudIntegration
 from app.models.variable import Variable
 from tests.conftest_phase2 import login
 
@@ -142,7 +143,12 @@ async def _world(client: httpx.AsyncClient, admin: dict, prefix: str) -> dict[st
     r = await client.put(
         f"/api/v1/environments/{net_prod}/cloud-integration",
         headers=admin,
-        json={"plan_role_arn": PLAN_ROLE, "apply_role_arn": APPLY_ROLE, "profiles": PROFILES},
+        json={
+            "plan_role_arn": PLAN_ROLE,
+            "apply_role_arn": APPLY_ROLE,
+            "profiles": PROFILES,
+            "state_profile": "tfstates",
+        },
     )
     assert r.status_code == 200, r.text
     await _post(
@@ -207,6 +213,7 @@ async def test_export_is_by_name_and_never_carries_a_secret(client: httpx.AsyncC
     }
     assert prod["cloud_integration"]["apply_role_arn"] == APPLY_ROLE
     assert prod["cloud_integration"]["profiles"] == PROFILES
+    assert prod["cloud_integration"]["state_profile"] == "tfstates"
     assert prod["notification_targets"][0]["url"] == SLACK
     assert network["hooks"][0]["name"] == "no-destroy"
     assert {t["name"] for t in doc["tiers"]} == {"dev", "prod"}
@@ -272,6 +279,7 @@ async def test_round_trip_into_a_new_space(client: httpx.AsyncClient) -> None:
     assert prod["protected"] is True
     assert prod["cloud_integration"]["plan_role_arn"] == PLAN_ROLE
     assert prod["cloud_integration"]["profiles"] == PROFILES
+    assert prod["cloud_integration"]["state_profile"] == "tfstates"
     assert again["dependencies"] == doc["dependencies"]
     assert again["variable_sets"] == doc["variable_sets"]
     # A secret left to fill: the new autodeploy env is created with autodeploy off (§22.3).
@@ -297,6 +305,36 @@ async def test_round_trip_into_a_new_space(client: httpx.AsyncClient) -> None:
             "cloud_integration.created",
             "space.config_imported",
         } <= actions
+
+
+async def test_an_integration_stored_before_validation_still_exports(
+    client: httpx.AsyncClient,
+) -> None:
+    """A row written before the default roles and session duration were checked exports as is;
+    importing it then says what to fix (§22.3), rather than the export failing."""
+    admin = await login(client, "admin")
+    ids = await _world(client, admin, f"legacy-{uuid.uuid4().hex[:6]}")
+    async with SessionLocal() as s:
+        ci = (
+            await s.execute(
+                select(CloudIntegration).where(
+                    CloudIntegration.environment_id == uuid.UUID(ids["network_prod"])
+                )
+            )
+        ).scalar_one()
+        ci.plan_role_arn = "legacy-plan"
+        ci.session_duration = 60
+        await s.commit()
+
+    doc = await _export(client, admin, ids["space"])
+    network = next(st for st in doc["stacks"] if st["name"] == "network")
+    prod = next(e for e in network["environments"] if e["name"] == "prod")
+    assert prod["cloud_integration"]["plan_role_arn"] == "legacy-plan"
+    assert prod["cloud_integration"]["session_duration"] == 60
+
+    target = await _space(client, admin, f"legacy-dst-{uuid.uuid4().hex[:6]}")
+    r = await _import(client, admin, target, doc, dry_run=True)
+    assert r.status_code == 422, r.text
 
 
 async def test_import_is_idempotent_and_merges(client: httpx.AsyncClient) -> None:
@@ -439,6 +477,19 @@ async def test_import_validation(client: httpx.AsyncClient) -> None:
         }
         r = await _import(client, admin, target, {"stacks": [{**stack, "environments": [env]}]})
         assert r.status_code == 422, profiles
+    # The state backend identity (§10.6) is one of the profiles, and the only backend `profile`.
+    tfstates = {"tfstates": cloud}
+    for extra in (
+        {"cloud_integration": {**cloud, "profiles": tfstates, "state_profile": "other"}},
+        {
+            "cloud_integration": {**cloud, "profiles": tfstates, "state_profile": "tfstates"},
+            "managed_state": False,
+            "backend_config": {"bucket": "b", "profile": "tfstates"},
+        },
+    ):
+        env = {"name": "x", "tier": "dev", "branch": "main", **extra}
+        r = await _import(client, admin, target, {"stacks": [{**stack, "environments": [env]}]})
+        assert r.status_code == 422, extra
     # A dependency cycle aborts the whole import.
     envs = [
         {"name": "a", "tier": "dev", "branch": "m"},

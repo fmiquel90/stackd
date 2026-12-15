@@ -7,7 +7,7 @@ export const EveryRunScenario = () => (
   <div className="flex flex-col items-start gap-2">
     {SCENARIOS.map((s) => (
       <div key={s.name} className="flex items-center gap-3">
-        <span className="w-48 font-data text-[12px] text-muted">{s.name}</span>
+        <span className="w-48 font-data text-[13px] text-muted">{s.name}</span>
         <RunStateBadge run={s.run} />
       </div>
     ))}

@@ -1,0 +1,8 @@
+# Ignore file for worker-fargate.Dockerfile only (BuildKit reads <Dockerfile>.dockerignore): the
+# build context is the repository root, of which the image needs the agent alone.
+*
+!worker/pyproject.toml
+!worker/uv.lock
+!worker/agent
+**/__pycache__
+**/*.py[cod]

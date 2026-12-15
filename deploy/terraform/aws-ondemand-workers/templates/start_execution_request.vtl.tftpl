@@ -1,0 +1,9 @@
+## POST /launches/{launch_id} -> states:StartExecution. The execution is named after the launch:
+## a repeated wake-up for a running execution is idempotent (same name, same input). A launch id
+## that is not a UUID sends no state machine, which Step Functions refuses (400): nothing starts.
+#set($id = $input.params().path.get('launch_id'))
+#if($id.matches('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'))
+{"stateMachineArn": "${state_machine_arn}", "name": "$id", "input": "{\"launch_id\": \"$id\"}"}
+#else
+{"name": "invalid launch id"}
+#end

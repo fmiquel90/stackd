@@ -154,6 +154,21 @@ class WorkerStatus(enum.StrEnum):
     offline = "offline"
 
 
+class LaunchState(enum.StrEnum):
+    """An on-demand worker launch (SPECS §7.6): stored as text under a CHECK, not a PG enum."""
+
+    pending = "pending"
+    launched = "launched"
+    registered = "registered"
+    done = "done"
+    failed = "failed"
+
+
+ACTIVE_LAUNCH_STATES: frozenset[LaunchState] = frozenset(
+    {LaunchState.pending, LaunchState.launched, LaunchState.registered}
+)
+
+
 class HookStage(enum.StrEnum):
     before_init = "before_init"
     after_init = "after_init"

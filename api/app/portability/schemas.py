@@ -16,7 +16,6 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.enums import (
-    CloudProvider,
     HookOnFailure,
     HookStage,
     NotificationKind,
@@ -30,9 +29,11 @@ from app.enums import (
 from app.environments.var_files import check_var_files
 from app.notifications.dispatcher import check_url_syntax
 from app.notifications.schemas import ALLOWED_STATES
-from app.oidc.profiles import CloudProfiles
+from app.oidc.profiles import CloudIntegrationSpec, backend_profile_conflict
 from app.stacks.paths import normalize_trigger_paths
 from app.stacks.schemas import _check_tool_version
+from app.workers.schemas import check_tools
+from app.workers.wakeup import check_wakeup_url
 
 FORMAT: Literal["stackd.config"] = "stackd.config"
 FORMAT_VERSION: Literal[1] = 1
@@ -104,13 +105,8 @@ class NotificationTargetDoc(_Doc):
         return v
 
 
-class CloudIntegrationDoc(_Doc):
-    provider: CloudProvider = CloudProvider.aws
-    plan_role_arn: str = Field(min_length=1)
-    apply_role_arn: str = Field(min_length=1)
-    region: str | None = None
-    session_duration: int = 3600
-    profiles: CloudProfiles = {}
+class CloudIntegrationDoc(CloudIntegrationSpec):
+    model_config = ConfigDict(extra="forbid")
 
 
 class EnvironmentDoc(_Doc):
@@ -139,6 +135,14 @@ class EnvironmentDoc(_Doc):
     @classmethod
     def _var_files(cls, v: list[str]) -> list[str]:
         return check_var_files(v)
+
+    @model_validator(mode="after")
+    def _one_backend_profile(self) -> EnvironmentDoc:
+        state_profile = self.cloud_integration.state_profile if self.cloud_integration else None
+        conflict = backend_profile_conflict(self.backend_config, state_profile)
+        if conflict:
+            raise ValueError(conflict)
+        return self
 
 
 class StackDoc(_Doc):
@@ -257,6 +261,21 @@ class SecretSourceDoc(_Doc):
 class WorkerPoolDoc(_Doc):
     name: str = Field(min_length=1)
     labels: dict[str, Any] | None = None
+    # The launch configuration (§7.6) — never the wake-up API key, re-entered on the target.
+    launch_mode: Literal["manual", "on_demand"] = "manual"
+    wakeup_url: str | None = None
+    max_launches: int = Field(default=5, ge=1, le=100)
+    tools: dict[str, list[str]] | None = None
+
+    @field_validator("wakeup_url")
+    @classmethod
+    def _wakeup_url(cls, v: str | None) -> str | None:
+        return None if v is None else check_wakeup_url(v)
+
+    @field_validator("tools")
+    @classmethod
+    def _tools(cls, v: dict[str, list[str]] | None) -> dict[str, list[str]] | None:
+        return check_tools(v)
 
 
 class SourceDoc(_Doc):

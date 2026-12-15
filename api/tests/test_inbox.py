@@ -212,3 +212,38 @@ async def test_delete_and_clear_read(client: httpx.AsyncClient) -> None:
     await client.post("/api/v1/notifications/read", headers=alice, json={})
     assert (await client.delete("/api/v1/notifications", headers=alice)).status_code == 204
     assert await _bell(client, alice) == []
+
+
+async def test_a_settled_decision_reads_resolved_and_is_not_counted(
+    client: httpx.AsyncClient,
+) -> None:
+    """§17.3: each item carries its run's state; an `approval_request` whose run left
+    `unconfirmed` is `resolved` and leaves the unread count; marking specific ids read leaves the
+    others alone."""
+    admin = await login(client, "admin")
+    alice = await login(client, "alice")
+    bob = await login(client, "bob")
+    wh = await register_worker(client, admin, "pool-inbox-resolved")
+    stack = await make_stack(client, admin, "inbox-resolved")
+    env_id = await make_env(client, admin, stack, "prod", "prod")
+    await client.post("/api/v1/notifications/read", headers=alice, json={})
+
+    first = await _drive_to_unconfirmed(client, wh, env_id, bob)
+    [pending] = [n for n in await _bell(client, alice) if n["run_id"] == first]
+    assert pending["run_state"] == "unconfirmed" and pending["resolved"] is False
+    count = (await client.get("/api/v1/notifications/unread-count", headers=alice)).json()
+    assert count == {"unread": 1}
+
+    assert (await client.post(f"/api/v1/runs/{first}/discard", headers=admin)).status_code == 200
+    [settled] = [n for n in await _bell(client, alice) if n["run_id"] == first]
+    assert settled["run_state"] == "discarded" and settled["resolved"] is True
+    assert settled["read"] is False  # `read` stays what the user did
+    count = (await client.get("/api/v1/notifications/unread-count", headers=alice)).json()
+    assert count == {"unread": 0}
+
+    second = await _drive_to_unconfirmed(client, wh, env_id, bob)
+    feed = await _bell(client, alice)
+    ids = {n["run_id"]: n["id"] for n in feed if n["kind"] == "approval_request"}
+    await client.post("/api/v1/notifications/read", headers=alice, json={"ids": [ids[first]]})
+    by_run = {n["run_id"]: n for n in await _bell(client, alice) if n["kind"] == "approval_request"}
+    assert by_run[first]["read"] is True and by_run[second]["read"] is False

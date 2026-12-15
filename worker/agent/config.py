@@ -6,11 +6,15 @@ from dataclasses import dataclass, field
 from agent.docker_engine import DEFAULT_PULL_TIMEOUT_SECONDS
 from agent.docker_runner import DockerLimits
 from agent.drain import DEFAULT_DRAIN_TIMEOUT_SECONDS
+from agent.isolation import DEFAULT_UID_RANGE, parse_uid_range
 from agent.registry_auth import load_auths
 from agent.tools import parse_runner_images, probe_local, tools_from_images
 
 
-RUNNERS = frozenset({"local", "docker"})
+RUNNERS = frozenset({"local", "docker", "isolated"})
+# A launch token (§7.6) — what the API issues for one on-demand launch, single-use.
+LAUNCH_TOKEN_PREFIX = "stkl_"
+DEFAULT_ONE_SHOT_IDLE_SECONDS = 120
 _SIZE_UNITS = {"k": 1024, "m": 1024**2, "g": 1024**3}
 
 
@@ -39,6 +43,17 @@ def parse_labels(value: str) -> dict[str, str]:
             raise ValueError(f"STACKD_WORKER_LABELS: label {key!r} is set twice")
         labels[key] = val
     return labels
+
+
+def _flag(name: str) -> bool:
+    """A boolean setting: `true`/`1` or `false`/`0`/unset. Anything else refuses to start — a typo
+    must not turn a one-shot worker into a long-lived one."""
+    value = os.environ.get(name, "").strip().lower()
+    if value in ("", "false", "0"):
+        return False
+    if value in ("true", "1"):
+        return True
+    raise ValueError(f"{name} must be true or false, got {value!r}")
 
 
 def pool_token_from_env() -> str:
@@ -71,7 +86,8 @@ class Settings:
     api_url: str
     pool_token: str
     worker_name: str
-    runner: str  # "local" (dev) | "docker" (prod)
+    # "local" (dev) | "docker" (prod) | "isolated" (no Docker daemon: one uid per command)
+    runner: str
     heartbeat_interval: int
     poll_wait: int
     workspace_root: str
@@ -92,6 +108,14 @@ class Settings:
     registry_auth_file: str | None = None
     # STACKD_DOCKER_PULL_TIMEOUT_SECONDS: a runner image pull past it fails the job
     docker_pull_timeout_seconds: int = DEFAULT_PULL_TIMEOUT_SECONDS
+    # isolated runner (§7.4): STACKD_ISOLATED_UID_RANGE, the uids its commands run as (inclusive)
+    isolated_uid_range: tuple[int, int] = DEFAULT_UID_RANGE
+    # One-shot (§7.6): STACKD_ONE_SHOT — register with STACKD_LAUNCH_TOKEN, run one job, exit
+    one_shot: bool = False
+    launch_token: str = ""
+    # STACKD_ONE_SHOT_IDLE_SECONDS: how long a one-shot worker waits for its job (and keeps
+    # retrying an unreachable API at registration) before it exits
+    one_shot_idle_seconds: int = DEFAULT_ONE_SHOT_IDLE_SECONDS
 
     def __post_init__(self) -> None:
         # A typo must not fall back to `local` silently: that runner has no isolation (§7.4).
@@ -100,6 +124,19 @@ class Settings:
         if self.runner == "docker" and not self.runner_images:
             # Without images the worker could run nothing: refuse to start rather than register.
             raise ValueError("STACKD_RUNNER=docker needs STACKD_RUNNER_IMAGES (pinned by digest)")
+        first, last = self.isolated_uid_range
+        if self.runner == "isolated" and last - first + 1 < self.max_concurrent_jobs:
+            raise ValueError(
+                "STACKD_ISOLATED_UID_RANGE has fewer uids than STACKD_MAX_CONCURRENT_JOBS"
+            )
+        if self.one_shot and not self.launch_token.startswith(LAUNCH_TOKEN_PREFIX):
+            # A pool token here would register a long-lived worker under a one-shot's rules.
+            raise ValueError(
+                f"STACKD_ONE_SHOT=true needs STACKD_LAUNCH_TOKEN (a `{LAUNCH_TOKEN_PREFIX}` "
+                "launch token)"
+            )
+        if self.launch_token and not self.one_shot:
+            raise ValueError("STACKD_LAUNCH_TOKEN is for a one-shot worker: set STACKD_ONE_SHOT")
         if self.registry_auth_file is not None:
             # A wrong path or a broken file refuses to start, rather than surfacing as a failed
             # pull on the first run that needs a missing image.
@@ -107,6 +144,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
+        one_shot = _flag("STACKD_ONE_SHOT")
         return cls(
             api_url=os.environ.get("STACKD_API_URL", "http://api:8000").rstrip("/"),
             pool_token=pool_token_from_env(),
@@ -118,7 +156,10 @@ class Settings:
             leak_action="fail"
             if os.environ.get("STACKD_LEAK_TRIPWIRE", "warn") == "fail"
             else "warn",
-            max_concurrent_jobs=max(1, int(os.environ.get("STACKD_MAX_CONCURRENT_JOBS", "1"))),
+            # A one-shot worker runs one job: its concurrency is 1 whatever the setting says.
+            max_concurrent_jobs=1
+            if one_shot
+            else max(1, int(os.environ.get("STACKD_MAX_CONCURRENT_JOBS", "1"))),
             cancel_grace_seconds=max(1, int(os.environ.get("STACKD_CANCEL_GRACE_SECONDS", "120"))),
             drain_timeout_seconds=max(
                 0,
@@ -138,11 +179,20 @@ class Settings:
                     or DEFAULT_PULL_TIMEOUT_SECONDS
                 ),
             ),
+            isolated_uid_range=parse_uid_range(os.environ.get("STACKD_ISOLATED_UID_RANGE", "")),
+            one_shot=one_shot,
+            launch_token=os.environ.get("STACKD_LAUNCH_TOKEN", "").strip(),
+            one_shot_idle_seconds=max(
+                1,
+                int(
+                    os.environ.get("STACKD_ONE_SHOT_IDLE_SECONDS") or DEFAULT_ONE_SHOT_IDLE_SECONDS
+                ),
+            ),
         )
 
     def available_tools(self) -> dict[str, list[str]]:
         """The tool versions this worker can run (§7.4): its runner images' on the docker runner,
-        the binaries on PATH on the local one."""
+        the binaries on PATH on the local and isolated ones."""
         if self.runner == "docker":
             return tools_from_images(self.runner_images)
         return probe_local()

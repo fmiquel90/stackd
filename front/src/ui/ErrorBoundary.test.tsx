@@ -82,3 +82,36 @@ describe("ErrorBoundary", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
+
+describe("a page whose code failed to download", () => {
+  beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
+  afterEach(() => vi.restoreAllMocks());
+
+  it("recognises the browsers' chunk errors only", async () => {
+    const { isChunkLoadError } = await import("./ErrorBoundary");
+    expect(
+      isChunkLoadError(new TypeError("Failed to fetch dynamically imported module: /assets/Run.js")),
+    ).toBe(true);
+    expect(isChunkLoadError(new TypeError("Importing a module script failed."))).toBe(true);
+    expect(isChunkLoadError(new Error("tier 'prod' is not in the catalog"))).toBe(false);
+    expect(isChunkLoadError("Failed to fetch dynamically imported module")).toBe(false);
+  });
+
+  it("says to check the connection, and Retry reloads the page", () => {
+    function Chunk(): never {
+      throw new TypeError("Failed to fetch dynamically imported module: /assets/RunPage.js");
+    }
+    const reload = vi.fn();
+    vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, reload });
+    render(
+      <ErrorBoundary what="This page">
+        <Chunk />
+      </ErrorBoundary>,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Stackd could not load this page — check your connection.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(reload).toHaveBeenCalled();
+  });
+});

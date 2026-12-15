@@ -75,6 +75,10 @@ def _problem_title(resp: httpx.Response) -> str | None:
 HEARTBEAT_TIMEOUT_SECONDS = 10.0
 
 
+# Deregistration on a clean exit (§7.1) is best effort: it never holds the exit up for long.
+DEREGISTER_TIMEOUT_SECONDS = 5.0
+
+
 class ApiClient:
     """Thin client for the worker protocol (SPECS §7). All calls are pull/outbound. Each call
     retries a transient failure (transport error, 5xx, 429 — honouring Retry-After) with
@@ -110,8 +114,13 @@ class ApiClient:
         labels: dict | None = None,
         runner: str | None = None,
         tools: dict[str, list[str]] | None = None,
+        *,
+        renewable: bool = True,
     ) -> str:
-        self._pool_token, self._name, self._labels = pool_token, name, labels
+        """`renewable=False`: a one-shot worker's registration (§7.6), with a single-use launch
+        token — a later 401 is final, never answered by registering again."""
+        self._pool_token = pool_token if renewable else None
+        self._name, self._labels = name, labels
         if runner is not None:
             self._runner = runner
         if tools is not None:
@@ -232,6 +241,14 @@ class ApiClient:
             json={"status": status, "result": result},
             timeout=HEARTBEAT_TIMEOUT_SECONDS,
             retry_for=HEARTBEAT_TIMEOUT_SECONDS,
+        ).raise_for_status()
+
+    def deregister(self) -> None:
+        self._send(
+            "POST",
+            "/worker/v1/deregister",
+            timeout=DEREGISTER_TIMEOUT_SECONDS,
+            retry_for=DEREGISTER_TIMEOUT_SECONDS,
         ).raise_for_status()
 
     def claim(self, wait: int) -> dict | None:

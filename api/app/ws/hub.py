@@ -10,10 +10,12 @@ import asyncpg
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.enums import ROLE_RANK, Role
 from app.errors import ProblemException
 from app.models.environment import Environment
 from app.models.run import Run
 from app.models.user import User
+from app.models.worker import WorkerPool
 from app.spaces import guard_env, guard_run
 
 log = logging.getLogger(__name__)
@@ -176,7 +178,8 @@ async def channel_for(sub: str, user: User, session: AsyncSession) -> str | None
     (the in-app notification feed is private), so one can't listen on someone else's signals.
     `run:`/`environment:` subscriptions are membership-gated the same way the REST routes are
     (§2/§6): the target must exist and the user must have at least reader access to its space,
-    otherwise the subscription is denied (None)."""
+    otherwise the subscription is denied (None). `pool:<id>` → pool_<id> (its launches, §7.6) is
+    granted to an instance admin only, as the pool routes are."""
     if sub.startswith("run:"):
         run = await _resolve(session, Run, sub[4:])
         if run is None:
@@ -209,6 +212,12 @@ async def channel_for(sub: str, user: User, session: AsyncSession) -> str | None
         except ProblemException:
             return None
         return f"rollout_{rollout.id}"
+    if sub.startswith("pool:"):
+        # A pool's launches are admin data, as its REST routes (§7.6).
+        if ROLE_RANK[user.role] < ROLE_RANK[Role.admin]:
+            return None
+        pool = await _resolve(session, WorkerPool, sub[len("pool:") :])
+        return None if pool is None else f"pool_{pool.id}"
     return None
 
 

@@ -17,6 +17,7 @@ from app.environments.router import drop_target_references, lock_envs_for_deleti
 from app.errors import ProblemException
 from app.models.environment import Environment
 from app.models.stack import Stack
+from app.names import check_rename
 from app.spaces import accessible_space_ids, guard_stack_id, resolve_target_space
 from app.stacks.credentials import check_repo_auth, prepare_repo_secret
 from app.stacks.git import check_repo
@@ -107,6 +108,7 @@ async def update_stack(
 ) -> StackOut:
     stack = await guard_stack_id(session, user, stack_id, min_role=Role.writer)
     changes = body.model_dump(exclude_unset=True)
+    check_rename("name", changes.get("name"), stack.name)
     secret = changes.pop("repo_secret", None)
     webhook_secret = changes.pop("webhook_secret", None)
     kind = changes.get("repo_auth_kind") or stack.repo_auth_kind

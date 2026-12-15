@@ -4,11 +4,18 @@ import { describe, expect, it } from "vitest";
 import type { LogChunk } from "@/api/types";
 import { ADMIN, ALICE, BOB, TIERS, makeEnv, makeRun } from "./__fixtures__/factories";
 import { downstreamOf } from "./cascade";
-import { severity, summarizeEnv } from "./envSummary";
+import { driftCheckText, severity, summarizeEnv } from "./envSummary";
 import { buildLogModel } from "./logModel";
 import { fourEyesOf, runRights, whoMayConfirm } from "./permissions";
-import { buildSegments } from "./phases";
-import { accountedLines, groupByAction, parsePlan } from "./planParse";
+import { buildSegments, runTimeline } from "./phases";
+import {
+  accountedLines,
+  countsFromSummary,
+  groupByAction,
+  outputMatches,
+  parsePlan,
+  resourceMatches,
+} from "./planParse";
 import { formatCounts, outcomeOf } from "./runOutcome";
 import { age, formatDuration, isoLocal, relative } from "./time";
 
@@ -166,6 +173,19 @@ describe("envSummary (DESIGN §2.3)", () => {
     const never = summarizeEnv(env, []);
     expect([never, fine, waiting].sort((a, b) => severity(a) - severity(b))).toEqual([waiting, fine, never]);
   });
+  it("never reads an unchecked env as free of drift", () => {
+    // The scheduler stamps the check time on an env with nothing applied yet, status left unknown.
+    const at = "2026-01-01T00:00:00Z";
+    expect(driftCheckText(makeEnv({ drift_status: "unknown", last_drift_checked_at: at }))).toEqual({
+      text: "Drift not checked yet",
+      checkedAt: null,
+    });
+    expect(driftCheckText(makeEnv({ drift_status: "in_sync", last_drift_checked_at: at }))).toEqual({
+      text: "No drift detected",
+      checkedAt: at,
+    });
+    expect(driftCheckText(makeEnv({ drift_check_enabled: false })).text).toBe("Drift detection off");
+  });
 });
 
 describe("permissions (mirrors the API gates)", () => {
@@ -322,10 +342,85 @@ describe("planParse", () => {
     expect(p.unparsed).toEqual([]);
     expect(accountedLines(p)).toBe(13);
   });
+  it("counts a plan from its printed summary (a run without plan_summary)", () => {
+    expect(countsFromSummary("Plan: 1 to add, 0 to change, 2 to destroy.")).toEqual({
+      add: 1,
+      change: 0,
+      destroy: 2,
+    });
+    expect(countsFromSummary("Plan: 1 to import, 3 to add, 1 to change, 0 to destroy.")).toEqual({
+      add: 3,
+      change: 1,
+      destroy: 0,
+    });
+    expect(countsFromSummary("No changes. Your infrastructure matches the configuration.")).toEqual({
+      add: 0,
+      change: 0,
+      destroy: 0,
+    });
+    expect(countsFromSummary(null)).toBeNull();
+  });
+  it("searches attribute values and output names, not only addresses", () => {
+    const p = parsePlan(fixture);
+    const hits = (q: string) => p.resources.filter((r) => resourceMatches(r, q)).map((r) => r.address);
+    expect(hits("subnet_db")).toEqual(["terraform_data.subnet_db"]);
+    // A value printed in a resource body.
+    const body = p.resources[1].body.find((l) => l.includes("="))!;
+    const value = body.split("=")[1].trim().replace(/"/g, "").slice(0, 6);
+    expect(hits(value)).toContain("terraform_data.subnet_db");
+    const outputName = p.outputs
+      .slice(1)
+      .find((l) => /^\s+[-+~]/.test(l))!
+      .trim()
+      .split(/\s+/)[1];
+    expect(outputMatches(p, outputName)).toBeGreaterThan(0);
+  });
   it("keeps what it does not understand", () => {
     const p = parsePlan(["Warning: something new", "  # x.y has changed", '  ~ resource "x" "y" {', "    }"]);
     expect(p.unparsed).toEqual(["Warning: something new"]);
     expect(p.resources[0].action).toBe("other");
+  });
+});
+
+describe("runTimeline (waiting split from running)", () => {
+  const t = (s: number) => new Date(Date.parse("2026-10-10T20:00:00Z") + s * 1000).toISOString();
+  it("says a queued run is queued, never started", () => {
+    const run = makeRun({ state: "queued", claimed_at: null, created_at: t(0) });
+    expect(runTimeline(run, {}, Date.parse(t(49)))).toEqual(["Queued 49s ago"]);
+  });
+  it("splits plan, human wait and apply", () => {
+    const run = makeRun({
+      state: "finished",
+      created_at: t(0),
+      claimed_at: t(1),
+      confirmed_at: t(1 + 2 + 9000),
+      confirmed_by_user_id: "user-alice",
+      finished_at: t(9010),
+    });
+    expect(runTimeline(run, { planning: 1, preparing: 1, applying: 1 }, Date.parse(t(9999)))).toEqual([
+      "planned in 2s",
+      "waited 2h 30m for a decision",
+      "applied in 1s",
+    ]);
+  });
+  it("counts the wait of a pending decision and the queue time behind another run", () => {
+    const run = makeRun({ state: "unconfirmed", created_at: t(0), claimed_at: t(120) });
+    expect(runTimeline(run, { planning: 3 }, Date.parse(t(120 + 3 + 600)))).toEqual([
+      "queued 2m 00s",
+      "planned in 3s",
+      "waiting 10m 00s for a decision",
+    ]);
+  });
+  it("does not count an auto-confirm as a human wait", () => {
+    const run = makeRun({
+      state: "finished",
+      created_at: t(0),
+      claimed_at: t(1),
+      confirmed_at: t(60),
+      confirmed_by_user_id: null,
+      finished_at: t(62),
+    });
+    expect(runTimeline(run, { planning: 1, applying: 2 })).toEqual(["planned in 1s", "applied in 2s"]);
   });
 });
 

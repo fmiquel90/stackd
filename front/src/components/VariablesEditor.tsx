@@ -1,9 +1,14 @@
 import { useId, useState } from "react";
 import { type QueryKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil } from "lucide-react";
+import { Lock, Pencil } from "lucide-react";
 import { type NewVariable, type VariablePatch } from "@/api/resources";
 import type { Variable, VariableKind } from "@/api/types";
-import { Badge, Button, Checkbox, DeleteButton, Field, ItemTile, TextInput } from "@/components/ui";
+import { Button, Checkbox, DeleteButton, Field, ItemTile, TextInput } from "@/components/ui";
+import { FieldHelp } from "@/features/stacks/FieldHelp";
+import { variableNameError } from "@/features/stacks/validation";
+import { Button as UiButton } from "@/ui/Button";
+import { Field as HelpField, Pill } from "@/ui/primitives";
+import { fieldError, problemText } from "@/ui/ProblemBanner";
 
 // The two kinds of variable (SPECS §3.3), named by what they become in the run. "environment" is
 // the API value, but in the UI it would read as a Stackd environment (dev/prod) — which a variable
@@ -37,27 +42,37 @@ export function VariablesEditor({
   add,
   update,
   remove,
+  onChanged,
 }: {
   queryKey: QueryKey;
   list: () => Promise<Variable[]>;
   add: (body: NewVariable) => Promise<unknown>;
   update?: (varId: string, body: VariablePatch) => Promise<unknown>;
   remove: (varId: string) => Promise<unknown>;
+  /** After any change: refresh what depends on these values (an env's resolved inputs). */
+  onChanged?: () => void;
 }) {
   const qc = useQueryClient();
-  const { data } = useQuery({ queryKey, queryFn: list });
+  const { data, error: listError, refetch } = useQuery({ queryKey, queryFn: list });
   const [form, setForm] = useState<NewVariable>({ kind: "terraform", name: "", value: "", sensitive: false });
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [touched, setTouched] = useState(false);
   const uid = useId();
-  const invalidate = () => qc.invalidateQueries({ queryKey });
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey });
+    onChanged?.();
+  };
 
   const addMut = useMutation({
     mutationFn: () => add(form),
     onSuccess: () => {
       invalidate();
+      setTouched(false);
       setForm((f) => ({ ...f, name: "", value: "", sensitive: false }));
     },
   });
+  // Checked before submit: `bad name!` would otherwise be injected as `TF_VAR_bad name!`.
+  const nameError = variableNameError(form.kind, form.name) ?? fieldError(addMut.error, "name");
   const updateMut = useMutation({
     mutationFn: (args: { varId: string; body: VariablePatch }) => update!(args.varId, args.body),
     onSuccess: () => {
@@ -68,15 +83,15 @@ export function VariablesEditor({
   const removeMut = useMutation({ mutationFn: (varId: string) => remove(varId), onSuccess: invalidate });
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-6">
       {KINDS.map((kind) => {
         const vars = (data ?? []).filter((v) => v.kind === kind);
         if (vars.length === 0) return null;
         return (
-          <section key={kind} className="flex flex-col gap-2" aria-label={KIND_META[kind].heading}>
-            <div>
-              <h3 className="eyebrow text-muted">{KIND_META[kind].heading}</h3>
-              <p className="text-[12px] text-muted">{KIND_META[kind].help}</p>
+          <section key={kind} className="flex flex-col gap-1" aria-label={KIND_META[kind].heading}>
+            <div className="mb-1">
+              <h3 className="text-[14px] font-semibold">{KIND_META[kind].heading}</h3>
+              <p className="text-[14px] text-muted">{KIND_META[kind].help}</p>
             </div>
             {vars.map((v) =>
               editingId === v.id ? (
@@ -88,45 +103,67 @@ export function VariablesEditor({
                   onSave={(body) => updateMut.mutate({ varId: v.id, body })}
                 />
               ) : (
-                <ItemTile key={v.id}>
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      <span className="font-data text-[13px] font-medium">{v.name}</span>
-                      <Badge>{KIND_META[v.kind].reference(v.name)}</Badge>
-                      {v.hcl && <Badge>hcl</Badge>}
-                      {v.sensitive && <Badge color="var(--color-mock)">sensitive</Badge>}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      {update && (
-                        <Button onClick={() => setEditingId(v.id)}>
-                          <Pencil size={13} strokeWidth={1.75} aria-hidden /> Edit
-                        </Button>
-                      )}
-                      <DeleteButton label={`Delete ${v.name}`} onClick={() => removeMut.mutate(v.id)} />
-                    </div>
+                <div
+                  key={v.id}
+                  className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line py-2.5"
+                >
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span className="font-data text-[14px] font-medium">{v.name}</span>
+                    <Pill className="font-data text-[12px]">{KIND_META[v.kind].reference(v.name)}</Pill>
+                    {v.hcl && <Pill>HCL</Pill>}
+                    {/* Neutral: magenta is reserved for mocked values (DESIGN §3.2). */}
+                    {v.sensitive && (
+                      <Pill title="Write-only: the value is never shown again">
+                        <Lock size={12} strokeWidth={1.75} aria-hidden /> Sensitive
+                      </Pill>
+                    )}
                   </div>
-                  <div className="font-data mt-2 truncate text-[12px] text-muted">
+                  <div className="font-data min-w-0 flex-1 basis-40 truncate text-[13px] text-muted">
                     {v.sensitive ? "•••" : (v.value ?? "")}
                   </div>
-                </ItemTile>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {update && (
+                      <UiButton
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setEditingId(v.id)}
+                        icon={<Pencil size={13} strokeWidth={1.75} aria-hidden />}
+                      >
+                        Edit
+                      </UiButton>
+                    )}
+                    <DeleteButton label={`Delete ${v.name}`} onClick={() => removeMut.mutate(v.id)} />
+                  </div>
+                </div>
               ),
             )}
           </section>
         );
       })}
-      {data && data.length === 0 && (
-        <span className="font-data text-[12px] text-muted">No variables yet.</span>
+      {listError && !data ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-[14px]">
+          <span className="font-medium text-st-failed">
+            <span aria-hidden>✕ </span>The variables could not be loaded: {problemText(listError)}
+          </span>
+          <UiButton size="sm" variant="secondary" onClick={() => void refetch()}>
+            Retry
+          </UiButton>
+        </div>
+      ) : (
+        data && data.length === 0 && <span className="text-[14px] text-muted">No variables yet.</span>
       )}
 
       <form
-        className="flex flex-wrap items-end gap-2"
+        className="flex flex-wrap items-end gap-3 rounded-base bg-surface p-4"
         onSubmit={(e) => {
           e.preventDefault();
+          setTouched(true);
+          if (variableNameError(form.kind, form.name)) return;
           addMut.mutate();
         }}
       >
-        <fieldset className="flex w-full flex-col gap-1">
-          <legend className="eyebrow mb-1 text-muted">Type</legend>
+        <fieldset className="flex w-full flex-col gap-1.5">
+          <legend className="mb-2 text-[14px] font-semibold">Add a variable</legend>
           <div className="flex flex-wrap gap-4">
             {KINDS.map((kind) => (
               <label key={kind} className="flex items-center gap-2 text-ui">
@@ -141,40 +178,56 @@ export function VariablesEditor({
               </label>
             ))}
           </div>
-          <span className="text-[12px] text-muted">{KIND_META[form.kind].help}</span>
+          <span className="text-[14px] text-muted">{KIND_META[form.kind].help}</span>
         </fieldset>
-        <Field label="Name">
+        <HelpField
+          label="Name"
+          help={(touched || form.name) && nameError ? <FieldHelp error={nameError} /> : undefined}
+        >
           <TextInput
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
             aria-describedby={`${uid}-reference`}
+            aria-invalid={!!nameError || undefined}
+            spellCheck={false}
             required
           />
-        </Field>
-        <Field label="Value">
+        </HelpField>
+        <HelpField
+          label="Value"
+          help={
+            fieldError(addMut.error, "value") ? (
+              <FieldHelp error={fieldError(addMut.error, "value")} />
+            ) : undefined
+          }
+        >
           <TextInput
             type={form.sensitive ? "password" : "text"}
             value={form.value}
             onChange={(e) => setForm({ ...form, value: e.target.value })}
             required
           />
-        </Field>
+        </HelpField>
         <Checkbox
-          className="pb-1.5"
+          className="pb-2"
           checked={form.sensitive ?? false}
           onChange={(v) => setForm({ ...form, sensitive: v })}
-          label="sensitive"
+          label="Sensitive"
         />
         <Button type="submit" disabled={addMut.isPending}>
           Add {KIND_META[form.kind].label.toLowerCase()}
         </Button>
-        <span id={`${uid}-reference`} className="font-data w-full text-[12px] text-muted">
-          Used as <span className="text-primary">{KIND_META[form.kind].reference(form.name)}</span>
+        <span id={`${uid}-reference`} className="w-full text-[14px] text-muted">
+          Used as{" "}
+          <span className="font-data text-[13px] text-primary">
+            {KIND_META[form.kind].reference(form.name)}
+          </span>
         </span>
       </form>
       {(addMut.isError || removeMut.isError || updateMut.isError) && (
-        <div className="font-data text-[12px] text-st-failed">
-          {((addMut.error ?? removeMut.error ?? updateMut.error) as Error).message}
+        <div role="alert" className="text-[14px] text-st-failed">
+          <span aria-hidden>✕ </span>
+          {problemText(addMut.error ?? removeMut.error ?? updateMut.error)}
         </div>
       )}
     </div>
@@ -203,7 +256,7 @@ function EditRow({
   return (
     <ItemTile>
       <form
-        className="flex flex-wrap items-end gap-2"
+        className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
           e.preventDefault();
           // Turning a sensitive var non-sensitive would expose its stored value in cleartext — the
@@ -221,9 +274,9 @@ function EditRow({
           onSave(body);
         }}
       >
-        <span className="font-data pb-1.5 text-[13px] font-medium">{variable.name}</span>
+        <span className="font-data pb-1.5 text-[14px] font-medium">{variable.name}</span>
         <span className="pb-1.5">
-          <Badge>{KIND_META[variable.kind].reference(variable.name)}</Badge>
+          <Pill className="font-data text-[12px]">{KIND_META[variable.kind].reference(variable.name)}</Pill>
         </span>
         <Field label={sensitive ? "New value (write-only)" : "Value"}>
           <TextInput
@@ -233,10 +286,10 @@ function EditRow({
             onChange={(e) => setValue(e.target.value)}
           />
         </Field>
-        <Checkbox className="pb-1.5" checked={sensitive} onChange={setSensitive} label="sensitive" />
+        <Checkbox className="pb-2" checked={sensitive} onChange={setSensitive} label="Sensitive" />
         {/* hcl only shapes how a terraform variable is written to tfvars (SPECS §3.4). */}
         {(variable.kind === "terraform" || variable.hcl) && (
-          <Checkbox className="pb-1.5" checked={hcl} onChange={setHcl} label="hcl" />
+          <Checkbox className="pb-2" checked={hcl} onChange={setHcl} label="HCL" />
         )}
         <Button type="submit" variant="accent" disabled={pending}>
           Save
@@ -245,7 +298,7 @@ function EditRow({
           Cancel
         </Button>
       </form>
-      {error && <div className="font-data mt-2 text-[12px] text-st-failed">{error}</div>}
+      {error && <div className="mt-2 text-[14px] text-st-failed">{error}</div>}
     </ItemTile>
   );
 }

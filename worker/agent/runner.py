@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import subprocess
 import threading
@@ -9,8 +10,9 @@ import time
 from collections import deque
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -81,6 +83,10 @@ class LogStreamer:
         self._abandoned = False
         self._sender: threading.Thread | None = None
         self._failing = False  # the sender's own: an outage is logged once, not per chunk
+
+    def mask(self, line: str) -> str:
+        """A line masked exactly as `emit` masks what it ships (§5.1)."""
+        return self._masker.mask(line)
 
     def emit(self, phase: str, lines: list[str], section: str | None = None) -> None:
         if not lines:
@@ -209,6 +215,48 @@ class LogStreamer:
             sender.join(timeout=1)
 
 
+# A warn/fail check's `output` (§8.3): the tail of what its hook printed, for the run page.
+OUTPUT_TAIL_LINES = 20
+OUTPUT_TAIL_BYTES = 2048
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+
+
+def _tail_bytes(text: str, limit: int) -> str:
+    """The end of `text` within `limit` UTF-8 bytes, never splitting a character."""
+    raw = text.encode()
+    if len(raw) <= limit:
+        return text
+    return raw[-limit:].decode("utf-8", errors="ignore")
+
+
+class OutputTail:
+    """The last lines of one command's output (stdout and stderr merged), masked exactly like the
+    streamed logs (`LogStreamer.mask`), terminal escapes stripped: a check's `output` (§8.3).
+    Bounded while it runs — at most OUTPUT_TAIL_LINES lines of at most OUTPUT_TAIL_BYTES each."""
+
+    def __init__(self, mask: Callable[[str], str]) -> None:
+        self._mask = mask
+        self._lines: deque[str] = deque(maxlen=OUTPUT_TAIL_LINES)
+
+    def add(self, line: str) -> None:
+        clean = _ANSI.sub("", self._mask(line)).rstrip("\r")
+        self._lines.append(_tail_bytes(clean, OUTPUT_TAIL_BYTES))
+
+    def text(self) -> str | None:
+        """The tail, ≤ OUTPUT_TAIL_LINES lines and ≤ OUTPUT_TAIL_BYTES bytes (whole lines kept
+        when they fit, older ones dropped first), or None when the command printed nothing."""
+        lines = list(self._lines)
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        while lines and not lines[-1].strip():
+            lines.pop()
+        while len(lines) > 1 and len("\n".join(lines).encode()) > OUTPUT_TAIL_BYTES:
+            lines.pop(0)
+        if not lines:
+            return None
+        return _tail_bytes("\n".join(lines), OUTPUT_TAIL_BYTES)
+
+
 class _LogBatch:
     """One command's output on its way to the API (§5.1): handed to the streamer when the oldest
     buffered line is FLUSH_SECONDS old, or FLUSH_BYTES are buffered, and the rest on `close()`. A
@@ -268,11 +316,26 @@ class _LogBatch:
                 self._flush()
 
 
+@dataclass
+class _Command:
+    """How one command runs: its env, what `subprocess.Popen` gets on top (the `isolated` runner's
+    uid and gid), and what to kill once it has exited besides its process group."""
+
+    env: dict[str, str]
+    popen: dict[str, Any] = field(default_factory=dict)
+    reap: Callable[[], None] = lambda: None
+
+
 class LocalRunner:
     """The `local` runner (trusted dev only, §7.4): every command a subprocess of the agent, as its
     own OS user, in its own process group."""
 
     name = "local"
+
+    def _command(self, cwd: Path, env: dict[str, str]) -> AbstractContextManager[_Command]:
+        """The command's surroundings, for as long as it runs (the `isolated` runner's override
+        leases a uid and hands it the workspace)."""
+        return nullcontext(_Command(env))
 
     def for_repo(self) -> LocalRunner:
         """The runner for an untrusted repo hook — the same one: only the env differs (§8.3)."""
@@ -299,76 +362,10 @@ class LocalRunner:
         and see what the next steps put on disk: the tfvars and the OIDC token file while tofu
         runs, the raw plan JSON while a platform hook does. A watchdog also kills the group past
         `timeout`. A process that leaves the group (`setsid`) is not caught: only the `docker`
-        runner contains it (one container per command, §7.4)."""
-        proc = subprocess.Popen(
-            cmd,
-            cwd=cwd,
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            # A byte that is not UTF-8 (a binary dump, a legacy-encoded file a hook cats) is shown
-            # as U+FFFD: it must not end the job.
-            encoding="utf-8",
-            errors="replace",
-            bufsize=1,
-            start_new_session=True,
-        )
-        killed = {"v": False}
-
-        def _kill_group() -> None:
-            # The group's id is the command's pid. Only ever called before `proc.wait()` reaps it:
-            # until then the pid can't be reused, so this reaches this command's group only.
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-
-        def _kill() -> None:
-            killed["v"] = True
-            _kill_group()
-
-        def _end_group() -> None:
-            # Wait for the command to exit WITHOUT reaping it (WNOWAIT), then kill what it left
-            # behind. This also closes the output pipe a background child still holds.
-            try:
-                os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOWAIT)
-            except ChildProcessError:
-                return
-            _kill_group()
-
-        def _interrupt_group() -> None:
-            # SIGINT, as ^C: tofu stops gracefully (finishes what is in flight, releases its lock).
-            try:
-                os.killpg(proc.pid, signal.SIGINT)
-            except ProcessLookupError:
-                pass
-
-        token = current_cancel()
-        if token is not None:
-            token.attach(_interrupt_group, _kill_group)
-        ender = threading.Thread(target=_end_group, daemon=True)
-        ender.start()
-        timer = threading.Timer(timeout, _kill)
-        timer.start()
-        try:
-            if proc.stdout is None:
-                raise RuntimeError("subprocess stdout pipe missing")
-            for line in proc.stdout:
-                on_line(line.rstrip("\n"))
-            ender.join()  # the command has exited, its group is killed; nothing has reaped it yet
-        finally:
-            if ender.is_alive():
-                _kill_group()  # reading the output failed: leave nothing running
-                ender.join()
-            timer.cancel()
-            timer.join()  # a watchdog kill under way ends before the reap below frees the pid
-            if token is not None:
-                token.detach()  # before the reap: a late signal must not reach a reused pid
-            rc = proc.wait()
-        # Only a timeout if the watchdog actually killed a still-running process (negative rc); a
-        # process that exited a hair before the timer fired keeps its real exit code.
-        return rc, killed["v"] and rc < 0
+        runner contains it (one container per command, §7.4), and the `isolated` one (`reap`: every
+        process of the command's own uid)."""
+        with self._command(cwd, env) as command:
+            return _stream(cmd, cwd, command, timeout=timeout, on_line=on_line)
 
     def capture(
         self,
@@ -391,6 +388,88 @@ class LocalRunner:
         )
 
 
+def _stream(
+    cmd: list[str],
+    cwd: Path,
+    command: _Command,
+    *,
+    timeout: int,
+    on_line: Callable[[str], None],
+) -> tuple[int, bool]:
+    """`LocalRunner.stream`'s body, shared by the `local` and `isolated` runners."""
+    proc = subprocess.Popen(
+        cmd,
+        cwd=cwd,
+        env=command.env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        # A byte that is not UTF-8 (a binary dump, a legacy-encoded file a hook cats) is shown
+        # as U+FFFD: it must not end the job.
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
+        start_new_session=True,
+        **command.popen,
+    )
+    killed = {"v": False}
+
+    def _kill_group() -> None:
+        # The group's id is the command's pid. Only ever called before `proc.wait()` reaps it:
+        # until then the pid can't be reused, so this reaches this command's group only.
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    def _kill() -> None:
+        killed["v"] = True
+        _kill_group()
+
+    def _end_group() -> None:
+        # Wait for the command to exit WITHOUT reaping it (WNOWAIT), then kill what it left
+        # behind. This also closes the output pipe a background child still holds.
+        try:
+            os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOWAIT)
+        except ChildProcessError:
+            return
+        _kill_group()
+        command.reap()
+
+    def _interrupt_group() -> None:
+        # SIGINT, as ^C: tofu stops gracefully (finishes what is in flight, releases its lock).
+        try:
+            os.killpg(proc.pid, signal.SIGINT)
+        except ProcessLookupError:
+            pass
+
+    token = current_cancel()
+    if token is not None:
+        token.attach(_interrupt_group, _kill_group)
+    ender = threading.Thread(target=_end_group, daemon=True)
+    ender.start()
+    timer = threading.Timer(timeout, _kill)
+    timer.start()
+    try:
+        if proc.stdout is None:
+            raise RuntimeError("subprocess stdout pipe missing")
+        for line in proc.stdout:
+            on_line(line.rstrip("\n"))
+        ender.join()  # the command has exited, its group is killed; nothing has reaped it yet
+    finally:
+        if ender.is_alive():
+            _kill_group()  # reading the output failed: leave nothing running
+            ender.join()
+        timer.cancel()
+        timer.join()  # a watchdog kill under way ends before the reap below frees the pid
+        if token is not None:
+            token.detach()  # before the reap: a late signal must not reach a reused pid
+        rc = proc.wait()
+    # Only a timeout if the watchdog actually killed a still-running process (negative rc); a
+    # process that exited a hair before the timer fired keeps its real exit code.
+    return rc, killed["v"] and rc < 0
+
+
 Runner = LocalRunner | DockerRunner
 LOCAL = LocalRunner()
 
@@ -406,10 +485,11 @@ def _stream_proc(
     timeout: int,
     transform: Callable[[str], str | list[str] | None],
     runner: Runner = LOCAL,
+    tail: OutputTail | None = None,
 ) -> int:
     """Run a command on `runner`, applying `transform` to each output line before streaming it
     (return None to skip a line, or a list to expand one line into several). Past `timeout` the
-    command is killed: exit 124, like coreutils `timeout`."""
+    command is killed: exit 124, like coreutils `timeout`. `tail` keeps the last streamed lines."""
     token = current_cancel()
     if token is not None and token.should_stop:
         raise JobCanceled  # asked to stop between two commands: don't start the next one
@@ -418,7 +498,11 @@ def _stream_proc(
     def on_line(line: str) -> None:
         out = transform(line)
         if out is not None:
-            batch.add([out] if isinstance(out, str) else out)
+            lines = [out] if isinstance(out, str) else out
+            batch.add(lines)
+            if tail is not None:
+                for kept in lines:
+                    tail.add(kept)
 
     try:
         rc, timed_out = runner.stream(cmd, cwd, env, timeout=timeout, on_line=on_line)
@@ -432,9 +516,10 @@ def _stream_proc(
         streamer.emit(phase, ["[stackd] stopped on request"], section=section)
         raise JobCanceled
     if timed_out:
-        streamer.emit(
-            phase, [f"[stackd] timed out after {timeout}s — process killed"], section=section
-        )
+        killed = f"[stackd] timed out after {timeout}s — process killed"
+        streamer.emit(phase, [killed], section=section)
+        if tail is not None:
+            tail.add(killed)
     # The command's output reaches the API before what the job reports next — bounded: an API
     # that does not take it only delays the job, the lines stay queued.
     streamer.flush()
@@ -451,6 +536,7 @@ def run_command(
     streamer: LogStreamer,
     timeout: int = _DEFAULT_TIMEOUT_SECONDS,
     runner: Runner = LOCAL,
+    tail: OutputTail | None = None,
 ) -> int:
     """Run a command, streaming masked stdout/stderr to the API. Returns the exit code."""
     return _stream_proc(
@@ -463,6 +549,7 @@ def run_command(
         timeout=timeout,
         transform=lambda line: line,
         runner=runner,
+        tail=tail,
     )
 
 
@@ -541,12 +628,17 @@ def run_hooks(
     secrets / cloud creds) and `runner.for_repo()` — on the docker runner, a container that sees the
     checkout only; platform hooks get `platform_env` and the job's runner, and run inside
     `platform_files()` (the secret files only they may read, on disk only while one of them
-    runs). `bound` cuts a hook's timeout to the job's credential deadline (agent.deadline)."""
+    runs). `bound` cuts a hook's timeout to the job's credential deadline (agent.deadline).
+
+    Each result names its `source` (`platform` | `repo`) and, for a platform hook, the API's
+    `hook_id` / `hook_scope` when the job carries them; a warn/fail result carries `output`, the
+    tail of the hook's masked output (OutputTail), so the run page can show why it failed."""
     results: list[dict] = []
     for hook in hooks:
         section = f"hook:{hook['name']}"
         repo = hook.get("source") == "repo"
         timeout = bound(_hook_timeout()) if bound else _hook_timeout()
+        tail = OutputTail(streamer.mask)
         with nullcontext() if repo else platform_files():
             code = run_command(
                 ["sh", "-c", hook["command"]],
@@ -557,14 +649,28 @@ def run_hooks(
                 streamer=streamer,
                 timeout=timeout,
                 runner=runner.for_repo() if repo else runner,
+                tail=tail,
             )
+        origin: dict[str, Any] = {"source": "repo" if repo else "platform"}
+        if not repo:
+            for key, field_name in (("id", "hook_id"), ("scope", "hook_scope")):
+                if isinstance(hook.get(key), str):
+                    origin[field_name] = hook[key]
         if code == 0:
-            results.append({"name": hook["name"], "status": "ok", "detail": None})
+            results.append({"name": hook["name"], "status": "ok", "detail": None, **origin})
             continue
         on_failure = hook.get("on_failure", "fail")
         status = "fail" if on_failure == "fail" else "warn"
         detail = f"timed out after {timeout}s" if code == 124 else f"exit {code}"
-        results.append({"name": hook["name"], "status": status, "detail": detail})
+        results.append(
+            {
+                "name": hook["name"],
+                "status": status,
+                "detail": detail,
+                **origin,
+                "output": tail.text(),
+            }
+        )
         if status == "fail":
             return results, True
     return results, False

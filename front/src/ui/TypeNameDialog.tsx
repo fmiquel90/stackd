@@ -52,7 +52,7 @@ export function TypeNameDialog({
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent title={title}>
         <form
-          className="flex flex-col gap-3"
+          className="flex flex-col gap-4"
           onSubmit={async (e) => {
             e.preventDefault();
             if (typed !== name) return;
@@ -69,9 +69,9 @@ export function TypeNameDialog({
           }}
         >
           <div className="text-primary">{consequence}</div>
-          <label htmlFor={id} className="flex flex-col gap-1">
-            <span className="text-[12px]">
-              Type <span className="font-data font-semibold">{name}</span> to confirm
+          <label htmlFor={id} className="flex flex-col gap-1.5">
+            <span className="text-[14px] text-muted">
+              Type <span className="font-data font-semibold text-primary">{name}</span> to confirm
             </span>
             <Input
               id={id}
@@ -87,7 +87,7 @@ export function TypeNameDialog({
               {error}
             </Banner>
           )}
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 pt-1">
             <Button variant="ghost" onClick={() => setOpen(false)}>
               Cancel
             </Button>

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
 import boto3
 from fastapi import APIRouter, Depends
@@ -15,13 +15,14 @@ from app.auth.deps import CurrentUser, require_role
 from app.aws import client_config
 from app.config import get_settings
 from app.db import get_session
-from app.enums import AuditActorKind, CloudProvider, JobPhase, Role, TriggeredBy
+from app.enums import AuditActorKind, JobPhase, Role, TriggeredBy
 from app.errors import ProblemException
 from app.ids import uuid7
 from app.models.environment import Environment
 from app.models.oidc import CloudIntegration, OidcSigningKey
 from app.models.run import Run
 from app.models.stack import Stack
+from app.oidc.aws_setup import aws_setup
 from app.oidc.issuer import (
     ensure_active_key,
     jwks,
@@ -30,7 +31,7 @@ from app.oidc.issuer import (
     sign_workload_token,
 )
 from app.oidc.precedence import SHADOWED_WARNING, split_shadowed
-from app.oidc.profiles import CloudProfiles
+from app.oidc.profiles import CloudIntegrationSpec, backend_profile_conflict
 from app.oidc.profiles import stored as stored_profiles
 from app.spaces import guard_env_id
 from app.variables.resolution import resolve_variables
@@ -50,15 +51,6 @@ async def openid_config() -> dict:
 async def get_jwks(session: DbSession) -> dict:
     await ensure_active_key(session)  # the issuer always publishes a key (AWS fetches it)
     return await jwks(session)
-
-
-class CloudIntegrationIn(BaseModel):
-    provider: CloudProvider = CloudProvider.aws
-    plan_role_arn: str
-    apply_role_arn: str
-    region: str | None = None
-    session_duration: int = 3600
-    profiles: CloudProfiles = {}
 
 
 async def _warnings(session: AsyncSession, env_id: uuid.UUID) -> list[dict]:
@@ -91,6 +83,7 @@ def _out(ci: CloudIntegration, warnings: list[dict] | None = None) -> dict:
         "region": ci.region,
         "session_duration": ci.session_duration,
         "profiles": dict(sorted((ci.profiles or {}).items())),
+        "state_profile": ci.state_profile,
     }
 
 
@@ -109,10 +102,14 @@ async def get_integration(env_id: uuid.UUID, user: CurrentUser, session: DbSessi
 
 @cloud_router.put("/{env_id}/cloud-integration", dependencies=[Admin])
 async def put_integration(
-    env_id: uuid.UUID, body: CloudIntegrationIn, user: CurrentUser, session: DbSession
+    env_id: uuid.UUID, body: CloudIntegrationSpec, user: CurrentUser, session: DbSession
 ) -> dict:
-    if await session.get(Environment, env_id) is None:
+    env = await session.get(Environment, env_id)
+    if env is None:
         raise ProblemException(404, "Environment not found", None)
+    conflict = backend_profile_conflict(env.backend_config, body.state_profile)
+    if conflict:
+        raise ProblemException(422, "Conflicting backend profile", conflict)
     ci = (
         await session.execute(
             select(CloudIntegration).where(CloudIntegration.environment_id == env_id)
@@ -128,6 +125,7 @@ async def put_integration(
     ci.region = body.region
     ci.session_duration = body.session_duration
     ci.profiles = stored_profiles(body.profiles)
+    ci.state_profile = body.state_profile
     await record_audit(
         session,
         action=action,
@@ -136,7 +134,7 @@ async def put_integration(
         actor_email=user.email,
         target_kind="environment",
         target_id=env_id,
-        context={"profiles": sorted(body.profiles)},
+        context={"profiles": sorted(body.profiles), "state_profile": body.state_profile},
     )
     await session.commit()
     await session.refresh(ci)
@@ -164,9 +162,39 @@ async def delete_integration(env_id: uuid.UUID, user: CurrentUser, session: DbSe
     await session.commit()
 
 
+@cloud_router.get("/{env_id}/cloud-integration/aws-setup")
+async def get_aws_setup(env_id: uuid.UUID, user: CurrentUser, session: DbSession) -> dict[str, Any]:
+    """The IAM documents the integration needs on the AWS side (§10.3): OIDC providers, trust
+    policies with the tier and phase pinned, the state roles' permission templates."""
+    env = await guard_env_id(session, user, env_id)
+    ci = (
+        await session.execute(
+            select(CloudIntegration).where(CloudIntegration.environment_id == env_id)
+        )
+    ).scalar_one_or_none()
+    if ci is None:
+        raise ProblemException(404, "No cloud integration", None)
+    return aws_setup(env, ci)
+
+
+# STS has an endpoint per partition: a role outside `aws` is unreachable through us-east-1.
+_PARTITION_REGION = {"aws": "us-east-1", "aws-us-gov": "us-gov-west-1", "aws-cn": "cn-north-1"}
+_TEST_CONCURRENCY = 8
+
+
+def _test_region(role_arn: str, *regions: str | None) -> str:
+    partition = role_arn.split(":")[1] if role_arn.count(":") >= 5 else "aws"
+    return next((r for r in regions if r), _PARTITION_REGION.get(partition, "us-east-1"))
+
+
 @cloud_router.post("/{env_id}/cloud-integration/test", dependencies=[Admin])
-async def test_assume_role(env_id: uuid.UUID, _: CurrentUser, session: DbSession) -> dict:
-    """Verify the plan role is assumable with a freshly signed workload token (§10.4)."""
+async def test_assume_roles(
+    env_id: uuid.UUID, _: CurrentUser, session: DbSession
+) -> dict[str, Any]:
+    """AssumeRoleWithWebIdentity of every plan role — the default one, then each named profile's
+    (§10.6) — with one freshly signed plan-phase token (§10.4). Always a 200: each target carries
+    its own outcome, one refusal never hides the others. Apply roles are never tried: that would
+    take signing an apply-phase token outside an apply job (§10.2)."""
     env = await session.get(Environment, env_id)
     ci = (
         await session.execute(
@@ -181,21 +209,40 @@ async def test_assume_role(env_id: uuid.UUID, _: CurrentUser, session: DbSession
     probe.id = uuid7()
     token = await sign_workload_token(session, env, stack, probe, JobPhase.plan, ttl=900)
 
-    def _assume() -> dict:
-        sts = boto3.session.Session().client(
-            "sts", region_name=ci.region or "us-east-1", config=client_config()
+    targets = [("default", False, ci.plan_role_arn, _test_region(ci.plan_role_arn, ci.region))]
+    for name, p in sorted((ci.profiles or {}).items()):
+        arn = str(p["plan_role_arn"])
+        targets.append(
+            (name, name == ci.state_profile, arn, _test_region(arn, p.get("region"), ci.region))
         )
+
+    limit = asyncio.Semaphore(_TEST_CONCURRENCY)
+
+    def _assume(role_arn: str, region: str) -> str:
+        sts = boto3.session.Session().client("sts", region_name=region, config=client_config())
         resp = sts.assume_role_with_web_identity(
-            RoleArn=ci.plan_role_arn,
+            RoleArn=role_arn,
             RoleSessionName=f"stackd-test-{probe.id}",
             WebIdentityToken=token,
         )
-        return {"assumed_role": resp["AssumedRoleUser"]["Arn"]}
+        return str(resp["AssumedRoleUser"]["Arn"])
 
-    try:
-        return await asyncio.to_thread(_assume)
-    except Exception as exc:
-        raise ProblemException(422, "AssumeRole failed", str(exc)) from exc
+    async def _one(target: str, state_backend: bool, role_arn: str, region: str) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "target": target,
+            "state_backend": state_backend,
+            "role_arn": role_arn,
+            "region": region,
+        }
+        try:
+            async with limit:
+                assumed = await asyncio.to_thread(_assume, role_arn, region)
+        except Exception as exc:
+            return {**out, "ok": False, "error": str(exc)}
+        return {**out, "ok": True, "assumed_role": assumed}
+
+    results = await asyncio.gather(*(_one(*t) for t in targets))
+    return {"ok": all(r["ok"] for r in results), "results": results}
 
 
 keys_router = APIRouter(prefix="/api/v1/oidc", tags=["oidc"])

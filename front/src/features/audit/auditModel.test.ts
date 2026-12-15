@@ -7,7 +7,9 @@ import {
   contextSummary,
   isConsequential,
   isSignIn,
+  formatValue,
   targetOf,
+  zoneLabel,
   type Lookup,
 } from "./auditModel";
 
@@ -109,5 +111,71 @@ describe("audit model", () => {
     expect(p).toMatchObject({ actor: "u1", target_kind: "run", target_id: "r1" });
     expect(new Date(p.to).getTime()).toBe(new Date("2026-10-10T23:59:59.999").getTime());
     expect(apiParams(f, "2026-10-01T00:00:00Z").to).toBe("2026-10-01T00:00:00Z");
+  });
+});
+
+describe("readable audit values", () => {
+  it("prefers the API's target label, keeping the link it resolves", () => {
+    const t = targetOf(ev({ target_label: "run 9ce3880b · demo-network/prod" }), lookup);
+    expect(t?.label).toBe("run 9ce3880b · demo-network/prod");
+    expect(t?.to).toBe("/runs/01a1276c-e6dd-7d3d-bd8f-7a969ce3880b");
+    expect(targetOf(ev({ target_label: null }), lookup)?.label).toMatch(/^run 9ce3880b/);
+  });
+
+  it("never prints [object Object]", () => {
+    const e = ev({
+      action: "environment.cloned",
+      target_kind: "environment",
+      context: {
+        source: { stack: "demo-app", env: "staging" },
+        tier: { before: "dev", after: "prod" },
+        labels: [{ k: "tier", v: "prod" }],
+      },
+    });
+    const text = contextSummary(e, null).join(" · ");
+    expect(text).not.toContain("[object Object]");
+    expect(text).toContain("source stack demo-app, env staging");
+    expect(text).toContain("tier dev → prod");
+    expect(formatValue({ a: { b: { c: 1 } } })).toBe("a (b 1 field)");
+    expect(formatValue({ token: "x", name: "n" })).toBe("name n");
+  });
+
+  it("names the zone of a local time", () => {
+    const label = zoneLabel(new Date("2026-12-13T06:04:00Z"));
+    expect(label).toMatch(/^UTC([+−]\d{1,2}(:\d{2})?)?$/);
+  });
+});
+
+describe("environment.updated changes", () => {
+  it("reads one 'field before → after' per changed setting, without repeating the field list", async () => {
+    const { contextSummary } = await import("./auditModel");
+    const e = {
+      action: "environment.updated",
+      context: {
+        fields: ["autodeploy", "backend_config"],
+        changes: {
+          autodeploy: { before: false, after: true },
+          backend_config: { before: null, after: "set" },
+        },
+        name: "prod",
+        tier: "prod",
+      },
+    } as unknown as Parameters<typeof contextSummary>[0];
+    const out = contextSummary(e, null);
+    expect(out).toContain("autodeploy no → yes");
+    expect(out).toContain("backend config none → set");
+    expect(out.some((s) => s.startsWith("fields"))).toBe(false);
+    expect(out.join(" ")).not.toContain("[object Object]");
+  });
+});
+
+describe("one changed field", () => {
+  it("reads 'field before → after', not 'after · not before'", async () => {
+    const { contextSummary } = await import("./auditModel");
+    const e = {
+      action: "user.disabled",
+      context: { field: "disabled", before: false, after: true },
+    } as unknown as Parameters<typeof contextSummary>[0];
+    expect(contextSummary(e, null)).toEqual(["disabled no → yes"]);
   });
 });

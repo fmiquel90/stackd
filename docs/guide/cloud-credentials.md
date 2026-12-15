@@ -80,7 +80,9 @@ audited (`oidc_key.rotated`, `oidc_key.retired`).
 
 On the AWS account, create an **IAM OIDC identity provider** trusting the Stackd issuer — its URL
 is `STACKD_PUBLIC_URL` (the token's `iss`), its audience (client ID) `sts.amazonaws.com` — then the
-roles each run will assume. No Terraform module for this ships with Stackd yet.
+roles each run will assume. No Terraform module for this ships with Stackd yet, but once the
+integration is attached (step 2) Stackd **generates** the provider ARNs and every trust policy for
+you (step 3).
 
 Use a separate role per phase:
 
@@ -110,6 +112,12 @@ condition {
     if the API were bypassed, STS refuses to mint prod-write credentials for a non-prod
     token. Keep `tier` and `phase` fixed in every condition.
 
+!!! warning "One apply role per tier"
+    A role shared by environments of several tiers needs one `sub` value per tier
+    (`run:dev:*:plan`, `run:staging:*:plan`). That is fine for a read-only plan role. An
+    **apply** role shared across tiers lets a lower tier's apply token assume it — the tier
+    lock is gone for that role. Give each tier its own apply role.
+
 ## 2. Attach a cloud integration to the environment
 
 A `cloud-integration` is configured **per environment** (so each region can point at a
@@ -131,7 +139,7 @@ curl -s -X PUT localhost:8000/api/v1/environments/$PROD/cloud-integration -H "$A
 ```
 
 Writing or deleting it is admin-only and audited (`cloud_integration.created`, `.updated`,
-`.deleted`); `session_duration` defaults to 3600 s and is capped per phase as above. AWS is the MVP
+`.deleted`); `session_duration` defaults to 3600 s, must be between 900 and 43200 s (the STS bounds), and is capped per phase as above. AWS is the MVP
 target; GCP and Azure come later.
 
 ### Named AWS profiles
@@ -170,8 +178,8 @@ job's one token.
 Rules (a `422` otherwise): at most 50 profiles; a name of letters, digits, `.`, `_` and `-`
 (64 characters at most, starting with a letter or digit); `default` is reserved (it is the
 integration's own roles); both role ARNs are IAM role ARNs; `region` is optional. A `PUT` replaces
-the whole set. In the UI, the environment's **Settings → Cloud integration** panel edits them as
-rows.
+the whole set. In the UI, the environment's **Settings → Cloud integration (OIDC)** panel edits
+them as rows.
 
 **IAM side.** A profile's role is a role like the others: in **its** account, create the IAM OIDC
 identity provider for Stackd's issuer, and give the role a trust policy with the **same** `aud` and
@@ -183,7 +191,92 @@ identity provider for Stackd's issuer, and give the role a trust policy with the
     the plan role of the backend's profile needs `s3:PutObject` and `s3:DeleteObject` on the
     `<key>.tflock` objects (and only read access to the state object itself).
 
-## 3. Test it
+### The state backend identity
+
+With **unmanaged state** (`managed_state: false`, the repo keeps its own S3 backend), the state
+bucket often lives in a shared account and needs an identity of its own — not the environment's
+plan and apply roles. Designate one of the named profiles as that identity with `state_profile`:
+
+```bash
+curl -s -X PUT localhost:8000/api/v1/environments/$PROD/cloud-integration -H "$AUTH" \
+  -H 'content-type: application/json' -d '{
+  "plan_role_arn":  "arn:aws:iam::111111111111:role/stackd-prod-plan",
+  "apply_role_arn": "arn:aws:iam::111111111111:role/stackd-prod-apply",
+  "profiles": {
+    "tfstates": {
+      "plan_role_arn":  "arn:aws:iam::222222222222:role/stackd-tfstates-plan",
+      "apply_role_arn": "arn:aws:iam::222222222222:role/stackd-tfstates-apply"
+    }
+  },
+  "state_profile": "tfstates"
+}'
+```
+
+Every `init` of the environment then ends with `-backend-config=profile=tfstates`, after the
+environment's backend config file and inline values: it wins over a `profile` written in the repo's
+backend configuration, and an `assume_role` there still applies, chained from the profile's role.
+A plan reads the state and takes the lock with the profile's **plan** role; an apply (or a mutating
+command) writes it with its **apply** role.
+
+- `state_profile` must be one of `profiles` (a `422` otherwise).
+- It cannot be combined with a `profile` key in the environment's inline backend config: Stackd
+  refuses either change (`422`) rather than ignore one of them. Drop `profile` from the backend
+  config — the state profile replaces it.
+- It is ignored while the environment uses managed state: Stackd's own HTTP backend needs no AWS
+  identity.
+- A `terraform_remote_state` block naming that profile reads with it too (it is a named profile);
+  a block naming **no** profile runs as the default role, which then needs read access to that
+  state.
+
+**IAM side**, in the bucket's account: an IAM OIDC identity provider for Stackd's issuer, and the
+two roles with the usual trust conditions (`tier` and `phase` pinned). The plan role gets
+`s3:ListBucket` on the bucket, `s3:GetObject` on the state key, and `s3:PutObject` /
+`s3:DeleteObject` on `<key>.tflock` (or read/write on the DynamoDB lock table); the apply role also
+`s3:PutObject` on the state key. With SSE-KMS, add `kms:Decrypt` and `kms:GenerateDataKey` (a plan
+writes the lock object, encrypted too) on the bucket's key, and `kms:Encrypt` for the apply role.
+Stackd generates these policies as templates — see the next step.
+
+## 3. Generate the AWS side
+
+Stackd knows the issuer, the `sub` format and every role of the integration, so it generates the
+IAM documents rather than leave you to write them:
+
+```bash
+curl -s localhost:8000/api/v1/environments/$PROD/cloud-integration/aws-setup -H "$AUTH"
+```
+
+In the UI: the environment's **Settings → Cloud integration (OIDC) → AWS setup** section, readable
+by every member once an integration is saved. It holds:
+
+- the **issuer** and the **audience** to give the IAM OIDC identity provider;
+- one **provider ARN per AWS account** that holds a role — the default roles' account, each named
+  profile's, the state bucket's — `arn:aws:iam::<account>:oidc-provider/<issuer host and path>`
+  (`arn:aws-us-gov:` or `arn:aws-cn:` when the role ARN says so);
+- one **trust policy per role**, ready to paste: the provider of the role's account as
+  `Federated` principal, `aud = sts.amazonaws.com`, and `sub = run:<the env's tier>:*:plan` or
+  `:apply` — the tier and the phase pinned, only the stack a wildcard;
+- with a state backend identity, the **permission policy templates** of its plan and apply roles,
+  with `<STATE_BUCKET>`, `<KEY_PREFIX>`, `<KMS_KEY_ARN>` and `<LOCK_TABLE_ARN>` placeholders —
+  Stackd does not know the bucket nor the key (they are in your repo's backend file). In the UI,
+  type them in the fields above the templates to fill the placeholders; nothing you type is sent
+  or saved. The DynamoDB lock table (legacy `dynamodb_table`) and SSE-KMS statements are
+  optional: add them only if your backend uses them;
+- **warnings**: a role used both as a plan and an apply role (plan tokens, a pull request's
+  included, could then assume a write role), an issuer that is not HTTPS, a state backend identity
+  on an environment whose state Stackd manages.
+
+The walkthrough, per environment:
+
+1. **Configure the integration** (step 2): default plan and apply roles, the named profiles, the
+   state backend identity. Save.
+2. **Create the OIDC identity providers**: open **AWS setup**, and in **each account listed**
+   create an IAM OIDC identity provider with the issuer as its URL and `sts.amazonaws.com` as its
+   audience. Its ARN must be the one listed.
+3. **Create or update the roles**: paste each role's trust policy as its trust relationship, and
+   give it its permissions — for the state roles, the filled-in templates.
+4. **Test the plan roles** (step 4). Fix what STS refuses, test again.
+
+## 4. Test the plan roles
 
 A built-in **AssumeRole test** verifies the trust chain without launching a run:
 
@@ -191,11 +284,34 @@ A built-in **AssumeRole test** verifies the trust chain without launching a run:
 curl -s -X POST localhost:8000/api/v1/environments/$PROD/cloud-integration/test -H "$AUTH"
 ```
 
-It (admin-only) signs a probe `plan` token and attempts the `AssumeRoleWithWebIdentity` on the
-**plan role** end to end — a fast way to catch a missing identity provider, a too-narrow `sub`
-condition, or an unreachable issuer. It returns the assumed role's ARN, or a `422` with the STS
-error. The apply role is not exercised: its trust policy is only tested by a real apply. Nor are
-the named profiles' roles: a plan job is their first test.
+It (admin-only) signs one probe `plan` token and attempts the `AssumeRoleWithWebIdentity` on
+**every plan role**: the default one, then each named profile's — the state backend identity's
+included, flagged — each through the STS endpoint of its own region (else the integration's). A
+fast way to catch a missing identity provider in one account, a too-narrow `sub` condition, or an
+unreachable issuer. The answer is always a `200` with one result per role:
+
+```json
+{
+  "ok": false,
+  "results": [
+    {"target": "default", "state_backend": false,
+     "role_arn": "arn:aws:iam::111111111111:role/stackd-prod-plan", "region": "eu-west-1",
+     "ok": true, "assumed_role": "arn:aws:sts::111111111111:assumed-role/stackd-prod-plan/stackd-test-…"},
+    {"target": "tfstates", "state_backend": true,
+     "role_arn": "arn:aws:iam::222222222222:role/stackd-tfstates-plan", "region": "eu-west-1",
+     "ok": false, "error": "An error occurred (AccessDenied) when calling the AssumeRoleWithWebIdentity operation: …"}
+  ]
+}
+```
+
+`ok` is true only when every plan role was assumed; one refusal never stops the others, and its
+`error` is the STS message as is. The **Test plan roles** button shows the same table.
+
+!!! note "Apply roles are never tested"
+    Testing an apply role would take signing an **apply**-phase token outside an apply job —
+    precisely what the double lock forbids. The UI lists them as "not testable from the UI
+    (requires an apply-phase token)": a real apply is their first test, so check their trust
+    policies against the generated ones.
 
 ## What the agent injects
 

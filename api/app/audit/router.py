@@ -10,13 +10,15 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
-from sqlalchemy import Select, select
+from sqlalchemy import Select, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.audit.labels import actor_labels, target_labels
 from app.auth.deps import require_role
 from app.db import get_session
 from app.enums import Role
 from app.models.audit import AuditEvent
+from app.models.run import Run
 
 router = APIRouter(prefix="/api/v1/audit", tags=["audit"])
 DbSession = Annotated[AsyncSession, Depends(get_session)]
@@ -36,10 +38,25 @@ def _filtered(
         stmt = stmt.where(AuditEvent.actor_id == actor)
     if action:
         stmt = stmt.where(AuditEvent.action == action)
-    if target_kind:
-        stmt = stmt.where(AuditEvent.target_kind == target_kind)
-    if target_id:
-        stmt = stmt.where(AuditEvent.target_id == target_id)
+    if target_kind == "environment" and target_id:
+        # An environment's trail includes its runs' events (§6.4): `run.confirmed` targets the
+        # run, and "who confirmed on prod" is asked of the environment.
+        stmt = stmt.where(
+            or_(
+                and_(AuditEvent.target_kind == "environment", AuditEvent.target_id == target_id),
+                and_(
+                    AuditEvent.target_kind == "run",
+                    AuditEvent.target_id.in_(
+                        select(Run.id).where(Run.environment_id == target_id).scalar_subquery()
+                    ),
+                ),
+            )
+        )
+    else:
+        if target_kind:
+            stmt = stmt.where(AuditEvent.target_kind == target_kind)
+        if target_id:
+            stmt = stmt.where(AuditEvent.target_id == target_id)
     if from_:
         stmt = stmt.where(AuditEvent.created_at >= from_)
     if to:
@@ -62,14 +79,20 @@ async def list_audit(
         actor=actor, action=action, target_kind=target_kind, target_id=target_id, from_=from_, to=to
     ).limit(min(limit, 1000))
     rows = (await session.execute(stmt)).scalars().all()
+    targets = await target_labels(session, rows)
+    actors = await actor_labels(session, rows)
     return [
         {
             "id": str(e.id),
             "actor_kind": e.actor_kind.value,
             "actor_email": e.actor_email,
+            # Who acted, readable for every kind: the email, `worker <name>`, `system`, `webhook`.
+            "actor_label": actors[e.id],
             "action": e.action,
             "target_kind": e.target_kind,
             "target_id": str(e.target_id) if e.target_id else None,
+            # What was acted on, readable (§6.4): `demo-network/prod`, `run a638484c · …`, …
+            "target_label": targets[e.id],
             "context": e.context,
             "created_at": e.created_at.isoformat(),
         }
@@ -107,17 +130,32 @@ async def _csv_rows(session: AsyncSession, stmt: Select[tuple[AuditEvent]]) -> A
     writer = csv.writer(buf)
     # `context` (JSON): what the list endpoint returns to the same admins — the "who" of a system
     # action lives there, e.g. the approver of a rollout's auto-confirmation (§21.5).
-    writer.writerow(["created_at", "actor_email", "action", "target_kind", "target_id", "context"])
+    # `actor_email` holds the actor's label (§6.4): the email for a user, `system`, `webhook`,
+    # `worker <name>` — never an empty cell. `target_label` names the target for a human reader.
+    writer.writerow(
+        [
+            "created_at",
+            "actor_email",
+            "action",
+            "target_kind",
+            "target_id",
+            "target_label",
+            "context",
+        ]
+    )
     result = await session.stream_scalars(stmt.execution_options(yield_per=_EXPORT_BATCH))
     async for batch in result.partitions():
+        targets = await target_labels(session, batch)
+        actors = await actor_labels(session, batch)
         for e in batch:
             writer.writerow(
                 [
                     e.created_at.isoformat(),
-                    e.actor_email or "",
+                    actors[e.id],
                     e.action,
                     e.target_kind or "",
                     str(e.target_id or ""),
+                    targets[e.id] or "",
                     json.dumps(e.context, sort_keys=True, default=str) if e.context else "",
                 ]
             )

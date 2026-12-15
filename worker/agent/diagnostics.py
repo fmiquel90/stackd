@@ -38,7 +38,7 @@ def collect(api_url: str, runner: str) -> dict:
         },
         "docker_ps": _cmd(["docker", "ps", "--format", "{{.Names}} {{.Status}}"])
         if runner == "docker"
-        else "n/a (local runner)",
+        else f"n/a ({runner} runner)",
         # Names only — values are never exposed.
         "env_var_names": sorted(os.environ.keys()),
         "recent_logs": recent_logs()[-50:],

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Bot, Plus } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { serviceAccounts, users } from "@/api/resources";
-import type { ApiToken, ApiTokenCreated, ServiceAccount } from "@/api/types";
+import type { ApiToken, ApiTokenCreated, Role, ServiceAccount } from "@/api/types";
 import { Button } from "@/ui/Button";
 import { ConfirmPopover } from "@/ui/ConfirmPopover";
 import { OneTimeSecret } from "@/ui/OneTimeSecret";
@@ -20,7 +20,7 @@ import {
   Td,
   Th,
 } from "@/ui/primitives";
-import { ProblemBanner } from "@/ui/ProblemBanner";
+import { fieldError, ProblemBanner, QueryError } from "@/ui/ProblemBanner";
 import {
   SERVICE_ACCOUNT_DOMAIN,
   SERVICE_ACCOUNT_NAME,
@@ -29,6 +29,8 @@ import {
   parseDays,
   tokenStatus,
 } from "./serviceAccountModel";
+import { rolesFor } from "./access";
+import { Section } from "./Section";
 
 // Service accounts & API tokens (SPECS §23, DESIGN §5.10) — instance admin. A token is shown once,
 // held in the dialog's state only and dropped when it closes (its mutation is not kept in the
@@ -82,6 +84,7 @@ function NewServiceAccountDialog() {
         >
           <Field
             label="Name"
+            error={fieldError(create.error, "name")}
             help={
               name && !valid ? (
                 "Lowercase letters, digits and dashes; starts with a letter or digit; 63 characters at most."
@@ -108,6 +111,7 @@ function NewServiceAccountDialog() {
           </Field>
           <Field
             label="Instance role"
+            error={fieldError(create.error, "role")}
             help="Reader or writer only. It reaches no space until you add it as a member under Spaces."
           >
             <NativeSelect value={role} onChange={(e) => setRole(e.target.value as "reader" | "writer")}>
@@ -129,12 +133,12 @@ function NewServiceAccountDialog() {
 
 function TokenStatusBadge({ token }: { token: ApiToken }) {
   const status = tokenStatus(token);
-  if (status === "revoked") return <Badge glyph="⊘">revoked</Badge>;
-  if (status === "expired") return <Badge glyph="◷">expired</Badge>;
+  if (status === "revoked") return <Badge glyph="⊘">Revoked</Badge>;
+  if (status === "expired") return <Badge glyph="◷">Expired</Badge>;
   const left = daysLeft(token.expires_at);
   return (
-    <Badge glyph="●" title={`Expires in ${left} day${left === 1 ? "" : "s"}`}>
-      active
+    <Badge tone="finished" glyph="●" title={`Expires in ${left} day${left === 1 ? "" : "s"}`}>
+      Active
     </Badge>
   );
 }
@@ -151,15 +155,15 @@ function TokenRow({ account, token }: { account: ServiceAccount; token: ApiToken
   const status = tokenStatus(token);
   return (
     <tr>
-      <Td className="font-data">{token.name}</Td>
-      <Td className="font-data text-[12px]">{token.prefix}…</Td>
+      <Td className="font-medium">{token.name}</Td>
+      <Td className="font-data text-[13px]">{token.prefix}…</Td>
       <Td>
         <TokenStatusBadge token={token} />
       </Td>
-      <Td className="text-[12px]">
+      <Td className="text-[13px]">
         <RelativeTime value={token.revoked_at ?? token.expires_at} />
       </Td>
-      <Td className="text-[12px]">
+      <Td className="text-[13px]">
         <RelativeTime value={token.last_used_at} />
       </Td>
       <Td className="text-right">
@@ -238,8 +242,12 @@ export function TokensDialog({ account }: { account: ServiceAccount }) {
           {created && <OneTimeSecret label={`Token ${created.name}`} value={created.token} />}
           {tokens.isLoading ? (
             <Skeleton className="h-20 w-full" />
-          ) : tokens.isError ? (
-            <ProblemBanner error={tokens.error} />
+          ) : tokens.isError && !tokens.data ? (
+            <QueryError
+              error={tokens.error}
+              title="The tokens could not be loaded"
+              onRetry={() => tokens.refetch()}
+            />
           ) : (tokens.data ?? []).length === 0 ? (
             <p className="text-muted">No token yet.</p>
           ) : (
@@ -306,7 +314,7 @@ export function TokensDialog({ account }: { account: ServiceAccount }) {
               >
                 Create token
               </Button>
-              <span id={`${account.id}-days-help`} className="basis-full text-[12px] text-muted">
+              <span id={`${account.id}-days-help`} className="basis-full text-[13px] text-muted">
                 {TOKEN_DAYS.min} to {TOKEN_DAYS.max} days.
               </span>
             </form>
@@ -315,6 +323,45 @@ export function TokensDialog({ account }: { account: ServiceAccount }) {
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Instance role of a service account: reader or writer (SPECS §23), saved on an explicit click. */
+function RoleEditor({ account }: { account: ServiceAccount }) {
+  const qc = useQueryClient();
+  const [role, setRole] = useState(account.role);
+  const save = useMutation({
+    mutationFn: () => users.update(account.id, { role }),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: KEY });
+      qc.invalidateQueries({ queryKey: ["users"] });
+    },
+  });
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <NativeSelect
+        aria-label={`Instance role of ${account.name}`}
+        value={role}
+        onChange={(e) => setRole(e.target.value as Role)}
+      >
+        {rolesFor("service", "instance", account.role).map((r) => (
+          <option key={r} value={r}>
+            {r}
+          </option>
+        ))}
+      </NativeSelect>
+      {role !== account.role && (
+        <>
+          <Button size="sm" variant="primary" loading={save.isPending} onClick={() => save.mutate()}>
+            Save role
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setRole(account.role)}>
+            Discard
+          </Button>
+        </>
+      )}
+      {save.isError && <ProblemBanner error={save.error} />}
+    </span>
   );
 }
 
@@ -328,62 +375,79 @@ function AccountRow({ account }: { account: ServiceAccount }) {
     },
   });
   return (
-    <li className="flex flex-col gap-2 rounded-base border border-line bg-surface px-3 py-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Bot size={14} strokeWidth={1.5} className="text-muted" aria-hidden />
-        <span className="font-data font-semibold">{account.name}</span>
-        <Badge>{account.role}</Badge>
-        {account.disabled && <Badge glyph="⊘">disabled</Badge>}
-        <span className="font-data text-[12px] text-muted">
-          · {account.active_tokens} active token{account.active_tokens === 1 ? "" : "s"} · created{" "}
+    <li className="grid gap-x-6 gap-y-3 py-4 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_auto] md:items-center">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="flex items-center gap-2 font-medium">
+          <Bot size={14} strokeWidth={1.5} className="shrink-0 text-muted" aria-hidden />
+          <span className="break-all">{account.name}</span>
+          {account.disabled && <Badge glyph="⊘">Disabled</Badge>}
+        </span>
+        <span className="text-[13px] break-all text-muted">{account.email}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <RoleEditor key={account.role} account={account} />
+        <span className="text-[13px] text-muted tabular-nums">
+          {account.active_tokens} active token{account.active_tokens === 1 ? "" : "s"} · created{" "}
           <RelativeTime value={account.created_at} />
         </span>
-        <span className="ml-auto flex flex-wrap gap-2">
-          <TokensDialog account={account} />
-          {account.disabled ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              loading={setDisabled.isPending}
-              onClick={() => setDisabled.mutate(false)}
-            >
-              Enable
-            </Button>
-          ) : (
-            <ConfirmPopover
-              trigger={
-                <Button size="sm" variant="ghost">
-                  Disable…
-                </Button>
-              }
-              question={`Every token of ${account.name} stops working at once (401). Its tokens are kept: enabling it again revives the unexpired ones.`}
-              confirmLabel={`Disable ${account.name}`}
-              onConfirm={() => setDisabled.mutate(true)}
-            />
-          )}
-        </span>
       </div>
-      <span className="font-data text-[12px] text-muted">{account.email}</span>
-      {setDisabled.isError && <ProblemBanner error={setDisabled.error} />}
+      <div className="flex flex-wrap gap-2 md:justify-end">
+        <TokensDialog account={account} />
+        {account.disabled ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={setDisabled.isPending}
+            onClick={() => setDisabled.mutate(false)}
+          >
+            Enable
+          </Button>
+        ) : (
+          <ConfirmPopover
+            trigger={
+              <Button size="sm" variant="ghost">
+                Disable…
+              </Button>
+            }
+            question={`Every token of ${account.name} stops working at once (401). Its tokens are kept: enabling it again revives the unexpired ones.`}
+            confirmLabel={`Disable ${account.name}`}
+            onConfirm={() => setDisabled.mutate(true)}
+          />
+        )}
+      </div>
+      {setDisabled.isError && (
+        <div className="md:col-span-3">
+          <ProblemBanner error={setDisabled.error} />
+        </div>
+      )}
     </li>
   );
 }
 
 export function ServiceAccounts() {
-  const { data, isLoading, isError, error } = useQuery({ queryKey: KEY, queryFn: serviceAccounts.list });
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: KEY,
+    queryFn: serviceAccounts.list,
+  });
   return (
-    <section aria-labelledby="service-accounts" className="flex flex-col gap-2">
-      <h2 id="service-accounts" className="text-section font-semibold">
-        Service accounts
-      </h2>
-      <p className="max-w-[720px] text-[12px] text-muted">
-        Identities for automation (a CI job, a scheduled export), authenticated with expiring API tokens.{" "}
-        {SERVICE_ACCOUNT_LIMITS} Grant one a space under Spaces, below.
-      </p>
+    <Section
+      id="service-accounts"
+      title="Service accounts"
+      help={
+        <>
+          Identities for automation (a CI job, a scheduled export), authenticated with expiring API tokens.{" "}
+          {SERVICE_ACCOUNT_LIMITS} Grant one a space under Space → Members.
+        </>
+      }
+    >
       {isLoading ? (
         <Skeleton className="h-16 w-full max-w-[960px]" />
-      ) : isError ? (
-        <ProblemBanner error={error} />
+      ) : isError && !data ? (
+        <QueryError
+          error={error}
+          title="The service accounts could not be loaded"
+          onRetry={() => refetch()}
+        />
       ) : (data ?? []).length === 0 ? (
         <div className="max-w-[960px]">
           <EmptyState title="No service account yet">
@@ -391,7 +455,7 @@ export function ServiceAccounts() {
           </EmptyState>
         </div>
       ) : (
-        <ul className="flex max-w-[960px] flex-col gap-2">
+        <ul className="flex max-w-[960px] flex-col divide-y divide-line border-y border-line">
           {(data ?? []).map((a) => (
             <AccountRow key={a.id} account={a} />
           ))}
@@ -400,6 +464,6 @@ export function ServiceAccounts() {
       <div>
         <NewServiceAccountDialog />
       </div>
-    </section>
+    </Section>
   );
 }

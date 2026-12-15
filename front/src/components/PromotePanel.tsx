@@ -2,20 +2,26 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { runs } from "@/api/resources";
-import { Button, Card, Field, Select } from "@/components/ui";
+import { Button, Field, Select } from "@/components/ui";
+import { ProblemBanner } from "@/ui/ProblemBanner";
 
 // Promote the commit currently applied on a sibling environment of the same stack to this one.
 export function PromotePanel({
   envId,
   siblings,
+  defaultFrom,
 }: {
   envId: string;
   siblings: { id: string; name: string }[];
+  /** Preselected source (the "promote to …" suggestion after a first apply). */
+  defaultFrom?: string;
 }) {
   const navigate = useNavigate();
   const [picked, setFrom] = useState("");
-  // Default to the first sibling until the user picks one (derived, so late-arriving siblings work).
-  const from = picked || siblings[0]?.id || "";
+  // Default to the suggested sibling, else the first one, until the user picks one (derived, so
+  // late-arriving siblings work).
+  const suggested = siblings.find((s) => s.id === defaultFrom)?.id;
+  const from = picked || suggested || siblings[0]?.id || "";
 
   const promote = useMutation({
     mutationFn: () => runs.promote(envId, from),
@@ -24,23 +30,20 @@ export function PromotePanel({
 
   if (siblings.length === 0) {
     return (
-      <Card>
-        <div className="text-[12px] text-muted">
-          No sibling environment to promote from — add another environment to this stack.
-        </div>
-      </Card>
+      <p className="text-[14px] text-muted">
+        No sibling environment to promote from — add another environment to this stack.
+      </p>
     );
   }
 
   return (
-    <Card>
-      <div className="mb-1 text-[13px] font-medium">Promote to this environment</div>
-      <div className="mb-2 text-[12px] text-muted">
-        Re-deploy the exact commit currently applied on another environment of this stack here. The apply is
-        gated as usual (tier + four-eyes) at confirmation.
-      </div>
+    <div className="flex flex-col gap-3">
+      <p className="text-[14px] text-muted">
+        The exact commit currently applied on the chosen environment is planned here. The apply is gated as
+        usual (tier + four-eyes) at confirmation.
+      </p>
       <form
-        className="flex items-end gap-2"
+        className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
           e.preventDefault();
           promote.mutate();
@@ -55,13 +58,11 @@ export function PromotePanel({
             ))}
           </Select>
         </Field>
-        <Button type="submit" disabled={promote.isPending || !from}>
-          Promote here →
+        <Button type="submit" variant="accent" disabled={promote.isPending || !from}>
+          Promote here
         </Button>
       </form>
-      {promote.isError && (
-        <div className="mt-2 font-data text-[12px] text-st-failed">{(promote.error as Error).message}</div>
-      )}
-    </Card>
+      {promote.isError && <ProblemBanner error={promote.error} title="The promotion was not planned" />}
+    </div>
   );
 }

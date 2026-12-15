@@ -8,11 +8,18 @@ the route and the configuration document (§22): the same rules everywhere.
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
-from app.enums import JobPhase
+from app.enums import CloudProvider, JobPhase
 
 MAX_PROFILES = 50
 # Every value below lands in an INI file the worker generates: no character that could end a line
@@ -22,8 +29,12 @@ _ROLE_ARN = r"^arn:aws[a-z-]*:iam::\d{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$"
 _REGION = r"^[a-z]{2}(-[a-z]+)+-\d+$"
 # The generated file's [default] section mirrors the integration's default role.
 RESERVED_PROFILE_NAMES = frozenset({"default"})
+# AssumeRoleWithWebIdentity's own DurationSeconds bounds.
+MIN_SESSION_SECONDS = 900
+MAX_SESSION_SECONDS = 43200
 
 RoleArn = Annotated[str, StringConstraints(pattern=_ROLE_ARN)]
+Region = Annotated[str, StringConstraints(pattern=_REGION)]
 
 
 def _not_reserved(name: str) -> str:
@@ -42,10 +53,46 @@ class CloudProfile(BaseModel):
 
     plan_role_arn: RoleArn
     apply_role_arn: RoleArn
-    region: Annotated[str, StringConstraints(pattern=_REGION)] | None = None
+    region: Region | None = None
 
 
 CloudProfiles = Annotated[dict[ProfileName, CloudProfile], Field(max_length=MAX_PROFILES)]
+
+
+class CloudIntegrationSpec(BaseModel):
+    """A cloud integration as written (`PUT …/cloud-integration`, the configuration document §22):
+    one model, so the route and an import refuse the same values."""
+
+    provider: CloudProvider = CloudProvider.aws
+    plan_role_arn: RoleArn
+    apply_role_arn: RoleArn
+    region: Region | None = None
+    session_duration: int = Field(default=3600, ge=MIN_SESSION_SECONDS, le=MAX_SESSION_SECONDS)
+    profiles: CloudProfiles = {}
+    # The state backend identity (§10.6): one of `profiles`, appended last to an unmanaged
+    # backend's `init` as `-backend-config=profile=<name>`.
+    state_profile: str | None = None
+
+    @model_validator(mode="after")
+    def _state_profile_is_a_profile(self) -> CloudIntegrationSpec:
+        if self.state_profile is not None and self.state_profile not in self.profiles:
+            raise ValueError(
+                f"state_profile `{self.state_profile}` is not one of the integration's profiles"
+            )
+        return self
+
+
+def backend_profile_conflict(
+    backend_config: dict[str, Any] | None, state_profile: str | None
+) -> str | None:
+    """Why an env's inline backend config and its integration's state profile cannot coexist
+    (§10.6): both would name the backend's `profile`, and the state profile silently wins."""
+    if state_profile is None or "profile" not in (backend_config or {}):
+        return None
+    return (
+        f"The cloud integration designates `{state_profile}` as the state backend identity: "
+        "remove `profile` from the environment's backend config, or clear `state_profile`."
+    )
 
 
 def stored(profiles: dict[str, CloudProfile]) -> dict[str, dict[str, str | None]]:

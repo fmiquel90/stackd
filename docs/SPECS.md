@@ -8,7 +8,8 @@
 
 - IDs: UUIDv7. **PostgreSQL 18** provides a native `uuidv7()` → `DEFAULT uuidv7()` on the DB side (temporal ordering of indexes preserved); application-side generation remains possible to fix the ID before insert, never `gen_random_uuid()` (UUIDv4 is non-monotonic).
 - Timestamps: `timestamptz` UTC, `_at` suffix.
-- REST API: JSON, `/api/v1` (humans), `/worker/v1` (agents). Errors per RFC 9457.
+- REST API: JSON, `/api/v1` (humans), `/worker/v1` (agents). Errors per RFC 9457: `detail`, when present, is always a string (a structured value is rendered as JSON text); a validation failure is a 422 whose `errors[]` holds one entry per field (`loc` = `["body", "<field>"]`, `msg`), the rules a route checks itself included.
+- **Names** (`app/names.py`): a **stack**, an **environment** (create, clone §21.2) and a tier (§2.4) are named by the same slug rule — `^[a-z0-9][a-z0-9-]*$`, at most 63 characters for stacks and environments (no `:`, the OIDC `sub` delimiter §10.2, no `/`, no whitespace). A **variable** name is a Terraform identifier — `^[A-Za-z_][A-Za-z0-9_-]*$` — whatever its kind (it becomes `TF_VAR_<name>` or an env var name). Checked on what a request writes: a create, or a `PATCH` that **changes** the name; a row that predates a rule keeps its name, and resending it unchanged (the front sends the whole form) is not refused. An import (§22) restores names as exported.
 - Secrets at rest: AES-256-GCM, master key `STACKD_ENCRYPTION_KEY`. **Random 96-bit nonce per encryption**, stored with the ciphertext (`nonce || ciphertext || tag`) — never reuse a nonce with the same key (loss of GCM confidentiality).
 - Terraform/OpenTofu: invoked exclusively via CLI by the worker.
 
@@ -258,7 +259,8 @@ variable_set_attachments (
 3. variable sets attached to the stack   (by increasing priority)
 4. variable sets attached to the env     (by increasing priority)
 5. stack variables (environment_id NULL)
-6. environment variables                 ← always wins
+6. environment variables                 ← wins within this resolution (dependency inputs are laid
+                                           over it at claim — "Effective precedence" below)
 ```
 
 A set's **selector** (`{label: value}`) auto-attaches it to every environment whose effective labels (`stack.labels` + `env.labels`, env wins on conflict) contain all of its key=value pairs — equality AND-match, no operators (deliberately not the deferred OPA engine, PLAN §7). It sits at the same weakest layer as `auto_attach`; explicit attachments remain stronger.
@@ -268,6 +270,39 @@ A set's **selector** (`{label: value}`) auto-attaches it to every environment wh
 **No orphan attachments.** Since there is no FK, deleting a stack, an environment or a tier removes the attachments targeting it — for a stack, also those targeting its environments — in the deletion's transaction, each audited `variable_set.detached` (context `reason`: `stack_deleted` | `environment_deleted` | `tier_deleted`). An attach locks its stack/env/tier row `FOR KEY SHARE` against the deletion's `FOR UPDATE`.
 
 At equal name and kind, the upper layer overrides. Two sources outside resolution are added at claim time: upstream outputs (`dependency:`) and mocks (`mock`) — see §9.
+
+**Effective precedence — who wins on a name clash (what the claim payload does, §7.2).** "Environment variables always win" holds *within the resolution above* only. The claim then lays the dependency inputs over it, so the full order of a **terraform** variable, weakest to strongest, is:
+
+```
+1. environment-kind variable named TF_VAR_<name>   (any layer — tofu reads the process env last)
+2. the resolution above, steps 1-6                 (terraform kind; the env variable wins there)
+3. dependency input: the upstream's real output    (`dependency:<stack/env>`, §9.3)
+4. dependency input: a mock                        (`mock` — only when there is no real output;
+                                                     across two dependencies feeding the same
+                                                     input, a mock is laid over a real value)
+5. a winning layered variable flagged `hcl`        (written to `zzz_stackd.auto.tfvars`, which tofu
+                                                     loads after `stackd.auto.tfvars.json` — and
+                                                     passes after it when the env has var_files)
+```
+
+So **a dependency output beats an environment variable of the same name** (steps 3-4 over 2) — unless that variable is `hcl` (step 5): the JSON file gets the dependency's value, the HCL file the variable's, and tofu keeps the later file's. A missing upstream output with no mock, or a reference to a sensitive output (never propagated, invariant 7), injects nothing: the claim fails the run (`missing_upstream_output:…`, §9.3). With a cloud integration (§10.5), an environment-kind static AWS credential is dropped whatever its layer. Proposed runs additionally get no sensitive variable (§13).
+
+**What the next run injects — `GET /environments/{id}/resolved-variables`.** The env's Inputs view; it follows exactly the order above (it shares the claim's walk of the dependency inputs, `app/variables/effective.py`) and never runs the claim. It returns **every candidate**, overridden ones included: each layer's variable in the order applied (weakest first), then each dependency input in the claim's order. An entry:
+
+| Field | Meaning |
+|---|---|
+| `name`, `injected_name` | the variable, and its injected name (`TF_VAR_<name>` for terraform kind and dependency inputs) |
+| `kind` | `terraform` \| `environment` \| **`dependency`** (an upstream output or a mock) |
+| `provenance` | `set:<name>` \| `stack` \| `env` \| `dependency:<stack/env>` \| `mock` — the words of `runs.variable_provenance` |
+| `value` | a layer's value (a string; `***` when sensitive); a dependency input's JSON value (any JSON type) or the mock's; `null` when there is none |
+| `sensitive`, `hcl` | the variable's flags; `sensitive: true` on a dependency input pointing at a sensitive output |
+| `shadowed`, `shadowed_by` | `true` when the next run does not inject this entry; `shadowed_by` is the provenance of the entry injected instead (`oidc`: dropped for the cloud integration's credentials, §10.5) |
+| `upstream`, `upstream_environment_id`, `output_name` | dependency inputs: the upstream `stack/env`, its id, the output read |
+| `mock` | the upstream has no real value yet: the mock is injected |
+| `missing` | neither a real value nor a mock — the next run fails at its claim |
+| `error` | why the next run fails on this input: `missing_upstream_output` \| `sensitive_output` |
+
+The fields after `value` are additive (absent from older APIs: read them as `false`/`null`). The entries a client shows as "injected" are those with `shadowed: false` and no `error`.
 
 **Writing a resolved value to disk (Phase D).** Resolution order above is unchanged — this is purely *how* the winning value reaches terraform. A terraform var with the **`hcl`** flag and a value is written **verbatim** (`name = <raw value>`) to a generated `zzz_stackd.auto.tfvars` (HCL), so real HCL syntax (`{ a = "b" }`, `["a","b"]`, function calls, expressions) parses with its native type; it is **excluded** from `stackd.auto.tfvars.json` so it is never defined twice. Every other terraform var (plain strings, and the dependency outputs / mocks added at claim — already typed JSONB) goes to `stackd.auto.tfvars.json`. Both files auto-load. The claim payload carries the split (`tfvars_json` + `hcl_tfvars`); sensitive hcl values remain in the masking table (§5.1). The snapshot of **provenances** (`{"TF_VAR_region": "set:common-aws", "TF_VAR_cidr": "env", "TF_VAR_vpc_id": "dependency:network/prod", "TF_VAR_nlb_dns": "mock"}`) is frozen in `runs.variable_provenance` for audit and the UI badge (DESIGN.md §5.2: "inherited from…", "overridden here", `MOCK`). Deleting an attached set → 409 with the list of attachments (explicit detachment required).
 
@@ -343,6 +378,17 @@ error nullable, created_at
 ```
 
 The drift (§19), VCS (§18) and external-secret (§15.5) columns are listed in their own sections.
+
+**Run relations (read-side, every run response).** Every endpoint returning a run — `GET /runs/{id}`, the run list of an environment (both views), the trigger/command/promote responses and confirm/discard/cancel — carries, besides the columns above (`claimed_at` and `confirmed_at` included), four derived fields computed at read time (`app/runs/relations.py`, a fixed number of queries per page, nothing stored):
+
+| Field | Value |
+|---|---|
+| `ended_by_user_id` uuid \| null | the human who ended the run: the user actor of its `→ discarded` / `→ canceled` transition (`run_events`), or — a stop the worker carried out (§4.1), whose transition's actor is the worker — the user of its `run.cancel_requested` audit. `null` for any other run and for a system cancel |
+| `triggered_run_ids` uuid[] | the runs whose `parent_run_id` is this run (a cascade's downstream runs, §9.2), oldest first — only those the caller may read (a cascade crosses spaces) |
+| `blocked_by_run_id` uuid \| null | a `queued` run: the run holding its environment's single active slot (the `one_active_run_per_env` index below), which it waits behind; else `null` |
+| `waiting_run_ids` uuid[] | the run holding the slot: the `queued` runs of its environment waiting behind it, oldest first (the claim's FIFO, §7.2); else `[]` |
+
+A run's triggered runs are found by `CREATE INDEX ix_runs_parent_run_id ON runs (parent_run_id) WHERE parent_run_id IS NOT NULL` (migration 0054).
 
 **Targeted and replace plans (`plan_options`).** `POST /environments/{id}/runs` accepts optional
 `targets` and `replace` lists of resource addresses, passed to the plan as `-target=<addr>` /
@@ -420,11 +466,45 @@ actor enum(system|user|worker), actor_id nullable, payload jsonb, created_at
 ```
 worker_pools: id, space_id, name unique, labels jsonb, token_hash, created_at
 workers: id, pool_id, name, status(idle|busy|offline), labels jsonb,
-         version, runner text nullable (local|docker, §7.4), tools jsonb nullable (§7.4),
+         version, runner text nullable (local|docker|isolated, §7.4), tools jsonb nullable (§7.4),
          last_heartbeat_at, registered_at
+worker_commands: id, worker_id FK workers ON DELETE CASCADE, type text ("diagnostics"|"cancel_job"),
+         status text NOT NULL DEFAULT 'pending' (pending|sent|done|failed), payload jsonb nullable,
+         result jsonb nullable, sent_at, attempts int NOT NULL DEFAULT 0, created_at, completed_at
 ```
 
+`worker_commands` is the downward queue: each row is delivered on the worker's next heartbeat and answered through `POST /worker/v1/commands/{id}/result` (delivery rules in §7.1).
+
+**Pool token and labels (admin).** The pool token is shown once, at creation or rotation; only its hash is stored. `POST /api/v1/worker-pools/{id}/token` rotates it: a new token, returned once (the pool's fields plus `token`, as at creation), the old one refused from then on (one transaction, audited `worker_pool.token_rotated`). Workers already registered keep their own worker tokens; a new registration and the on-demand launcher's calls (§7.6) need the new token. A pool's `labels` (`{key: value}` strings, at most 32, each key and value 1–128 characters without control characters) are editable through `PATCH /api/v1/worker-pools/{id}` (`labels`; `null` or `{}` clears them) — routing, not launch configuration: no `launch_config_changed_at` stamp. The pool's registered workers get their effective labels recomputed in the same transaction (the old pool keys dropped, the new ones laid on top), so a label taken off a prod pool stops matching at once; a key a worker declared itself and the old pool overrode comes back at its next registration only (meanwhile it matches fewer environments, never more). Audited in `worker_pool.updated` (`labels: {before, after}`).
+
 `offline` if heartbeat > 60 s — of silence while the API could hear it: a stretch in which the scheduler itself could not run (an API restart, a DB outage) is not counted, since heartbeats could not land either (§7.5); run whose job is executing on an offline worker (`preparing`, `planning`, `checking`, `applying`, `running`) → `failed (worker_lost)` once claimed more than 120 s ago (`stackd_worker_lost_seconds`; the job's claim time, not the time the worker went silent) — **except a job holding apply credentials** (an `applying` run, or a mutating command run §4.3), reclaimed only after the apply window = apply budget + grace (`apply_reclaim_window_seconds` = `stackd_apply_timeout_seconds` + `stackd_apply_lost_grace_seconds`, default 15 min + 5 min) so a healthy long apply is never failed mid-flight and two workers can't write the same env's state concurrently (§4.2). Its state token and apply OIDC token are minted for that same window (§10.2/§11.2), so by the time it is reclaimed they have expired. **A live worker that no longer runs the job** (a claim response lost to an API restart or a proxy error, terminal reports that never got through): its heartbeat lists the ids of the jobs it is running (§7.1), and each heartbeat that leaves out one of its executing runs — counted only once that run's claim is older than `stackd_worker_lost_seconds`, so a claim response still in flight or a beat sent before the claim never counts — increments `runs.unlisted_heartbeats` (a heartbeat listing it resets it). After **2** such heartbeats in a row the scheduler fails the run `failed (job_not_running)`, with the same claim-age cutoffs as `worker_lost` — a job holding apply credentials waits for the apply window, so two agents sharing a worker name, say, can never write the env's state concurrently. A `cancel_job` answered `running_here: false` by the run's worker (§4.1) ends it the same way at once, under the same cutoffs. An agent that sends no job ids (one predating the listing) is only reaped once offline. `unconfirmed` and `confirmed` runs are **never** reclaimed: their plan job is over and they wait on a human or on the apply claim. The apply needs nothing from the plan worker: any worker takes it past the affinity window (§7.2), clones the run's pinned commit and applies the **saved plan** it downloads from the API (§7.3) — never a re-plan. Workers are disposable, losing the plan worker must not fail them. Targeting by labels (dedicated prod pool recommended): `workers.labels` holds the worker's **effective** labels, computed at each registration — those the worker sends (`STACKD_WORKER_LABELS`, §7.1), then the pool's `labels` on top: the pool's win on a key both set, since they are set by an admin while the worker's are self-declared by its host (a worker of a `tier: dev` pool cannot claim itself into prod runs) — and the claim matches an environment's labels against them (§7.2).
+
+#### On-demand pools (§7.6)
+
+```
+worker_pools (cont.): launch_mode text NOT NULL DEFAULT 'manual' (manual|on_demand),
+         wakeup_url text nullable, wakeup_api_key_enc bytea nullable (AES-256-GCM, write-only),
+         max_launches int NOT NULL DEFAULT 5 (1..100), tools jsonb nullable,
+         launch_config_changed_at timestamptz nullable (the last PATCH changing the above)
+CHECK launch_mode = 'manual'
+      OR (wakeup_url IS NOT NULL AND wakeup_api_key_enc IS NOT NULL AND tools IS NOT NULL)
+
+worker_launches: id (uuidv7), pool_id FK worker_pools ON DELETE CASCADE,
+         state text NOT NULL DEFAULT 'pending' CHECK (pending|launched|registered|done|failed),
+         run_id FK runs ON DELETE SET NULL (the run that motivated it — informational),
+         token_hash text nullable unique (SHA-256 of the single-use `stkl_` token; NULL once consumed),
+         token_expires_at, wakeups int NOT NULL DEFAULT 0, last_wakeup_at,
+         launched_at, registered_at, finished_at, external_id text nullable (e.g. the ECS task ARN),
+         worker_id FK workers ON DELETE SET NULL, error text nullable (the failure reason),
+         last_wakeup_error text nullable (the last wake-up's failure), created_at
+INDEX (pool_id) WHERE state IN ('pending', 'launched', 'registered')   -- the active launches
+INDEX (pool_id, created_at), (run_id), (worker_id)
+workers (cont.): launch_id FK worker_launches ON DELETE SET NULL   -- set on a one-shot worker
+```
+
+A `manual` pool only has the workers its operators start. An `on_demand` pool is also woken up through its launcher when a run needs a worker (§7.6). `tools` has the shape of `workers.tools` (`{"opentofu": ["1.12.2"]}`, exact versions, keys `opentofu`/`terraform`): what a launched worker will be able to run, declared ahead because the launch is decided before that worker registers. The API refuses an `on_demand` pool without `wakeup_url`, the key, or a non-empty `tools` — at creation and on a `PATCH` whose result would lack one — with the problem a failed body validator answers (RFC 9457, §1): a 422 whose `errors[]` holds one entry per missing field (`{"type": "missing", "loc": ["body", "<field>"], "msg": …}`), so the front shows each under its field. `wakeup_url` is absolute http(s) with no credentials, query or fragment — https on a public host in production (the notification targets' egress rule, §13). The front knows it runs against a production API from `GET /api/v1/health` (`env` = `STACKD_ENV`, `production` there — already exposed, nothing more) and checks the https rule before saving; the public-host rule stays the API's. The key is encrypted with `app/crypto.py` (§13) and never returned: the API exposes `wakeup_api_key_set`; a write without it keeps the stored key, an explicit `null` clears it (the pool must then be `manual`). Switching back to `manual` keeps the rest of the configuration. A PATCH that changes any of the launch configuration (`launch_mode`, `wakeup_url`, the key, `max_launches`, `tools`) stamps `launch_config_changed_at`, which resets the pool's launch backoff (§7.6).
+
+A `worker_launches` row is one on-demand worker started for the pool (§7.6); its state only changes through `app/workers/launches.py`, each move an atomic update guarded on its from-states. `error` is the terminal failure reason only; the last wake-up's outcome is kept apart in `last_wakeup_error` (kept once the launch moves on). `run_id` is the run that motivated the launch — informational: the launched worker may claim any compatible job. A worker registered with a launch token is a **one-shot** worker: its row has `launch_id` set (exposed by `GET /api/v1/workers` and the `/api/v1/health` worker items), and the launch its `worker_id`. Deleting the pool deletes its launches.
 
 ### 3.8 Dependencies, outputs and mocks
 
@@ -485,13 +565,17 @@ plan_role_arn text, apply_role_arn text,
 region text nullable, session_duration int default 3600,
 profiles jsonb default '{}',         -- named AWS profiles (§10.6):
                                      --   {name: {plan_role_arn, apply_role_arn, region|null}}
+state_profile text nullable,         -- the state backend identity (§10.6): a key of `profiles`
+                                     --   (CHECK state_profile IS NULL OR profiles ? state_profile)
 created_at, updated_at
 ```
 
 `profiles` is a JSONB value of the integration rather than a child table: the set is small and
 bounded (≤ 50), always read and replaced whole with the integration (`PUT`, export/import, clone,
 claim), never queried, joined or referenced one entry at a time; its validation (§10.6) lives in
-the one Pydantic model both the route and the configuration document (§22) use.
+the one Pydantic model both the route and the configuration document (§22) use. `state_profile`
+names one of them by key (migration 0049), not a separate role pair: the state identity *is* a
+named profile, so it reaches every place a profile does.
 
 ### 3.11 `oidc_signing_keys` (issuer workload, §10)
 
@@ -606,7 +690,7 @@ Command runs (§4.3) take a shorter path: `queued → preparing → running → 
 | `preparing / planning / checking / running → canceled` | worker | `job_canceled` after a stop request (§4.1) — a user's, or the system's for a closed PR's proposed run (§18.3) — the job holding no apply credentials |
 | `applying → failed` (`canceled_during_apply`) | worker | `job_canceled` after a stop request on a job holding apply credentials; a run already `applying` is never `canceled` |
 | `unconfirmed → confirmed` | user (or system: a rollout re-approval, §21.6) | `can_apply(user, env)` = role∈{approver,admin} AND `env.tier ∈ allowed_tiers` (§2.4); ≠ triggerer if the tier requires four-eyes, the env is `protected` or sets `require_second_pair_of_eyes`; for a `destroy` run: `can_destroy` required; **blocked if `used_mocks` and `allow_mock_apply=false`** (likewise `used_secret_fallback` and `allow_fallback_apply=false`, §15.5) |
-| `confirmed → applying` | worker (claim) | the plan's worker within the affinity window, then any compatible worker (§7.2); re-checks `allow_mock_apply` and the secret-fallback gate against the apply-time resolution (§9.3/§15.5). The apply job clones the pinned commit and applies the run's **saved plan** (§7.3); a missing or unreadable plan fails the run — it never re-plans |
+| `confirmed → applying` | worker (claim) | the plan's worker within the affinity window — unless it is offline —, then any compatible worker (§7.2); re-checks `allow_mock_apply` and the secret-fallback gate against the apply-time resolution (§9.3/§15.5). The apply job clones the pinned commit and applies the run's **saved plan** (§7.3); a missing or unreadable plan fails the run — it never re-plans |
 | `applying → finished` | worker | apply exit 0 + outputs uploaded + no failing `after_apply` check (one that fails → `failed`, the outputs still recorded, nothing cascades, §8.3) |
 | `* → failed` | worker/system | a tofu command failing (a plan fails on any exit but 0 or 2, an apply or a command on any non-zero exit), the plan JSON unavailable (§8.3), a hook `fail` at any stage (§8.3), timeouts — the worker hard-kills the process group past its budget: the apply (and a mutating command run, §4.3) past `stackd_apply_timeout_seconds` (default 15 min, sent as `apply_timeout_seconds`), a hook past the hook timeout (10 min, `STACKD_HOOK_TIMEOUT_SECONDS`, then it fails by its `on_failure`), any other subprocess past the agent's 2 h cap (separate prepare/plan budgets are not enforced yet); `worker_lost` and `job_not_running` (§3.7); `commit_mismatch` (§7.3); an unresolvable dependency, secret or workload token at claim, or any other non-transient error building the job (`job_build_failed:<type>`, §7.2) — plan or apply claim, the claim having moved the run to `preparing`/`applying` first (§9.3, §15.2, §3.11). A worker-executed state only: `unconfirmed` and `confirmed` have no `→ failed` edge, and a `job_failed` report on a run its worker no longer executes is refused (409, §7.3) |
 
@@ -676,13 +760,13 @@ POST /worker/v1/jobs/{id}/logs
 
 ### 5.3 Live distribution
 
-Single multiplexed WebSocket `/api/v1/ws` (the access token goes in the first message, `{"type": "auth", "token": …}`, not in the URL): `{"sub": "run:<id>"}` → light signals `{"kind": "log", run_id, phase, max_seq}` and `{"kind": "run_event", run_id, to_state}` — never the content — each tagged with the subscription it came on (`{"sub": "run:<id>", "kind": …}`), so the client routes it to that channel's listeners; `{"unsub": "run:<id>"}` releases a subscription (unknown → no-op; signals still queued for it are dropped). On a `log` signal the front fetches the new chunks with REST `GET …/logs?phase=&after_seq=`; on a `run_event` it invalidates its queries. Reconnection → the front invalidates its queries and the same REST GET `after_seq` fills each phase's gap, then the stream (DESIGN §6).
+Single multiplexed WebSocket `/api/v1/ws` (the access token goes in the first message, `{"type": "auth", "token": …}`, not in the URL): `{"sub": "run:<id>"}` → light signals `{"kind": "log", run_id, phase, max_seq}` and `{"kind": "run_event", run_id, to_state}` — never the content — each tagged with the subscription it came on (`{"sub": "run:<id>", "kind": …}`), so the client routes it to that channel's listeners. The other channels: `environment:<id>` (its runs' `run_event`), `user:<id>` (the caller's own `notification` feed, §17), `rollout:<id>` (`rollout_event`, §21.7) and `pool:<id>` (`{"kind": "launch_event", launch_id, pool_id, state}` on every change of one of the pool's on-demand launches — created, moved, a wake-up's outcome recorded, §7.6 — granted to an instance admin only, as the pool routes); `{"unsub": "run:<id>"}` releases a subscription (unknown → no-op; signals still queued for it are dropped). On a `log` signal the front fetches the new chunks with REST `GET …/logs?phase=&after_seq=`; on a `run_event` it invalidates its queries. Reconnection → the front invalidates its queries and the same REST GET `after_seq` fills each phase's gap, then the stream (DESIGN §6).
 
 **Auth in the first message, never in the URL.** The server accepts the connection, then the client's first message must be `{"type": "auth", "token": "<access token>"}` (a fresh one on every reconnect); anything else, an invalid or expired token, or a disabled user closes the socket with code **4401**. The front answers a 4401 with a token refresh (§2.5), then reconnects; a refused refresh ends the session. A `?token=` query parameter is ignored: a URL leaks to proxy/LB logs, browser history and `Referer`. Subscriptions are checked per channel against the caller's spaces.
 
 **Multi-replica fan-out (without a broker).** A WS client is connected to **one** API replica; the event (transition or log chunk) may be produced on **another** replica. The bridge is **Postgres `LISTEN/NOTIFY`**:
 
-- `transition()` (§4.2) and log ingestion (§5.1) emit a `NOTIFY` on a per-entity channel (`run_<id>`, `env_<id>`) **in the same transaction** as the write.
+- `transition()` (§4.2) and log ingestion (§5.1) emit a `NOTIFY` on a per-entity channel (`run_<id>`, `env_<id>`) **in the same transaction** as the write — as do the launch moves (`pool_<id>`, `app/workers/launches.py`).
 - The `NOTIFY` payload carries only a **lightweight signal** — `{kind, run_id, phase, max_seq}` for a log chunk, `{kind, run_id, to_state}` for a transition — never the content (8 KB `NOTIFY` cap, and log lines can be large).
 - On receipt, each replica forwards the signal, tagged with the client's `sub`, to its locally subscribed WS clients, which re-read the source over REST (`run_logs` after `after_seq`, or the run). The front sees the same sequence as on REST reconnection — a single read path, idempotent by `seq`.
 
@@ -728,6 +812,10 @@ space.created / space.member_set / space.member_removed            # Phase F mem
 stack.created / stack.updated / stack.deleted
 environment.created / environment.updated / environment.deleted   # created: also by a clone
                                   #   (context cloned_from, autodeploy, autodeploy_off_reason, §21.2)
+                                  # updated: written only when a field actually changed (a no-op
+                                  #   PATCH writes nothing); context fields = the changed field names,
+                                  #   changes = {field: {before, after}} for those fields only
+                                  #   (backend_config as "set"/null, never its content), name, tier
 audit.purged                      # retention purge of old audit events (§6.1) — actor system
 environment.head_refreshed        # manual head refresh (§9.6) — context: branch, old_sha, new_sha
 environment.inputs_discovered     # discover-inputs created placeholder env variables (§20.3)
@@ -785,7 +873,15 @@ cloud_integration.created / cloud_integration.updated / cloud_integration.delete
                                   # created/updated: context profiles (their names, §10.6)
 oidc_key.rotated / oidc_key.retired            # issuer signing key (§3.11)
 worker_pool.created / worker_pool.deleted
+worker_pool.updated                            # launch config (§7.6): context fields + new values;
+                                               #   the key only as "changed"/"cleared", never its value;
+                                               #   labels (§3.7): labels {before, after}
+worker_pool.token_rotated                      # pool token rotated (§3.7) — context name; never the token
 worker.rejected                                # a non-docker runner refused in production (§7.4)
+worker.launch_failed                           # an on-demand launch failed (§7.6) — target the pool;
+                                               #   context launch_id, error, external_id. Actor worker
+                                               #   when the launcher reports it (pool token), system
+                                               #   when the scheduler times it out
 worker.diagnostics_requested                   # read-only debug bundle (cf. §observability)
 user.role_changed / user.apply_tier_changed / user.destroy_permission_changed / user.disabled
 tier.created / tier.updated / tier.deleted     # configurable tier catalog (§2.4)
@@ -819,12 +915,26 @@ GET /api/v1/audit/export?actor=&action=&target_kind=&target_id=&from_=&to=   (ad
 The export streams: rows are read through a server-side cursor (batches of 500) and written as they
 come, newest first, whatever the size of the filtered set.
 
-CSV columns: `created_at, actor_email, action, target_kind, target_id, context` — `context` is the
-event's context as JSON (what the list endpoint returns to the same admins): the "who" of a system
-action lives there, e.g. the approver of a rollout's auto-confirmation (§21.5).
+Each listed event carries, besides its stored columns, two display labels computed at read time
+(never stored, so a renamed stack shows its current name; a deleted target falls back to the name
+in `context`, else null):
+
+- `actor_label` — the user's email, `worker <name>` for a worker, `system`, `webhook`.
+- `target_label` — `<stack>/<env>` for an environment, `run <last 8 hex of the id> · <stack>/<env>`
+  for a run, `comment on run <short> · <stack>/<env>`, `dependency <upstream> → <downstream>`, and
+  `<kind> <name>` for the named kinds (`stack X`, `space X`, `pool X`, `worker X`, `tier X`,
+  `variable set X`, `variable X`, `hook X`, …), a user by their email.
+
+CSV columns: `created_at, actor_email, action, target_kind, target_id, target_label, context` —
+`actor_email` holds the actor label above (the email for a user, `system` / `worker <name>` /
+`webhook` otherwise, never empty), `target_label` the target label. `context` is the event's
+context as JSON (what the list endpoint returns to the same admins): the "who" of a system action
+lives there, e.g. the approver of a rollout's auto-confirmation (§21.5).
 
 Filtering by stack or environment goes through `target_kind`/`target_id`; there is no `stack=` /
-`environment=` filter.
+`environment=` filter. `target_kind=environment&target_id=<env>` returns the environment's own
+events **and** those of its runs (`target_kind=run` for a run of that environment) — what the
+environment's Activity tab needs.
 
 /audit page (filterable global journal), Activity tab per env (recent applies: who/when/commit/summary/logs), per-user view.
 
@@ -835,10 +945,21 @@ Filtering by stack or environment goes through `target_kind`/`target_id`; there 
 ### 7.1 Registration and heartbeat
 
 ```
-POST /worker/v1/register   (Bearer pool_token) { "name", "labels"?, "version"?, "runner": "local"|"docker", "tools"? } → worker_id + worker_token
+POST /worker/v1/register   (Bearer pool_token | Bearer stkl_ launch token, §7.6) { "name", "labels"?, "version"?, "runner": "local"|"docker"|"isolated", "tools"? } → worker_id + worker_token
 POST /worker/v1/heartbeat  (20 s) { "in_flight": N, "capacity": M, "job_ids": [...] } → { "commands": [{"id": ..., "type": "diagnostics"|"cancel_job", "payload": ...}] }
 POST /worker/v1/commands/{id}/result   { "status": "done"|"failed", "result": {...} }
+POST /worker/v1/deregister (Bearer worker_token) → 204
 ```
+
+**Deregistration.** An agent that exits cleanly (a drain finished, or a one-shot worker's end — exit 0) stops heartbeating, then calls `POST /worker/v1/deregister`: the worker is `offline` at once instead of after 60 s of silence (§3.7), so the apply affinity hold no longer waits for it (§7.2). Idempotent (an offline worker stays offline, 204). A one-shot worker's launch (§7.6) moves `registered → done` in the same transaction — also when the worker was already offline (silent) by then. It touches none of the worker's runs: a job still executing there is reaped by the `worker_lost` rules (§3.7). Best effort on the agent side: one short call (5 s), a failure logged (`agent.deregister_error`), never holding the exit up — the worker then goes offline after its silence as before. A later heartbeat or registration brings the worker back online.
+
+**One-shot agent (§7.6).** `STACKD_ONE_SHOT=true` (`true`/`1`, `false`/`0`/unset; anything else refuses to start) makes the agent a disposable worker that runs **one job**, then exits. Settings: `STACKD_LAUNCH_TOKEN` — the launch's single-use `stkl_` registration token, used instead of `STACKD_POOL_TOKEN`; required, and the agent refuses to start on a token without the `stkl_` prefix (and on a launch token without `STACKD_ONE_SHOT`); `STACKD_ONE_SHOT_IDLE_SECONDS` (default 120) — how long it waits for its job; `STACKD_MAX_CONCURRENT_JOBS` is forced to 1. Lifecycle:
+
+1. **Register once** with the launch token. A refusal is final — a `401` (the token is consumed, rotated out, expired, or its launch failed) or a `403` (`runner_not_allowed`, §7.4) — the agent exits **non-zero** at once, without the long-lived worker's 5-minute retry. A transient failure (transport error, `5xx`, `429`) is retried with the usual backoff, within `STACKD_ONE_SHOT_IDLE_SECONDS`; past it, exit non-zero (the launch is failed `worker_never_registered` by the scheduler).
+2. **Claim** (long-poll, `wait` ≤ what is left of the budget) until exactly one job is handed out; none within `STACKD_ONE_SHOT_IDLE_SECONDS` of the registration → deregister, exit **0**. No claim after the job.
+3. **Run the job**, which reports its end as on any worker, then the clean exit: heartbeat stopped, deregister (its launch `done`), exit **0** — whatever the job's outcome.
+
+A first SIGTERM during the job is the drain above (a second, or the drain timeout, stops it: exit 1, no deregistration). A one-shot worker **never registers again**: its client keeps no token to renew with, so a `401` on a claim (its row deleted, its worker token expired — 24 h, far past a job) or a final refusal ends it, exit non-zero, without deregistering. Log events: `agent.one_shot_claimed`, `agent.one_shot_done`, `agent.one_shot_idle`, `agent.one_shot_register_refused`, `agent.one_shot_register_timeout`, `agent.one_shot_lost` (the launch token itself is never logged).
 
 **Version compatibility (worker ↔ API).** The worker protocol (`/worker/v1`) evolves **additively**:
 a new claim-payload field is optional for the agent, a new event or report field is optional for
@@ -853,7 +974,7 @@ shown on the Workers page to spot a lagging host.
 
 **Labels.** The agent sends its own labels from `STACKD_WORKER_LABELS`: comma-separated `key=value` pairs (`tier=prod,region=eu-west-3`; blanks trimmed, values are strings, unset or empty = none). A malformed entry (no `=`, an empty key) or a key set twice refuses to start the agent. The API stores the worker's effective labels — the worker's, the pool's on top, the pool winning on a shared key (§3.7) — which the claim matches environments against (§7.2). They are recomputed on every (re-)registration: a changed `STACKD_WORKER_LABELS` takes effect when the agent restarts.
 
-Heartbeat = downstream command channel. No incoming connection. It carries `diagnostics` and `cancel_job` (payload `{job_id}`, cancelling an executing run, §4.1): the agent keeps a registry of its running jobs, flips the job's cancel token — the job's own thread interrupts its subprocess with SIGINT (the `local` runner signals the process group; the `docker` runner signals the container, whose init forwards it), then SIGKILL if it is still running after `STACKD_CANCEL_GRACE_SECONDS` (default 120) — and answers the command with `{job_id, running_here}`. A cancel that beats the job's registration is remembered and applied when it registers. Once an apply has exited 0 the token is disarmed: a later stop no longer interrupts the job (outputs, `after_apply` hooks). The worker reports the end with the job event `job_canceled` (§7.3), refused with 409 unless a cancel was requested. **In-flight count (Phase E)**: the worker reports the number of jobs it is currently executing; the API sets `status = busy` when it is > 0, `idle` when 0 (the worker is authoritative, which also flips a finished worker back to idle). `capacity` (the worker's `STACKD_MAX_CONCURRENT_JOBS`) is advertised for the scheduler to reason about; not persisted this phase (no schema change). A heartbeat with no body is just a liveness ping. **Job listing**: `job_ids` are the ids of the jobs the agent is running (registered at the claim, until their end is reported); an executing run of the worker left out of 2 heartbeats in a row is failed `job_not_running` (§3.7). Optional: an agent that predates it sends none, and its runs are only reaped when it goes offline.
+Heartbeat = downstream command channel. No incoming connection. It carries `diagnostics` and `cancel_job` (payload `{job_id}`, cancelling an executing run, §4.1): the agent keeps a registry of its running jobs, flips the job's cancel token — the job's own thread interrupts its subprocess with SIGINT (the `local` and `isolated` runners signal the process group; the `docker` runner signals the container, whose init forwards it), then SIGKILL if it is still running after `STACKD_CANCEL_GRACE_SECONDS` (default 120) — and answers the command with `{job_id, running_here}`. A cancel that beats the job's registration is remembered and applied when it registers. Once an apply has exited 0 the token is disarmed: a later stop no longer interrupts the job (outputs, `after_apply` hooks). The worker reports the end with the job event `job_canceled` (§7.3), refused with 409 unless a cancel was requested. **In-flight count (Phase E)**: the worker reports the number of jobs it is currently executing; the API sets `status = busy` when it is > 0, `idle` when 0 (the worker is authoritative, which also flips a finished worker back to idle). `capacity` (the worker's `STACKD_MAX_CONCURRENT_JOBS`) is advertised for the scheduler to reason about; not persisted this phase (no schema change). A heartbeat with no body is just a liveness ping. **Job listing**: `job_ids` are the ids of the jobs the agent is running (registered at the claim, until their end is reported); an executing run of the worker left out of 2 heartbeats in a row is failed `job_not_running` (§3.7). Optional: an agent that predates it sends none, and its runs are only reaped when it goes offline.
 
 **Command delivery** is at least once: a command is `sent` with `sent_at` and an `attempts` count; one still without a result **90 s** after it was sent is delivered again on the next heartbeat, up to **3** deliveries, after which it is `failed` (`{"error": "no result from the worker after 3 deliveries"}`). The agent handles both commands idempotently — a repeated `cancel_job` re-requests an already requested stop and answers again; a `diagnostics` delivered while the same command is still being collected is skipped. The agent handles each command on its own (one failing never drops the others), collects diagnostics on a thread of its own (its subprocesses never delay a beat), and gives each heartbeat-thread call (the beat, a command's result) a 10 s timeout, well below the offline threshold.
 
@@ -953,8 +1074,9 @@ POST /worker/v1/jobs/claim?wait=25        # wait capped at stackd_claim_max_wait
       "profiles": {                        # named profiles (§10.6), the cred_phase's role each;
         "tfstates": { "role_arn": "arn:aws:iam::456:role/stackd-tfstates-plan",   # {} if none
                       "region": null }
-      }
-    },
+      },
+      "state_profile": "tfstates"          # §10.6: unmanaged state only (null when managed or
+    },                                     # unset) → init's last -backend-config=profile=…
     "resolved_inputs": { "TF_VAR_vpc_id": "vpc-0abc..." },          # informational: already
     "mock_inputs": { "TF_VAR_nlb_dns": "mock.example.internal" }    # in tfvars_json (§9.3)
   }
@@ -988,7 +1110,7 @@ WITH next AS (
 1. **Serialize per env**: the `SELECT ... FOR NO KEY UPDATE` also locks the corresponding `environments` row (`JOIN environments e ... FOR NO KEY UPDATE OF e SKIP LOCKED`), so that only one claim per env progresses at a time; the others skip the locked env and take another run. `NO KEY`: a row inserted meanwhile that references the env (a new run — its foreign-key check takes `FOR KEY SHARE`) does not wait for the claim to commit; an env deletion (`FOR UPDATE`) still does.
 2. **Safety net**: the violation of `one_active_run_per_env` is **caught** (SQLSTATE `23505`) and treated as "nothing to claim" → `204`, the worker re-polls. This is the correctness guarantee; the lock above is only an optimization to avoid discarded work. A lock not available (`55P03`, e.g. a rollout member whose rollout row is busy — taken `NOWAIT`, §21.3), a deadlock (`40P01`) or a serialization failure (`40001`) gives way the same way.
 
-Apply affinity: a `confirmed` run is reserved for its originating worker for **60 s** (`stackd_apply_affinity_seconds`; `AND (r.worker_id = :wid OR r.confirmed_at < now() - interval '60 seconds')` on confirmed runs). Past that delay (dead or saturated worker), any compatible worker takes it: the apply needs nothing from the plan worker's workspace — it downloads the run's **saved plan** from the API (§7.3) and applies exactly it. There is **no re-plan** on the apply path: no saved plan → the apply fails.
+Apply affinity: a `confirmed` run is reserved for its originating worker for **60 s** (`stackd_apply_affinity_seconds`; `AND (r.worker_id = :wid OR r.confirmed_at < now() - interval '60 seconds' OR <the plan's worker is offline or gone>)` on confirmed runs). Past that delay (dead or saturated worker), any compatible worker takes it — at once when the plan's worker is `offline` (deregistered on a clean exit, §7.1, or silent past the offline threshold, §3.7) or deleted: nobody to hold the apply for. The queue reports `apply_affinity_hold` under the same rule. While the plan's worker is online, the `ORDER BY` still puts its own apply first when it polls. Any worker can take the apply: it needs nothing from the plan worker's workspace — it downloads the run's **saved plan** from the API (§7.3) and applies exactly it. There is **no re-plan** on the apply path: no saved plan → the apply fails.
 
 **Long-poll.** `wait` (seconds, capped server-side at `stackd_claim_max_wait_seconds`, default 30 —
 below the agent's HTTP timeout) is spent re-trying the candidate selection every 2 s. Between two
@@ -1271,7 +1393,7 @@ still reaps what its predecessor left. A container without the workspace label (
 is left alone. Best effort: a failure is logged, the agent starts anyway (event
 `agent.orphans_reaped`, `agent.orphans_error`).
 
-**Tool versions.** A stack's `tool_version` is an exact version (`1.12.0`, `1.12.0-rc1`) or a minor series (`1.12`: the highest *release* of that series a worker has — never a pre-release); anything else (`latest`, `~> 1.12`) is refused at stack create/update (422). The agent declares the versions it can run in `POST /worker/v1/register` (`tools: {"opentofu": ["1.12.2"], "terraform": [...]}`, kept on `workers.tools`): on the `local` runner the `tofu`/`terraform` on its PATH (`<bin> version -json`), on the `docker` runner the keys of `STACKD_RUNNER_IMAGES`. The claim (§7.2) hands a worker only a run whose stack's version it has, and the queue reports a queued run no online worker can take (labels and tool version) as `no_compatible_worker` (§12). The agent re-checks before the job runs anything — clone included — and fails it with `tool_version_unavailable: <tool> <version> is not on this worker (it has: …)` otherwise. An agent that declares no tools (predating the field) is not filtered by the claim, only by its own check; a production API refuses it anyway (it declares no runner either).
+**Tool versions.** A stack's `tool_version` is an exact version (`1.12.0`, `1.12.0-rc1`) or a minor series (`1.12`: the highest *release* of that series a worker has — never a pre-release); anything else (`latest`, `~> 1.12`) is refused at stack create/update (422). The agent declares the versions it can run in `POST /worker/v1/register` (`tools: {"opentofu": ["1.12.2"], "terraform": [...]}`, kept on `workers.tools`): on the `local` and `isolated` runners the `tofu`/`terraform` on its PATH (`<bin> version -json`), on the `docker` runner the keys of `STACKD_RUNNER_IMAGES`. The claim (§7.2) hands a worker only a run whose stack's version it has, and the queue reports a queued run no online worker can take (labels and tool version) as `no_compatible_worker` (§12) — or `launching`/`launch_failed` when an `on_demand` pool can (§7.6). The agent re-checks before the job runs anything — clone included — and fails it with `tool_version_unavailable: <tool> <version> is not on this worker (it has: …)` otherwise. An agent that declares no tools (predating the field) is not filtered by the claim, only by its own check; a production API refuses it anyway (it declares no runner either).
 
 **Runner images (supply-chain).** `deploy/images/` builds one image per tool version: the release's checksum file is verified by its signature (OpenTofu: keyless Sigstore, certificate identity = OpenTofu's release workflow for that minor series; Terraform: HashiCorp's GPG key, pinned by fingerprint) and the zip by that checksum file, then the image adds git, ssh, ca-certificates and `jq` (pinned, checksum-verified); non-root (`uid 10001`), no entrypoint. Check tools beyond `jq` (checkov, trivy, infracost) are the operator's to layer on top. `STACKD_RUNNER_IMAGES` maps `"<tool>:<version>"` to an image **pinned by digest** (`<repo>@sha256:<digest>`); the agent refuses to start on a tag, which can be re-pointed.
 
@@ -1285,16 +1407,24 @@ is left alone. Best effort: a failure is logged, the agent starts anyway (event
 - **Timeouts** as on the `local` runner (watchdog → the container is killed → exit 124). stdout and stderr are two streams: each keeps its order, not their interleaving.
 - A worker refuses to start on `STACKD_RUNNER=docker` without `STACKD_RUNNER_IMAGES`.
 
-**Runner trust contract (Phase C).** The `docker` runner (prod) is the trust boundary: one **ephemeral** container per command (above); the image carries **no long-lived cloud creds**; an optional egress allowlist is enforced via the containers' network. What holds on every runner: the OIDC token is written to a `0600` file outside the checkout (`Workspace.secret_file`) only for the duration of each tofu command and each platform hook — never while a repo hook runs (§8.3) — exposed to them via `AWS_WEB_IDENTITY_TOKEN_FILE`; the deploy key likewise (`0600`, `<workspace>/repo_ssh_key`) only while the clone and each `init` run — never while any hook does (§8.3); and the whole workspace is removed in the `finally` `ws.cleanup()`. Repo code also runs inside tofu (`data "external"`, provisioners), and feeds the check tools platform hooks run (their config files in the checkout): on the `local` runner, tofu and platform hooks get the worker's environment **minus the agent's own settings** — the whole `STACKD_*` namespace (the pool token, the API URL, …, and any platform setting a worker host carries) — then the run's `env` and `sensitive_env` and the OIDC workload env (§10.4); tofu also gets, for managed state, `TF_HTTP_*` (§11.2). Everything else a provider may need stays: `PATH` and locale, proxies and CA bundle, `TF_*` (plugin cache, …), provider settings. Repo hooks run untrusted: `sh -c <repo command>` with an allowlisted `repo_env` (§8.3). The `local` runner (dev) with a mounted `~/.aws` is **trusted-dev only** — never prod (`STACKD_ENV=production` requires the `docker` runner, enforced by the API, see below).
+**`isolated` runner (no Docker daemon: ECS Fargate).** Each command of a job — every tofu subcommand **and every hook** — runs as a **fresh unprivileged uid**; everything else is the `local` runner's code path: its own process group, the watchdog (exit 124), a stop request (SIGINT to the group, SIGKILL after the grace), the streamed and masked output, the tools declared (the binaries on its PATH) and the env (tofu and platform hooks: the worker's minus `STACKD_*`; repo hooks: the allowlist, §8.3). The git clone stays in the agent, as on `docker`.
 
-**Production runner gate.** The agent declares its runner (`local` | `docker`) in `POST /worker/v1/register`, on every (re-)registration; an unknown `STACKD_RUNNER` value stops the agent at startup instead of falling back to `local`. A production API (`STACKD_ENV=production`) answers **403** `code=runner_not_allowed` to a registration whose runner is not `docker` — an absent runner (an agent predating the field) included — and audits it (`worker.rejected`, target the pool, context `{name, runner, reason}` — once per pool, worker
-name and hour: the agent keeps retrying, slowly — every 5 min — after a 403, logging the refusal); a `/jobs/claim` from a worker whose recorded runner is not `docker` (registered before the API switched to production) gets the same 403. The runner is shown on the Workers page. It is *declared*: it guards against a misconfigured worker, not against a compromised one holding a pool token — the pool token's custody stays the boundary. A production API also refuses to **start** on dev-grade settings: a master key that does not decode to 32 bytes, a `STACKD_JWT_SECRET` under 32 characters, a non-https `STACKD_PUBLIC_URL`, a `local` OIDC signer without `STACKD_ALLOW_LOCAL_SIGNER=true` (§3.11) (next to the existing `STACKD_DEV_AUTH` guard).
+- **One uid per command.** Leased from `STACKD_ISOLATED_UID_RANGE` (`first-last`, default `20000-29999`; first ≥ 1000, never `nobody`, at least `STACKD_MAX_CONCURRENT_JOBS` uids), round-robin, never to two commands at once; the gid is the same number, no supplementary group, umask `022`. No `/etc/passwd` entry is needed (the Fargate worker image lists the default range anyway, home- and shell-less: ssh refuses a uid it cannot look up, so a deploy key needs it): `HOME` and `TMPDIR` are per-command directories (`<workspace>/.cmd-<uid>/home` and `tmp`, `0700`, that uid's), removed after. Each agent of a host needs its own range: a lease's sweep kills whatever runs as its uid.
+- **Nothing outlives the command.** Before it starts and once it exits, every process of its uid is killed — one atomic `kill(-1, SIGKILL)` from a process running as that uid, then whatever `/proc` still lists — so a `setsid` daemon dies with the rest, and one holding the output pipe can't stall the read. The agent sets `no_new_privs` at start (inherited by every command): no setuid binary lets a command change uid and escape the sweep. What the uid owns in `/tmp`, `/var/tmp` and `/dev/shm` is removed (only its own directories and world-writable ones are searched). A uid whose sweep fails is never leased again by that agent.
+- **Workspace: ownership, per command.** Between two commands the job's workspace is the agent's (`0700`). tofu and platform hooks: a `chown` walk hands the whole workspace to the command's uid — the checkout and the secret files present at that moment (the OIDC token and AWS config files, the deploy key during `init`, the tfvars, the saved plan), written `0600` by the agent, so readable by that uid alone, and only while that command runs (written right before it, removed right after, as on every runner). Repo hooks: the checkout only; the workspace stays the agent's, `0711` (traverse-only: no listing, no secret file). The checkout directory is `0700`: another job's command can't reach into it. `init` also gets the plugin cache (`STACKD_PLUGIN_CACHE_DIR`), taken back after it: read-only for every other command (repo hooks included, unlike on `docker`). Once the command's processes are dead, a second walk takes everything back. The walks never follow a symlink and skip a file with other hard links (a link a command made to a file elsewhere is never handed over); a symlink left in the workspace's secret area is removed, and a command that replaced a directory of its working path with a link fails the job. Ownership rather than a shared group: tofu writes its own modes (`0644`, `0600`), and a group would let one command of the job read another's secret files.
+- **Privileges.** The agent runs on Linux as root — or with `CAP_CHOWN`, `CAP_DAC_OVERRIDE`, `CAP_FOWNER`, `CAP_KILL`, `CAP_SETGID` and `CAP_SETUID` — its own uid outside the range; otherwise it refuses to start (`STACKD_RUNNER=isolated: …`). Run it under an init (`docker run --init`, ECS `initProcessEnabled`) so the processes it kills are reaped. The workspace root is made traversable by others (`o+x`).
+- **What a command still shares.** The kernel, the network namespace (the task's metadata endpoint included — the task role holds no right, §10) and the `/proc` listing (other processes' command lines, not their environment nor memory). The agent's environment and memory belong to another uid and are out of reach. No per-command memory, CPU or pids limit: the task's own apply. ssh refuses a uid without a passwd entry: a deploy key works for the clone (the agent's) but not for `init`'s ssh module downloads, unless the image lists the range in `/etc/passwd`.
+
+**Runner trust contract (Phase C).** The `docker` runner (prod) is the trust boundary: one **ephemeral** container per command (above); the image carries **no long-lived cloud creds**; an optional egress allowlist is enforced via the containers' network. Without a Docker daemon, the `isolated` runner's boundary is one **fresh unprivileged uid** per command (above): nothing a command starts survives it, the secret files are that uid's alone while it runs, the agent's environment and memory are out of reach — but the kernel and the network namespace are shared. What holds on every runner: the OIDC token is written to a `0600` file outside the checkout (`Workspace.secret_file`) only for the duration of each tofu command and each platform hook — never while a repo hook runs (§8.3) — exposed to them via `AWS_WEB_IDENTITY_TOKEN_FILE`; the deploy key likewise (`0600`, `<workspace>/repo_ssh_key`) only while the clone and each `init` run — never while any hook does (§8.3); and the whole workspace is removed in the `finally` `ws.cleanup()`. Repo code also runs inside tofu (`data "external"`, provisioners), and feeds the check tools platform hooks run (their config files in the checkout): on the `local` runner, tofu and platform hooks get the worker's environment **minus the agent's own settings** — the whole `STACKD_*` namespace (the pool token, the API URL, …, and any platform setting a worker host carries) — then the run's `env` and `sensitive_env` and the OIDC workload env (§10.4); tofu also gets, for managed state, `TF_HTTP_*` (§11.2). Everything else a provider may need stays: `PATH` and locale, proxies and CA bundle, `TF_*` (plugin cache, …), provider settings. Repo hooks run untrusted: `sh -c <repo command>` with an allowlisted `repo_env` (§8.3). In production the `isolated` runner is accepted on one-shot workers only (see below): the uid boundary is backed by a task that runs one job and is thrown away, so the kernel and network it shares carry nothing from one job to the next. The `local` runner (dev) with a mounted `~/.aws` is **trusted-dev only** — never prod (`STACKD_ENV=production` requires the `docker` runner, or `isolated` on a one-shot worker, enforced by the API, see below).
+
+**Production runner gate.** The agent declares its runner (`local` | `docker` | `isolated`) in `POST /worker/v1/register`, on every (re-)registration; an unknown `STACKD_RUNNER` value stops the agent at startup instead of falling back to `local`. A production API (`STACKD_ENV=production`) accepts `docker` from any worker, and `isolated` **only from a one-shot worker** — a registration authenticated with a launch token (§7.6), whose task is disposable per job: nothing left in the task outlives that job. It answers **403** `code=runner_not_allowed` to any other registration — `local` always, `isolated` with a pool token, and an absent runner (an agent predating the field) — and audits it (`worker.rejected`, target the pool, context `{name, runner, reason}` — once per pool, worker
+name and hour: the agent keeps retrying, slowly — every 5 min — after a 403, logging the refusal); a `/jobs/claim` from a worker whose recorded runner is not allowed by the same rule (`isolated` iff the worker has a `launch_id`) — registered before the API switched to production — gets the same 403. A refused registration with a launch token does not consume it (§7.6); the one-shot agent exits non-zero on the 403 (§7.1). The runner is shown on the Workers page. It is *declared*: it guards against a misconfigured worker, not against a compromised one holding a pool token — the pool token's custody stays the boundary. A production API also refuses to **start** on dev-grade settings: a master key that does not decode to 32 bytes, a `STACKD_JWT_SECRET` under 32 characters, a non-https `STACKD_PUBLIC_URL`, a `local` OIDC signer without `STACKD_ALLOW_LOCAL_SIGNER=true` (§3.11) (next to the existing `STACKD_DEV_AUTH` guard).
 
 ### 7.5 Periodic tasks (internal scheduler, multi-replica)
 
 The scheduler module (PLAN §2.1) carries background tasks that must run **exactly once** even with several API replicas:
 
-The loop ticks every 10 s. The every-tick tasks run in turn, each with its own session, error handling and time budget (worker_lost 30 s, drift 60 s, OIDC keys 30 s, rollout expiry 60 s, log archiving 120 s): a task that raises or overruns is cancelled, logged (`scheduler.task_failed`, at error level, with the traceback) and counted (`stackd_scheduler_task_failures_total{task}`), and only that run of it is lost — never the other tasks of the tick. Tasks making outbound or long calls never run inside the tick, so they cannot delay `worker_lost` detection: the two outbox dispatchers loop on their own (a full batch is followed straight by the next, otherwise they wait a tick; 300 s budget per drain), the git staleness poll and the daily retention purge are started as tasks of their own when due (budget: their period; one still running when the next is due skips that one). Stopping the API cancels the loop, which cancels and awaits these tasks; shutdown then waits (≤ 10 s) for the in-flight saved-plan deletions (§11.3) and disposes the DB engine.
+The loop ticks every 10 s. The every-tick tasks run in turn, each with its own session, error handling and time budget (worker_lost 30 s, drift 60 s, OIDC keys 30 s, rollout expiry 60 s, log archiving 120 s): a task that raises or overruns is cancelled, logged (`scheduler.task_failed`, at error level, with the traceback) and counted (`stackd_scheduler_task_failures_total{task}`), and only that run of it is lost — never the other tasks of the tick. Tasks making outbound or long calls never run inside the tick, so they cannot delay `worker_lost` detection: the two outbox dispatchers loop on their own (a full batch is followed straight by the next, otherwise they wait a tick; 300 s budget per drain), and so do the on-demand launches (below), the git staleness poll and the daily retention purge are started as tasks of their own when due (budget: their period; one still running when the next is due skips that one). Stopping the API cancels the loop, which cancels and awaits these tasks; shutdown then waits (≤ 10 s) for the in-flight saved-plan deletions (§11.3) and disposes the DB engine.
 
 **Outbox delivery (notifications, VCS post-back).** Each drain claims up to 20 **due** rows (`sent_at IS NULL`, `attempts < stackd_outbox_max_attempts`, `next_attempt_at <= now`, partial index on `(next_attempt_at, created_at) WHERE sent_at IS NULL`) with `FOR UPDATE SKIP LOCKED`, bumps `attempts` and pushes `next_attempt_at` by the backoff — base 10 s doubling per attempt, capped at 900 s, ±20 % jitter (`stackd_outbox_backoff_base_seconds`, `stackd_outbox_backoff_max_seconds`) — and commits; it then reads what the batch needs and commits again, so **no DB transaction is open during the HTTP calls**. A failure carrying `Retry-After` (seconds or HTTP date — Slack's 429, GitHub's secondary rate limit) or GitHub's primary-limit headers (`x-ratelimit-remaining: 0` + `x-ratelimit-reset`) defers the row until then when later than the backoff (capped at 1 h). 12 attempts by default (`stackd_outbox_max_attempts`) span over an hour; after the last one the row stays unsent (excluded from the claim), logged at error level (`notification.dead_lettered` / `vcs.dead_lettered`) and counted (`stackd_outbox_dead_letters_total{outbox}`). Deliveries are bounded: a notification target gets 30 s in all (DNS + every vetted address + response), at most 8 in flight, one run's rows in order; a VCS row gets 30 s, one stack's rows are posted one at a time (GitHub asks for serial requests per token), at most 4 stacks at once.
 
@@ -1308,11 +1438,66 @@ The loop ticks every 10 s. The every-tick tasks run in turn, each with its own s
 | Cold log archiving | every tick | runs terminal for ≥ 60 s (the agent's last buffered chunks, §5.1) with `logs_archived_at IS NULL` (20 per tick) → S3 `logs/{run_id}/{phase}.log.gz` (§5.2) |
 | OIDC key retirement | every tick | `retiring` keys past the longest token TTL → `retired`, out of the JWKS (§3.11) |
 | Rollout approval expiry | every tick | a started rollout whose approval has expired is advanced under its lock → `paused (approval_expired)` (§21.4), without waiting for its next event |
+| On-demand launches (`launch_workers`) | own loop, every 10 s (`stackd_launch_interval_seconds`) | §7.6 **Scheduler**: age the launches (timeouts → `failed`, a registered worker offline → `done`), create the launches each `on_demand` pool's demand calls for (one pool per run, none for a pool backing off after failed launches), delete one-shot workers offline for 24 h, stamp the wake-ups due — DB work only, 30 s budget; the wake-ups are then sent outside the lock, in the background |
 | Retention purge | daily, own task | hot `run_logs` rows 7 d after archiving (§5.2); refresh-token families whose every token has expired (§2.5); webhook delivery ids past the 5 min anti-replay window (§13); audit events older than `audit_retention_days` (730) through the distinct `stackd_audit_purge` role (§6.1), only if `STACKD_AUDIT_PURGE_DATABASE_URL` is set |
 
 **Single-execution guarantee**: each task takes a dedicated **PG advisory lock** (`pg_try_advisory_lock(<task_key>)`) before running; a replica that does not obtain the lock skips its tick. The lock is session-level, so it is taken and released on a **dedicated connection** held for the task's whole run, separate from the task's own DB session — the tasks commit mid-way, which returns the session's connection to the pool, and an unlock through it could land on another connection and leak the lock. No permanently elected leader (no external dependency), no double execution. The tasks are **idempotent** anyway (re-running a staleness computation or an archive breaks nothing) — the advisory lock mainly avoids redundant work and races on the `worker_lost` transitions.
 
-**Advisory-lock keys** (one per lock, never shared — two holders of the same key would skip each other's work): 74001 `worker_lost`, 74002 notification outbox, 74003 VCS outbox, 74004 drift, 74005 head poll, 74006 OIDC key retirement, 74007 OIDC key management (the issuer's rotation lock, §3.11), 74008 rollout approval expiry, 74009 log archiving, 74010 retention purge. A new lock takes the next free key and is added here.
+**Advisory-lock keys** (one per lock, never shared — two holders of the same key would skip each other's work): 74001 `worker_lost`, 74002 notification outbox, 74003 VCS outbox, 74004 drift, 74005 head poll, 74006 OIDC key retirement, 74007 OIDC key management (the issuer's rotation lock, §3.11), 74008 rollout approval expiry, 74009 log archiving, 74010 retention purge, 74011 on-demand launches. A new lock takes the next free key and is added here.
+
+### 7.6 On-demand workers
+
+An `on_demand` pool (§3.7) gets **one disposable worker per job**, started in the customer's AWS account when a run needs it — ECS Fargate first, Lambda MicroVMs as a second compute later. Event-driven, and **Stackd holds no AWS right**.
+
+**Flow**
+
+1. A claimable run matches an `on_demand` pool and no idle worker of that pool can take it → the scheduler creates a `worker_launches` row (`pending`) and sends a wake-up `POST {wakeup_url}/launches/{launch_id}` (header `x-api-key`; nothing secret in it).
+2. API Gateway (customer account) → Step Functions `StartExecution(name = launch_id)`, a direct service integration, no Lambda; idempotent on the name.
+3. The workflow → `POST /worker/v1/launches/{id}/token` (Bearer pool token, held by an EventBridge connection) → a single-use registration token.
+4. The workflow → `ecs:runTask` — request-response, **not** `.sync`: the agent bounds its own lifetime, so the execution lasts seconds and stopping it can never cut an apply — with the token and the launch id as container overrides, then `POST /worker/v1/launches/{id}/status {state: launched, external_id}` (the task ARN; a 409 there means the worker already registered); on error before the task exists `{state: failed, error}`.
+5. The Fargate task: the agent with `STACKD_ONE_SHOT=true` (§7.1) registers with the launch token (consumed), claims one job, runs it, deregisters (the launch is `done`), exits.
+6. The job's cloud credentials come from OIDC as for any job (§10). The task role is empty.
+
+Stackd re-emits the wake-up while a launch is `pending` and fails it after a timeout — there is no reconcile component in the customer's account.
+
+**Reference launcher (AWS).** `deploy/terraform/aws-ondemand-workers` implements the customer side above (`compute = "fargate"`; Lambda MicroVMs later): REST API Gateway with an API key and usage plan (`POST /launches/{launch_id}` → `states:StartExecution` direct integration — a finished execution's `ExecutionAlreadyExists` answered 200, already handled; `GET /probe` → a MOCK 200), a Standard state machine whose HTTP tasks authenticate through an EventBridge connection holding the pool token, and an ECS cluster with a Fargate task definition (`initProcessEnabled`, no task role, on-demand Fargate only — never Spot). The worker image is `deploy/images/worker-fargate.Dockerfile` (the agent + one verified OpenTofu version, `isolated` runner, one-shot by default). The registration token is visible in the execution history and the task's overrides for its short, single-use life. Guide: `docs/guide/on-demand-workers.md`.
+
+**Launch lifecycle**: `pending` (row created, wake-up sent and re-sent) → `launched` (the launcher reported its task) → `registered` (a worker registered with the launch token) → `done` (that worker went offline: it deregistered — `POST /worker/v1/deregister` ends the launch in its transaction — or stopped heartbeating). `failed` from `pending` or `launched`, with a reason: `wakeup_unanswered` (still `pending` past the wake-up timeout), `worker_never_registered` (`launched` but no registration past the register timeout), or the error the launcher reported.
+
+**What Stackd holds**: the launcher's URL and **wake-up key** (encrypted, write-only, §3.7) — the key only lets a caller start a launch for one of the pool's launch ids, nothing else. No AWS credential, no role to assume. The **pool token stays in the customer's account** (the EventBridge connection): the launcher, not Stackd, exchanges it for a launch's registration token. The wake-up request goes out under the notification targets' egress rules in production (https, public host, the vetted address pinned, no redirect followed). `POST /api/v1/worker-pools/{id}/wakeup-probe` (admin) checks the launcher: `GET {wakeup_url}/probe` with the key, 5 s, no redirect followed → `{ok, status, error}` (never the response body nor the key); the launcher's probe validates the key and starts nothing.
+
+**Launcher protocol** (`/worker/v1`, additive, §7.1 — the launcher authenticates with the **pool token** of the launch's pool; a launch of another pool, or an unknown id, is a **404**):
+
+```
+POST /worker/v1/launches/{id}/token    (Bearer pool_token) → { "registration_token": "stkl_…", "expires_at" }
+POST /worker/v1/launches/{id}/status   (Bearer pool_token) { "state": "launched"|"failed", "external_id"?, "error"? }
+                                                           → { "id", "state" }
+POST /worker/v1/register               (Bearer stkl_…) — as §7.1, joining the launch's pool
+```
+
+- **Token.** Issued while the launch is `pending` or `launched` (409 `launch_not_registrable` otherwise). Each call **rotates** it: a fresh `stkl_` + 32 random bytes (urlsafe) — the §23 token shape under its own prefix — whose SHA-256 alone is stored (`token_hash`), replacing the previous one, which stops working; it expires `stackd_launch_register_timeout_seconds` (600) after issue. Returned once, never logged nor listed.
+- **Status.** `launched`: `pending → launched` (`launched_at`, `external_id`). `failed`: `pending | launched → failed` (`finished_at`, `error` — the launcher's, cut to 1,000 characters, or a default when it sends none; `external_id` kept when given); the outstanding token is cleared, and the failure audited `worker.launch_failed` in the same transaction (target the pool, actor `worker` — the launcher holds the pool token, as a registering worker does; context `launch_id`, `error`, `external_id`). Replaying the launch's current state is a **200 no-op** (the first report's values stay); any other move — a `registered`, `done` or `failed` launch reported `launched`, a `registered` or `done` one reported `failed` — is a **409** `launch_state_conflict`.
+- **Registration with a launch token.** A Bearer starting with `stkl_` is a launch token: the launch must be `pending | launched` and the token unexpired, else **401** — the same answer whether it is unknown, rotated out, consumed, expired or its launch failed. The worker joins the launch's pool (effective labels, tools and the production runner gate as for any registration, §7.1/§7.4 — a refused registration does not consume the token), always as a **row of its own** (never reusing a same-name worker), with `launch_id` set; in the same transaction the token is consumed (`token_hash` NULL) and the launch moves `pending | launched → registered` (`registered_at`, `worker_id`), guarded on the token: a second registration with it — concurrent or later — gets the 401.
+- **Listing.** `GET /api/v1/worker-pools/{id}/launches?limit=` (admin, as the pools; `limit` 1–200, default 50): the pool's launches newest first — `id, state, run_id, wakeups, created_at, launched_at, registered_at, finished_at, external_id, worker_id, error, last_wakeup_error`, never any token material.
+- **Live updates.** Every change of a launch — its creation, each move above or the scheduler's, a wake-up's outcome recorded — sends `{"kind": "launch_event", launch_id, pool_id, state}` on the pool's WS channel (`pool:<id>`, instance admins only, §5.3), in the same transaction: the front re-reads the pool's launches and the queue on it instead of polling them fast.
+
+The remaining moves belong to the scheduler (`app/workers/launch_scheduler.py`, through `app/workers/launches.py`).
+
+**Scheduler** — the `launch_workers` task (§7.5): its own loop, every `stackd_launch_interval_seconds` (10), advisory lock 74011. One pass:
+
+1. **Age the launches**, each in a transaction of its own, guarded on the state it was seen in: `pending` older than `stackd_launch_wakeup_timeout_seconds` (300, from `created_at`) → `failed` `wakeup_unanswered: <cause>` — the last wake-up's failure (`last_wakeup_error`: `HTTP 403`, `timeout`, a connection error) or `no launch reported after N wake-up(s)` when the launcher accepted them; `launched` with no registration `stackd_launch_register_timeout_seconds` (600) after `launched_at` → `failed` `worker_never_registered`; `registered` whose worker is `offline` (deregistered, or silent past `stackd_worker_offline_seconds`) or deleted → `done`. A failure is audited `worker.launch_failed`, actor `system` (§6.2).
+2. **Create launches**, per `on_demand` pool **in name order**, in a transaction of its own (a pool that fails is logged and skipped). **Demand** = the runs a worker of the pool could claim now — the claim's own filters (`CLAIMABLE_WHERE`, shared with §7.2, so they cannot drift apart) evaluated with the pool's `labels` and `tools` for a worker holding no affinity: `queued` runs and `confirmed` ones past the affinity window, not in claim backoff, env unlocked, env labels ⊆ the pool's labels, the stack's tool version in `tools` (a series `1.12` matching a release of it, never a pre-release, §7.4), no other active run on the env — counted **once per environment** (the claim takes one run of an env at a time), in claim order (user runs before drift plans, oldest first) — **minus the runs that motivate an active launch of another pool** (`worker_launches.run_id`, `pending | launched | registered`): a run two overlapping pools can take is launched for once, by the first pool in name order whose demand reaches it, and the other pool's demand only takes it back once that launch has ended (a failed launch, a backing-off pool, below). **Supply** = the pool's idle online workers that are not one-shot + its `pending | launched` launches + its `registered` launches whose worker holds no non-terminal run yet (a one-shot worker that claimed its job takes no other). The pass creates `min(demand − supply, max_launches − active launches)` `pending` launches (active = `pending | launched | registered`), each with `run_id` the oldest run left unserved — informational: the worker claims whatever it can. A pool switched back to `manual` gets no new launch and no wake-up; its launches age out as above.
+   **Backoff.** A pool whose launches keep failing (a wrong wake-up key, a launcher that cannot start tasks) is not woken up again at once: its **consecutive failures** n are its `failed` launches that ended (`finished_at`) after the pool's last registration (the latest `registered_at` of its launches — a worker registering is a launch's success; `pending` and `launched` ones are undecided and do not break the chain) and were created after `launch_config_changed_at` (§3.7: a change of the launch configuration resets the count). With n ≥ 1, the pool gets **no new launch before** `last finished_at + min(base × 2^(n−1), max)` — `stackd_launch_backoff_base_seconds` (60) and `stackd_launch_backoff_max_seconds` (1800): 1, 2, 4, 8, 16 then 30 min — and past it **one launch at a time** (none while one is `pending | launched`) until a launch's worker registers, which sets n back to 0. The demand is computed first: a pool with none is not backing anything off. Logged `scheduler.launch_backoff` (warning: pool, failures, until, the last error) once per failure, not at each pass.
+3. **Delete one-shot workers** (`launch_id` set) `offline` with no heartbeat for `stackd_launch_worker_retention_seconds` (86400) and named by no non-terminal run. `runs.worker_id` has no foreign key (a run keeps the id) and `worker_launches.worker_id` is `ON DELETE SET NULL`: history is unchanged, only the worker row goes.
+4. **Stamp the wake-ups due**: `pending` launches of `on_demand` pools never woken up, or last woken up `stackd_launch_wakeup_retry_seconds` (30) ago — `wakeups + 1`, `last_wakeup_at = now`, committed **before** sending, so no other pass, on any replica, sends them again within the retry period.
+
+The wake-ups are sent **after the pass, outside its lock and with no DB transaction open**, in the background — the next pass never waits on a launcher: `POST {wakeup_url}/launches/{id}`, header `x-api-key` (decrypted at send time, never logged), no body, the egress rules above (5 s per request, no redirect followed), 10 s in all per wake-up, at most 4 of one pool in flight, every pool at once — a slow or hung launcher only delays its own pool's wake-ups. The outcome is recorded on the launch while it is still `pending`: `last_wakeup_error` = the failure (`HTTP <status>`, `HTTP <status> (redirect not followed)`, `timeout`, the connection error — never the response body), cleared by a 2xx; `error` stays for the terminal reason. A launch whose wake-up is in flight in this process is not stamped again until it returns.
+
+**Queue** (§12): a waiting run that no online worker can take (one-shot workers that claimed their job excluded) but an `on_demand` pool can (its labels and tools, as above) is reported `launching` — a launch of such a pool is active (`launch_error`: its `last_wakeup_error`, if any), or one is due at the next pass — or `launch_failed` when none is active and **every** such pool is backing off (above; `launch_error`: the latest failed launch's `error`), instead of `no_compatible_worker`. The backoff, not a fixed window, decides it (up to 30 min between launches), so a pool that keeps failing settles on `launch_failed`, showing `launching` only while its one retry launch is under way.
+
+**Metrics** (§20.1): `stackd_worker_launches_total{pool,outcome}` — `pool` the pool's name (admin-defined, bounded), `outcome` ∈ `launched`, `registered`, `done`, `failed_wakeup_unanswered`, `failed_worker_never_registered`, `failed_launcher` (the launcher reported it) — each counted once, after the commit of the guarded move that made it, wherever it happens (`done`: the scheduler seeing the worker offline, or the worker's deregistration; only one of them moves the launch); `stackd_worker_launch_seconds` — histogram, observed at a launch-token registration: from the motivating run becoming claimable (its confirmation when it was an apply waiting at launch time, else its creation; the launch's creation if the run is gone) to the registration.
+
+**One-shot worker.** The launched task runs the agent in one-shot mode (§7.1: `STACKD_ONE_SHOT=true`, `STACKD_LAUNCH_TOKEN`, `STACKD_ONE_SHOT_IDLE_SECONDS`): one registration with the launch token, one job, deregistration, exit. Without a Docker daemon it runs the `isolated` runner, which a production API accepts from such a worker only (§7.4).
 
 ---
 
@@ -1354,7 +1539,7 @@ hooks:
 - **The run's tfvars are in the checkout only while tofu reads them.** `stackd.auto.tfvars.json` and `zzz_stackd.auto.tfvars` (§3.4) are written right before each tofu command that reads variables — `init`, `plan`, `apply` (so tofu still refuses a saved plan whose inputs changed, §7.3) and a command run's subcommand — and deleted right after it: no hook, at any stage, finds them. tofu auto-loads them as before (same precedence among the repo's own `*.auto.tfvars`, and every subcommand reads them). An environment with repo var files (§3.4) also gets them passed explicitly, as `-var-file=`, after its repo files — the same files, present for the same command only: the lifecycle is unchanged.
 - **The repo token is not in the checkout.** An unpinned clone has the token in its URL (`repo_credentials`, §7.2), then the agent points `origin` back at the token-free `repo_url` before anything else runs; for a pinned commit (§7.3) `origin` is the token-free URL from the start and the one fetch is handed the authed URL itself. git keeps no other copy (`FETCH_HEAD` and the reflogs record the URL without its credentials): no hook finds the token under `.git/`.
 - **The repo credential reaches the clone and `init`, nothing else.** `init` downloads the modules, and a private one hosted next to the stack's repo (`git@host:org/modules.git//net?ref=v1`, `git::https://host/org/modules.git`) needs the stack's credential: `init` — and `init` only, of the tofu commands — gets it (§7.4). A **deploy key** is a `0600` file in the workspace's secret area (outside the checkout, written fresh, never through a symlink), present while the clone runs and while each `init` runs, removed right after, and named by `GIT_SSH_COMMAND` (`-i <file> -o IdentitiesOnly=yes`: that key only, never an ssh-agent's or `~/.ssh`'s). A **token** travels as git config in `init`'s environment (`GIT_CONFIG_COUNT`/`_KEY_n`/`_VALUE_n`, `url.<authed>.insteadOf`) scoped to the repo's scheme and `host[:port]` — and, for an https repo, its `git@host:` / `ssh://git@host/` forms, rewritten to HTTPS — so it is sent to no other host, and written nowhere: git rewrites at connection time and records each module's URL as written (`.terraform/modules` holds no token). **Platform hooks too go without it**, like repo hooks: no check needs to reach the Git host with the stack's identity, and a platform hook runs check tools fed by the repo's files (above) — it is in no hook's environment and on disk during none. What `init` runs is the repo's choice (a module source can name any host): a deploy key only proves itself to an SSH server (ssh public-key auth never discloses the private key); the token is sent only to the repo's own host. Grant both read-only (§3.1).
-- **Residual, on the `local` runner (trusted dev only; production refuses it, §7.4).** Hooks run as the agent's own OS user, in no container: a repo hook can reach whatever that user can — the workspace of another job running concurrently on the same worker (`STACKD_MAX_CONCURRENT_JOBS` > 1), the agent's own process environment under `/proc`, a pool-token file. A process that leaves its hook's process group (`setsid`, a new session) escapes the kill below and keeps running. The `docker` runner closes all of it (one container per command, repo hooks seeing the checkout only); on `local`, a worker running one job at a time (`STACKD_MAX_CONCURRENT_JOBS=1`, the default) at least keeps jobs out of each other's workspaces.
+- **Residual, on the `local` runner (trusted dev only; production refuses it, §7.4).** Hooks run as the agent's own OS user, in no container: a repo hook can reach whatever that user can — the workspace of another job running concurrently on the same worker (`STACKD_MAX_CONCURRENT_JOBS` > 1), the agent's own process environment under `/proc`, a pool-token file. A process that leaves its hook's process group (`setsid`, a new session) escapes the kill below and keeps running. The `docker` runner closes all of it (one container per command, repo hooks seeing the checkout only), and the `isolated` runner too, short of the kernel and network it shares (one fresh uid per command, §7.4); on `local`, a worker running one job at a time (`STACKD_MAX_CONCURRENT_JOBS=1`, the default) at least keeps jobs out of each other's workspaces.
 - **Nothing a hook starts outlives it.** Each hook runs in its own process group; once its command exits, whatever is left in that group is killed — a background process (`cmd &`), detached from the hook's output or not. Otherwise it would run on while tofu has the tfvars and the OIDC token file on disk, or a platform hook the raw `plan.json`, and it would keep the job's environment, readable under `/proc` by any later hook running as the same user. Platform hooks alike: the check tools they run read the repo's config files (plugins, custom rules), and what lingers would carry the platform env — `sensitive_env` and the cloud env — into the repo stages. tofu too (`data "external"` runs repo code): every command the agent streams is handled the same way.
 - Timeout per hook: 10 min, configurable per worker (`STACKD_HOOK_TIMEOUT_SECONDS`), for platform and repo hooks alike — cut to the job's credential deadline (§7.4). Past it the hook is killed — its whole process group, the processes it started included — and fails by its own `on_failure` (detail `timed out after <n>s`). Logs in a dedicated section of the viewer.
 - **`on_failure: fail`** → run `failed`, audit `run.check_failed`. At every stage and from either source: the job fails at that stage (`job_failed`, `phase` = the stage, the failed check in `checks`) before the next tofu step — a failing `before_apply` hook means nothing is applied. A failing `after_apply` hook fails the run although the apply has already changed the infrastructure: the agent reports the outputs it read right after the apply with the failure (`job_failed(after_apply)`, `result.outputs`), so the API records them like a finished apply's (§9.1 — `env_outputs` reflects the infrastructure) and, the state matching reality again, clears the environment's drift as a finished apply does (§19, same transaction); but nothing cascades from the failed run (§9.2).
@@ -1365,8 +1550,10 @@ hooks:
   "check_results": {
     "results": [
       {"name": "fmt",       "status": "ok",   "detail": null,     "stage": "before_plan"},
-      {"name": "infracost", "status": "warn", "detail": "exit 1", "stage": "after_plan"},
-      {"name": "smoke",     "status": "warn", "detail": "timed out after 600s", "stage": "after_apply"}
+      {"name": "infracost", "status": "warn", "detail": "exit 1", "stage": "after_plan",
+       "source": "repo", "output": "Error: no API key\n..."},
+      {"name": "smoke",     "status": "warn", "detail": "timed out after 600s", "stage": "after_apply",
+       "source": "platform", "hook_id": "0197…", "hook_scope": "environment", "output": "..."}
     ],
     "checks": [
       {"name": "infracost", "status": "warn", "detail": "exit 1", "stage": "after_plan"},
@@ -1374,6 +1561,18 @@ hooks:
     ]
   }
   ```
+
+  Each result also says **where the check came from and what it printed**, so a reader can act on a
+  `warn`/`fail` without opening the logs:
+  - `source` — `repo` (`.stackd.yml`) or `platform` (DB hook); for a platform hook also `hook_id`
+    (the `hooks` row) and `hook_scope` (`stack` | `environment`, its `target_kind`). The claim's
+    platform hooks carry `id` and `scope` for that. The tripwire's `secret_leak_suspected` and
+    results from an older agent have none of them (absent = unknown, not repo).
+  - `output` — for a `warn` or `fail` only: the tail of what the hook printed (stdout and stderr
+    interleaved), at most the last **20 lines** and **2 KiB**, masked like the logs (§5.1: every
+    sensitive value replaced before it leaves the worker) and stripped of ANSI codes; null when it
+    printed nothing. The API keeps at most 2 KiB of it (the end), and drops it on an `ok` result. It
+    is the same text the log section holds — no new disclosure — and goes to the same readers.
 
 ---
 
@@ -1614,7 +1813,7 @@ GET /oidc/jwks                            → public keys (kid, rotation)
 }
 ```
 
-`iss` is `STACKD_PUBLIC_URL`; the token is RS256, its header carries the signing key's `kid`. `session_duration` is the integration's (default 3600 s). For the `plan` phase the phase cap is 30 min. For the `apply` phase — an apply, or a mutating command run (§4.3) — the phase cap is the apply window (`apply_reclaim_window_seconds`, §3.7), so the cloud credentials never outlive the job's worker-lost reclaim cutoff.
+`iss` is `STACKD_PUBLIC_URL`; the token is RS256, its header carries the signing key's `kid`. `session_duration` is the integration's (default 3600 s, 900 to 43200 s — AssumeRoleWithWebIdentity's own bounds, 422 otherwise). For the `plan` phase the phase cap is 30 min. For the `apply` phase — an apply, or a mutating command run (§4.3) — the phase cap is the apply window (`apply_reclaim_window_seconds`, §3.7), so the cloud credentials never outlive the job's worker-lost reclaim cutoff.
 
 > The tier segment in the `sub` (`run:<tier>:...`) is what materializes the **double lock** of §2.4: Stackd refuses the confirmation on the API side *and* the AWS trust policy refuses the AssumeRole if the tier does not match. A prod write role is only assumable by a prod-tier token.
 
@@ -1640,7 +1839,85 @@ the double lock: its apply role is only reachable with an apply-phase token. One
 (unmanaged state, §11.3) also needs `s3:PutObject` and `s3:DeleteObject` on the `<key>.tflock`
 objects — a plan takes the state lock — and nothing writable on the state object itself.
 
+**The state backend identity (§10.6)** is such a profile, so the same rules hold. Its roles live
+in the account that holds the state bucket, which therefore needs its **own** IAM OIDC identity
+provider for Stackd's issuer, and their trust policies carry the same `aud`/`sub` conditions with
+the tier and the phase pinned. The **plan** state role reads the state — `s3:GetObject` on the
+state key, `s3:ListBucket` on the bucket — and takes the lock: `s3:PutObject` / `s3:DeleteObject`
+on `<key>.tflock` (`use_lockfile = true`), or `dynamodb:GetItem` / `PutItem` / `DeleteItem` on the
+lock table (`dynamodb:DescribeTable` / `GetItem` / `PutItem` / `DeleteItem`, the legacy
+`dynamodb_table`); nothing writable on the state object. The **apply** state role (an apply, a
+mutating command) also writes the state: `s3:PutObject` on the state key. With SSE-KMS on the
+bucket, both need `kms:Decrypt` and `kms:GenerateDataKey` on its key — a plan writes the
+`.tflock` object, an encrypted write too — and the apply role `kms:Encrypt` as well.
+
 **The wildcard only covers the `stack` segment** (`run:prod:*:apply` = "any stack, but prod tier AND apply phase"). `tier` and `phase` are always fixed in the condition: they are what materializes the double lock (§2.4). A role whose trust policy left the tier or the phase as a wildcard (`run:*:*:*`) would cancel the guard — to be banned (see §13).
+
+A role shared by environments of several tiers needs the union of their `sub` values
+(`run:dev:*:plan`, `run:staging:*:plan`). Acceptable for a read-only plan role; an **apply** role
+shared across tiers weakens the tier lock (a lower tier's apply token assumes it) — one apply role
+per tier.
+
+**Generated documents** — `GET /api/v1/environments/{id}/cloud-integration/aws-setup` (same read
+permission as `GET …/cloud-integration`; 404 without an integration) generates, from the saved
+integration, what the AWS side needs. Server-side, because the issuer and the `sub` format are the
+API's:
+
+```json
+{
+  "issuer": "https://stackd.example.com",            // STACKD_PUBLIC_URL
+  "audience": "sts.amazonaws.com",
+  "tier": "prod",
+  "subjects": {"plan": "run:prod:*:plan", "apply": "run:prod:*:apply"},
+  "providers": [{"partition": "aws", "account_id": "111111111111",
+                 "arn": "arn:aws:iam::111111111111:oidc-provider/stackd.example.com"}],
+  "roles": [{"role_arn": "...", "partition": "aws", "account_id": "111111111111",
+             "phases": ["plan"], "state_backend": false,
+             "used_by": [{"target": "default" | "<profile>", "phase": "plan", "state_backend": false}],
+             "trust_policy": { ... }}],
+  "state_backend": null | {"profile": "tfstates", "placeholders": ["<STATE_BUCKET>", "<KEY_PREFIX>",
+             "<KMS_KEY_ARN>", "<LOCK_TABLE_ARN>"],
+             "roles": [{"phase": "plan" | "apply", "role_arn": "...", "policy": { ... },
+                        "optional": [{"id": "dynamodb_lock_table" | "sse_kms", "title": "...",
+                                      "statement": { ... }}]}]},
+  "warnings": [{"code": "...", "detail": "...", "role_arn"?: "..."}],
+  "notes": ["..."]
+}
+```
+
+- **Providers**: one IAM OIDC identity provider per (partition, account) parsed from every role
+  ARN — the default roles and each profile's — named
+  `arn:<partition>:iam::<account>:oidc-provider/<issuer host + path>`. The partition comes from the
+  ARN (`aws`, `aws-us-gov`, `aws-cn`).
+- **Trust policies**: one per distinct role ARN: `Federated` = the provider of the role's account,
+  `sts:AssumeRoleWithWebIdentity`, `StringEquals <issuer host+path>:aud = sts.amazonaws.com`,
+  `StringLike <issuer host+path>:sub = run:<env tier>:*:<phase>` — the env's tier and the role's
+  phase pinned, never a wildcard. A role used as both a plan and an apply role (by one target or
+  two) lists both values and raises a warning.
+- **State role templates** (only with a `state_profile`): permission policies for its plan and
+  apply roles, with placeholders — the bucket and key are in the repo's backend configuration,
+  which the API does not read. Plan: `s3:ListBucket` on the bucket conditioned on
+  `s3:prefix = <KEY_PREFIX>*`, `s3:GetObject` on `<KEY_PREFIX>*`, `s3:PutObject` /
+  `s3:DeleteObject` on `<KEY_PREFIX>*.tflock`. Apply: the same `s3:ListBucket`, `s3:GetObject` /
+  `s3:PutObject` on `<KEY_PREFIX>*` (state and lock objects), `s3:DeleteObject` on
+  `<KEY_PREFIX>*.tflock`. Two optional statements each: the legacy DynamoDB lock table on
+  `<LOCK_TABLE_ARN>`, and SSE-KMS on `<KMS_KEY_ARN>` (the actions above).
+- **Warnings**: `role_shared_by_plan_and_apply` (plan tokens could assume a write role),
+  `issuer_not_https` (AWS only trusts an HTTPS issuer), `state_profile_unused` (managed state:
+  `init` does not use it), `invalid_role_arn` (a default role stored before default roles were
+  validated that is not an IAM role ARN — no trust policy for it). **Notes**: the multi-tier rule above, and that apply roles cannot be tested.
+
+**Test** — `POST /api/v1/environments/{id}/cloud-integration/test` (admin) signs one plan-phase
+workload token for the env (§10.2) and tries `AssumeRoleWithWebIdentity` with it on **every plan
+role**: the default one, then each named profile's (§10.6) in name order, the state profile
+included and flagged — each through the STS endpoint of its region (the profile's, else the
+integration's, else its partition's default), at most 8 at a time, with the API's AWS client
+timeouts. Always **200** when the integration exists, whatever the outcomes — `{ok, results:
+[{target: "default" | <profile>, state_backend, role_arn, region, ok, assumed_role | error}]}`,
+`ok` = every target assumed, `error` the STS error text verbatim; one refusal never stops the
+others. **Apply roles are never tested**: that would take signing an apply-phase token outside an
+apply job, which is exactly what the double lock forbids (§2.4, §10.2) — a real apply is their
+first test.
 
 ### 10.4 Worker side
 
@@ -1681,6 +1958,9 @@ so that code runs unchanged — and the same code keeps working by hand, on the 
   (it becomes an INI section header: no space, bracket or newline) and is not `default` (reserved,
   below); each role is an IAM role ARN, `^arn:aws[a-z-]*:iam::\d{12}:role/[A-Za-z0-9+=,.@_/-]+$`;
   a region matches `^[a-z]{2}(-[a-z]+)+-\d+$`.
+  The integration's **default** plan/apply roles follow the same role ARN rule and its region the
+  same region rule — they are mirrored into the `[default]` section. A row stored before these
+  checks still exports as is (§22.2); importing it is refused with the reason.
 - **Claim** (§7.2): `cloud_credentials.profiles` gives each profile the role of the job's credential
   phase — the plan role for a plan-phase job, the apply role for an apply-phase one: the same
   rule, from the same `cred_phase`, as the default role (§10.2). There is one workload token per
@@ -1718,6 +1998,38 @@ so that code runs unchanged — and the same code keeps working by hand, on the 
 - **Region precedence** is the SDKs': an explicit `region` in the code first, then `AWS_REGION`
   (the integration's region, else a run variable), then the profile's `region`. A profile's region
   only matters where neither of the first two is set.
+- **State backend identity** (`cloud_integrations.state_profile`, §3.10). With an unmanaged
+  backend (`managed_state = false`, §11.3) the state bucket often lives in a shared account and
+  needs an identity of its own, distinct from the default roles. `state_profile` designates one
+  of `profiles` as that identity:
+  - **Validation** (the same model, route and document §22 — 422 otherwise): it is a key of
+    `profiles`. It cannot coexist with a `profile` key in the env's inline `backend_config`: a
+    `PUT …/cloud-integration` setting `state_profile` on an env whose `backend_config` has a
+    `profile` is a **422**, and so is a `PATCH /environments/{id}` writing a `backend_config` with
+    a `profile` while the integration has a `state_profile` (and an import ending in that state).
+    Two Stackd settings naming the backend's profile would leave one silently ignored. A
+    `profile` in the repo's backend block or `backend_config_file` cannot be checked (it is code)
+    and is overridden, below.
+  - **Claim** (§7.2): `cloud_credentials.state_profile` is the name when the env is
+    `managed_state = false`, else `null` — managed state goes through Stackd's HTTP backend with
+    a state token (§11.2) and needs no AWS identity. The profile's role follows the job's
+    credential phase like every profile: a plan-phase job reads the state and takes the lock with
+    the profile's plan role, an apply-phase job (apply, mutating command) writes it with its apply
+    role (§10.3 lists the permissions).
+  - **Worker**: `init` appends `-backend-config=profile=<state_profile>` **last**, after the
+    env's `backend_config_file` and `backend_config` (§11.3): the last `-backend-config` for a key
+    wins, so it overrides a `profile` in the repo's backend file or block. An `assume_role` in the
+    backend configuration still applies, chained from the profile's role.
+  - **Remote state**: being a named profile, it is also in the generated config file, so a
+    `terraform_remote_state` block naming that profile reads with it. A `terraform_remote_state`
+    block naming **no** profile runs as the default role, which then needs read access to that
+    state itself.
+  - Copied by an environment clone (§21.2) and carried by the configuration document (§22) with
+    the integration; `cloud_integration.created/updated` audit `state_profile` in their context.
+- **AWS side** (§10.3): `GET …/cloud-integration/aws-setup` generates each profile's trust
+  policies (one OIDC provider per account involved), and for the state profile its permission
+  policy templates; `POST …/cloud-integration/test` tries each profile's **plan** role with the
+  default one — the state profile's flagged — and never an apply role.
 - **Out of scope**: `source_profile` chains, `credential_process`, SSO sections — the generated file
   holds web identity sections only. A role chained from a profile is the provider's own
   `assume_role` block, with the profile's role allowed to assume it.
@@ -1783,7 +2095,7 @@ encryption (PLAN Phase 3).
 
 `artifacts/{run_id}/plan-<uuid7>.tfplan` is the run's **saved plan** (§7.3; one key per upload — runs saved before this layout keep their `plan.tfplan` key, read from `runs.plan_artifact_key` like any other): it holds the run's variable values in clear, sensitive ones included, so the API encrypts it **AES-256-GCM with the application key** before it reaches S3 (layout `nonce(12) || ciphertext || tag`, AAD = `stackd:artifact:<s3 key>` so a blob moved under another run's key does not decrypt) — on top of the bucket's SSE. Its key is recorded on the run (`runs.plan_artifact_key`). **Retention**: it lives only while the run can still be applied. On any transition to a terminal state (`finished`, `failed`, `discarded`, `canceled` — whatever the path: worker event, user, scheduler), `transition()` clears `plan_artifact_key` in the same transaction and the object is deleted once that transaction commits (best effort: a failed delete is logged; the blob stays encrypted and the API serves it to nobody, since only an `applying` run's worker can download it). `plan.json`/`outputs.json` are accepted but not archived yet. `artifacts/{run_id}/errored.tfstate` (§7.3) is encrypted the same way and **not** deleted with the run: it is what an operator recovers a failed state write from.
 
-`managed_state: false` → no HTTP backend injected, the repo keeps its own `backend` block. For a **partial** backend, set either/both (per-env, applied at init in this order — later `-backend-config` wins): `environments.backend_config_file` (repo-relative `.config`/`.tfbackend` path → `-backend-config=<file>`) and `environments.backend_config` (a `{key: value}` map → one `-backend-config=key=value` each, e.g. `bucket`/`key`/`region`/`dynamodb_table`/`use_lockfile`). The inline map is the way to onboard a new tier on shared code without a per-env `.config` file: set its own `key` so it doesn't collide with another env's state. Mutually exclusive with the managed HTTP backend. The repo's per-env tfvars files are not backend settings: they are the env's `var_files` (§3.4), managed state or not — the usual "one `<env>.config` + `<env>.tfvars` pair per environment" layout sets `backend_config_file: prod.config` and `var_files: [prod.tfvars]`. Such a backend can be written outside Stackd (an operator's `tofu apply` by hand, another tool): Stackd watches its `serial`/`lineage` and flags such a change on the environment (§19.7).
+`managed_state: false` → no HTTP backend injected, the repo keeps its own `backend` block. For a **partial** backend, set either/both (per-env, applied at init in this order — later `-backend-config` wins): `environments.backend_config_file` (repo-relative `.config`/`.tfbackend` path → `-backend-config=<file>`) and `environments.backend_config` (a `{key: value}` map → one `-backend-config=key=value` each, e.g. `bucket`/`key`/`region`/`dynamodb_table`/`use_lockfile`). The inline map is the way to onboard a new tier on shared code without a per-env `.config` file: set its own `key` so it doesn't collide with another env's state. When the env's cloud integration designates a state backend identity, `-backend-config=profile=<state_profile>` comes last, after both (§10.6). Mutually exclusive with the managed HTTP backend. The repo's per-env tfvars files are not backend settings: they are the env's `var_files` (§3.4), managed state or not — the usual "one `<env>.config` + `<env>.tfvars` pair per environment" layout sets `backend_config_file: prod.config` and `var_files: [prod.tfvars]`. Such a backend can be written outside Stackd (an operator's `tofu apply` by hand, another tool): Stackd watches its `serial`/`lineage` and flags such a change on the environment (§19.7).
 
 ### 11.4 Importing an existing stack
 
@@ -1849,7 +2161,8 @@ GET|POST /api/v1/environments/{id}/variables ; PATCH|DELETE /api/v1/environments
 GET|POST /api/v1/variable-sets ; GET|PATCH|DELETE /api/v1/variable-sets/{id}
 GET|POST /api/v1/variable-sets/{id}/variables ; PATCH|DELETE /api/v1/variable-sets/{id}/variables/{vid}
 GET|POST /api/v1/variable-sets/{id}/attachments ; DELETE /api/v1/variable-sets/{id}/attachments/{aid}
-GET /api/v1/environments/{id}/resolved-variables    # merged view + provenance
+GET /api/v1/environments/{id}/resolved-variables    # what the next run injects (§3.4): layered
+                                                    #   entries + dependency entries, shadowed flags
 
 # Hooks (platform)
 GET|POST /api/v1/stacks/{id}/hooks ; PATCH|DELETE /api/v1/stacks/{id}/hooks/{hid}
@@ -1862,12 +2175,16 @@ GET|POST /api/v1/environments/{id}/notifications ; PATCH|DELETE /api/v1/environm
 POST /api/v1/environments/{id}/notifications/{tid}/test
 
 # In-app notifications (§17) — the caller's own feed
-GET /api/v1/notifications ; POST /api/v1/notifications/read
+GET /api/v1/notifications ; POST /api/v1/notifications/read { ids? }
+GET /api/v1/notifications/unread-count               # {unread}: unread and not resolved (§17.3)
 DELETE /api/v1/notifications/{nid} ; DELETE /api/v1/notifications     # the latter: clear read ones
 
 # Cloud integrations (OIDC)
 GET|PUT|DELETE /api/v1/environments/{id}/cloud-integration   # PUT/DELETE: admin
-POST /api/v1/environments/{id}/cloud-integration/test    # admin; verification AssumeRole
+POST /api/v1/environments/{id}/cloud-integration/test    # admin; AssumeRole of every plan role
+                                                         #   (default + profiles), 200 {ok, results[]}
+GET  /api/v1/environments/{id}/cloud-integration/aws-setup  # IAM documents (§10.3): providers,
+                                                         #   trust policies, state role templates
 
 # Runs
 POST /api/v1/environments/{id}/runs      { type?, with_downstream?, commit_sha?, secret_overrides?,
@@ -1882,9 +2199,12 @@ GET  /api/v1/environments/{id}/runs ?limit=&before=&view=full|summary
                                     # newest first (created_at, id); limit 1–500, default 200; a
                                     # further page: header X-Next-Cursor = the page's last run id,
                                     # passed back as before (400 if no run of this env);
-                                    # view=summary omits check_results and variable_provenance
+                                    # view=summary omits check_results and variable_provenance;
+                                    # both views carry the run relations (§3.5)
 GET  /api/v1/runs/{id}              # adds run_group (§9.2) and confirmed_via: user | autodeploy |
-                                    # rollout (§21.5); both carry plan_options (§3.5)
+                                    # rollout (§21.5); both carry plan_options (§3.5) and the run
+                                    # relations ended_by_user_id, triggered_run_ids,
+                                    # blocked_by_run_id, waiting_run_ids (§3.5)
 POST /api/v1/runs/{id}/confirm | /discard | /cancel   # cancel of an executing run = a stop
                                     # request to its worker (§4.1); can_apply if it holds apply creds
 POST /api/v1/runs/{id}/vcs/resync                                          # §18.5
@@ -1892,7 +2212,8 @@ GET  /api/v1/runs/{id}/logs ?phase=&after_seq=&limit=  # hot or archived tier (�
                                                         # at most that many chunks, by (phase, seq)
 GET  /api/v1/runs/{id}/logs/download ?phase=all|<phase> # plain text attachment, streamed (§5.2)
 GET  /api/v1/runs/{id}/plan ; GET /api/v1/runs/{id}/checks
-WS   /api/v1/ws                     sub: run:{id}, environment:{id}, user:{own id}, rollout:{id}
+WS   /api/v1/ws                     sub: run:{id}, environment:{id}, user:{own id}, rollout:{id},
+                                         pool:{id} (instance admin: launch_event, §7.6)
 
 # Dependencies
 GET|POST /api/v1/environments/{id}/dependencies          # references with mock_value
@@ -1909,7 +2230,7 @@ POST /api/v1/rollouts/{id}/approve | /retry | /cancel
 GET|POST /api/v1/runs/{id}/comments ; PATCH|DELETE /api/v1/runs/{id}/comments/{cid}
 
 # Audit (admin)
-GET /api/v1/audit ; GET /api/v1/audit/export
+GET /api/v1/audit ; GET /api/v1/audit/export     # actor_label/target_label, env filter incl. its runs (§6.4)
 
 # Users & permissions
 GET   /api/v1/users              # admin
@@ -1921,17 +2242,32 @@ GET /api/v1/tiers ; POST /api/v1/tiers ; PATCH|DELETE /api/v1/tiers/{id}
 
 # Workers & execution queue
 GET|POST /api/v1/worker-pools ; DELETE /api/v1/worker-pools/{id}       # admin
+PATCH /api/v1/worker-pools/{id}    # admin: launch config (§3.7, §7.6) — key write-only; an
+                                   #   incomplete on_demand config → 422, errors[].loc per field;
+                                   #   labels (§3.7) — the pool's workers relabelled at once
+POST /api/v1/worker-pools/{id}/token  # admin: rotate the pool token → pool + token (shown once)
+POST /api/v1/worker-pools/{id}/wakeup-probe  # admin: GET {wakeup_url}/probe → {ok, status, error}
+GET /api/v1/worker-pools/{id}/launches?limit=  # admin: recent on-demand launches (§7.6); live
+                                               #   through the `pool:<id>` WS channel (§5.3)
 GET /api/v1/workers
 GET /api/v1/queue          # runs in progress + waiting, with computed blocking reason
                            # (env_locked|active_run|claim_backoff|apply_affinity_hold|
-                           #  no_compatible_worker) + the run's claimable_after / claim_attempts
-                           #  (§7.2 claim backoff: `claim_backoff` while claimable_after is ahead)
+                           #  no_compatible_worker|launching|launch_failed) + the run's
+                           #  claimable_after / claim_attempts (§7.2 claim backoff: `claim_backoff`
+                           #  while claimable_after is ahead) + launch_error (§7.6: `launch_failed`
+                           #  — every on-demand pool that could take it backing off after failed
+                           #  launches — → the latest failed launch's error; `launching` → its
+                           #  last wake-up failure)
 POST|GET /api/v1/workers/{id}/diagnostics   # admin: read-only debug bundle (via heartbeat)
 
 # Observability
 GET /healthz               # unauthenticated liveness probe
 GET /metrics               # unauthenticated Prometheus scrape (§20.1)
-GET /api/v1/health         # any auth: DB, workers (online + heartbeat), active/queued runs, recent errors
+GET /api/v1/health         # any auth: status, env (STACKD_ENV), version, DB, workers (online +
+                           #   heartbeat; per worker: id, name, pool_id, pool, pool_labels, labels,
+                           #   status, online, last_heartbeat_at, seconds_since_heartbeat, runner,
+                           #   version, launch_id — set on a one-shot worker, §7.6), active/queued
+                           #   runs, recent errors
 GET /api/v1/logs           # admin: structured JSON buffer, filters level/logger/event/worker_id/
                            #   run_id/request_id/q, limit
 
@@ -1953,6 +2289,9 @@ POST /worker/v1/jobs/{id}/events | /jobs/{id}/logs
 PUT  /worker/v1/jobs/{id}/artifacts/{name}               # plan.tfplan (saved plan) | plan.json | outputs.json
 GET  /worker/v1/jobs/{id}/artifacts/plan.tfplan          # the apply job's saved plan (§7.3)
 POST /worker/v1/commands/{id}/result        # result of a downstream command (diagnostics…)
+POST /worker/v1/launches/{id}/token         # launcher, pool token: a single-use stkl_ registration
+                                            #   token for an on-demand launch (§7.6)
+POST /worker/v1/launches/{id}/status        # launcher, pool token: launched | failed (§7.6)
 
 # State backend HTTP (Terraform — detail §11)
 GET|POST /state/v1/{env_id} ; LOCK|UNLOCK /state/v1/{env_id}/lock
@@ -1974,7 +2313,7 @@ Specified but **not served yet**: `GET /api/v1/run-groups/{id}` (§9.4).
 | Hooks | platform hooks not bypassable by PR; repo hooks without `sensitive_env` **nor cloud credentials**, with an allowlisted env, a masked `plan.json`, and no saved plan, tfvars, OIDC token file, AWS config file, repo token or deploy key on disk while they run; the repo credential (token or deploy key) in no hook's env, platform hooks included — it reaches the clone and `init` only (§8.3); the agent's `STACKD_*` settings reach no hook nor tofu; masking of sensitive values in their stdout; the process group killed when the hook exits, or past its 10 min timeout; a failing `fail` check stops the job at any stage (§8.3); on the `docker` runner each hook in its own container, a repo hook seeing the checkout only (§7.4). repo hooks at the `*_apply` stages only on a tier that allows them (`repo_hooks_at_apply`, off by default) |
 | Mocks | apply forbidden by default (`allow_mock_apply=false`), badge, audit `mock_consumed` |
 | External secrets | provider bootstrap credential AES-256-GCM write-only (`secret_sources.bootstrap_secret_encrypted` §15.1); live values fetched at claim, never persisted, masked; **fallback value (static or break-glass override) forbids apply by default** (`allow_fallback_apply=false`), badge, audit `secret.fallback_used` (§15); a break-glass override only for a `break_glass` reference (else 422), sealed on its run and wiped at the run's terminal state (§15.4) |
-| Workers | revocable tokens, no incoming port, labels (isolated prod pool); production accepts the `docker` runner only (§7.4); tool binaries verified by signature then checksum when the runner images are built, and those images run only by digest (§7.4, supply-chain). The `local` runner (dev) runs the binary on its PATH, at the stack's version |
+| Workers | revocable tokens, no incoming port, labels (isolated prod pool); production accepts the `docker` runner, and `isolated` on one-shot workers only (§7.4); tool binaries verified by signature then checksum when the runner images are built, and those images run only by digest (§7.4, supply-chain). The `local` runner (dev) runs the binary on its PATH, at the stack's version |
 | State | S3 SSE-KMS via API only; per-job state tokens scoped `ro` (proposed runs, read-only commands) / `plan` (lock, never write) / `rw` (apply, mutating command, import session), refused once their run is terminal; handed to tofu only, as `TF_HTTP_*` env (§11.2); a run's lock released (audited) when the run ends; audited force-unlock |
 | Saved plans | the reviewed `plan.tfplan` is AES-256-GCM-encrypted by the API (AAD bound to its S3 key), served only to the run's apply job, applied as-is (never re-planned), deleted on any terminal state (§7.3, §11.3) |
 | Outbound notifications | https only; the host must resolve to public addresses only; the POST dials the vetted IP (Host/SNI/certificate stay on the hostname), ignores env proxies (`HTTPS_PROXY`…) by design, never follows redirects |
@@ -2338,7 +2677,15 @@ own channel and invalidates the `["notifications"]` query on any signal (no payl
 ### 17.3 API
 
 `GET /api/v1/notifications` (current user, newest first, capped at 50) ; `POST /api/v1/notifications/read`
-(`{ids?}` — omit to mark all of the user's unread as read). Opening the bell marks all read.
+(`{ids?}` — the listed ids of the caller's own, or omit to mark all of the user's unread as read).
+Each item carries, computed at read time:
+- `run_state` — the current state of its run (null without a run, or when the run is gone).
+- `resolved` — the thing it asked for is settled: an `approval_request` whose run has left
+  `unconfirmed` (confirmed, discarded, canceled, superseded…), an `out_of_band_change` whose
+  environment is no longer flagged (§19.7). Always false for the informational kinds.
+
+`GET /api/v1/notifications/unread-count` → `{"unread": n}`: the caller's unread items that are not
+resolved — the bell's badge, so a settled approval no longer counts. Opening the bell marks all read.
 `DELETE /api/v1/notifications/{id}` dismisses one of the caller's own; `DELETE /api/v1/notifications`
 clears the caller's already-read ones (unread ones are kept).
 
@@ -2525,7 +2872,9 @@ output — and the job goes on. Detection never fails nor moves a run (`transiti
   edge into the flag only (not flagged yet): `out_of_band_detected_at` = now,
   `out_of_band_expected_*` = `base`, audit `environment.out_of_band_change_detected` (actor
   `system`) and the in-app `out_of_band_change` notification to the env's eligible approvers (the
-  drift audience, §19.4) — debounced while it stays flagged, like drift. A system observation, not a
+  drift audience, §19.4) — debounced while it stays flagged, like drift, and never sent to an
+  approver who still has an **unread** `out_of_band_change` for this environment (a flag cleared and
+  raised again before they read the first does not stack a second one). A system observation, not a
   human mutation: an `audit_event`, no `run_event` (those record transitions, §3.6).
 - **baseline** — `obs` becomes the baseline (`obs = base`: the job wrote nothing). It never raises
   nor clears the flag by itself.
@@ -2584,6 +2933,11 @@ result only, never a run id.
 - `stackd_run_duration_seconds{phase}` — histogram, observed at the terminal `transition()` (claim →
   terminal); `phase` = `apply` if the run was confirmed, else `plan`.
 - `stackd_webhook_total{result}` — counter (`accepted`/`rejected`/`no_match`) in the webhook handler.
+- `stackd_worker_launches_total{pool,outcome}` — counter of on-demand launches (§7.6): `launched`,
+  `registered`, `done`, `failed_wakeup_unanswered`, `failed_worker_never_registered`,
+  `failed_launcher`; `pool` is the pool's name (admin-defined, bounded).
+- `stackd_worker_launch_seconds` — histogram, observed at a launch-token registration: from the
+  launch's motivating run becoming claimable to its worker registering (§7.6).
 
 ### 20.2 Tracing (OpenTelemetry, OTLP)
 `setup_tracing(app)` wires FastAPI + SQLAlchemy instrumentation and a `BatchSpanProcessor` →
@@ -2681,7 +3035,7 @@ What each new environment gets from its stack's reference environment:
 | explicit variable-set attachments to the env | yes, same priority — except when it **shadows a label set** (below). Tier attachments and label selectors (§3.4) apply by themselves — the recommended place for region values, e.g. a set selecting `region=eu-west-3` |
 | **platform hooks** scoped to the env (§8.1) | **yes, always** — a new env never starts with less governance than its model |
 | notification targets scoped to the env (§17) | yes |
-| cloud integration (§10) | only with `copy_cloud_integration` (admin); otherwise listed as `to_configure`. Role ARNs often differ per region or account |
+| cloud integration (§10) | only with `copy_cloud_integration` (admin), named `profiles` and `state_profile` included (§10.6); otherwise listed as `to_configure`. Role ARNs often differ per region or account |
 | dependency edges (§3.8) | see below |
 
 **Label sets win over the model's region (shadowing).** A set attached by selector sits at the
@@ -3047,7 +3401,7 @@ run.canceled                # user (the canceller), target each member run a can
 
 ## 22. Configuration export & import (post-MVP)
 
-> **Status:** shipped (API, and UI in Settings → Space configuration). Module `app/portability/`.
+> **Status:** shipped (API, and UI in Settings → Space → Configuration). Module `app/portability/`.
 > Extends §12 (two routes), §6.2 (four actions). A **logical** copy of a space's configuration, not a backup: it carries no
 > secret, no history (runs, logs, audit), no state, no users. The physical backup — Postgres + S3 +
 > the master key — is the operator's ([backup & restore guide](guide/backup-restore.md)).
@@ -3064,10 +3418,10 @@ JSON (the API's own format; it converts to YAML losslessly). Every object is ide
 |---|---|---|---|
 | `tiers` | name | the tiers the space uses (`requires_four_eyes`, `repo_hooks_at_apply`, `position`) | — |
 | `secret_sources` | name | `provider`, `config` (non-sensitive) | the bootstrap credential |
-| `worker_pools` | name | `labels` | the pool token (stored hashed anyway) |
+| `worker_pools` | name | `labels`, the launch config (`launch_mode`, `wakeup_url`, `max_launches`, `tools`, §7.6) | the pool token (stored hashed anyway), the wake-up API key |
 | `variable_sets` | name | `description`, `auto_attach`, `selector`, `variables`, `attachments` (to a stack, an env or a tier, by name) | — |
 | `stacks` | name | repo, `repo_auth_kind`, `project_root`, `trigger_paths`, tool, `labels`, `variables`, platform `hooks`, `notification_targets`, `environments`; `has_repo_secret` / `has_webhook_secret` flags | the repo token / deploy key, the webhook secret |
-| `stacks[].environments` | name in the stack | the settings of §3.2 (`tier`, `branch`, `autodeploy`, `protected`, four-eyes, `managed_state`, `allow_*_apply`, unmanaged backend config, `var_files`, `drift_check_enabled`, `labels`, `position`), `variables`, `hooks`, `notification_targets`, `cloud_integration` (named `profiles` included, §10.6) | operational columns: `locked`, head/staleness (§9.6), drift status (§19) |
+| `stacks[].environments` | name in the stack | the settings of §3.2 (`tier`, `branch`, `autodeploy`, `protected`, four-eyes, `managed_state`, `allow_*_apply`, unmanaged backend config, `var_files`, `drift_check_enabled`, `labels`, `position`), `variables`, `hooks`, `notification_targets`, `cloud_integration` (named `profiles` and `state_profile` included, §10.6) | operational columns: `locked`, head/staleness (§9.6), drift status (§19) |
 | `dependencies` | (upstream, downstream) | `trigger_policy`, `references` (output → input, `mock_value`) | — |
 
 - **Variables**: `{kind, name, hcl, sensitive, value, secret}`. A **sensitive value is never
@@ -3124,8 +3478,11 @@ deleted** (a deletion stays an explicit act through the API). All or nothing, in
   **worker pools** and a change to a **secret source's `config`** (PATCH …/secret-sources is
   instance admin, §15) need the instance admin role; for a space admin they are skipped
   (`instance_admin_required`), never forced. A created pool's token is returned once in
-  `worker_pool_tokens` (never in a dry run); an existing pool's labels are not changed (warning),
-  and a pool name taken by another space is skipped.
+  `worker_pool_tokens` (never in a dry run); an existing pool's labels and launch config are not
+  changed (warnings `worker_pool_labels_differ`, `worker_pool_launch_config_differs`), and a pool
+  name taken by another space is skipped. The wake-up key is never in a document: an `on_demand`
+  pool is created `manual` with the rest of its launch config, and a `worker_pool_wakeup_key_required`
+  warning — re-enter the key, then switch it to `on_demand` (§7.6).
 - **Platform hooks** are matched by (stage, name) on their stack/env, **notification targets** by
   name; a name held twice on the target is ambiguous → skipped.
 - A notification URL is SSRF-checked (DNS included) only when it is written (new or changed): an

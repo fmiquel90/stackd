@@ -167,3 +167,62 @@ export function buildSegments(run: Run, durations: PhaseDurations = {}, confirme
 function isStopped(run: Run): boolean {
   return run.state === "failed" || run.state === "discarded" || run.state === "canceled";
 }
+
+/**
+ * Where the time went, waiting split from running (DESIGN §5.2): "queued 2m · planned in 1s ·
+ * waited 2h 30m for a decision · applied in 1s". Machine time comes from the log phases' durations;
+ * human and queue time from the run's timestamps. The end of the plan is estimated as the claim plus
+ * the plan phases' durations (the API records no `unconfirmed_at`). A queued run only says since when
+ * it is queued — it has not started.
+ */
+export function runTimeline(run: Run, durations: PhaseDurations = {}, now: number = Date.now()): string[] {
+  const at = (s: string | null | undefined) => (s ? new Date(s).getTime() : null);
+  const fmt = (ms: number) => formatDuration(Math.max(0, ms) / 1000);
+  const created = at(run.created_at)!;
+  const claimed = at(run.claimed_at);
+  const confirmed = at(run.confirmed_at);
+  const finished = at(run.finished_at);
+  if (run.state === "queued") return [`Queued ${relativeShort(created, now)}`];
+
+  const parts: string[] = [];
+  // Queue time: only when it is worth saying (a run held behind another, no worker).
+  if (claimed !== null && claimed - created >= 5_000) parts.push(`queued ${fmt(claimed - created)}`);
+  const sum = (...ps: string[]) =>
+    ps.every((p) => durations[p] === undefined) ? null : ps.reduce((n, p) => n + (durations[p] ?? 0), 0);
+
+  if (run.type === "command") {
+    if (durations.running !== undefined)
+      parts.push(`${finished ? "ran in" : "running for"} ${fmt(durations.running * 1000)}`);
+    else if (!finished && claimed !== null) parts.push(`running for ${fmt(now - claimed)}`);
+    else if (finished) parts.push(`took ${fmt(finished - created)}`);
+    return parts;
+  }
+
+  const planSeconds = sum("preparing", "planning", "checking");
+  const planning = ["preparing", "planning", "checking"].includes(run.state);
+  if (planning && claimed !== null) parts.push(`planning for ${fmt(now - claimed)}`);
+  else if (planSeconds !== null) parts.push(`planned in ${fmt(planSeconds * 1000)}`);
+
+  const planEnd = claimed !== null && planSeconds !== null ? claimed + planSeconds * 1000 : null;
+  if (planEnd !== null) {
+    if (run.state === "unconfirmed") parts.push(`waiting ${fmt(now - planEnd)} for a decision`);
+    else if (confirmed !== null && run.confirmed_by_user_id && confirmed - planEnd >= 5_000)
+      parts.push(`waited ${fmt(confirmed - planEnd)} for a decision`);
+    else if ((run.state === "discarded" || run.state === "canceled") && finished !== null && run.plan_summary)
+      parts.push(`${run.state} after ${fmt(finished - planEnd)}`);
+  }
+
+  if (durations.applying !== undefined && run.state !== "applying")
+    parts.push(`${run.state === "failed" ? "apply ran" : "applied in"} ${fmt(durations.applying * 1000)}`);
+  else if ((run.state === "applying" || run.state === "confirmed") && confirmed !== null)
+    parts.push(`applying for ${fmt(now - confirmed)}`);
+
+  if (!parts.length && finished !== null) parts.push(`took ${fmt(finished - created)}`);
+  return parts;
+}
+
+function relativeShort(from: number, now: number): string {
+  const s = Math.round((now - from) / 1000);
+  if (s < 10) return "just now";
+  return `${formatDuration(s)} ago`;
+}

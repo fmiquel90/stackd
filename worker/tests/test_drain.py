@@ -10,11 +10,13 @@ import time
 from collections.abc import Iterator
 from typing import Any
 
+import httpx
 import pytest
 
 import agent.drain as drain_mod
 import agent.main as main
 from agent import cancel
+from agent.client import DEREGISTER_TIMEOUT_SECONDS, ApiClient
 from agent.config import Settings
 from agent.drain import Drain, supervise
 
@@ -262,6 +264,7 @@ class FakeApi:
     """The worker API as `run()` uses it: the first claim hands `JOB`, later ones nothing."""
 
     instance: FakeApi
+    deregister_fails = False
 
     def __init__(self, base_url: str) -> None:
         FakeApi.instance = self
@@ -269,6 +272,7 @@ class FakeApi:
         self.claims: list[float] = []
         self.heartbeats: list[float] = []
         self.events: list[tuple[str, dict | None, float]] = []
+        self.deregistered: list[float] = []
 
     def register(self, *a: object, **k: object) -> str:
         return "wt"
@@ -279,6 +283,12 @@ class FakeApi:
         with self.lock:
             self.heartbeats.append(time.monotonic())
         return []
+
+    def deregister(self) -> None:
+        with self.lock:
+            self.deregistered.append(time.monotonic())
+        if FakeApi.deregister_fails:
+            raise httpx.ConnectError("API unreachable")
 
     def claim(self, wait: int) -> dict | None:
         with self.lock:
@@ -318,6 +328,7 @@ def agent_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[threading.Event]:
     monkeypatch.setattr(main, "pick", lambda *a, **k: None)
     monkeypatch.setattr(main, "handle_plan", plan)
     monkeypatch.setattr(Settings, "available_tools", lambda self: {})
+    monkeypatch.setattr(FakeApi, "deregister_fails", False)
     try:
         yield release
     finally:
@@ -340,6 +351,36 @@ def test_sigterm_drains_then_exits_0(agent_env: threading.Event) -> None:
     assert [e[0] for e in api.events] == ["phase_finished"]  # finished and reported before exit
     assert all(t < signaled + 0.1 for t in api.claims)  # no claim started after the signal
     assert any(t > signaled + 0.5 for t in api.heartbeats)  # still beating while draining
+    # Gone for the API at once (§7.1), and no beat after that would bring it back online.
+    assert len(api.deregistered) == 1
+    assert all(t < api.deregistered[0] for t in api.heartbeats)
+
+
+def test_a_failed_deregistration_never_blocks_the_exit(
+    agent_env: threading.Event, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(FakeApi, "deregister_fails", True)
+    _kill_later(0.3)
+    threading.Timer(0.6, agent_env.set).start()
+    assert main.run() == 0
+    assert len(FakeApi.instance.deregistered) == 1
+
+
+def test_deregister_is_one_short_call() -> None:
+    seen: list[tuple[str, dict]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/worker/v1/register":
+            return httpx.Response(200, json={"worker_id": "w", "worker_token": "t"})
+        seen.append((request.url.path, request.extensions["timeout"]))
+        return httpx.Response(204)
+
+    client = ApiClient("http://api")
+    client._http = httpx.Client(base_url="http://api", transport=httpx.MockTransport(handler))
+    client.register("pool", "agent-1")
+    client.deregister()
+    assert [path for path, _ in seen] == ["/worker/v1/deregister"]
+    assert seen[0][1]["read"] == DEREGISTER_TIMEOUT_SECONDS
 
 
 def test_sigterm_past_the_drain_timeout_stops_the_job(
@@ -352,6 +393,7 @@ def test_sigterm_past_the_drain_timeout_stops_the_job(
     assert [e[0] for e in api.events] == ["job_failed"]
     assert api.events[0][1]["error"].startswith("worker_shutdown:")  # type: ignore[index]
     assert api.events[0][2] - signaled >= 1  # not before the timeout
+    assert api.deregistered == []  # not a clean exit
 
 
 def test_a_second_sigterm_stops_at_once(agent_env: threading.Event) -> None:

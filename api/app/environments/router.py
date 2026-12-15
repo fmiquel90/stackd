@@ -34,17 +34,21 @@ from app.errors import ProblemException
 from app.models.environment import Environment
 from app.models.hook import Hook
 from app.models.notification import NotificationTarget
+from app.models.oidc import CloudIntegration
 from app.models.run import Run
 from app.models.stack import Stack
 from app.models.tier import Tier
 from app.models.user import User
 from app.models.variable_set import VariableSetAttachment
+from app.names import check_rename
+from app.oidc.profiles import backend_profile_conflict
 from app.permissions import can_apply
 from app.ratelimit import rate_limit
 from app.spaces import get_membership, guard_env_id, guard_stack_id
 from app.stacks.git import clone_shallow, enforce_clone_budget, ls_remote_sha
 from app.variables.crud import create_variable, get_variable, update_variable, variables_for
 from app.variables.discovery import DiscoveredInput, parse_inputs, placeholder, tf_files
+from app.variables.effective import next_run_inputs
 from app.variables.resolution import resolve_variables
 from app.variables.schemas import (
     ResolvedVariableOut,
@@ -59,6 +63,18 @@ DbSession = Annotated[AsyncSession, Depends(get_session)]
 
 def _env_audit_ctx(env: Environment) -> dict:
     return {"name": env.name, "tier": env.tier}
+
+
+# Settings whose values the audit does not copy: the unmanaged backend's inline settings may hold
+# a backend credential — the audit records that they changed, not what they were.
+_AUDIT_VALUELESS = frozenset({"backend_config"})
+
+
+def _audit_change(field: str, before: object, after: object) -> dict[str, object]:
+    """One changed setting in `environment.updated`'s `changes` (§6.2): {before, after}."""
+    if field in _AUDIT_VALUELESS:
+        return {"before": "set" if before else None, "after": "set" if after else None}
+    return {"before": before, "after": after}
 
 
 def _scan_clone(
@@ -357,12 +373,24 @@ async def update_environment(
 ) -> EnvironmentOut:
     env = await guard_env_id(session, user, env_id, min_role=Role.writer)
     changes = body.model_dump(exclude_unset=True)
+    check_rename("name", changes.get("name"), env.name)
     if "tier" in changes:
         await _require_tier(session, changes["tier"])
     if "var_files" in changes:
         stack = await session.get(Stack, env.stack_id)
         assert stack is not None
         require_inside_checkout(stack.project_root, changes["var_files"])
+    if "backend_config" in changes:
+        state_profile = (
+            await session.execute(
+                select(CloudIntegration.state_profile).where(
+                    CloudIntegration.environment_id == env.id
+                )
+            )
+        ).scalar_one_or_none()
+        conflict = backend_profile_conflict(changes["backend_config"], state_profile)
+        if conflict:
+            raise ProblemException(422, "Conflicting backend profile", conflict)
     if "branch" in changes and changes["branch"] != env.branch:
         # Staleness (§9.6): the recorded head is the old branch's, so `stale` must not compare
         # against it. No head_updated_at makes the env due at the next head poll.
@@ -373,25 +401,31 @@ async def update_environment(
     if any(changes[f] != getattr(env, f) for f in BACKEND_FIELDS & changes.keys()):
         # Another state now (§19.7): the baseline and any out-of-band flag were the old state's.
         reset_baseline(env)
+    # The front sends the whole form: only what actually differs is a change (§6.2).
+    watched = set(changes) | {"autodeploy"}
+    before = {f: getattr(env, f) for f in watched}
     for field, value in changes.items():
         setattr(env, field, value)
     if env.protected:
         env.autodeploy = False
-    await record_audit(
-        session,
-        action="environment.updated",
-        actor_kind=AuditActorKind.user,
-        actor_id=user.id,
-        actor_email=user.email,
-        target_kind="environment",
-        target_id=env.id,
-        context={
-            "fields": sorted(changes),
-            **_env_audit_ctx(env),
-            # What reaches terraform changes with it: the new list, never a secret (§3.4).
-            **({"var_files": env.var_files} if "var_files" in changes else {}),
-        },
-    )
+    changed = sorted(f for f in watched if getattr(env, f) != before[f])
+    if changed:
+        await record_audit(
+            session,
+            action="environment.updated",
+            actor_kind=AuditActorKind.user,
+            actor_id=user.id,
+            actor_email=user.email,
+            target_kind="environment",
+            target_id=env.id,
+            context={
+                "fields": changed,
+                "changes": {f: _audit_change(f, before[f], getattr(env, f)) for f in changed},
+                **_env_audit_ctx(env),
+                # What reaches terraform changes with it: the new list, never a secret (§3.4).
+                **({"var_files": env.var_files} if "var_files" in changed else {}),
+            },
+        )
     await session.commit()
     await session.refresh(env)
     return await _env_out(session, env)
@@ -592,9 +626,10 @@ async def delete_env_variable(
 async def resolved_variables(
     env_id: uuid.UUID, user: CurrentUser, session: DbSession
 ) -> list[ResolvedVariableOut]:
+    """What the env's next run injects (§3.4): every layer's variable, the dependency inputs and
+    mocks the claim adds, the overridden entries marked `shadowed` — the claim's own precedence."""
     env = await guard_env_id(session, user, env_id)
-    resolved = await resolve_variables(session, env)
-    return [ResolvedVariableOut.of(rv) for rv in resolved]
+    return await next_run_inputs(session, env)
 
 
 @router.post(

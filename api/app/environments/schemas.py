@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 
 from app.environments.var_files import check_var_files
 from app.models.environment import Environment
+from app.names import check_slug
 
 
 class EnvironmentCreate(BaseModel):
@@ -25,6 +26,11 @@ class EnvironmentCreate(BaseModel):
     var_files: list[str] = []  # §3.4: repo tfvars files, relative to the project root, in order
     labels: dict | None = None
     position: int = 0
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        return check_slug(v)  # §3.2: the slug rule shared with stacks and tiers (app.names)
 
     @field_validator("var_files")
     @classmethod

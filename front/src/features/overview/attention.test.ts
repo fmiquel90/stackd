@@ -4,7 +4,14 @@ import { ALICE, BOB, TIERS, makeEnv, makeRun } from "@/lib/__fixtures__/factorie
 import { summarizeEnv } from "@/lib/envSummary";
 import { runRights, whoMayConfirm } from "@/lib/permissions";
 import type { EnvEntry } from "@/features/data/spaceEnvs";
-import { attentionOf, envColumns, isStalePlan, matchesState } from "./attention";
+import {
+  attentionOf,
+  envColumns,
+  failureReason,
+  isStalePlan,
+  matchesState,
+  waitingBehind,
+} from "./attention";
 
 const STACK = { id: "stack-network", name: "demo-network", space_id: "space-demo" } as Stack;
 
@@ -94,5 +101,39 @@ describe("matrix columns and filters", () => {
     expect(matchesState(e, "failed", "/env")).toBe(false);
     expect(matchesState(e, "attention", "/env")).toBe(true);
     expect(matchesState(entry(makeEnv(), [makeRun({ state: "planning" })]), "running", "/env")).toBe(true);
+  });
+});
+
+describe("a mocked plan blocking a real-input plan (UX review #2)", () => {
+  const mocked = makeRun({ id: "run-mock", used_mocks: true, created_at: "2026-10-10T20:00:00Z" });
+  it("says a real-input plan waits behind it, from the env's runs", () => {
+    const queued = makeRun({ id: "run-real", state: "queued", created_at: "2026-10-10T21:00:00Z" });
+    const item = attentionOf(entry(makeEnv(), [queued, mocked]), "/env");
+    expect(item).toMatchObject({
+      group: "blocked",
+      reason: "A plan with real inputs is waiting behind it — discard this one",
+      waitingRunId: "run-real",
+      href: "/runs/run-mock?tab=plan",
+    });
+  });
+  it("prefers the API's waiting_run_ids", () => {
+    expect(waitingBehind({ ...mocked, waiting_run_ids: ["run-api"] }, [])).toBe("run-api");
+  });
+  it("keeps the gate's reason when nothing waits behind it", () => {
+    const item = attentionOf(entry(makeEnv(), [mocked]), "/env");
+    expect(item?.group).toBe("blocked");
+    expect(item?.waitingRunId).toBeFalsy();
+    expect(item?.reason).toMatch(/mocked inputs/);
+  });
+  it("ignores an older queued run", () => {
+    const older = makeRun({ id: "run-old", state: "queued", created_at: "2026-10-10T19:00:00Z" });
+    expect(waitingBehind(mocked, [older, mocked])).toBeNull();
+  });
+});
+
+describe("failureReason", () => {
+  it("never shows a raw machine code", () => {
+    const run = makeRun({ state: "failed", error: "missing_upstream_output:demo-network/dev:network_name" });
+    expect(failureReason(run)).toBe("Output network_name is missing on demo-network/dev");
   });
 });

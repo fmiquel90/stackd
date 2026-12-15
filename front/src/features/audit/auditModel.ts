@@ -77,6 +77,8 @@ export const KNOWN_ACTIONS = [
   "user.destroy_permission_changed",
   "user.disabled",
   "worker_pool.created",
+  "worker_pool.updated",
+  "worker_pool.token_rotated",
   "worker_pool.deleted",
   "worker.diagnostics_requested",
 ];
@@ -134,7 +136,18 @@ export function envPath(env: Environment, l: Lookup): { label: string; to?: stri
   };
 }
 
+/**
+ * The event's target: the API's own label when it sends one (`target_label`, newer APIs — it names
+ * deleted entities too), with the link resolved here; else resolved from the loaded lists.
+ */
 export function targetOf(e: AuditEvent, l: Lookup): Target | null {
+  const resolved = resolveTarget(e, l);
+  const label = str(e.target_label);
+  if (!label) return resolved;
+  return { ...resolved, label };
+}
+
+function resolveTarget(e: AuditEvent, l: Lookup): Target | null {
   const ctx = e.context ?? {};
   const id = e.target_id;
   if (!e.target_kind || !id) return null;
@@ -181,6 +194,29 @@ export function targetOf(e: AuditEvent, l: Lookup): Target | null {
 const HIDDEN =
   /value|secret|token|password|private|user_agent|^environment_id$|^target_id$|^upstream_env_id$/i;
 
+/**
+ * One context value in words, whatever its shape — never "[object Object]": `{before, after}` reads
+ * `a → b`, an object `key value, key value`, a list its items, nested at most two levels deep.
+ */
+export function formatValue(v: unknown, depth = 0): string {
+  if (v === null || v === undefined) return "none";
+  if (typeof v === "string") return v || "empty";
+  if (typeof v === "number" || typeof v === "bigint") return String(v);
+  if (typeof v === "boolean") return v ? "yes" : "no";
+  if (Array.isArray(v)) return v.length ? v.map((x) => formatValue(x, depth + 1)).join(", ") : "none";
+  if (typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    const keys = Object.keys(o).filter((k) => !HIDDEN.test(k));
+    if ("before" in o && "after" in o && keys.length === 2)
+      return `${formatValue(o.before, depth + 1)} → ${formatValue(o.after, depth + 1)}`;
+    if (!keys.length) return "none";
+    if (depth >= 2) return `${keys.length} field${keys.length > 1 ? "s" : ""}`;
+    const inner = keys.map((k) => `${k.replace(/_/g, " ")} ${formatValue(o[k], depth + 1)}`).join(", ");
+    return depth > 0 ? `(${inner})` : inner;
+  }
+  return String(v);
+}
+
 /** The context in a few words: `planning → finished`, `tier prod`, `commit 2af0351`… */
 export function contextSummary(e: AuditEvent, target: Target | null): string[] {
   const ctx = e.context ?? {};
@@ -207,12 +243,25 @@ export function contextSummary(e: AuditEvent, target: Target | null): string[] {
       `auto-confirmed under the rollout approval of ${typeof who === "string" ? who : "its approver"}`,
     );
   }
+  // One field changed (`user.disabled`, `user.role_changed`…): `field before → after`.
+  if ("before" in ctx && "after" in ctx) {
+    const field = typeof ctx.field === "string" ? `${String(take("field")).replace(/_/g, " ")} ` : "";
+    out.push(`${field}${formatValue(take("before"))} → ${formatValue(take("after"))}`);
+  }
+  // A settings change (`environment.updated`): one "field before → after" per changed setting; the
+  // `fields` list only repeats the keys of `changes`.
+  if (ctx.changes && typeof ctx.changes === "object" && !Array.isArray(ctx.changes)) {
+    take("fields");
+    for (const [field, change] of Object.entries(take("changes") as Record<string, unknown>)) {
+      if (HIDDEN.test(field)) continue;
+      out.push(`${field.replace(/_/g, " ")} ${formatValue(change, 1)}`);
+    }
+  }
   if (typeof ctx.name === "string" && target?.label.includes(ctx.name)) seen.add("name");
   for (const [k, v] of Object.entries(ctx)) {
     if (seen.has(k) || HIDDEN.test(k) || v === null || v === undefined) continue;
-    if (Array.isArray(v)) out.push(`${k.replace(/_/g, " ")} ${v.map(String).join(", ")}`);
-    else if (typeof v === "boolean") out.push(v ? k.replace(/_/g, " ") : `not ${k.replace(/_/g, " ")}`);
-    else if (typeof v !== "object") out.push(`${k.replace(/_/g, " ")} ${String(v)}`);
+    if (typeof v === "boolean") out.push(v ? k.replace(/_/g, " ") : `not ${k.replace(/_/g, " ")}`);
+    else out.push(`${k.replace(/_/g, " ")} ${formatValue(v)}`);
   }
   return out;
 }
@@ -237,4 +286,14 @@ export function apiParams(f: AuditFilters, cursor?: string): Record<string, stri
   if (cursor) p.to = cursor;
   else if (f.to) p.to = new Date(`${f.to}T23:59:59.999`).toISOString();
   return p;
+}
+
+/** `UTC+1`, `UTC−5:30`, `UTC` — the offset of a local time, so a timestamp is never ambiguous. */
+export function zoneLabel(date: Date): string {
+  const off = -date.getTimezoneOffset();
+  if (off === 0) return "UTC";
+  const sign = off > 0 ? "+" : "−";
+  const h = Math.floor(Math.abs(off) / 60);
+  const m = Math.abs(off) % 60;
+  return `UTC${sign}${h}${m ? `:${String(m).padStart(2, "0")}` : ""}`;
 }

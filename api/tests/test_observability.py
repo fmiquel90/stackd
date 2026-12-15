@@ -32,3 +32,21 @@ async def test_logs_admin_only_and_structured(client: httpx.AsyncClient) -> None
     entry = out["items"][0]
     assert entry["event"] == "http.request"
     assert {"ts", "level", "logger", "msg", "request_id"} <= set(entry)
+
+
+def test_access_level_keeps_expected_noise_out_of_warnings() -> None:
+    """Health's "recent warnings" counts real problems (UX review §2.4): the worker's empty
+    long-poll claim (204 after the wait) and the SPA's page-load 401 on /auth/refresh are no
+    warnings; a real 4xx, a 5xx and a slow ordinary request still are."""
+    import logging
+
+    from app.main import _access_level
+
+    assert _access_level("POST", 204, 25_000, "/worker/v1/jobs/claim") == logging.DEBUG
+    assert _access_level("POST", 200, 3_000, "/worker/v1/jobs/claim") == logging.DEBUG
+    assert _access_level("POST", 401, 3, "/api/v1/auth/refresh") == logging.INFO
+    # Still surfaced.
+    assert _access_level("POST", 401, 3, "/worker/v1/jobs/claim") == logging.WARNING
+    assert _access_level("GET", 401, 3, "/api/v1/stacks") == logging.WARNING
+    assert _access_level("POST", 500, 3, "/api/v1/auth/refresh") == logging.ERROR
+    assert _access_level("GET", 200, 2_000, "/api/v1/stacks") == logging.WARNING

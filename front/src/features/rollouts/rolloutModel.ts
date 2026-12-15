@@ -5,23 +5,23 @@ import type { Tone } from "@/ui/primitives";
 // meaning by colour alone — every tone comes with its label and a glyph.
 
 export const ROLLOUT_STATE: Record<RolloutState, { label: string; tone: Tone; glyph: string }> = {
-  awaiting_approval: { label: "awaiting approval", tone: "decision", glyph: "◈" },
-  running: { label: "running", tone: "running", glyph: "▸" },
-  paused: { label: "paused", tone: "decision", glyph: "⏸" },
-  succeeded: { label: "succeeded", tone: "finished", glyph: "✓" },
-  failed: { label: "failed", tone: "failed", glyph: "✕" },
-  canceled: { label: "canceled", tone: "neutral", glyph: "⊘" },
+  awaiting_approval: { label: "Awaiting approval", tone: "decision", glyph: "◈" },
+  running: { label: "Running", tone: "running", glyph: "▸" },
+  paused: { label: "Paused", tone: "decision", glyph: "⏸" },
+  succeeded: { label: "Succeeded", tone: "finished", glyph: "✓" },
+  failed: { label: "Failed", tone: "failed", glyph: "✕" },
+  canceled: { label: "Canceled", tone: "neutral", glyph: "⊘" },
 };
 
 export const MEMBER_STATUS: Record<RolloutMemberStatus, { label: string; tone: Tone; glyph: string }> = {
-  pending: { label: "waiting for its upstreams", tone: "queued", glyph: "○" },
-  planning: { label: "planning", tone: "running", glyph: "▸" },
-  needs_confirmation: { label: "needs a confirmation", tone: "decision", glyph: "◈" },
-  applying: { label: "applying", tone: "running", glyph: "▸" },
-  done: { label: "done", tone: "finished", glyph: "✓" },
-  failed: { label: "failed", tone: "failed", glyph: "✕" },
-  skipped: { label: "skipped (an upstream failed)", tone: "neutral", glyph: "⊘" },
-  canceled: { label: "canceled", tone: "neutral", glyph: "⊘" },
+  pending: { label: "Waiting for its upstreams", tone: "queued", glyph: "○" },
+  planning: { label: "Planning", tone: "running", glyph: "▸" },
+  needs_confirmation: { label: "Needs a confirmation", tone: "decision", glyph: "◈" },
+  applying: { label: "Applying", tone: "running", glyph: "▸" },
+  done: { label: "Done", tone: "finished", glyph: "✓" },
+  failed: { label: "Failed", tone: "failed", glyph: "✕" },
+  skipped: { label: "Skipped (an upstream failed)", tone: "neutral", glyph: "⊘" },
+  canceled: { label: "Canceled", tone: "neutral", glyph: "⊘" },
 };
 
 export const PAUSE_REASON: Record<NonNullable<Rollout["pause_reason"]>, string> = {
@@ -38,7 +38,7 @@ export function memberLook(
   state: RolloutState,
 ): { label: string; tone: Tone; glyph: string } {
   if (m.status === "pending" && (state === "awaiting_approval" || m.level === 0))
-    return { label: "not started", tone: "queued", glyph: "○" };
+    return { label: "Not started", tone: "queued", glyph: "○" };
   return MEMBER_STATUS[m.status];
 }
 
@@ -49,11 +49,11 @@ export function byLevel(members: RolloutMember[]): RolloutMember[][] {
   return levels.filter(Boolean).map((l) => [...l].sort((a, b) => a.stack_name.localeCompare(b.stack_name)));
 }
 
-/** `+2 ~1 -0` for a member's plan, or null before it planned. */
+/** `+2 ~1 −0` for a member's plan (U+2212, as `formatCounts`), or null before it planned. */
 export function summaryText(m: RolloutMember): string | null {
   const s = m.plan_summary;
   if (!s) return null;
-  const parts = [`+${s.add ?? 0}`, `~${s.change ?? 0}`, `-${s.destroy ?? 0}`];
+  const parts = [`+${s.add ?? 0}`, `~${s.change ?? 0}`, `−${s.destroy ?? 0}`];
   if (s.import) parts.push(`⇣${s.import}`);
   // Any other kind of action (forget, a newer tool's counters), by name: the gate refuses them.
   for (const [k, n] of Object.entries(s))

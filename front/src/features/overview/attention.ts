@@ -1,6 +1,7 @@
 import type { Environment, Run, TierDef } from "@/api/types";
 import type { EnvEntry } from "@/features/data/spaceEnvs";
 import { checkEntries } from "@/lib/phases";
+import { describeRunError } from "@/lib/runErrors";
 
 // The attention zone (DESIGN §5.1): what needs a human, grouped, each env in its first matching group.
 
@@ -26,6 +27,8 @@ export interface AttentionItem {
   stalePlan: boolean;
   /** Where Enter goes. */
   href: string;
+  /** A newer plan queued behind this blocked (mocked) run: it runs once this one is discarded. */
+  waitingRunId?: string | null;
 }
 
 export function isStalePlan(run: Run, env: Environment): boolean {
@@ -44,7 +47,19 @@ export function attentionOf(entry: EnvEntry, envHref: string): AttentionItem | n
   if (run?.state === "unconfirmed" && rights) {
     const stalePlan = isStalePlan(run, env);
     const base = { entry, run, stalePlan, href: `/runs/${run.id}?tab=plan` };
-    if (rights.blockedForAll.length) return { ...base, group: "blocked", reason: rights.blockedForAll[0] };
+    if (rights.blockedForAll.length) {
+      // A mocked plan that can never be applied holds the env: a real-input plan (e.g. the cascade
+      // from the upstream's first apply) waits behind it until someone discards it (UX review #2).
+      const waiting = run.used_mocks ? waitingBehind(run, entry.runs) : null;
+      return waiting
+        ? {
+            ...base,
+            group: "blocked",
+            reason: "A plan with real inputs is waiting behind it — discard this one",
+            waitingRunId: waiting,
+          }
+        : { ...base, group: "blocked", reason: rights.blockedForAll[0] };
+    }
     if (rights.needsYou) return { ...base, group: "needs_you", reason: "you can confirm" };
     return {
       ...base,
@@ -137,9 +152,22 @@ export function matchesState(entry: EnvEntry, f: StateFilter, envHref: string): 
   }
 }
 
-/** A failure in words: the failing check when there is one (the run's error may be a bare stage). */
+/** A failure in words: the failing check when there is one, else the error as a sentence (never
+ *  the raw machine code — `missing_upstream_output:demo-network/dev:network_name`). */
 export function failureReason(run: Run): string {
   const failing = checkEntries(run.check_results).find((c) => c.status === "fail");
   if (failing) return `check ${failing.name} failed${failing.stage ? ` at ${failing.stage}` : ""}`;
-  return run.error ?? "failed";
+  return describeRunError(run.error)?.title ?? "failed";
+}
+
+/**
+ * The run queued behind `run` on its env, if any: the API's `waiting_run_ids` when it sends them,
+ * else the oldest queued run created after it among the env's runs we already hold.
+ */
+export function waitingBehind(run: Run, runs: Run[]): string | null {
+  if (run.waiting_run_ids?.length) return run.waiting_run_ids[0];
+  const queued = runs
+    .filter((r) => r.id !== run.id && r.state === "queued" && r.created_at > run.created_at)
+    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+  return queued[0]?.id ?? null;
 }

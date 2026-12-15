@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import record_audit
+from app.config import get_settings
 from app.dependencies.router import _create_edge
 from app.enums import AttachmentTarget, AuditActorKind, RepoAuthKind, Role, SecretFallback
 from app.environments.router import lock_attach_target
@@ -38,6 +39,7 @@ from app.models.variable import Variable
 from app.models.variable_set import VariableSet, VariableSetAttachment
 from app.models.worker import WorkerPool
 from app.notifications.dispatcher import ensure_url_safe
+from app.oidc.profiles import backend_profile_conflict
 from app.oidc.profiles import stored as stored_profiles
 from app.portability.schemas import (
     AttachmentDoc,
@@ -55,6 +57,7 @@ from app.stacks.credentials import check_repo_auth
 from app.variables.crud import variables_for
 from app.variables.values import set_reference, store_value
 
+_POOL_LAUNCH_FIELDS = ("launch_mode", "wakeup_url", "max_launches", "tools")
 # Environment settings carried by a document (§3.2) — never the operational columns (head, drift
 # status, `locked`), which describe the source instance, not the configuration.
 _ENV_FIELDS = (
@@ -320,29 +323,47 @@ class Importer:
                 if row.space_id != self.space.id:
                     # Pool names are instance-wide; another space's pool is not this one's.
                     self.report.skip("worker_pool", path, "name_taken_in_another_space")
-                elif row.labels != doc.labels:
-                    # A pool's labels route runs (§3.7); they change only through the pool's own
-                    # admin, never as a side effect of an import.
-                    self.report.warnings.append({"kind": "worker_pool_labels_differ", "path": path})
-                    self.report.change("unchanged", "worker_pool", path)
                 else:
+                    # A pool's labels route runs (§3.7) and its launch config starts workers
+                    # (§7.6); they change only through the pool's own admin, never as a side effect
+                    # of an import.
+                    if row.labels != doc.labels:
+                        self.report.warnings.append(
+                            {"kind": "worker_pool_labels_differ", "path": path}
+                        )
+                    if any(getattr(row, f) != getattr(doc, f) for f in _POOL_LAUNCH_FIELDS):
+                        self.report.warnings.append(
+                            {"kind": "worker_pool_launch_config_differs", "path": path}
+                        )
                     self.report.change("unchanged", "worker_pool", path)
                 continue
             if not self.instance_admin:
                 self.report.skip("worker_pool", path, "instance_admin_required")
                 continue
+            if doc.wakeup_url is not None and get_settings().is_production:
+                await ensure_url_safe(doc.wakeup_url, loc=("body", "worker_pools", "wakeup_url"))
             token = pysecrets.token_urlsafe(32)
+            # The wake-up key is never in a document: an on-demand pool lands `manual`, its
+            # launch config kept, until an admin enters the key and switches it back.
             pool = WorkerPool(
                 space_id=self.space.id,
                 name=doc.name,
                 labels=doc.labels,
                 token_hash=hash_token(token),
+                launch_mode="manual",
+                wakeup_url=doc.wakeup_url,
+                max_launches=doc.max_launches,
+                tools=doc.tools,
             )
             self.s.add(pool)
             await self.s.flush()
             await self._audit("worker_pool.created", "worker_pool", pool.id, name=pool.name)
             self.report.change("created", "worker_pool", path)
             self.report.worker_pool_tokens.append({"name": pool.name, "token": token})
+            if doc.launch_mode == "on_demand":
+                self.report.warnings.append(
+                    {"kind": "worker_pool_wakeup_key_required", "path": path}
+                )
 
     # -- stacks & environments -------------------------------------------------------------------
 
@@ -486,6 +507,7 @@ class Importer:
             )
             if env_doc.cloud_integration is not None:
                 await self._cloud(env, env_doc.cloud_integration, env_path)
+            await self._check_backend_profile(env, env_path)
 
     # -- variables & sets ------------------------------------------------------------------------
 
@@ -836,6 +858,7 @@ class Importer:
             "environment",
             env.id,
             profiles=sorted(doc.profiles),
+            state_profile=doc.state_profile,
         )
         self.report.change(
             "created" if created else "updated",
@@ -843,6 +866,22 @@ class Importer:
             path,
             None if created else changed,
         )
+
+    async def _check_backend_profile(self, env: Environment, path: str) -> None:
+        """The env as imported against the integration it ends up with (§10.6) — the document's,
+        or the target's own when the document carries none or it was skipped."""
+        if "profile" not in (env.backend_config or {}):
+            return
+        state_profile = (
+            await self.s.execute(
+                select(CloudIntegration.state_profile).where(
+                    CloudIntegration.environment_id == env.id
+                )
+            )
+        ).scalar_one_or_none()
+        conflict = backend_profile_conflict(env.backend_config, state_profile)
+        if conflict:
+            raise ProblemException(422, "Conflicting backend profile", f"{path}: {conflict}")
 
     # -- dependencies ----------------------------------------------------------------------------
 
