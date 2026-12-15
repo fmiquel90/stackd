@@ -29,6 +29,7 @@ import {
   Banner,
   Badge,
   EmptyState,
+  HelpLink,
   RelativeTime,
   Skeleton,
   Table,
@@ -774,7 +775,8 @@ export function RunPage() {
                     ? "This environment allows applying a plan with placeholder values."
                     : `It cannot be applied here. Discard it, then plan again once ${
                         ups.length === 1 ? ups[0].label : "the upstream environment"
-                      } has a real value.`}
+                      } has a real value.`}{" "}
+                  <HelpLink topic="mocks">How mocks work</HelpLink>
                 </span>
               )}
             </div>
@@ -786,7 +788,8 @@ export function RunPage() {
               ? env.allow_fallback_apply
                 ? "This environment allows applying it."
                 : "It cannot be applied on this environment."
-              : null}
+              : null}{" "}
+            <HelpLink topic="secretFallback">How secret fallbacks work</HelpLink>
           </Banner>
         )}
       </div>

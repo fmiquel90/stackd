@@ -16,6 +16,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/overlays";
 import {
   Banner,
   EmptyState,
+  HelpLink,
   Input,
   NativeSelect,
   PageHeader,
@@ -255,7 +256,7 @@ export function OverviewPage() {
           title={`No stack in ${space.name} yet.`}
           action={canWrite ? <NewStackDialog spaceId={space.id} spaceName={space.name} /> : undefined}
         >
-          Connect a repository to get started.
+          Connect a repository to get started. <HelpLink topic="defineStack">Defining a stack</HelpLink>
           {otherSpacesWithStacks.length > 0 && (
             <span>
               {" "}

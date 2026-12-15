@@ -25,7 +25,7 @@ import { fourEyesOf } from "@/lib/permissions";
 import { isActive } from "@/lib/runOutcome";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
-import { Banner, Field, Input, NativeSelect, Pill, Section } from "@/ui/primitives";
+import { Banner, Field, HelpLink, Input, NativeSelect, Pill, Section } from "@/ui/primitives";
 import { fieldError, ProblemBanner } from "@/ui/ProblemBanner";
 import { TypeNameDialog } from "@/ui/TypeNameDialog";
 
@@ -347,7 +347,15 @@ export function EnvSettings({
             )}
 
             {sub === "protections" && (
-              <Section title="Protections">
+              <Section
+                title="Protections"
+                description={
+                  <>
+                    The tier decides who may confirm; these switches act on top of it.{" "}
+                    <HelpLink topic="envSettings">What each setting does</HelpLink>
+                  </>
+                }
+              >
                 <EffectiveFourEyes
                   tier={targetTier}
                   tierName={form.tier ?? env.tier}
@@ -407,7 +415,13 @@ export function EnvSettings({
             {sub === "state" && (
               <Section
                 title="State"
-                description="With managed state, Terraform talks to Stackd's HTTP backend, which stores, versions and locks the state. Without it, the repository's own backend holds the state."
+                description={
+                  <>
+                    With managed state, Terraform talks to Stackd&apos;s HTTP backend, which stores, versions
+                    and locks the state. Without it, the repository&apos;s own backend holds the state.{" "}
+                    <HelpLink topic="managedState">Which to choose</HelpLink>
+                  </>
+                }
               >
                 <fieldset disabled={disabled} className="flex flex-col gap-4">
                   <legend className="sr-only">State</legend>

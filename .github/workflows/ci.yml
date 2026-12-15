@@ -103,14 +103,19 @@ jobs:
       matrix:
         include:
           - { component: api, file: api/Dockerfile, context: api }
-          - { component: front, file: front/Dockerfile, context: front }
+          # `repo` (the repository root) is the front image's named context: the MkDocs user guide
+          # it serves under /docs/.
+          - { component: front, file: front/Dockerfile, context: front, build_contexts: "--build-context repo=." }
           - { component: worker, file: worker/Dockerfile, context: worker }
           # The on-demand Fargate worker (agent + OpenTofu, isolated runner), SPECS §7.6.
           - { component: worker-fargate, file: deploy/images/worker-fargate.Dockerfile, context: . }
     steps:
       - uses: actions/checkout@v6
       - name: Build ${{ matrix.component }} image
-        run: docker build -f ${{ matrix.file }} -t stackd/${{ matrix.component }}:ci ${{ matrix.context }}
+        run: docker build ${{ matrix.build_contexts }} -f ${{ matrix.file }} -t stackd/${{ matrix.component }}:ci ${{ matrix.context }}
+      - name: The front image serves the user guide
+        if: matrix.component == 'front'
+        run: docker run --rm --entrypoint sh stackd/front:ci -c 'test -f /srv/docs/index.html && test -f /srv/docs/guide/runs-and-approvals/index.html'
       - name: The Fargate worker image carries tofu and the isolated uids
         if: matrix.component == 'worker-fargate'
         run: |
