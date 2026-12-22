@@ -1659,7 +1659,7 @@ it runs the dev stack, which must never be exposed.</p>
 <tr>
 <td><code>front</code></td>
 <td><code>front/Dockerfile</code></td>
-<td>the built SPA served by Caddy on <code>:8080</code>, fallback to <code>index.html</code></td>
+<td>the built SPA served by Caddy on <code>:8080</code>, fallback to <code>index.html</code>; this user guide under <code>/docs/</code>, the target of the UI's help links</td>
 </tr>
 <tr>
 <td><code>api</code></td>
@@ -1785,7 +1785,8 @@ release tag, then build, tag and push the three images:</p>
 host's architecture (pass extra <code>docker build</code> arguments after <code>--</code>, e.g.
 <code>task build-images -- --platform linux/arm64</code>). The base images are pinned by digest; behind a
 registry mirror, override them with build arguments (<code>--build-arg PYTHON_IMAGE=…</code>, <code>UV_IMAGE</code>,
-<code>NODE_IMAGE</code>, <code>CADDY_IMAGE</code>).</p>
+<code>NODE_IMAGE</code>, <code>CADDY_IMAGE</code>). The front image also builds this guide from the repository root, passed
+as a named build context: by hand, <code>docker build --build-context repo=. -f front/Dockerfile front</code>.</p>
 <h2 id="2-prepare-the-database">2. Prepare the database<a class="headerlink" href="#2-prepare-the-database" title="Permanent link">&para;</a></h2>
 <p>With an external server, create the database and <strong>two roles</strong> — the schema owner, which runs the
 migrations, and the application role, which cannot alter the audit trail — plus the audit purge
