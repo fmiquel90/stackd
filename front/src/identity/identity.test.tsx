@@ -134,6 +134,17 @@ describe("RunActionBar", () => {
     expect(screen.getByText("Apply is blocked: this plan used placeholder values.")).toBeInTheDocument();
     expect(screen.queryByText(/allow_mock_apply/)).toBeNull();
   });
+  it("links the help of the refusal it shows, not of a gate the headline already states", () => {
+    // alice's own run on a four-eyes tier, blocked for everyone too: only four-eyes is listed below the bar.
+    for (const blocked of [{ used_mocks: true }, { used_secret_fallback: true }]) {
+      const { unmount } = bar(ALICE, makeRun({ ...blocked, trigger_user_id: ALICE.id }));
+      const reason = screen.getByText("Confirm unavailable:").closest("li")!;
+      expect(reason).toHaveTextContent("you triggered this run (four-eyes needs someone else)");
+      expect(within(reason).getAllByRole("link")).toHaveLength(1);
+      expect(within(reason).getByRole("link", { name: /How four-eyes works/ })).toBeInTheDocument();
+      unmount();
+    }
+  });
   it("puts no live region on the headline (state changes are announced once by the page)", () => {
     const { container } = bar(ALICE);
     expect(container.querySelector('[aria-live="polite"]')).toBeNull();

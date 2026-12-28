@@ -5,7 +5,8 @@ import path from "node:path";
 
 // Not VITE_-prefixed: Vite would also expose it to the browser bundle, which never needs it.
 const apiTarget = process.env.API_PROXY_TARGET ?? "http://localhost:8000";
-// The user guide (mkdocs serve: the compose `docs` service, or `task docs` on the host).
+// The user guide (mkdocs serve): the compose `docs` service sets the variable; on the host, run
+// `task docs` next to `task front`.
 const docsTarget = process.env.DOCS_PROXY_TARGET ?? "http://localhost:8001";
 
 export default defineConfig({

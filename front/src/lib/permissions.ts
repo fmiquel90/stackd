@@ -16,7 +16,10 @@ export interface ActionRight {
   visible: boolean;
   /** Reasons the viewer cannot do it; empty = allowed. */
   reasons: string[];
-  /** The guide section that explains the first blocking gate (DESIGN §7, Help). */
+  /**
+   * The guide section that explains the viewer's first refusal (DESIGN §7, Help). Not for the gates
+   * of `blockedForAll`: the bar's headline states those, and the run page's banner links their guide.
+   */
   help?: DocTopic;
 }
 
@@ -92,8 +95,8 @@ export function runRights(run: Run, env: Environment, tier: TierDef | undefined,
   const confirmReasons = applyReasonsOn(env, me);
   if (run.type === "destroy" && !me.can_destroy) confirmReasons.push("destroy permission required");
   confirmReasons.push(...blockedForAll);
-  if (fourEyes.required && fourEyes.triggererId === me.id)
-    confirmReasons.push("you triggered this run; four-eyes requires someone else to confirm");
+  const ownRun = fourEyes.required && fourEyes.triggererId === me.id;
+  if (ownRun) confirmReasons.push("you triggered this run; four-eyes requires someone else to confirm");
 
   const writerReasons = me.disabled
     ? ["your account is disabled"]
@@ -112,17 +115,13 @@ export function runRights(run: Run, env: Environment, tier: TierDef | undefined,
     (run.type === "command" && COMMANDS_MUTATING.includes(run.command?.name ?? ""));
   const cancelKind = executing ? (holdsApply ? "stop_apply" : "stop") : "cancel";
 
-  // The gate a help link explains: the viewer's own rights first, then what blocks everyone.
+  // The refusal a help link explains: role, tier and destroy first, then four-eyes.
   const writerHelp: DocTopic | undefined = writerReasons.length ? "canApply" : undefined;
-  const confirmHelp: DocTopic | undefined = !confirmReasons.length
-    ? undefined
-    : applyReasons.length
-      ? "canApply"
-      : run.used_mocks && !env.allow_mock_apply
-        ? "mocks"
-        : run.used_secret_fallback && !env.allow_fallback_apply
-          ? "secretFallback"
-          : "fourEyes";
+  const confirmHelp: DocTopic | undefined = applyReasons.length
+    ? "canApply"
+    : ownRun
+      ? "fourEyes"
+      : undefined;
 
   const confirm = { visible: unconfirmed, reasons: confirmReasons, help: confirmHelp };
   return {

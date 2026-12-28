@@ -116,6 +116,20 @@ jobs:
       - name: The front image serves the user guide
         if: matrix.component == 'front'
         run: docker run --rm --entrypoint sh stackd/front:ci -c 'test -f /srv/docs/index.html && test -f /srv/docs/guide/runs-and-approvals/index.html'
+      # The guide shares the app's origin (front/Caddyfile): no script, style or font from another host.
+      - name: The user guide loads nothing from another host
+        if: matrix.component == 'front'
+        run: |
+          docker run -d --name front -p 8080:8080 stackd/front:ci
+          docker cp front:/srv/docs "$RUNNER_TEMP/guide"
+          test -s "$RUNNER_TEMP/guide/assets/javascripts/mermaid.min.js"
+          grep -q "assets/javascripts/mermaid.min.js" "$RUNNER_TEMP/guide/index.html"
+          # External assets, or the theme's repository widget (it calls api.github.com).
+          external='<(script|link|img|iframe)[^>]+(src|href)="?(https?:)?//|data-md-component="?source'
+          if grep -rnoE --include='*.html' "$external" "$RUNNER_TEMP/guide"; then exit 1; fi
+          curl -sS --retry 10 --retry-all-errors --retry-delay 1 -o /dev/null -D headers.txt http://localhost:8080/docs/
+          grep -i "^content-security-policy: default-src 'self'" headers.txt
+          docker rm -f front
       - name: The Fargate worker image carries tofu and the isolated uids
         if: matrix.component == 'worker-fargate'
         run: |

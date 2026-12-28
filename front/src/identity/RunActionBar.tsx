@@ -181,8 +181,6 @@ function confirmReasons(rights: RunRights): string[] {
 const HELP_TEXT: Partial<Record<DocTopic, string>> = {
   canApply: "Who may confirm an apply",
   fourEyes: "How four-eyes works",
-  mocks: "Why mocks block apply",
-  secretFallback: "Why fallback secrets block apply",
 };
 
 function Reason({

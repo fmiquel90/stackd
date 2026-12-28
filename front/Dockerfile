@@ -10,8 +10,9 @@
 # SPA fallback in one line, and the image runs as non-root on a high port with no tuning.
 #
 # The user guide (MkDocs, docs/ at the repository root) ships in the same image under /docs/: the
-# UI's help links (DESIGN §7, Help) then always open the guide of the deployed version, with no
-# outbound access. It lives outside this build context, so the build takes it as a named context:
+# UI's help links (DESIGN §7, Help) then always open the guide of the deployed version. Its pages
+# load nothing from another host (mkdocs.yml; the CSP in front/Caddyfile enforces it). It lives
+# outside this build context, so the build takes it as a named context:
 #   docker build --build-context repo=. -f front/Dockerfile front      (from the repository root)
 ARG NODE_IMAGE=node:22.23.4-bookworm-slim@sha256:5ec23b7c622b00547753bc6ffd78085dd868a68aeb41c8e0a1418f033e13d96d
 ARG PYTHON_IMAGE=python:3.13.18-slim-trixie@sha256:09a17cad02668ae61ece136b4fd36ac3849e14f670ebedb637ea3e15580525bc
@@ -44,7 +45,9 @@ FROM --platform=$BUILDPLATFORM ${UV_IMAGE} AS uv
 
 FROM --platform=$BUILDPLATFORM ${PYTHON_IMAGE} AS docs
 COPY --from=uv /uv /bin/uv
-ENV UV_PROJECT_ENVIRONMENT=/venv
+# No repository link: the theme would call api.github.com on every page.
+ENV UV_PROJECT_ENVIRONMENT=/venv \
+    DOCS_REPO_URL=
 WORKDIR /repo
 COPY --from=repo pyproject.toml uv.lock mkdocs.yml ./
 RUN --mount=type=cache,target=/root/.cache/uv \
