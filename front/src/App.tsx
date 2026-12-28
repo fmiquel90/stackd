@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { AppShell } from "@/app/AppShell";
 import { LoginPage } from "@/app/LoginPage";
+import { SessionUnavailable } from "@/app/SessionUnavailable";
 import { Walkthrough } from "@/app/Walkthrough";
 import { useCompleteOnboarding, useSession } from "@/auth/session";
 
@@ -12,9 +14,20 @@ function Splash() {
 }
 
 export default function App() {
-  const { data: user, isLoading } = useSession();
+  const { data: user, isLoading, isFetching, error, refetch } = useSession();
+  const [signIn, setSignIn] = useState(false);
   const onboarding = useCompleteOnboarding();
   if (isLoading) return <Splash />;
+  // `null` = the API refused the session; `undefined` = no answer yet, which is not a sign-out.
+  if (user === undefined && !signIn)
+    return (
+      <SessionUnavailable
+        error={error}
+        retrying={isFetching}
+        onRetry={() => void refetch()}
+        onSignIn={() => setSignIn(true)}
+      />
+    );
   if (!user) return <LoginPage />;
   return (
     <>

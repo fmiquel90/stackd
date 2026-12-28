@@ -9,12 +9,13 @@ import {
   type HTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
+  type RefObject,
   type SelectHTMLAttributes,
   type TdHTMLAttributes,
   type ThHTMLAttributes,
 } from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
-import { Check, Copy, TriangleAlert, Info, X, CircleSlash, ExternalLink } from "lucide-react";
+import { Check, ChevronRight, Copy, TriangleAlert, Info, X, CircleSlash, ExternalLink } from "lucide-react";
 import { cn } from "./cn";
 import { Tooltip } from "./overlays";
 import { docsUrl, type DocTopic } from "@/lib/docs";
@@ -105,11 +106,65 @@ export function Field({
 export const Tabs = TabsPrimitive.Root;
 export const TabsContent = TabsPrimitive.Content;
 
+/** Is there more to the right of a horizontal scroller, and does it scroll at all? Kept live. */
+function useOverflowX(ref: RefObject<HTMLElement | null>): { scrolls: boolean; more: boolean } {
+  const [state, setState] = useState({ scrolls: false, more: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const scrolls = el.scrollWidth > el.clientWidth + 1;
+      const more = scrolls && el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setState((s) => (s.scrolls === scrolls && s.more === more ? s : { scrolls, more }));
+    };
+    measure();
+    el.addEventListener("scroll", measure, { passive: true });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    ro?.observe(el);
+    for (const child of el.children) ro?.observe(child);
+    return () => {
+      el.removeEventListener("scroll", measure);
+      ro?.disconnect();
+    };
+  }, [ref]);
+  return state;
+}
+
+/** The right edge fades while there is more to scroll to (DESIGN §7, Responsive). */
+const FADE_RIGHT = "[mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)]";
+
+/**
+ * A wide table on a narrow screen: it scrolls sideways in its own box, shows that it does, and —
+ * only then — is a named, focusable region, so the keyboard can scroll it too (WCAG 2.1.1).
+ */
+export function ScrollX({
+  label,
+  className,
+  children,
+}: {
+  label: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { scrolls, more } = useOverflowX(ref);
+  return (
+    <div
+      ref={ref}
+      className={cn("overflow-x-auto -outline-offset-2", more && FADE_RIGHT, className)}
+      {...(scrolls ? { role: "region", "aria-label": label, tabIndex: 0 } : {})}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function TabsList({ children, className }: { children: ReactNode; className?: string }) {
   // Tabs scroll horizontally on narrow screens (DESIGN §5.2): keep the active one in view — a deep
   // link to `?tab=discussion` at 390 px would otherwise select a tab the user cannot see. Scrolls the
   // list only (never the page, never the focus).
   const ref = useRef<HTMLDivElement>(null);
+  const { more } = useOverflowX(ref);
   useEffect(() => {
     const list = ref.current;
     const active = list?.querySelector<HTMLElement>('[data-state="active"]');
@@ -120,12 +175,22 @@ export function TabsList({ children, className }: { children: ReactNode; classNa
     else if (a.right > l.right) list.scrollLeft += a.right - l.right + 16;
   });
   return (
-    <TabsPrimitive.List
-      ref={ref}
-      className={cn("flex gap-1 overflow-x-auto border-b border-line", className)}
-    >
-      {children}
-    </TabsPrimitive.List>
+    <div className="relative">
+      <TabsPrimitive.List
+        ref={ref}
+        className={cn("flex gap-1 overflow-x-auto border-b border-line", more && FADE_RIGHT, className)}
+      >
+        {children}
+      </TabsPrimitive.List>
+      {/* The fade alone can hide a whole tab: the chevron says there is one. */}
+      {more && (
+        <ChevronRight
+          size={16}
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 right-0 -translate-y-1/2 text-muted"
+        />
+      )}
+    </div>
   );
 }
 
@@ -134,7 +199,7 @@ export function TabsTrigger({ value, children }: { value: string; children: Reac
     <TabsPrimitive.Trigger
       value={value}
       className={cn(
-        "-mb-px flex shrink-0 items-center gap-1.5 border-b-2 border-transparent px-3 py-2 text-ui font-medium whitespace-nowrap text-muted",
+        "-mb-px flex shrink-0 items-center gap-1.5 border-b-2 border-transparent px-3 py-2 text-ui font-medium whitespace-nowrap text-muted max-md:min-h-11",
         "hover:text-primary data-[state=active]:border-ring data-[state=active]:text-primary",
       )}
     >
@@ -368,7 +433,8 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
       <button
         type="button"
         aria-label={label}
-        className="inline-flex h-6 w-6 items-center justify-center rounded-base text-muted hover:bg-raised hover:text-primary"
+        // A small glyph with a 44 px hit area on touch screens (DESIGN §7).
+        className="relative inline-flex h-6 w-6 items-center justify-center rounded-base text-muted pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 hover:bg-raised hover:text-primary"
         onClick={() => {
           void navigator.clipboard?.writeText(value).then(() => {
             setDone(true);

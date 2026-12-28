@@ -810,7 +810,7 @@ approval)" — never a plain "confirmed by alice": she approved the rollout, not
 - A state change is visible everywhere it appears (rail, badges, matrix, attention zone) without a refresh.
 - **Connection indicator** in the top bar (`● live`); on a disconnect a thin "Reconnecting…" bar under the top bar, catch-up on reconnect, never a blocking modal.
 - No toast for background events (a run that finishes is seen on its rail; the bell receives the notification). Toasts are reserved for feedback on the current user's own actions.
-- **Session upkeep** (`api/client.ts`): the access token (memory only) is renewed through `/auth/refresh` at ~80 % of its lifetime; a request that still gets a 401 triggers one refresh shared by every concurrent caller, then is replayed once. A socket closed with **4401** renews the token the same way and reconnects at once. A refused refresh loses the session: the session query goes to `null` and the login page shows. Queries never retry a 4xx (a 403/404 page shows its error at once); a 5xx or network error gets 2 more tries.
+- **Session upkeep** (`api/client.ts`): the access token (memory only) is renewed through `/auth/refresh` at ~80 % of its lifetime; a request that still gets a 401 triggers one refresh shared by every concurrent caller, then is replayed once. A socket closed with **4401** renews the token the same way and reconnects at once. A refused refresh (401/403) loses the session: the session query goes to `null` and the login page shows. Any other failure at boot (429, 5xx, no network) is not a sign-out: a "Your session could not be checked" screen says so, with Retry. Queries never retry a 4xx (a 403/404 page shows its error at once); a 5xx or network error gets 2 more tries.
 
 ---
 
@@ -841,7 +841,7 @@ approval)" — never a plain "confirmed by alice": she approved the rollout, not
 - **Render failures** stay local (`ui/ErrorBoundary`): a component that throws (an unexpected payload shape, a missing tier) is replaced by a `failed` banner — "<What> failed to display." + the error message + **Retry** — instead of blanking the app. One boundary around the routes (the shell stays usable; navigating resets it), and one per panel on the run page (phase rail, plan, checks, logs — reset on another run) and the graph page (canvas or list, node drawer).
 - **Loading**: skeletons faithful to the final shape for tables, the matrix and the run page; spinners only for one-off actions.
 - **Time**: relative under 24 h ("12m ago"), absolute local ISO (`2026-10-10 20:06`) beyond, the other form on hover, always in mono. No locale date formats (`10/10/2026, 8:12 PM`).
-- **Responsive**: desktop-first; polished mobile for **the overview's attention zone, reading a run and its logs, and confirming/discarding**. Other screens must not scroll horizontally below 768 px but may simplify.
+- **Responsive**: desktop-first; polished mobile for **the overview's attention zone, reading a run and its logs, and confirming/discarding**. Other screens must not scroll horizontally below 768 px but may simplify. A wide table scrolls in its own box (`ScrollX`, `ui/primitives.tsx`): its right edge fades while there is more to see (tab bars add a chevron), and it is a named, focusable region only while it overflows.
 
 ---
 

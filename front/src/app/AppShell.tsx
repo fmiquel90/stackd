@@ -482,6 +482,7 @@ function TopBar({ user, onMenu, onPalette }: { user: User; onMenu: () => void; o
         <Button
           variant="secondary"
           size="sm"
+          className="max-md:h-11 max-sm:w-11 max-sm:px-0"
           onClick={onPalette}
           // Starts with the visible label (WCAG 2.5.3: "click Search" works with voice control).
           aria-label="Search, open the command palette"

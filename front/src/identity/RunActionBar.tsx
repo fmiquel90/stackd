@@ -242,6 +242,13 @@ export function RunActionBar(props: RunActionBarProps) {
   // Confirming a plan nobody could display goes through the typed friction, which says so.
   const friction = rights.highRisk || !!props.planUnavailable;
   const confirmBlocked = rights.confirm.reasons.length > 0;
+  // The gates that block everyone are said by the headline, the viewer's own refusals by the list.
+  const confirmDescribedBy = [
+    rights.blockedForAll.length > 0 && `${rid}-headline`,
+    confirmReasons(rights).length > 0 && `${rid}-confirm`,
+  ]
+    .filter(Boolean)
+    .join(" ");
   const askFirst = endFriction(run, env, rights, me.id);
 
   const confirmBtn = (
@@ -253,7 +260,7 @@ export function RunActionBar(props: RunActionBarProps) {
       className={cn(mobile && "flex-1", DISABLED_LOOK)}
       // aria-disabled, not disabled: the button stays focusable and its reason is read with it.
       aria-disabled={confirmBlocked || undefined}
-      aria-describedby={confirmBlocked ? `${rid}-confirm` : undefined}
+      aria-describedby={confirmBlocked ? confirmDescribedBy : undefined}
       loading={pending.confirm}
       onClick={confirmBlocked || friction ? undefined : props.onConfirm}
     >
@@ -497,7 +504,7 @@ export function RunActionBar(props: RunActionBarProps) {
               decision={pendingRun ? (rights.needsYou ? "needsYou" : "waiting") : undefined}
             />
             <ModifierChips modifiers={{ mocked: run.used_mocks, fallback: run.used_secret_fallback }} />
-            <span className="text-[16px] font-semibold">
+            <span id={`${rid}-headline`} className="text-[16px] font-semibold">
               {stateSentence(run, rights, whoMayConfirm, confirmer, {
                 endedBy: props.endedBy,
                 queuedFor: props.queuedFor,
@@ -524,7 +531,9 @@ export function RunActionBar(props: RunActionBarProps) {
           {mobile && planAgain}
           {hasDetails && (
             <details className="text-[14px] text-muted">
-              <summary className="w-fit select-none hover:text-primary max-md:py-3">Details</summary>
+              <summary className="min-h-6 w-fit py-0.5 select-none hover:text-primary max-md:py-3">
+                Details
+              </summary>
               <div className="mt-2 flex flex-col gap-1 border-l border-line pl-3">
                 {rights.fourEyes.required && run.type !== "proposed" && (
                   <div>Four-eyes applies: {rights.fourEyes.because.join(", ")}.</div>
@@ -598,7 +607,7 @@ export function RunActionBar(props: RunActionBarProps) {
             </ul>
           )}
           {canAsk && (
-            <Button size="sm" variant="secondary" onClick={props.onAskReview}>
+            <Button size={mobile ? "touch" : "sm"} variant="secondary" onClick={props.onAskReview}>
               Ask for review
             </Button>
           )}

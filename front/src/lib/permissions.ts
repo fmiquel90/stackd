@@ -158,8 +158,10 @@ export function whoMayConfirm(
   if (run.state !== "unconfirmed" || rights.blockedForAll.length) return null;
   const parts = [`an approver with tier ${env.tier}`];
   if (run.type === "destroy") parts.push("and the destroy permission");
-  if (rights.fourEyes.required && rights.fourEyes.triggererId)
-    parts.push(`other than ${triggererEmail ?? "the person who triggered it"}`);
+  if (rights.fourEyes.required && rights.fourEyes.triggererId) {
+    const own = rights.confirm.reasons.some((r) => r.startsWith("you triggered this run"));
+    parts.push(`other than ${triggererEmail ?? (own ? "you" : "the person who triggered it")}`);
+  }
   return parts.join(" ");
 }
 

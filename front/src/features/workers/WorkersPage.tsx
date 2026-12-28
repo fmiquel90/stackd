@@ -18,6 +18,7 @@ import {
   Pill,
   Section,
   Skeleton,
+  ScrollX,
   Table,
   Td,
   Th,
@@ -195,7 +196,11 @@ export function WorkersPage() {
               value={`${h.workers.online}/${h.workers.total}`}
               failing={h.workers.total > 0 && h.workers.online === 0}
             />
-            <Metric label="Runs active / queued" value={`${h.runs.active} / ${h.runs.queued}`} />
+            <Metric
+              label="Runs active / queued"
+              value={`${h.runs.active} / ${h.runs.queued}`}
+              help="Active includes the runs waiting for a decision."
+            />
             <Metric
               label="Warnings & errors"
               value={h.log_buffer.recent_warn_error}
@@ -238,9 +243,11 @@ export function WorkersPage() {
                     <span className="text-[13px] text-muted tabular-nums">
                       {items.filter((w) => w.online).length}/{items.length} online
                     </span>
-                    <Labels labels={items[0]?.pool_labels ?? null} />
+                    {Object.keys(items[0]?.pool_labels ?? {}).length > 0 && (
+                      <Labels labels={items[0].pool_labels} />
+                    )}
                   </div>
-                  <div className="overflow-x-auto">
+                  <ScrollX label={`Workers of ${pool ?? "no pool"}`}>
                     <Table>
                       <thead>
                         <tr>
@@ -314,7 +321,7 @@ export function WorkersPage() {
                         ))}
                       </tbody>
                     </Table>
-                  </div>
+                  </ScrollX>
                 </div>
               ))
             )}

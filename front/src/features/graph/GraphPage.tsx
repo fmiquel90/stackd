@@ -33,6 +33,7 @@ import {
   PageHeader,
   Pill,
   Skeleton,
+  ScrollX,
   Table,
   Td,
   Th,
@@ -339,7 +340,7 @@ function AdjacencyList({
   };
   if (!infos.length) return <EmptyState title="No dependency matches these filters." />;
   return (
-    <div className="overflow-x-auto">
+    <ScrollX label="Dependencies">
       <Table>
         <caption className="sr-only">
           Dependencies: upstream environment, downstream environment, outputs passed, trigger policy, mocks
@@ -387,7 +388,7 @@ function AdjacencyList({
             ))}
         </tbody>
       </Table>
-    </div>
+    </ScrollX>
   );
 }
 

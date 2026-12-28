@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { pools } from "@/api/resources";
 import type { WorkerLaunch } from "@/api/types";
 import { shortId } from "@/lib/ids";
-import { Badge, CopyButton, RelativeTime, Skeleton, Table, Td, Th } from "@/ui/primitives";
+import { Badge, CopyButton, RelativeTime, Skeleton, ScrollX, Table, Td, Th } from "@/ui/primitives";
 import { ProblemBanner } from "@/ui/ProblemBanner";
 import { launchesKey } from "./launchSignals";
 import { LAUNCH_STATE } from "./poolLaunchModel";
@@ -93,7 +93,7 @@ export function PoolLaunches({
           No launch yet. One starts when a run only this pool can take is waiting.
         </p>
       ) : (
-        <div className="overflow-x-auto">
+        <ScrollX label="Launches">
           <Table className="text-[13px]">
             <thead>
               <tr>
@@ -166,7 +166,7 @@ export function PoolLaunches({
               ))}
             </tbody>
           </Table>
-        </div>
+        </ScrollX>
       )}
     </div>
   );

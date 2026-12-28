@@ -58,7 +58,15 @@ export function attentionOf(entry: EnvEntry, envHref: string): AttentionItem | n
             reason: "A plan with real inputs is waiting behind it — discard this one",
             waitingRunId: waiting,
           }
-        : { ...base, group: "blocked", reason: rights.blockedForAll[0] };
+        : {
+            ...base,
+            group: "blocked",
+            // In plain words, as the run's headline: the flag names are for the settings page.
+            reason:
+              run.used_mocks && !env.allow_mock_apply
+                ? "the plan used placeholder values, so it cannot be applied"
+                : "a secret came from a fallback, so it cannot be applied",
+          };
     }
     if (rights.needsYou) return { ...base, group: "needs_you", reason: "you can confirm" };
     return {

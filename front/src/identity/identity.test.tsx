@@ -133,6 +133,10 @@ describe("RunActionBar", () => {
     bar(ALICE, makeRun({ used_mocks: true }));
     expect(screen.getByText("Apply is blocked: this plan used placeholder values.")).toBeInTheDocument();
     expect(screen.queryByText(/allow_mock_apply/)).toBeNull();
+    // No line below the bar repeats it: the headline is what describes the disabled button.
+    expect(screen.getByRole("button", { name: /Confirm apply/ })).toHaveAccessibleDescription(
+      "Apply is blocked: this plan used placeholder values.",
+    );
   });
   it("links the help of the refusal it shows, not of a gate the headline already states", () => {
     // alice's own run on a four-eyes tier, blocked for everyone too: only four-eyes is listed below the bar.

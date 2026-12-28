@@ -298,7 +298,7 @@ export function PlanDiff({
           className="rounded-base border border-line px-4 py-2.5"
           open={(!!q && tagOnly.some((r) => matches(r, q))) || undefined}
         >
-          <summary className="min-h-6 cursor-pointer py-1 text-[14px] text-muted">
+          <summary className="min-h-6 cursor-pointer py-1 max-md:py-3 text-[14px] text-muted">
             ~ Tag-only updates · {tagOnly.length} (collapsed, counted)
           </summary>
           <ul className="mt-2">
@@ -320,7 +320,9 @@ export function PlanDiff({
 
       {plan.outputs.length > 0 && (
         <details className="rounded-base border border-line px-4 py-2.5" open={outputHits > 0 || undefined}>
-          <summary className="min-h-6 cursor-pointer py-1 text-[14px] text-muted">Changes to outputs</summary>
+          <summary className="min-h-6 cursor-pointer py-1 max-md:py-3 text-[14px] text-muted">
+            Changes to outputs
+          </summary>
           <div className="mt-2">
             <Body lines={plan.outputs.slice(1)} query={q} />
           </div>
@@ -331,7 +333,7 @@ export function PlanDiff({
 
       {plan.preamble.some((l) => l.trim()) && (
         <details>
-          <summary className="min-h-6 cursor-pointer py-1 text-[13px] text-muted">
+          <summary className="min-h-6 cursor-pointer py-1 max-md:py-3 text-[13px] text-muted">
             Plan legend (as printed by the tool)
           </summary>
           <Body lines={plan.preamble.filter((l) => l.trim())} query="" />
