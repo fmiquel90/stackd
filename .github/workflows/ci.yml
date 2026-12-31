@@ -153,14 +153,14 @@ jobs:
           docker run --rm stackd/api:ci python -c \
             'import importlib.util, sys; sys.exit(importlib.util.find_spec("app.auth.dev") is not None)'
 
-  # The on-demand workers modules (docs/guide/on-demand-workers.md): formatted, valid, and their test
+  # The workers modules (docs/guide/{ec2,on-demand}-workers.md): formatted, valid, and their test
   # suites green with OpenTofu and Terraform — the AWS providers are mocked, no account involved.
   terraform-ondemand-module:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        module: [aws-ondemand-workers, aws-microvm-worker-image]
+        module: [aws-ec2-workers, aws-ondemand-workers, aws-microvm-worker-image]
         tool: [tofu, terraform]
     defaults:
       run:

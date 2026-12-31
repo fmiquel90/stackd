@@ -76,7 +76,9 @@ nav:
       - Exit & data portability: guide/leaving.md
       - Backup & restore: guide/backup-restore.md
       - Cloud credentials (OIDC): guide/cloud-credentials.md
+      - Choosing how workers run: guide/choosing-workers.md
       - Workers & scaling: guide/workers-and-scaling.md
+      - Permanent workers (EC2): guide/ec2-workers.md
       - On-demand workers (AWS): guide/on-demand-workers.md
       - Notifications: guide/notifications.md
       - Observability: guide/observability.md

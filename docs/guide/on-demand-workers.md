@@ -12,7 +12,8 @@ from Stackd's OIDC issuer, as for any worker ([Cloud credentials](cloud-credenti
 
 The launcher is the OpenTofu/Terraform module `deploy/terraform/aws-ondemand-workers`, and the
 worker the image `deploy/images/worker-fargate.Dockerfile`. This page describes Fargate, the default;
-[Lambda MicroVMs](#lambda-microvms) lists what differs.
+[Lambda MicroVMs](#lambda-microvms) lists what differs. [Choosing how workers
+run](choosing-workers.md) compares both with permanent workers.
 
 ## How a launch works
 
@@ -282,6 +283,7 @@ pricing pages of these services for your region.
 
 ## See also
 
+- [Choosing how workers run](choosing-workers.md) — the models compared, and how to mix them.
 - [Workers & scaling](workers-and-scaling.md) — one-shot workers, the `isolated` runner, labels.
 - [Cloud credentials](cloud-credentials.md) — the OIDC roles the jobs use.
 - SPECS §7.6 — the launcher protocol.

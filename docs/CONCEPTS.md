@@ -365,7 +365,8 @@ the agent's own `STACKD_*` settings. See [Hooks](guide/hooks.md#what-hooks-can-s
 ## 7. Workers — the pull model
 
 Workers are **self-hosted, stateless and disposable**. They **pull** work; the API never connects
-out to them.
+out to them. They are permanent hosts, or started for one job at a time on Fargate or Lambda
+MicroVMs: [Choosing how workers run](guide/choosing-workers.md) shows both with diagrams.
 
 ```
 register (pool token) → heartbeat (every ~20s) → claim (long-poll)
