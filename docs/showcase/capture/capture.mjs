@@ -252,6 +252,7 @@ const SHOTS = [
     { before: fakeGithub, act: button("Replace App…"), fixed: true },
   ],
   ["settings-members", "admin", "/settings?section=members&space=demo"],
+  ["settings-aws-profiles", "admin", "/settings?section=aws-profiles&space=demo"],
   ["settings-configuration", "admin", "/settings?section=configuration&space=demo"],
   ["settings-deployment", "admin", "/settings?section=deployment"],
 
