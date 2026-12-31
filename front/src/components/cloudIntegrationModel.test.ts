@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CloudIntegration } from "@/api/resources";
 import {
   formFrom,
+  inheritedProfiles,
   newRow,
   policyText,
   toPayload,
@@ -71,6 +72,13 @@ describe("cloud integration form (SPECS §10, §10.6)", () => {
     expect(Object.keys(validateCloudForm(form, ok)).sort()).toEqual(["apply_role_arn", "plan_role_arn"]);
   });
 
+  it("makes the default roles optional next to a profile, but both or neither", () => {
+    const none = { ...valid(), plan_role_arn: "", apply_role_arn: " " };
+    expect(validateCloudForm(none, ok)).toEqual({});
+    expect(toPayload(none)).toMatchObject({ plan_role_arn: null, apply_role_arn: null });
+    expect(Object.keys(validateCloudForm({ ...none, plan_role_arn: PLAN }, ok))).toEqual(["apply_role_arn"]);
+  });
+
   it("accepts a valid integration", () => {
     expect(validateCloudForm(valid(), ok)).toEqual({});
   });
@@ -126,9 +134,25 @@ describe("cloud integration form (SPECS §10, §10.6)", () => {
 describe("AWS setup helpers (SPECS §10.3)", () => {
   it("lists every apply role as untested, the state one flagged", () => {
     expect(untestedApplyRoles(CI)).toEqual([
-      { target: "default", role_arn: APPLY, state_backend: false },
-      { target: "a-admin", role_arn: STATE_APPLY, state_backend: false },
-      { target: "x-tfstates", role_arn: STATE_APPLY, state_backend: true },
+      { target: "default", role_arn: APPLY, state_backend: false, inherited: false },
+      { target: "a-admin", role_arn: STATE_APPLY, state_backend: false, inherited: false },
+      { target: "x-tfstates", role_arn: STATE_APPLY, state_backend: true, inherited: false },
+    ]);
+  });
+
+  it("adds the space's profiles the environment does not replace", () => {
+    const own = { plan_role_arn: STATE, apply_role_arn: STATE_APPLY, region: null };
+    const inherited = inheritedProfiles({ "a-admin": own, shared: own }, CI);
+    expect(Object.keys(inherited)).toEqual(["shared"]);
+    expect(untestedApplyRoles(null, inherited)).toEqual([
+      { target: "shared", role_arn: STATE_APPLY, state_backend: false, inherited: true },
+    ]);
+    // No default role: nothing to list for it.
+    const noDefault = { ...CI, plan_role_arn: null, apply_role_arn: null };
+    expect(untestedApplyRoles(noDefault, inherited).map((r) => r.target)).toEqual([
+      "a-admin",
+      "shared",
+      "x-tfstates",
     ]);
   });
 

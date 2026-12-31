@@ -147,3 +147,31 @@ def test_a_run_region_stays_when_the_integration_sets_none(tmp_path: Path) -> No
     ws = Workspace(str(tmp_path), "run-1")
     env = _run_env(ws, _job({**CLOUD, "region": None}, env={"AWS_REGION": "eu-central-1"}))
     assert env["AWS_REGION"] == "eu-central-1"
+
+
+def test_named_profiles_only_leave_the_default_identity_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No default role (a space's profiles, §10.6): the file defines the names, and code naming
+    none keeps the static credentials of the run, or of the trusted-dev host."""
+    monkeypatch.setenv("AWS_PROFILE", "host-profile")
+    monkeypatch.setenv("AWS_CONFIG_FILE", "/host/config")
+    monkeypatch.setenv("AWS_SESSION_TOKEN", "host-session")
+    ws = Workspace(str(tmp_path), "run-1")
+    job = _job(
+        {**CLOUD, "role_arn": None, "region": None},
+        env={"AWS_ACCESS_KEY_ID": "AKIAX", "AWS_DEFAULT_PROFILE": "x-tfstates"},
+    )
+    env = _run_env(ws, job)
+    assert env["AWS_ACCESS_KEY_ID"] == "AKIAX" and env["AWS_SESSION_TOKEN"] == "host-session"
+    assert env["AWS_DEFAULT_PROFILE"] == "x-tfstates"  # the run's own: one of the job's profiles
+    assert "AWS_PROFILE" not in env  # the host's names a profile of the file replaced here
+    assert not {"AWS_ROLE_ARN", "AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_REGION"} & env.keys()
+    assert env["AWS_CONFIG_FILE"] == str(ws.secret_path("aws_config"))
+    assert env["AWS_SHARED_CREDENTIALS_FILE"] == os.devnull
+    with _cloud_files(ws, job):
+        parsed = configparser.ConfigParser()
+        parsed.read(env["AWS_CONFIG_FILE"])
+        assert ws.secret_path("oidc_token").read_text() == "eyJ-workload"
+    assert parsed.sections() == ["profile x-prod.admin", "profile x-tfstates"]
+    assert parsed["profile x-tfstates"]["role_arn"] == STATE_ROLE

@@ -33,6 +33,7 @@ export const KNOWN_ACTIONS = [
   "space.created",
   "space.member_set",
   "space.member_removed",
+  "space.aws_profiles_updated",
   "stack.created",
   "stack.updated",
   "stack.deleted",

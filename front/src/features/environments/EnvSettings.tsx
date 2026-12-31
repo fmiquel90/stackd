@@ -182,6 +182,7 @@ export function EnvSettings({
   sub: subParam,
   onSub,
   stackPath,
+  space,
 }: {
   env: Environment;
   canWrite: boolean;
@@ -193,6 +194,8 @@ export function EnvSettings({
   onSub?: (sub: EnvSettingsSub) => void;
   /** The stack page, to link its settings (stack-level hooks). */
   stackPath?: string;
+  /** The env's space, whose AWS profiles it inherits. */
+  space?: { id: string; name: string };
 }) {
   const qc = useQueryClient();
   const catalog = useQuery({ queryKey: ["tiers"], queryFn: tiers.list });
@@ -577,6 +580,7 @@ export function EnvSettings({
                 <CloudPanel
                   envId={env.id}
                   envName={env.name}
+                  space={space}
                   managedState={env.managed_state}
                   backendConfig={env.backend_config}
                 />

@@ -393,6 +393,7 @@ export function EnvPage() {
             sub={params.get("sub")}
             onSub={(s) => setParam({ sub: s === "general" ? null : s })}
             stackPath={stackPath}
+            space={space}
             onRenamed={(name) =>
               navigate(`${stackPath}/envs/${encodeURIComponent(name)}?tab=settings`, { replace: true })
             }

@@ -25,12 +25,12 @@ from app.enums import (
 from app.errors import ProblemException
 from app.logging import get_logger
 from app.models.environment import Environment
-from app.models.oidc import CloudIntegration
 from app.models.rollout import EnvRollout
 from app.models.run import Run
 from app.models.stack import Stack
 from app.models.tier import Tier
 from app.models.worker import Worker, WorkerPool
+from app.oidc.identity import CloudIdentity, effective_identity
 from app.oidc.precedence import split_shadowed
 from app.oidc.profiles import for_phase as profiles_for_phase
 from app.runs.artifacts import SAVED_PLAN_TYPES
@@ -270,14 +270,14 @@ async def build_job_payload(session: AsyncSession, run: Run) -> dict:
         # the repo, or fails with "No value for required variable" — never a stand-in value.
         resolved = [rv for rv in resolved if not _is_secret(rv)]
 
-    # §10.5: with a cloud integration, the workload credentials are the job's only cloud
+    # §10.5: with a default role, the workload credentials are the job's only cloud
     # credentials. A static AWS credential resolved for the env is dropped before anything below
     # sees it — not fetched (an external reference), not in the env, the tfvars or `mask_values` —
     # and recorded in the provenance as `shadowed:<layer>`.
-    integration = await _cloud_integration(session, env)
+    identity = await effective_identity(session, env)
     shadowed: list[ResolvedVariable] = []
-    if integration is not None:
-        resolved, shadowed = split_shadowed(resolved)
+    if identity is not None:
+        resolved, shadowed = split_shadowed(resolved, default_role=identity.has_default_role)
 
     # Resolve external secret references (§15): fetch live values, or apply the configured fallback.
     # Raises SecretUnavailable (caught by the claim endpoint → run failed) when a reference can't
@@ -393,7 +393,7 @@ async def build_job_payload(session: AsyncSession, run: Run) -> dict:
 
     # §10: a proposed run keeps its OIDC credentials — those of the plan role, read-only by design
     # (§10.3: "a PR plan physically cannot modify the infra"), which a plan needs to refresh.
-    cloud_credentials = await _cloud_credentials(session, integration, env, stack, run, cred_phase)
+    cloud_credentials = await _cloud_credentials(session, identity, env, stack, run, cred_phase)
 
     # Literal secret values the agent masks in ALL log output (§5.1) — sensitive variables, the
     # short-lived state-backend and OIDC tokens, and the repo credential (a token rides inside
@@ -474,16 +474,8 @@ async def _repo_hooks_at_apply(session: AsyncSession, env: Environment) -> bool:
     return bool(allowed)
 
 
-async def _cloud_integration(session: AsyncSession, env: Environment) -> CloudIntegration | None:
-    return (
-        await session.execute(
-            select(CloudIntegration).where(CloudIntegration.environment_id == env.id)
-        )
-    ).scalar_one_or_none()
-
-
 async def _cloud_credentials(  # type: ignore[no-untyped-def]
-    session, ci: CloudIntegration | None, env, stack, run, phase
+    session, identity: CloudIdentity | None, env, stack, run, phase
 ) -> dict | None:
     """OIDC workload credentials for the phase (§10): plan vs apply assume different roles.
 
@@ -498,10 +490,12 @@ async def _cloud_credentials(  # type: ignore[no-untyped-def]
         sign_workload_token,
     )
 
-    if ci is None:
+    if identity is None:
         return None
     try:
-        token = await sign_workload_token(session, env, stack, run, phase, ttl=ci.session_duration)
+        token = await sign_workload_token(
+            session, env, stack, run, phase, ttl=identity.session_duration
+        )
     except Exception as exc:  # classified below: KMS, the network, the DB pool, a bad key…
         transient, code = classify_signing_failure(exc)
         _log.warning(
@@ -518,14 +512,14 @@ async def _cloud_credentials(  # type: ignore[no-untyped-def]
         if transient:
             raise WorkloadSigningUnavailable(code) from exc
         raise WorkloadSigningError(code) from exc
-    role_arn = ci.plan_role_arn if phase == JobPhase.plan else ci.apply_role_arn
     return {
-        "provider": ci.provider.value,
+        "provider": identity.provider.value,
         "oidc_token": token,
-        "role_arn": role_arn,
-        "region": ci.region,
-        "profiles": profiles_for_phase(ci.profiles or {}, phase),
+        # null: named profiles only — the worker sets no default identity (§10.6).
+        "role_arn": identity.default_role(phase),
+        "region": identity.region,
+        "profiles": profiles_for_phase(identity.profiles, phase),
         # §10.6: the backend's identity — only for a backend the repo configures; managed state
         # goes through Stackd's HTTP backend with a state token, no AWS identity.
-        "state_profile": None if env.managed_state else ci.state_profile,
+        "state_profile": None if env.managed_state else identity.state_profile,
     }

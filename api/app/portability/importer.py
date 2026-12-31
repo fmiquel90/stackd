@@ -40,7 +40,7 @@ from app.models.variable import Variable
 from app.models.variable_set import VariableSet, VariableSetAttachment
 from app.models.worker import WorkerPool
 from app.notifications.dispatcher import ensure_url_safe
-from app.oidc.profiles import backend_profile_conflict
+from app.oidc.profiles import MAX_PROFILES, backend_profile_conflict, changed_names
 from app.oidc.profiles import stored as stored_profiles
 from app.portability.schemas import (
     AttachmentDoc,
@@ -193,6 +193,7 @@ class Importer:
         await self._tiers()
         await self._secret_sources()
         await self._worker_pools()
+        await self._aws_profiles()
         await self._load_space()
         for st in self.doc.stacks:
             await self._stack(st)
@@ -366,6 +367,36 @@ class Importer:
                 self.report.warnings.append(
                     {"kind": "worker_pool_wakeup_key_required", "path": path}
                 )
+
+    async def _aws_profiles(self) -> None:
+        """The space's named AWS profiles (§10.6): merged by name, none removed."""
+        before = self.space.aws_profiles
+        wanted = stored_profiles(self.doc.aws_profiles)
+        after = {**before, **wanted}
+        diff = changed_names(before, after)
+        # Attaching IAM role ARNs is an instance admin's call (PUT …/aws-profiles).
+        refused = {*diff["added"], *diff["changed"]} if not self.instance_admin else set()
+        for name in sorted(wanted):
+            path = f"aws_profiles/{name}"
+            if name in refused:
+                self.report.skip("aws_profile", path, "instance_admin_required")
+            elif name in diff["added"]:
+                self.report.change("created", "aws_profile", path)
+            elif name in diff["changed"]:
+                fields = sorted(f for f, v in wanted[name].items() if before[name].get(f) != v)
+                self.report.change("updated", "aws_profile", path, fields)
+            else:
+                self.report.change("unchanged", "aws_profile", path)
+        if after == before or not self.instance_admin:
+            return
+        if len(after) > MAX_PROFILES:
+            raise ProblemException(
+                422,
+                "Too many AWS profiles",
+                f"The space would hold {len(after)} named profiles, {MAX_PROFILES} at most.",
+            )
+        self.space.aws_profiles = after
+        await self._audit("space.aws_profiles_updated", "space", self.space.id, **diff)
 
     # -- stacks & environments -------------------------------------------------------------------
 

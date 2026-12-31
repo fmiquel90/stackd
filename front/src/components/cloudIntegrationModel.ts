@@ -1,4 +1,4 @@
-import type { CloudIntegration, CloudIntegrationPut, IamPolicy } from "@/api/resources";
+import type { CloudIntegration, CloudIntegrationPut, CloudProfile, IamPolicy } from "@/api/resources";
 
 // The cloud integration form (DESIGN §5.8, SPECS §10): its editable shape, the payload of the
 // whole-object PUT, and a client-side validation that mirrors the API's (app/oidc/profiles.py) so
@@ -45,15 +45,31 @@ export const newRow = (name = ""): ProfileRow => ({
   region: "",
 });
 
+export const sortedProfiles = (profiles: Record<string, CloudProfile>) =>
+  Object.entries(profiles).sort(([a], [b]) => a.localeCompare(b));
+
+export const rowsFrom = (profiles: Record<string, CloudProfile>): ProfileRow[] =>
+  sortedProfiles(profiles).map(([name, p]) => ({
+    ...newRow(name),
+    plan_role_arn: p.plan_role_arn,
+    apply_role_arn: p.apply_role_arn,
+    region: p.region ?? "",
+  }));
+
+export const rowsPayload = (rows: ProfileRow[]): Record<string, CloudProfile> =>
+  Object.fromEntries(
+    rows.map((r) => [
+      r.name.trim(),
+      {
+        plan_role_arn: r.plan_role_arn.trim(),
+        apply_role_arn: r.apply_role_arn.trim(),
+        region: r.region.trim() || null,
+      },
+    ]),
+  );
+
 export function formFrom(ci: CloudIntegration | null): CloudForm {
-  const rows = Object.entries(ci?.profiles ?? {})
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([name, p]) => ({
-      ...newRow(name),
-      plan_role_arn: p.plan_role_arn,
-      apply_role_arn: p.apply_role_arn,
-      region: p.region ?? "",
-    }));
+  const rows = rowsFrom(ci?.profiles ?? {});
   return {
     plan_role_arn: ci?.plan_role_arn ?? "",
     apply_role_arn: ci?.apply_role_arn ?? "",
@@ -67,20 +83,11 @@ export function formFrom(ci: CloudIntegration | null): CloudForm {
 export function toPayload(form: CloudForm): CloudIntegrationPut {
   return {
     provider: "aws",
-    plan_role_arn: form.plan_role_arn.trim(),
-    apply_role_arn: form.apply_role_arn.trim(),
+    plan_role_arn: form.plan_role_arn.trim() || null,
+    apply_role_arn: form.apply_role_arn.trim() || null,
     region: form.region.trim() || null,
     session_duration: Number(form.session_duration),
-    profiles: Object.fromEntries(
-      form.rows.map((r) => [
-        r.name.trim(),
-        {
-          plan_role_arn: r.plan_role_arn.trim(),
-          apply_role_arn: r.apply_role_arn.trim(),
-          region: r.region.trim() || null,
-        },
-      ]),
-    ),
+    profiles: rowsPayload(form.rows),
     state_profile: form.rows.find((r) => r.id === form.stateRow)?.name.trim() ?? null,
   };
 }
@@ -105,16 +112,35 @@ export function validateCloudForm(
   const put = (key: string, msg: string | null) => {
     if (msg) errors[key] = msg;
   };
-  put("plan_role_arn", roleError(form.plan_role_arn));
-  put("apply_role_arn", roleError(form.apply_role_arn));
+  // The default roles go together, and are optional next to a named profile.
+  const noDefault = !form.plan_role_arn.trim() && !form.apply_role_arn.trim() && form.rows.length > 0;
+  if (!noDefault) {
+    put("plan_role_arn", roleError(form.plan_role_arn));
+    put("apply_role_arn", roleError(form.apply_role_arn));
+  }
   put("region", regionError(form.region));
   const duration = Number(form.session_duration);
   if (!Number.isInteger(duration) || duration < MIN_SESSION || duration > MAX_SESSION)
     put("session_duration", `A whole number of seconds, ${MIN_SESSION} to ${MAX_SESSION}.`);
 
-  if (form.rows.length > MAX_PROFILES) put("profiles", `At most ${MAX_PROFILES} profiles.`);
-  const names = form.rows.map((r) => r.name.trim());
-  form.rows.forEach((r, i) => {
+  Object.assign(errors, validateRows(form.rows));
+  if (form.stateRow !== null && ctx.backendProfile)
+    put(
+      "state",
+      "The environment's backend config already sets `profile`: remove it there, or use no state backend identity.",
+    );
+  return errors;
+}
+
+/** The rules of a set of named profiles, a space's or an environment's. */
+export function validateRows(rows: ProfileRow[]): FormErrors {
+  const errors: FormErrors = {};
+  const put = (key: string, msg: string | null) => {
+    if (msg) errors[key] = msg;
+  };
+  if (rows.length > MAX_PROFILES) put("profiles", `At most ${MAX_PROFILES} profiles.`);
+  const names = rows.map((r) => r.name.trim());
+  rows.forEach((r, i) => {
     const name = names[i];
     let nameError: string | null = null;
     if (!name) nameError = "Required.";
@@ -127,27 +153,32 @@ export function validateCloudForm(
     put(`row:${r.id}:apply_role_arn`, roleError(r.apply_role_arn));
     put(`row:${r.id}:region`, regionError(r.region));
   });
-  if (form.stateRow !== null && ctx.backendProfile)
-    put(
-      "state",
-      "The environment's backend config already sets `profile`: remove it there, or use no state backend identity.",
-    );
   return errors;
+}
+
+/** The space's profiles an environment uses as they are: those it does not redefine. */
+export function inheritedProfiles(
+  ofSpace: Record<string, CloudProfile>,
+  ci: CloudIntegration | null,
+): Record<string, CloudProfile> {
+  return Object.fromEntries(Object.entries(ofSpace).filter(([name]) => !(name in (ci?.profiles ?? {}))));
 }
 
 /** The apply roles a test never assumes (SPECS §10.2): it would take an apply-phase token outside an apply job. */
 export function untestedApplyRoles(
-  ci: CloudIntegration,
-): { target: string; role_arn: string; state_backend: boolean }[] {
+  ci: CloudIntegration | null,
+  inherited: Record<string, CloudProfile> = {},
+): { target: string; role_arn: string; state_backend: boolean; inherited: boolean }[] {
   return [
-    { target: "default", role_arn: ci.apply_role_arn, state_backend: false },
-    ...Object.entries(ci.profiles)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([name, p]) => ({
-        target: name,
-        role_arn: p.apply_role_arn,
-        state_backend: name === ci.state_profile,
-      })),
+    ...(ci?.apply_role_arn
+      ? [{ target: "default", role_arn: ci.apply_role_arn, state_backend: false, inherited: false }]
+      : []),
+    ...sortedProfiles({ ...inherited, ...ci?.profiles }).map(([name, p]) => ({
+      target: name,
+      role_arn: p.apply_role_arn,
+      state_backend: name === ci?.state_profile,
+      inherited: name in inherited,
+    })),
   ];
 }
 

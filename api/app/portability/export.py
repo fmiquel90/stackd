@@ -450,6 +450,7 @@ async def export_space(session: AsyncSession, space: Space) -> ConfigDocument:
             )
             for p in pools
         ],
+        aws_profiles={name: CloudProfile(**p) for name, p in sorted(space.aws_profiles.items())},
         variable_sets=set_docs,
         stacks=stack_docs,
         dependencies=dep_docs,

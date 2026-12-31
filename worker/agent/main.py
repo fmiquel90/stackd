@@ -522,21 +522,28 @@ _STATIC_AWS_CREDENTIAL_VARS = frozenset(
 )
 
 
+_AWS_PROFILE_VARS = frozenset({"AWS_PROFILE", "AWS_DEFAULT_PROFILE"})
+
+
 def _run_env(ws: Workspace, job: dict[str, Any], runner: str = "local") -> dict[str, str]:
     """`_job_environ`, then the run's env, its sensitive env and the OIDC workload env (§10.4):
     what platform hooks run with, and tofu with the state backend's settings on top. With OIDC
     credentials, the worker host's own AWS credentials (a mounted ~/.aws on the trusted-dev `local`
     runner) are dropped: the role the integration names is the job's only identity (§10.5). The
-    API drops the run's static AWS credentials at claim for the same reason."""
-    env = {
-        **_job_environ(runner),
-        **job.get("env", {}),
-        **job.get("sensitive_env", {}),
-    }
-    if job.get("cloud_credentials"):
+    API drops the run's static AWS credentials at claim for the same reason. Without a default role
+    (named profiles only, §10.6) those credentials stay, for code that names no profile."""
+    host = _job_environ(runner)
+    own = {**job.get("env", {}), **job.get("sensitive_env", {})}
+    creds = job.get("cloud_credentials")
+    if creds and creds["role_arn"]:
         # The run's own layers too, in depth: the API already dropped them at claim.
-        env = {k: v for k, v in env.items() if k not in _STATIC_AWS_CREDENTIAL_VARS}
-    return {**env, **_cloud_env(ws, job)}
+        host = {k: v for k, v in host.items() if k not in _STATIC_AWS_CREDENTIAL_VARS}
+        own = {k: v for k, v in own.items() if k not in _STATIC_AWS_CREDENTIAL_VARS}
+    elif creds:
+        # The host's AWS_PROFILE names a profile of the host's own config file, which the job's
+        # replaces; the run's names one of the job's.
+        host = {k: v for k, v in host.items() if k not in _AWS_PROFILE_VARS}
+    return {**host, **own, **_cloud_env(ws, job)}
 
 
 def _cloud_env(ws: Workspace, job: dict) -> dict[str, str]:
@@ -549,12 +556,15 @@ def _cloud_env(ws: Workspace, job: dict) -> dict[str, str]:
         return {}
     _aws_config(ws, job)  # a payload the file can't be written from fails the job up front
     env = {
-        "AWS_WEB_IDENTITY_TOKEN_FILE": str(ws.secret_path(_OIDC_TOKEN_FILE)),
-        "AWS_ROLE_ARN": creds["role_arn"],
-        "AWS_ROLE_SESSION_NAME": f"stackd-{job['job_id']}",
         "AWS_CONFIG_FILE": str(ws.secret_path(_AWS_CONFIG_FILE)),
         "AWS_SHARED_CREDENTIALS_FILE": os.devnull,
     }
+    if creds["role_arn"]:
+        env |= {
+            "AWS_WEB_IDENTITY_TOKEN_FILE": str(ws.secret_path(_OIDC_TOKEN_FILE)),
+            "AWS_ROLE_ARN": creds["role_arn"],
+            "AWS_ROLE_SESSION_NAME": f"stackd-{job['job_id']}",
+        }
     if creds.get("region"):
         env["AWS_REGION"] = creds["region"]
     return env
@@ -589,7 +599,7 @@ def _tofu_env(base: dict[str, str], backend: dict | None) -> dict[str, str]:
 
 def _aws_config(ws: Workspace, job: dict[str, Any]) -> str:
     """The AWS config file of a job holding OIDC credentials (§10.6): `[default]` mirrors the
-    default role, then one `[profile <name>]` per named profile with the role of the job's
+    default role, when there is one, then one `[profile <name>]` per named profile with the role of the job's
     credential phase, every one assumed with the job's token. Built from the payload only; a value
     that could break out of its line or section fails the job instead of being written."""
     creds = job["cloud_credentials"]
@@ -597,8 +607,10 @@ def _aws_config(ws: Workspace, job: dict[str, Any]) -> str:
         "web_identity_token_file": str(ws.secret_path(_OIDC_TOKEN_FILE)),
         "role_session_name": f"stackd-{job['job_id']}",
     }
-    default = {"role_arn": creds["role_arn"], **common, "region": creds.get("region")}
-    sections = [("default", default)]
+    sections = []
+    if creds["role_arn"]:
+        default = {"role_arn": creds["role_arn"], **common, "region": creds.get("region")}
+        sections.append(("default", default))
     for name, profile in sorted((creds.get("profiles") or {}).items()):
         if name == "default" or not _AWS_PROFILE_NAME.match(name):
             raise RuntimeError(f"invalid AWS profile name: {name!r}")

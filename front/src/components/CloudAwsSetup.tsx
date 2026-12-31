@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { cloudApi, type AwsSetup, type CloudIntegration, type CloudTestReport } from "@/api/resources";
+import {
+  cloudApi,
+  type AwsSetup,
+  type CloudIntegration,
+  type CloudProfile,
+  type CloudTestReport,
+  type SpaceAwsSetup,
+} from "@/api/resources";
 import { Badge, Banner, CopyButton, Field, Input, Pill, Skeleton, Table, Td, Th } from "@/ui/primitives";
 import { ProblemBanner } from "@/ui/ProblemBanner";
 import { STATE_PLACEHOLDERS, policyText, untestedApplyRoles } from "./cloudIntegrationModel";
@@ -15,13 +22,24 @@ const WARNING_TITLES: Record<string, string> = {
   issuer_not_https: "The issuer is not served over HTTPS",
   state_profile_unused: "The state backend identity is unused",
   invalid_role_arn: "Not an IAM role ARN",
+  apply_role_shared_across_tiers: "Several tiers can assume the same apply roles",
 };
 
 const UNTESTABLE = "Not testable from the UI (requires an apply-phase token)";
 
 /** Every plan role's outcome, then the apply roles, which a test never assumes. */
-export function PlanRoleTestResults({ ci, report }: { ci: CloudIntegration; report: CloudTestReport }) {
+export function PlanRoleTestResults({
+  ci,
+  inherited = {},
+  report,
+}: {
+  ci: CloudIntegration | null;
+  /** The space's profiles the environment uses as they are. */
+  inherited?: Record<string, CloudProfile>;
+  report: CloudTestReport;
+}) {
   const refused = report.results.filter((r) => !r.ok).length;
+  const refusedInherited = report.results.some((r) => !r.ok && r.inherited);
   return (
     <div className="flex flex-col gap-2">
       {refused === 0 ? (
@@ -30,8 +48,10 @@ export function PlanRoleTestResults({ ci, report }: { ci: CloudIntegration; repo
         </Banner>
       ) : (
         <Banner tone="failed" role="status" title="AssumeRole refused" inline>
-          {refused} of {report.results.length} plan roles: the STS error is in its row. AWS setup below lists
-          the identity provider and the trust policy each role needs.
+          {refused} of {report.results.length} plan roles: the STS error is in its row. AWS setup lists the
+          identity provider and the trust policy each role needs.
+          {refusedInherited &&
+            " A profile of the space whose role is not meant for this tier is refused: that is expected, as long as this environment's code does not name it."}
         </Banner>
       )}
       <div className="overflow-x-auto">
@@ -51,6 +71,7 @@ export function PlanRoleTestResults({ ci, report }: { ci: CloudIntegration; repo
                 <Td className="font-data">
                   {r.target}
                   {r.state_backend && <Pill className="ml-2">State backend</Pill>}
+                  {r.inherited && <Pill className="ml-2">Space</Pill>}
                 </Td>
                 <Td>Plan</Td>
                 <Td className="font-data break-all">
@@ -76,11 +97,12 @@ export function PlanRoleTestResults({ ci, report }: { ci: CloudIntegration; repo
                 </Td>
               </tr>
             ))}
-            {untestedApplyRoles(ci).map((r) => (
+            {untestedApplyRoles(ci, inherited).map((r) => (
               <tr key={`apply:${r.target}`} className="align-top text-muted">
                 <Td className="font-data">
                   {r.target}
                   {r.state_backend && <Pill className="ml-2">State backend</Pill>}
+                  {r.inherited && <Pill className="ml-2">Space</Pill>}
                 </Td>
                 <Td>Apply</Td>
                 <Td className="font-data break-all">{r.role_arn}</Td>
@@ -165,7 +187,10 @@ function StateTemplates({ state }: { state: NonNullable<AwsSetup["state_backend"
   );
 }
 
-function AwsSetupBody({ setup }: { setup: AwsSetup }) {
+/** The generated documents: an environment's (its tier) or a space's (the tiers asked for). */
+export function AwsSetupBody({ setup }: { setup: AwsSetup | SpaceAwsSetup }) {
+  const tiers = "tiers" in setup ? setup.tiers : [setup.tier];
+  const state = "state_backend" in setup ? setup.state_backend : null;
   return (
     <div className="flex flex-col gap-4">
       {setup.warnings.map((w) => (
@@ -189,9 +214,9 @@ function AwsSetupBody({ setup }: { setup: AwsSetup }) {
           <Copyable value={setup.audience} label="audience" />
         </dd>
         <dt className="text-muted">Plan subject</dt>
-        <dd className="font-data">{setup.subjects.plan}</dd>
+        <dd className="font-data">{[setup.subjects.plan].flat().join(", ")}</dd>
         <dt className="text-muted">Apply subject</dt>
-        <dd className="font-data">{setup.subjects.apply}</dd>
+        <dd className="font-data">{[setup.subjects.apply].flat().join(", ")}</dd>
       </dl>
 
       <section className="flex flex-col gap-2">
@@ -212,8 +237,8 @@ function AwsSetupBody({ setup }: { setup: AwsSetup }) {
       <section className="flex flex-col gap-3">
         <h4 className="text-[14px] font-semibold">Trust policies</h4>
         <p className="text-[13px] text-muted">
-          The tier (<span className="font-medium">{setup.tier}</span>) and the phase are pinned in each: only
-          the stack segment of the subject is a wildcard.
+          The tier (<span className="font-medium">{tiers.join(", ")}</span>) and the phase are pinned in each:
+          only the stack segment of the subject is a wildcard.
         </p>
         {setup.roles.map((r) => (
           <div key={r.role_arn} className="flex flex-col gap-2 rounded-base border border-line px-4 py-3">
@@ -232,7 +257,7 @@ function AwsSetupBody({ setup }: { setup: AwsSetup }) {
         ))}
       </section>
 
-      {setup.state_backend && <StateTemplates state={setup.state_backend} />}
+      {state && <StateTemplates state={state} />}
 
       <ul className="flex list-disc flex-col gap-1 pl-5 text-[13px] text-muted">
         {setup.notes.map((n) => (

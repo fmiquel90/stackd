@@ -60,7 +60,15 @@ describe("SettingsPage", () => {
     setup("/settings");
     expect(screen.getByRole("heading", { name: "Preferences" })).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
-    for (const label of ["Tiers", "Users", "Service accounts", "Members", "Configuration", "Deployment"]) {
+    for (const label of [
+      "Tiers",
+      "Users",
+      "Service accounts",
+      "Members",
+      "AWS profiles",
+      "Configuration",
+      "Deployment",
+    ]) {
       expect(nav).toHaveTextContent(label);
     }
     expect(screen.getByRole("link", { name: "Preferences" })).toHaveAttribute("aria-current", "page");

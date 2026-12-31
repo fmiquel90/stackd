@@ -587,8 +587,9 @@ export const stateApi = {
 export interface CloudIntegration {
   id: string;
   provider: string;
-  plan_role_arn: string;
-  apply_role_arn: string;
+  /** The default roles: both, or `null` when the integration only defines profiles (SPECS §10.6). */
+  plan_role_arn: string | null;
+  apply_role_arn: string | null;
   region: string | null;
   session_duration: number;
   /** Named AWS profiles (SPECS §10.6): the profile name the Terraform code uses → its roles. */
@@ -608,8 +609,8 @@ export interface CloudProfile {
 /** The whole object a PUT replaces (SPECS §10). */
 export interface CloudIntegrationPut {
   provider: "aws";
-  plan_role_arn: string;
-  apply_role_arn: string;
+  plan_role_arn: string | null;
+  apply_role_arn: string | null;
   region: string | null;
   session_duration: number;
   profiles: Record<string, CloudProfile>;
@@ -621,6 +622,8 @@ export interface CloudTestResult {
   /** `default` or a profile name. */
   target: string;
   state_backend: boolean;
+  /** A profile of the space, not redefined by the environment (SPECS §10.6). */
+  inherited: boolean;
   role_arn: string;
   region: string;
   ok: boolean;
@@ -669,6 +672,30 @@ export interface AwsSetup {
   warnings: { code: string; detail: string; role_arn?: string }[];
   notes: string[];
 }
+
+/** `GET /spaces/{id}/aws-profiles/aws-setup`: the same documents, for the tiers asked for. */
+export type SpaceAwsSetup = Omit<AwsSetup, "tier" | "subjects" | "state_backend"> & {
+  tiers: string[];
+  subjects: Record<CredentialPhase, string[]>;
+};
+
+/** The named AWS profiles every environment of a space inherits (SPECS §10.6). */
+export const spaceAwsProfiles = {
+  get: (spaceId: string) =>
+    api<{ profiles: Record<string, CloudProfile> }>(`/spaces/${spaceId}/aws-profiles`).then(
+      (r) => r.profiles,
+    ),
+  /** Replaces the whole set (instance admin). */
+  put: (spaceId: string, profiles: Record<string, CloudProfile>) =>
+    api<{ profiles: Record<string, CloudProfile> }>(`/spaces/${spaceId}/aws-profiles`, {
+      method: "PUT",
+      body: { profiles },
+    }).then((r) => r.profiles),
+  awsSetup: (spaceId: string, tierNames: string[]) =>
+    api<SpaceAwsSetup>(
+      `/spaces/${spaceId}/aws-profiles/aws-setup?${new URLSearchParams(tierNames.map((t) => ["tier", t]))}`,
+    ),
+};
 
 export const cloudApi = {
   /** `null` when the environment has no cloud integration (the API's 404). */
