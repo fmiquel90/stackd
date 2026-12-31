@@ -3,7 +3,7 @@ import { chromium } from "../../../front/node_modules/@playwright/test/index.mjs
 import fs from "node:fs";
 const DIR = new URL(".", import.meta.url).pathname.replace(/\/$/, "");
 const [, , mode, arg] = process.argv;
-const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome", args: ["--allow-file-access-from-files"] });
+const browser = await chromium.launch({ executablePath: process.env.SHOWCASE_CHROMIUM, args: ["--allow-file-access-from-files"] });
 const page = await (await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 })).newPage();
 await page.goto("file://" + DIR + "/intro.html");
 await page.evaluate(() => window.ready);
