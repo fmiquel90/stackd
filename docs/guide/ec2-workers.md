@@ -66,6 +66,9 @@ docker buildx build -f deploy/images/terraform.Dockerfile \
 docker buildx imagetools inspect 123456789012.dkr.ecr.eu-west-3.amazonaws.com/stackd/terraform:1.14.9
 ```
 
+No release to take the first two from yet? Build them from the repository too:
+[Get the images](installing.md#1-get-the-images).
+
 Build for the instance's architecture: `linux/arm64` for a Graviton type such as `t4g.medium`. More
 in [Runner images](installing.md#6-runner-images).
 
