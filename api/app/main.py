@@ -18,6 +18,7 @@ from app.dependencies.router import router as dependencies_router
 from app.environments.clones import router as clones_router
 from app.environments.router import router as environments_router
 from app.errors import register_error_handlers
+from app.github_app.router import router as github_app_router
 from app.hooks.router import router as hooks_router
 from app.ids import uuid7
 from app.inbox.router import router as inbox_router
@@ -193,6 +194,7 @@ def create_app() -> FastAPI:
     app.include_router(dependencies_router)
     app.include_router(notifications_router)
     app.include_router(webhooks_router)
+    app.include_router(github_app_router)
     app.include_router(issuer_router)
     app.include_router(cloud_router)
     app.include_router(keys_router)

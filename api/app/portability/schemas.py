@@ -30,6 +30,7 @@ from app.environments.var_files import check_var_files
 from app.notifications.dispatcher import check_url_syntax
 from app.notifications.schemas import ALLOWED_STATES
 from app.oidc.profiles import CloudIntegrationSpec, backend_profile_conflict
+from app.stacks.credentials import normalize_module_repos
 from app.stacks.paths import normalize_trigger_paths
 from app.stacks.schemas import _check_tool_version
 from app.workers.schemas import check_tools
@@ -157,6 +158,7 @@ class StackDoc(_Doc):
     has_webhook_secret: bool = False
     project_root: str = "."
     trigger_paths: list[str] = []
+    module_repos: list[str] = []
     tool: Tool = Tool.opentofu
     tool_version: str
     labels: dict[str, Any] | None = None
@@ -175,6 +177,11 @@ class StackDoc(_Doc):
     @classmethod
     def _trigger_paths(cls, v: list[str]) -> list[str]:
         return normalize_trigger_paths(v)
+
+    @field_validator("module_repos")
+    @classmethod
+    def _module_repos(cls, v: list[str]) -> list[str]:
+        return normalize_module_repos(v)
 
 
 class AttachmentDoc(_Doc):

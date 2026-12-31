@@ -144,6 +144,7 @@ export function skipReason(s: Pick<ImportSkipped, "reason">): string {
 const MISSING_ITEM: Record<string, string> = {
   variable: "sensitive variable value",
   repo_secret: "repository token or deploy key",
+  github_app: "GitHub connection for the account of its repository",
   webhook_secret: "webhook secret",
   bootstrap_secret: "secret source credential",
   secret_fallback: "static fallback value (imported as fail-closed “error” until set)",

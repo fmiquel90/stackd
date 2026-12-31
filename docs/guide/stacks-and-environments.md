@@ -14,7 +14,10 @@ A stack carries **no branch, no state, no autodeploy** — all of that lives on 
 
 ## Defining a stack
 
-A stack points at a Git repo, a subfolder within it (`project_root`, default `.`), and the IaC tool. Repo auth is one of `none`, `token`, or `deploy_key`.
+A stack points at a Git repo, a subfolder within it (`project_root`, default `.`), and the IaC tool. Repo auth is one of `none`, `github_app`, `token`, or `deploy_key`.
+
+!!! tip "Your code is on GitHub?"
+    [Connect GitHub](connecting-github.md) instead: Stackd finds the stacks and environments your repository already holds, and there is no token to manage.
 
 ```bash
 STACK=$(curl -s -X POST localhost:8000/api/v1/stacks \
@@ -53,6 +56,7 @@ The worker still clones the whole repository; trigger paths only decide which ch
 | `repo_auth_kind` | `repo_url` | `repo_secret` |
 |---|---|---|
 | `none` | any | — |
+| `github_app` | `https://github.com/org/repo` | — ([connect GitHub](connecting-github.md) once; Stackd makes a one-hour token per job) |
 | `token` | `https://…` | an access token, read-only |
 | `deploy_key` | `git@host:org/repo.git` or `ssh://git@host/org/repo.git` | an SSH **private** key without a passphrase |
 

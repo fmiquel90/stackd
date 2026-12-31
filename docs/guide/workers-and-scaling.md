@@ -2,7 +2,7 @@
 
 Workers are the agents that actually run Terraform/OpenTofu. They are **self-hosted, stateless and disposable**: they **pull** work from the API and run each job in an ephemeral workspace. The API is the single source of truth; workers hold no durable state and can be killed and replaced at any time.
 
-This page covers how the pull model works, how to run workers, and how to scale them.
+This page is the reference: how the pull model works, every worker setting, and how to scale. To pick between a permanent host, Fargate and Lambda MicroVMs, start with the diagrams of [Choosing how workers run](choosing-workers.md).
 
 ## The pull model
 
@@ -160,7 +160,7 @@ can't read the pool token from its environment.
 
 ### One-shot workers
 
-An on-demand pool's launcher (in your cloud account) starts one disposable worker per job (an ECS Fargate task) with `STACKD_ONE_SHOT=true` and a `STACKD_LAUNCH_TOKEN` it got for that launch — see [On-demand workers](on-demand-workers.md) for the AWS launcher and its image. Such a worker:
+An on-demand pool's launcher (in your cloud account) starts one disposable worker per job (an ECS Fargate task or a Lambda MicroVM) with `STACKD_ONE_SHOT=true` and a `STACKD_LAUNCH_TOKEN` it got for that launch — see [On-demand workers](on-demand-workers.md) for the AWS launcher and its image. Such a worker:
 
 1. registers once with the launch token, which is then spent. A refused registration (the token was already used, has expired, or the runner is not allowed) ends it at once with a non-zero exit; an unreachable API is retried for up to `STACKD_ONE_SHOT_IDLE_SECONDS`;
 2. waits for **one** job, up to `STACKD_ONE_SHOT_IDLE_SECONDS` — none came: it deregisters and exits `0`;
@@ -169,6 +169,8 @@ An on-demand pool's launcher (in your cloud account) starts one disposable worke
 Stopping it during its job drains as any worker (see [Stopping a worker](#stopping-a-worker)). Its log events are `agent.one_shot_*`.
 
 ### Runners
+
+[Inside a permanent host](choosing-workers.md#inside-a-permanent-host) shows the `docker` runner in a diagram, and why it is not Docker-in-Docker.
 
 Every job runs in its own workspace, removed when the job ends. `STACKD_RUNNER` picks how its commands run:
 
@@ -247,6 +249,8 @@ In the UI (admin, **Workers → Worker pools**):
 2. **Test wake-up** (in Launch settings, once the URL and key are saved) calls the launcher's `/probe` with the key and shows the HTTP status or the error; it starts nothing.
 3. **Launches** on the pool's row lists its recent launches: state, when each step happened, wake-ups sent, the task id (copyable), the worker and the run that motivated it, and the error of a failed one. A worker started this way carries a **one-shot** badge in the workers list; it opens its pool's launches.
 
+Permanent workers can register in an on-demand pool too, with its pool token: launches then only cover what they can't take. Give them every version in the pool's `tools` and keep `STACKD_MAX_CONCURRENT_JOBS=1`: the count above is of idle **workers**, not of free slots nor of versions ([diagram](choosing-workers.md#permanent-workers-plus-on-demand-ones)).
+
 Switching a pool back to **Manual** stops new launches and keeps its launch settings for later; the key can be removed then.
 
 ### Database connections
@@ -275,7 +279,9 @@ Drift detection adds background load: every environment with `drift_check_enable
 ## See also
 
 - [Installing in production](installing.md#7-workers) — the production worker image and its compose file
-- [On-demand workers](on-demand-workers.md) — one disposable Fargate worker per job, started in your AWS account
+- [Choosing how workers run](choosing-workers.md) — the models compared, with diagrams
+- [Permanent workers on EC2](ec2-workers.md) — an example Terraform module
+- [On-demand workers](on-demand-workers.md) — one disposable worker per job (Fargate or Lambda MicroVM), started in your AWS account
 - [Cloud credentials](cloud-credentials.md)
 - [Observability](observability.md)
 - [SPECS — worker protocol (§7)](../SPECS.md)

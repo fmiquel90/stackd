@@ -20,6 +20,8 @@ export const PAGE_TITLES: Record<string, string> = {
   workers: "Workers",
   audit: "Audit",
   settings: "Settings",
+  import: "Import from GitHub",
+  github: "GitHub",
 };
 
 /** `unconfirmed`, `applied`, `no changes`, `failed during apply`… — the badge's words, lowercased. */

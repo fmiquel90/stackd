@@ -46,7 +46,7 @@ export interface MentionableUser {
   display_name: string | null;
 }
 
-export type RepoAuthKind = "none" | "token" | "deploy_key";
+export type RepoAuthKind = "none" | "token" | "deploy_key" | "github_app";
 export type Tool = "opentofu" | "terraform";
 export type VariableKind = "terraform" | "environment";
 
@@ -77,11 +77,57 @@ export interface Stack {
   has_webhook_secret: boolean;
   project_root: string;
   trigger_paths: string[]; // repo-root globs that also concern the stack (SPECS §3.1)
+  module_repos: string[]; // github_app: other repositories of the account `init` reads (§18.2)
   tool: Tool;
   tool_version: string;
   labels: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
+}
+
+/** A GitHub account connected through its own GitHub App (SPECS §18.2). Never carries a secret. */
+export interface GithubConnection {
+  id: string;
+  owner: string;
+  slug: string;
+  html_url: string;
+  /** Where the App is installed, or the repositories it may read are changed — on GitHub. */
+  install_url: string;
+  installed: boolean;
+  receives_webhooks: boolean;
+  /** The only space it serves; null = every space. */
+  space_id: string | null;
+  created_at: string;
+}
+
+export interface GithubRepository {
+  full_name: string;
+  default_branch: string;
+  private: boolean;
+  archived: boolean;
+}
+
+export interface DetectedEnvironment {
+  name: string;
+  /** Suggested from the name; null when nothing in it points to a tier. */
+  tier: Tier | null;
+  backend_config_file: string | null;
+  var_files: string[];
+}
+
+/** A stack the repository seems to hold (SPECS §18.7): a proposal, nothing is created. */
+export interface DetectedStack {
+  name: string;
+  project_root: string;
+  backend: string;
+  tool: Tool;
+  tool_version: string;
+  trigger_paths: string[];
+  module_repos: string[];
+  warnings: string[];
+  /** The space's stack that already covers this folder. */
+  existing_stack: string | null;
+  environments: DetectedEnvironment[];
 }
 
 export interface Environment {

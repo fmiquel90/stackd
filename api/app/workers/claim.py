@@ -36,6 +36,7 @@ from app.oidc.profiles import for_phase as profiles_for_phase
 from app.runs.artifacts import SAVED_PLAN_TYPES
 from app.runs.commands import is_mutating
 from app.runs.transition import transition
+from app.stacks.access import load_credential
 from app.stacks.credentials import credential_mask_values
 from app.statebackend.tokens import StateScope, mint_state_token
 from app.variables.resolution import ResolvedVariable, provenance_snapshot, resolve_variables
@@ -342,11 +343,12 @@ async def build_job_payload(session: AsyncSession, run: Run) -> dict:
 
     # The repo credential stays with a proposed run: it clones the pull request's commit and lets
     # `init` fetch the modules hosted next to it; no hook ever gets it (§8.3).
-    repo_credentials: dict[str, str | None] = {"kind": stack.repo_auth_kind.value}
-    repo_secret = None
-    if stack.repo_auth_kind != RepoAuthKind.none and stack.repo_secret_encrypted is not None:
-        repo_secret = decrypt(stack.repo_secret_encrypted)
-        field = "ssh_private_key" if stack.repo_auth_kind == RepoAuthKind.deploy_key else "token"
+    # With a GitHub App (§18.2) the job gets a `token` like any other: new, read-only, limited to
+    # the stack's repositories, dead within the hour.
+    repo_auth, repo_secret = await (await load_credential(session, stack)).git(for_job=True)
+    repo_credentials: dict[str, str | None] = {"kind": repo_auth.value}
+    if repo_secret is not None:
+        field = "ssh_private_key" if repo_auth == RepoAuthKind.deploy_key else "token"
         repo_credentials[field] = repo_secret
 
     # An apply or a mutating subcommand gets the apply role; a plan or a read-only subcommand the
@@ -395,7 +397,7 @@ async def build_job_payload(session: AsyncSession, run: Run) -> dict:
     if cloud_credentials and cloud_credentials.get("oidc_token"):
         mask_values.append(cloud_credentials["oidc_token"])
     if repo_secret:
-        mask_values.extend(credential_mask_values(stack.repo_auth_kind, repo_secret))
+        mask_values.extend(credential_mask_values(repo_auth, repo_secret))
 
     return {
         "job_id": str(run.id),

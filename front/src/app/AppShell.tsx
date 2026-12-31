@@ -82,6 +82,15 @@ const GraphPage = lazy(() => import("@/features/graph/GraphPage").then((m) => ({
 const SettingsPage = lazy(() =>
   import("@/features/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })),
 );
+const ImportPage = lazy(() =>
+  import("@/features/github/ImportPage").then((m) => ({ default: m.ImportPage })),
+);
+const GithubCallbackPage = lazy(() =>
+  import("@/features/github/ReturnPages").then((m) => ({ default: m.GithubCallbackPage })),
+);
+const GithubInstalledPage = lazy(() =>
+  import("@/features/github/ReturnPages").then((m) => ({ default: m.GithubInstalledPage })),
+);
 const VariableSetsPage = lazy(() =>
   import("@/features/variableSets/VariableSetsPage").then((m) => ({ default: m.VariableSetsPage })),
 );
@@ -664,6 +673,17 @@ function AppRoutes() {
           </SpaceGate>
         }
       />
+      <Route
+        path="/s/:space/import"
+        element={
+          <SpaceGate>
+            <ImportPage />
+          </SpaceGate>
+        }
+      />
+      {/* Where GitHub sends the browser back after creating, then installing, the App. */}
+      <Route path="/github/callback" element={<GithubCallbackPage />} />
+      <Route path="/github/installed" element={<GithubInstalledPage />} />
       <Route path="/rollouts/:rolloutId" element={<RolloutPage />} />
       <Route
         path="/s/:space/variable-sets"

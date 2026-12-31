@@ -7,21 +7,26 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, Request
-from sqlalchemy import ColumnElement, SQLColumnExpression, case, func, select, update
+from sqlalchemy import ColumnElement, SQLColumnExpression, case, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crypto import decrypt
 from app.db import get_session
-from app.enums import TERMINAL_STATES, RunEventActor, RunState, RunType, TriggeredBy
+from app.enums import TERMINAL_STATES, RepoAuthKind, RunEventActor, RunState, RunType, TriggeredBy
 from app.errors import ProblemException
+from app.github_app.client import find_installation
+from app.github_app.connections import app_key, covers, github_repo
+from app.github_app.service import record_installation
 from app.logging import get_logger
 from app.models.environment import Environment
+from app.models.github_app import GithubApp
 from app.models.run import Run
 from app.models.stack import Stack
 from app.observability import metrics
 from app.ratelimit import rate_limit
 from app.runs.service import trigger_run
 from app.runs.transition import transition
+from app.stacks.access import load_apps
 from app.stacks.paths import touches_stack
 from app.webhooks.replay import MAX_DELIVERY_ID_LENGTH, record_delivery
 
@@ -59,7 +64,10 @@ async def _candidate_stacks(session: AsyncSession, payload: dict) -> list[Stack]
             await session.execute(
                 select(Stack).where(
                     _normalized_sql(Stack.repo_url).in_(urls),
-                    Stack.webhook_secret_encrypted.is_not(None),
+                    or_(
+                        Stack.webhook_secret_encrypted.is_not(None),
+                        Stack.repo_auth_kind == RepoAuthKind.github_app,
+                    ),
                 )
             )
         )
@@ -73,6 +81,53 @@ def _verify(secret: str, body: bytes, signature: str | None) -> bool:
         return False
     expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, signature.removeprefix("sha256="))
+
+
+def _authenticates(
+    stack: Stack, apps: dict[str, GithubApp], body: bytes, signature: str | None
+) -> bool:
+    """Whether the delivery is signed for this stack. One that uses the GitHub App (§18.2) accepts
+    the App's secret alone — a repository webhook left over from before would otherwise trigger
+    every run twice —, any other its own (§3.1)."""
+    if stack.repo_auth_kind == RepoAuthKind.github_app:
+        # The App of the account in the stack's own URL: never one the payload names.
+        repo = github_repo(stack.repo_url)
+        app = apps.get(repo[0].lower()) if repo else None
+        secret = app.webhook_secret_encrypted if app and covers(app, stack.space_id) else None
+    else:
+        secret = stack.webhook_secret_encrypted
+    return secret is not None and _verify(decrypt(secret), body, signature)
+
+
+async def _installation_event(
+    session: AsyncSession, payload: dict[str, Any], body: bytes, signature: str | None
+) -> dict[str, int]:
+    """The App was installed, uninstalled, suspended or resumed on its account (§18.2)."""
+    installation = payload.get("installation") or {}
+    app_id = installation.get("app_id")
+    app = (
+        (
+            await session.execute(select(GithubApp).where(GithubApp.app_id == app_id))
+        ).scalar_one_or_none()
+        if isinstance(app_id, int)
+        else None
+    )
+    if app is None:
+        metrics.webhook_total.labels(result="no_match").inc()
+        return {"matched": 0}
+    if app.webhook_secret_encrypted is None or not _verify(
+        decrypt(app.webhook_secret_encrypted), body, signature
+    ):
+        metrics.webhook_total.labels(result="rejected").inc()
+        raise ProblemException(401, "Webhook rejected", "Invalid HMAC signature.")
+    # The event only says that something changed: GitHub is asked what is true now, so a late or
+    # replayed delivery can't bring back an old installation.
+    key = app_key(app)
+    await session.commit()
+    await record_installation(session, app.id, await find_installation(key), actor=None)
+    await session.commit()
+    metrics.webhook_total.labels(result="accepted").inc()
+    return {"matched": 1}
 
 
 def _is_zero_sha(sha: str) -> bool:
@@ -108,18 +163,18 @@ async def github_webhook(
         payload = json.loads(body)
     except json.JSONDecodeError as exc:
         raise ProblemException(400, "Bad request", "Body is not valid JSON.") from exc
+    if x_github_event == "installation":
+        return await _installation_event(session, payload, body, x_hub_signature_256)
     candidates = await _candidate_stacks(session, payload)
     if not candidates:
         metrics.webhook_total.labels(result="no_match").inc()
         return {"matched": 0}
 
-    # Each stack owns its secret (§3.1): verify per stack and act only on those that authenticate,
-    # never trusting one stack's signature for another (cross-space trigger).
-    stacks = [
-        s
-        for s in candidates
-        if _verify(decrypt(s.webhook_secret_encrypted), body, x_hub_signature_256)
-    ]
+    # Each stack owns its secret (§3.1), or relies on its App's (§18.2): verify per stack and act
+    # only on those that authenticate, never trusting one stack's signature for another
+    # (cross-space trigger).
+    apps = await load_apps(session, candidates)
+    stacks = [s for s in candidates if _authenticates(s, apps, body, x_hub_signature_256)]
     if not stacks:
         metrics.webhook_total.labels(result="rejected").inc()
         _log.warning(

@@ -1,0 +1,121 @@
+#!/bin/bash
+# First boot of a Stackd worker host: Docker, then ${workers_per_host} agent(s) under systemd.
+set -euo pipefail
+
+dnf install -y docker
+
+install -d -m 0755 /etc/stackd
+install -d -m 0711 ${workspace_root} ${plugin_cache_dir}
+# In memory only: the pool token never touches the disk.
+echo 'd /run/stackd/pool 0700 root root' > /etc/tmpfiles.d/stackd.conf
+systemd-tmpfiles --create /etc/tmpfiles.d/stackd.conf
+
+cat > /etc/stackd/worker.env <<'STACKD_EOF'
+%{ for key, value in environment ~}
+${key}=${value}
+%{ endfor ~}
+STACKD_EOF
+
+# Before an agent starts: the current pool token and the images. Run it again by hand after rotating
+# the token: the agents read the file again when the API refuses the old one.
+cat > /usr/local/sbin/stackd-prepare <<'STACKD_EOF'
+#!/bin/bash
+set -euo pipefail
+umask 077
+exec 9> /run/stackd/prepare.lock
+flock 9
+
+token="$(aws ssm get-parameter --region ${region} --name '${pool_token_name}' \
+  --with-decryption --query Parameter.Value --output text)"
+printf '%s' "$token" > /run/stackd/pool/token.new
+mv /run/stackd/pool/token.new /run/stackd/pool/token
+
+missing=()
+for image in ${join(" ", images)}; do
+  docker image inspect "$image" > /dev/null 2>&1 || missing+=("$image")
+done
+[ "$${#missing[@]}" -gt 0 ] || exit 0
+%{ for registry, regions in registries ~}
+aws ecr get-login-password --region ${regions[0]} | docker login --username AWS --password-stdin ${registry}
+%{ endfor ~}
+for image in "$${missing[@]}"; do
+  docker pull --quiet "$image"
+done
+STACKD_EOF
+
+# One agent. It drives the host's Docker Engine: each command of a job is a container next to it.
+cat > /etc/systemd/system/stackd-worker@.service <<'STACKD_EOF'
+[Unit]
+Description=Stackd worker %i
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+# A container left by a lost `docker run` drains first.
+ExecStartPre=-/usr/bin/docker stop -t ${stop_grace_seconds} stackd-worker-%i
+ExecStartPre=/usr/local/sbin/stackd-prepare
+ExecStart=/usr/bin/docker run --rm --init --pull never --name stackd-worker-%i \
+  --env-file /etc/stackd/worker.env --env STACKD_WORKER_NAME=%l-%i \
+  --volume /var/run/docker.sock:/var/run/docker.sock \
+  --volume ${workspace_root}:${workspace_root} \
+  --volume ${plugin_cache_dir}:${plugin_cache_dir} \
+  --volume /run/stackd/pool:/run/stackd/pool:ro \
+  --log-driver awslogs --log-opt awslogs-region=${region} \
+  --log-opt awslogs-group=${log_group_name} --log-opt awslogs-stream=%l-%i \
+  ${worker_image}
+# SIGTERM: the agent takes no new job and finishes the running one.
+ExecStop=/usr/bin/docker stop -t ${stop_grace_seconds} stackd-worker-%i
+TimeoutStartSec=${stop_grace_seconds + 900}
+TimeoutStopSec=${stop_grace_seconds + 30}
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+STACKD_EOF
+
+# When AWS wants this host out: drain every worker, then let it go.
+cat > /usr/local/sbin/stackd-drain-watch <<'STACKD_EOF'
+#!/bin/bash
+set -euo pipefail
+imds=http://169.254.169.254/latest
+metadata() {
+  local token
+  token="$(curl -sf -m 5 -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' "$imds/api/token")" || return
+  curl -sf -m 5 -H "X-aws-ec2-metadata-token: $token" "$imds/meta-data/$1"
+}
+until [ "$(metadata autoscaling/target-lifecycle-state || true)" = Terminated ]; do
+  sleep 10
+done
+echo "host leaving: draining the workers"
+systemctl stop 'stackd-worker@*'
+aws autoscaling complete-lifecycle-action --region ${region} \
+  --auto-scaling-group-name '${name}' --lifecycle-hook-name '${lifecycle_hook_name}' \
+  --instance-id "$(metadata instance-id)" --lifecycle-action-result CONTINUE
+STACKD_EOF
+
+cat > /etc/systemd/system/stackd-drain-watch.service <<'STACKD_EOF'
+[Unit]
+Description=Drain the Stackd workers when this host leaves its Auto Scaling group
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/local/sbin/stackd-drain-watch
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+STACKD_EOF
+
+chmod 0755 /usr/local/sbin/stackd-prepare /usr/local/sbin/stackd-drain-watch
+systemctl daemon-reload
+systemctl enable --now docker stackd-drain-watch
+for i in $(seq ${workers_per_host}); do
+  systemctl enable "stackd-worker@$i"
+  systemctl start --no-block "stackd-worker@$i"
+done

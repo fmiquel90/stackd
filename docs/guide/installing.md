@@ -294,6 +294,9 @@ Run as many as you need: they are stateless and only make outbound connections. 
 appears on the **Workers** page; `STACKD_WORKER_NAME` gives it a readable name (default: the
 container's hostname).
 
+On AWS, the module of [Permanent workers on EC2](ec2-workers.md) sets such hosts up. For workers
+started only when a run needs one, see [Choosing how workers run](choosing-workers.md).
+
 ### What the docker runner needs
 
 - **The Docker socket** (`/var/run/docker.sock`), mounted into the agent, which runs as root: it

@@ -11,19 +11,19 @@ variable "api_throttle_rate_limit" {
 }
 
 variable "assign_public_ip" {
-  description = "Give the worker tasks a public IP. Needed in a public subnet without a NAT gateway: the worker must reach Stackd, the git host, the provider registries and the cloud APIs."
+  description = "Fargate only: give the worker tasks a public IP. Needed in a public subnet without a NAT gateway: the worker must reach Stackd, the git host, the provider registries and the cloud APIs."
   type        = bool
   default     = false
 }
 
 variable "compute" {
-  description = "What runs a launched worker. Only \"fargate\" (ECS Fargate) for now."
+  description = "What runs a launched worker: \"fargate\" (ECS Fargate; needs image and subnet_ids) or \"lambda_microvm\" (AWS Lambda MicroVMs; needs microvm)."
   type        = string
   default     = "fargate"
 
   validation {
-    condition     = contains(["fargate"], var.compute)
-    error_message = "compute must be \"fargate\" (Lambda MicroVMs are not supported yet)."
+    condition     = contains(["fargate", "lambda_microvm"], var.compute)
+    error_message = "compute must be \"fargate\" or \"lambda_microvm\"."
   }
 }
 
@@ -34,7 +34,7 @@ variable "container_insights" {
 }
 
 variable "cpu" {
-  description = "Fargate task CPU units (1024 = 1 vCPU). Must form a valid Fargate combination with memory."
+  description = "Fargate only (a MicroVM's size is its image's): task CPU units (1024 = 1 vCPU). Must form a valid Fargate combination with memory."
   type        = number
   default     = 1024
 
@@ -45,7 +45,7 @@ variable "cpu" {
 }
 
 variable "cpu_architecture" {
-  description = "CPU architecture of the worker tasks; the image must be built for it."
+  description = "Fargate only (a MicroVM's is its image's): CPU architecture of the worker tasks; the image must be built for it."
   type        = string
   default     = "X86_64"
 
@@ -56,7 +56,7 @@ variable "cpu_architecture" {
 }
 
 variable "ephemeral_storage_gib" {
-  description = "Task ephemeral storage in GiB (21-200). Null keeps the Fargate default (20 GiB). The checkout, the providers and the plan live there."
+  description = "Fargate only: task ephemeral storage in GiB (21-200). Null keeps the Fargate default (20 GiB). The checkout, the providers and the plan live there."
   type        = number
   default     = null
 
@@ -89,11 +89,12 @@ variable "extra_environment" {
 }
 
 variable "image" {
-  description = "Worker image (deploy/images/worker-fargate.Dockerfile), pinned by digest: <repository>@sha256:<digest>."
+  description = "Fargate only: worker image (deploy/images/worker-fargate.Dockerfile), pinned by digest: <repository>@sha256:<digest>."
   type        = string
+  default     = null
 
   validation {
-    condition     = can(regex("^[^@\\s]+@sha256:[0-9a-f]{64}$", var.image))
+    condition     = var.image == null || can(regex("^[^@\\s]+@sha256:[0-9a-f]{64}$", var.image))
     error_message = "image must be pinned by digest: <repository>@sha256:<64 hex characters>."
   }
 }
@@ -116,9 +117,19 @@ variable "log_retention_days" {
 }
 
 variable "memory" {
-  description = "Fargate task memory in MiB. Must form a valid Fargate combination with cpu."
+  description = "Fargate only (a MicroVM's size is its image's): task memory in MiB. Must form a valid Fargate combination with cpu."
   type        = number
   default     = 2048
+}
+
+variable "microvm" {
+  description = "Lambda MicroVMs only: the image to launch, i.e. the `microvm` output of the aws-microvm-worker-image module. egress_connector_arn: a Lambda network connector (VPC egress) to use instead of the managed internet egress."
+  type = object({
+    image_arn            = string
+    image_version        = string
+    egress_connector_arn = optional(string)
+  })
+  default = null
 }
 
 variable "name" {
@@ -150,7 +161,7 @@ variable "pool_token" {
 }
 
 variable "security_group_ids" {
-  description = "Security groups of the worker tasks. Empty: the module creates one allowing all egress and no ingress."
+  description = "Fargate only: security groups of the worker tasks. Empty: the module creates one allowing all egress and no ingress."
   type        = list(string)
   default     = []
 }
@@ -166,13 +177,9 @@ variable "stackd_api_url" {
 }
 
 variable "subnet_ids" {
-  description = "Subnets of the worker tasks (awsvpc). They need egress to Stackd and to whatever the jobs reach."
+  description = "Fargate only: subnets of the worker tasks (awsvpc). They need egress to Stackd and to whatever the jobs reach."
   type        = list(string)
-
-  validation {
-    condition     = length(var.subnet_ids) > 0
-    error_message = "subnet_ids must name at least one subnet."
-  }
+  default     = []
 }
 
 variable "tags" {

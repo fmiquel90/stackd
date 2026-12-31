@@ -148,7 +148,7 @@ The platform becomes an **OIDC issuer** (the same mechanism as GitHub Actions OI
   - final resolution: **variable sets (by priority) < stack < environment**
   - UI: provenance badge on each resolved variable ("inherited from `common-aws`", "overridden here")
 - [x] Stack variables + env overrides (existing model, integrated into the resolution)
-- [x] Git integration via token/deploy key (encrypted), check-repo endpoint
+- [x] Git integration via token/deploy key (encrypted), check-repo endpoint; post-MVP: a GitHub App connected in a few clicks, and the import of the stacks a repository holds (SPECS §18.2, §18.7)
 - [x] AES-256-GCM encryption of sensitive values (write-only)
 - [x] Front: list of stacks × envs, creation wizard, stack page, **Variable Sets page** (CRUD + list of attachments + "where is this set used")
 - [x] Audit: CRUD stacks/envs/variables/variable sets + attachments
@@ -287,7 +287,7 @@ One disposable worker per job, started in the customer's AWS account when a run 
 - [x] **#82 one-shot agent + production gate** (on #80) — `STACKD_ONE_SHOT`: register with the launch token, run one job, deregister, exit; production accepts `isolated` only from a one-shot worker
 - [x] **#83 front** (on #81) — on-demand pool settings (key write-only, probe), recent launches, the new queue reasons
 - [x] **#84 Fargate image + Terraform module + guide** (on #82) — the Fargate worker image, `deploy/terraform/aws-ondemand-workers` (outputs `wakeup_url`, `wakeup_api_key`), the user guide
-- [ ] **#85 spike: Lambda MicroVMs** — a second `compute` for the module; needs an AWS test account
+- [ ] **#85 Lambda MicroVMs** — a second `compute` for the module. Written: the `microvm` image target (OpenTofu or Terraform), its hooks supervisor (`worker/agent/microvm.py`), `deploy/terraform/aws-microvm-worker-image`, `compute = "lambda_microvm"`. Left: a real run on an AWS test account (image build, start time, `TerminateMicrovm`, cost)
 
 **Deliverable: a run on an on-demand pool starts a Fargate task in the customer's account, which registers, runs that one job and exits — no long-running worker, no AWS credential in Stackd.**
 

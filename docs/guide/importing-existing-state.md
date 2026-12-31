@@ -3,6 +3,9 @@
 Already running Terraform with remote state? You can onboard it into Stackd two ways, depending on
 whether you want to keep your own backend or hand state over to Stackd.
 
+!!! tip
+    With the code on GitHub, [Import from GitHub](connecting-github.md) does path 1 for you, for every stack you tick.
+
 ## Path 1 — keep your backend (`managed_state: false`)
 
 The zero-migration path. Set `managed_state: false` on the environment: Stackd injects nothing, your

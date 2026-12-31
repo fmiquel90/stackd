@@ -16,6 +16,7 @@ export const DOC_TOPICS = {
   envSettings: { page: "guide/stacks-and-environments", anchor: "fields-that-matter" },
   managedState: { page: "guide/importing-existing-state", anchor: "which-to-choose" },
   defineStack: { page: "guide/stacks-and-environments", anchor: "defining-a-stack" },
+  connectGithub: { page: "guide/connecting-github" },
   runWorker: { page: "guide/workers-and-scaling", anchor: "run-a-worker" },
 } as const satisfies Record<string, { page: string; anchor?: string }>;
 

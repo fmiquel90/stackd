@@ -173,7 +173,9 @@ The worker uses it for the clone and for `init`, which downloads the modules —
 next to the repo included: the deploy key as a `0600` file outside the checkout named by
 `GIT_SSH_COMMAND`, present only while git or `init` runs; the token as `url.<authed>.insteadOf` git
 config in `init`'s environment, scoped to the repo's host and written nowhere. No hook, platform or
-repo, gets either (SPECS §8.3).
+repo, gets either (SPECS §8.3). A stack that uses the **GitHub App** of its account stores nothing: the
+API mints a read-only token for the job, limited to the stack's repositories and dead within the hour,
+and hands it as a token (SPECS §18.2).
 
 **State observed on unmanaged backends.** On a `managed_state: false` environment, a job of
 reviewed code (tracked/destroy/drift plan, apply, mutating command) is handed `observe_state`: after

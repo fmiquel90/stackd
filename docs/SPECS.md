@@ -142,7 +142,8 @@ spaces (
 
 ```
 id uuid PK, space_id FK, name text unique(space), description,
-repo_url, repo_auth_kind enum(none|token|deploy_key), repo_secret_encrypted,
+repo_url, repo_auth_kind enum(none|token|deploy_key|github_app), repo_secret_encrypted,
+module_repos text[] not null default '{}', -- §18.2: github_app only, other repos of the account `init` reads
 webhook_secret_encrypted bytea nullable,   -- §5/§9.6: HMAC secret of the incoming webhook
 project_root text default '.',
 trigger_paths text[] not null default '{}', -- §9.6: extra repo paths that concern the stack (globs)
@@ -156,10 +157,11 @@ created_at, updated_at
 > **Repository credential** (`repo_secret` in the API — write-only, AES-256-GCM in `repo_secret_encrypted`, never returned: the stack only says `has_repo_secret`, and the configuration export never carries it, §22):
 > - `token` — an HTTPS access token (read-only is enough to run; §18.2 for post-back). A value that is an SSH private key is refused (422: use `deploy_key`).
 > - `deploy_key` — an SSH **private** key, its public half registered as a read-only deploy key on the Git host. Accepted: OpenSSH format (what `ssh-keygen` writes), PEM RSA/EC, unencrypted PKCS#8; **no passphrase** (the agent never prompts) — an encrypted key, a public key or anything else is refused with 422, whose detail never quotes the value. Stored normalized (LF line endings, one trailing newline, which ssh requires). Only for an SSH `repo_url` (`ssh://…` or scp-like `user@host:path`): 422 otherwise, on create, on update (a URL moved to https while the key stays) and on import (§22).
+> - `github_app` — no secret on the stack: the GitHub App connected for the account in `repo_url` (§18.2) mints a short-lived token for each use. Only for an `https://` URL on the configured GitHub host whose account has a connection serving the stack's space (422 otherwise). Switching a stack to it drops the stored `repo_secret`; supplying one with it is refused.
 > - Switching a stack between `token` and `deploy_key` needs the new credential in the same request (422 otherwise: the stored one cannot serve the other kind); an import that switches it drops the stored one and reports it missing (§22). Rotation = writing a new value (`stack.updated`, the field name only in its context, §6.3).
 > - Who uses it: the API's own git calls (`check-repo`, staleness `ls-remote` §9.6, input discovery clone §3.4 — a key goes to a `0600` file in a private temp dir for the duration of the git command, `GIT_SSH_COMMAND="ssh -i <file> -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new"`), and the job: the clone and `init`'s module downloads (§7.2, §7.4, §8.3) — never a hook. A deploy key is never sent to the VCS API (§18.2).
 
-> **Incoming webhook & shared repo**: one repo can serve several stacks (distinct `project_root`). Since the GitHub/GitLab webhook is configured **per repo** with a unique secret, `webhook_secret_encrypted` is shared across these stacks (same value). On receipt (`POST /api/v1/webhooks/github`, §12), the API resolves the stacks whose `repo_url` matches the payload, verifies the HMAC against their common secret, then filters environments by branch and by the paths that concern the stack (below, §9.6).
+> **Incoming webhook & shared repo**: one repo can serve several stacks (distinct `project_root`). Since the GitHub/GitLab webhook is configured **per repo** with a unique secret, `webhook_secret_encrypted` is shared across these stacks (same value). On receipt (`POST /api/v1/webhooks/github`, §12), the API resolves the stacks whose `repo_url` matches the payload, verifies the HMAC against their common secret (a `github_app` stack: against its App's secret and that one only, §18.2), then filters environments by branch and by the paths that concern the stack (below, §9.6).
 
 > **Paths that concern a stack** (`project_root` + `trigger_paths`): in a monorepo a stack also depends on code outside its folder — local modules (`../../modules/x`), shared configuration. `trigger_paths` lists extra **glob patterns, relative to the repository root**, that concern the stack in addition to `project_root`. A changed file concerns the stack when its path is under `project_root` (always true for `.`) **or** matches one of `trigger_paths`. That single predicate (`app/stacks/paths.py::touches_stack`) is the only answer to "does this change touch the stack": the push webhook's run filter and the staleness level 2 (`affects_project_root`, §9.6) both go through it.
 > - **Paths**: repo-root-relative POSIX paths, as the VCS reports them; matching is case-sensitive. A **rename** contributes both its old and its new path (a file moved out of the stack still concerns it); a deletion contributes its path.
@@ -664,7 +666,7 @@ context kid, backend, ARN, previous kid, `reactivated`, and for a reactivation `
          │     │confirmed │ (the plan's worker is preferred for 60 s, then any worker)
          │     └────┬─────┘
          │     ┌────▼─────┐
-         │     │ applying │ clone pinned commit, init, download saved plan, hooks before_apply,
+         │     │ applying │ clone pinned commit, download saved plan, init, hooks before_apply,
          │     └────┬─────┘ apply plan.tfplan, output -json, hooks after_apply
          ▼          ▼
       ┌──────────────────┐
@@ -810,6 +812,12 @@ auth.login / auth.logout / auth.domain_denied / auth.refresh_reuse_detected
 space.created / space.member_set / space.member_removed            # Phase F memberships (§2.4);
                                   #   member_set context: user_id, role, allowed_tiers, can_destroy
 stack.created / stack.updated / stack.deleted
+                                  # stack/environment.created context: via=github_import when
+                                  #   created by an import (§18.7)
+github_app.connected / github_app.installed / github_app.uninstalled /
+github_app.updated / github_app.disconnected     # §18.2 — context: owner, app_id or installation_id,
+                                  #   space_id; installed/uninstalled: system actor when GitHub's
+                                  #   event reported it. Never a key, a secret or a token
 environment.created / environment.updated / environment.deleted   # created: also by a clone
                                   #   (context cloned_from, autodeploy, autodeploy_off_reason, §21.2)
                                   # updated: written only when a field actually changed (a no-op
@@ -1134,7 +1142,8 @@ the worker's heartbeat and worker-lost detection (§7.5) take. A failed build is
   (no `transition()`, no audit; logged `worker.claim_deferred`);
 - **anything else** fails the run closed (`→ failed`, `run.apply_failed`), the worker getting **204**:
   an unresolvable dependency (§9.3, `reason: dependency`), external secret (§15.2, `secret`) or
-  workload token (§3.11, `oidc`), or an **unexpected error** — e.g. a stored secret that no longer
+  workload token (§3.11, `oidc`), a repository the GitHub App cannot read (§18.2, `repository`,
+  `run.error = github_app:<code>: <detail>`), or an **unexpected error** — e.g. a stored secret that no longer
   decrypts, a bug — `reason: internal`, `run.error = job_build_failed:<exception type>` (the type
   only: a message may carry a value; the stack goes to the server log, `worker.claim_build_failed`).
   A run whose job cannot be built never stays at the head of the queue failing every poll.
@@ -1187,7 +1196,7 @@ GET /worker/v1/jobs/{id}/artifacts/plan.tfplan          # the apply job's saved 
 
 - **Upload** (`PUT …/plan.tfplan`, worker-authenticated, the run's worker only): accepted only for a `tracked`/`destroy` run (`409` for a proposed or command run) and only during its plan job (`preparing`/`planning`/`checking`, checked under the run's row lock — `409` afterwards: once planned, the reviewed plan is frozen, for every worker). Capped at 64 MiB (`413`, also while streaming), empty → `400`. The API encrypts it (AES-256-GCM, app key, AAD bound to its S3 key — a plan file holds the run's variable values in clear, sensitive ones included), stores it under a key of its own, `artifacts/{run_id}/plan-<uuid7>.tfplan` (§11.3), and records the key on the run (`runs.plan_artifact_key`). The upload to S3 happens **before** the run's row lock is taken — no DB connection or row lock is held while up to 64 MiB is encrypted and stored — and the phase check is repeated under that lock: an upload refused there is deleted, and since every upload has its own key, a late one never overwrites the reviewed plan's object. A retried upload during the plan job replaces the run's pointer; the object it replaces is deleted once that transaction commits. The agent makes the plan file outside the checkout, reads it right after `plan`/`show`, deletes it and uploads those bytes **before any `after_plan` hook** (a repo hook can neither swap what gets applied nor read it, §8.3).
 - **Download** (`GET …/plan.tfplan`): only by the worker holding the run, only while the run is `applying` (`409` otherwise — not even the worker that planned it before the apply claim). No saved plan / object missing (S3 answers `NoSuchKey`) → `404`; S3 not answering (throttled, 5xx, access denied, timeout) → `503` problem+json `Object storage unavailable` — a transient error is never reported as a missing plan; integrity failure (wrong key, tampered or moved blob) → `500`. Never anything else in its place.
-- **Apply job**: clone the pinned commit, `init`, download the saved plan — on any refusal or error the job **fails closed** (`saved plan unavailable, not applied: …`), before the `before_apply` hooks — then `before_apply` hooks (a failing `fail` check fails the job here: nothing is applied, §8.3), write the plan (`0600`, replacing whatever the checkout has at that path, never through a symlink), `apply -input=false -json plan.tfplan` with the run's tfvars present for that command only, delete the file (the `after_apply` repo hooks never see it). tofu itself refuses a saved plan whose state moved since (`Saved plan is stale`) or whose inputs changed (`Mismatch between input and plan variable value`): the run fails with tofu's detail and "trigger a new plan".
+- **Apply job**: clone the pinned commit, download the saved plan — on any refusal or error the job **fails closed** (`saved plan unavailable, not applied: …`), before `init` and the `before_apply` hooks —, put the plan's own dependency lock file (`.terraform.lock.hcl`, which the plan file carries) in place of the checkout's, `init` — which so installs the provider versions the plan was made with, even when the repository commits no lock file and a newer version came out since —, then `before_apply` hooks (a failing `fail` check fails the job here: nothing is applied, §8.3), write the plan (`0600`, replacing whatever the checkout has at that path, never through a symlink), `apply -input=false -json plan.tfplan` with the run's tfvars present for that command only, delete the file (the `after_apply` repo hooks never see it). tofu itself refuses a saved plan whose state moved since (`Saved plan is stale`) or whose inputs changed (`Mismatch between input and plan variable value`): the run fails with tofu's detail and "trigger a new plan".
 - **Retention**: deleted once the run is terminal (§11.3).
 
 **Commit pinning.** The plan job reports the full SHA it checked out on `phase_started(planning)`. A run triggered without a commit (manual, cascade) is pinned to it; a run whose `commit_sha` is a ref (branch/tag) is re-pinned to the SHA it resolved to; a run already pinned to a full SHA must have checked out exactly that commit — otherwise the API fails it (`commit_mismatch`, audited `run.apply_failed`) and answers `409`. A malformed SHA gets `400`. The apply job is handed the pinned SHA and clones exactly it (shallow `fetch` of that SHA from the authed URL — `origin` itself points at the token-free URL, §8.3 — checkout of `FETCH_HEAD`, verified against `HEAD`), so the apply, its hooks and `output -json` run on the reviewed commit and staleness (§9.6) knows what was applied.
@@ -1302,10 +1311,11 @@ if job.phase == "plan":
 elif job.phase == "apply":                   # a fresh clone of the pinned commit (§7.3)
     write_backend_override(ws)
     hooks = skip_repo_apply_hooks(hooks) if not job.repo_hooks_at_apply else hooks   # warn, §8.3
+    plan = download_artifact("plan.tfplan")  # missing/unreadable → fail closed, NEVER re-plan
+    write_lock_file(plan)                    # the plan's own .terraform.lock.hcl (§7.3)
     with with_files(), init_creds() as git_env:
         run(tf, "init", "-input=false", env={**tofu_env, **git_env})   # module downloads
     observe(baseline=False)                  # a write since the plan job is caught here
-    plan = download_artifact("plan.tfplan")  # missing/unreadable → fail closed, NEVER re-plan
     stage("before_apply")                    # a failing check → nothing applied
     if deadline.left() < min(job.apply_timeout_seconds, 300):   # credential deadline, below
         job_failed("apply not started: the job's credentials expire in …")   # nothing applied
@@ -1407,13 +1417,15 @@ is left alone. Best effort: a failure is logged, the agent starts anyway (event
 - **Timeouts** as on the `local` runner (watchdog → the container is killed → exit 124). stdout and stderr are two streams: each keeps its order, not their interleaving.
 - A worker refuses to start on `STACKD_RUNNER=docker` without `STACKD_RUNNER_IMAGES`.
 
-**`isolated` runner (no Docker daemon: ECS Fargate).** Each command of a job — every tofu subcommand **and every hook** — runs as a **fresh unprivileged uid**; everything else is the `local` runner's code path: its own process group, the watchdog (exit 124), a stop request (SIGINT to the group, SIGKILL after the grace), the streamed and masked output, the tools declared (the binaries on its PATH) and the env (tofu and platform hooks: the worker's minus `STACKD_*`; repo hooks: the allowlist, §8.3). The git clone stays in the agent, as on `docker`.
+**`isolated` runner (no Docker daemon: ECS Fargate, Lambda MicroVMs).** Each command of a job — every tofu subcommand **and every hook** — runs as a **fresh unprivileged uid**; everything else is the `local` runner's code path: its own process group, the watchdog (exit 124), a stop request (SIGINT to the group, SIGKILL after the grace), the streamed and masked output, the tools declared (the binaries on its PATH) and the env (tofu and platform hooks: the worker's minus `STACKD_*`; repo hooks: the allowlist, §8.3). The git clone stays in the agent, as on `docker`.
 
 - **One uid per command.** Leased from `STACKD_ISOLATED_UID_RANGE` (`first-last`, default `20000-29999`; first ≥ 1000, never `nobody`, at least `STACKD_MAX_CONCURRENT_JOBS` uids), round-robin, never to two commands at once; the gid is the same number, no supplementary group, umask `022`. No `/etc/passwd` entry is needed (the Fargate worker image lists the default range anyway, home- and shell-less: ssh refuses a uid it cannot look up, so a deploy key needs it): `HOME` and `TMPDIR` are per-command directories (`<workspace>/.cmd-<uid>/home` and `tmp`, `0700`, that uid's), removed after. Each agent of a host needs its own range: a lease's sweep kills whatever runs as its uid.
 - **Nothing outlives the command.** Before it starts and once it exits, every process of its uid is killed — one atomic `kill(-1, SIGKILL)` from a process running as that uid, then whatever `/proc` still lists — so a `setsid` daemon dies with the rest, and one holding the output pipe can't stall the read. The agent sets `no_new_privs` at start (inherited by every command): no setuid binary lets a command change uid and escape the sweep. What the uid owns in `/tmp`, `/var/tmp` and `/dev/shm` is removed (only its own directories and world-writable ones are searched). A uid whose sweep fails is never leased again by that agent.
 - **Workspace: ownership, per command.** Between two commands the job's workspace is the agent's (`0700`). tofu and platform hooks: a `chown` walk hands the whole workspace to the command's uid — the checkout and the secret files present at that moment (the OIDC token and AWS config files, the deploy key during `init`, the tfvars, the saved plan), written `0600` by the agent, so readable by that uid alone, and only while that command runs (written right before it, removed right after, as on every runner). Repo hooks: the checkout only; the workspace stays the agent's, `0711` (traverse-only: no listing, no secret file). The checkout directory is `0700`: another job's command can't reach into it. `init` also gets the plugin cache (`STACKD_PLUGIN_CACHE_DIR`), taken back after it: read-only for every other command (repo hooks included, unlike on `docker`). Once the command's processes are dead, a second walk takes everything back. The walks never follow a symlink and skip a file with other hard links (a link a command made to a file elsewhere is never handed over); a symlink left in the workspace's secret area is removed, and a command that replaced a directory of its working path with a link fails the job. Ownership rather than a shared group: tofu writes its own modes (`0644`, `0600`), and a group would let one command of the job read another's secret files.
 - **Privileges.** The agent runs on Linux as root — or with `CAP_CHOWN`, `CAP_DAC_OVERRIDE`, `CAP_FOWNER`, `CAP_KILL`, `CAP_SETGID` and `CAP_SETUID` — its own uid outside the range; otherwise it refuses to start (`STACKD_RUNNER=isolated: …`). Run it under an init (`docker run --init`, ECS `initProcessEnabled`) so the processes it kills are reaped. The workspace root is made traversable by others (`o+x`).
 - **What a command still shares.** The kernel, the network namespace (the task's metadata endpoint included — the task role holds no right, §10) and the `/proc` listing (other processes' command lines, not their environment nor memory). The agent's environment and memory belong to another uid and are out of reach. No per-command memory, CPU or pids limit: the task's own apply. ssh refuses a uid without a passwd entry: a deploy key works for the clone (the agent's) but not for `init`'s ssh module downloads, unless the image lists the range in `/etc/passwd`.
+
+**Reference host (AWS).** `deploy/terraform/aws-ec2-workers` is an example of a dedicated host for this runner: EC2 instances in an Auto Scaling group, several agents each, IMDSv2 limited to one hop (a job container cannot read the host's role), and a termination lifecycle hook that holds a leaving host until its agents have drained (§7.1).
 
 **Runner trust contract (Phase C).** The `docker` runner (prod) is the trust boundary: one **ephemeral** container per command (above); the image carries **no long-lived cloud creds**; an optional egress allowlist is enforced via the containers' network. Without a Docker daemon, the `isolated` runner's boundary is one **fresh unprivileged uid** per command (above): nothing a command starts survives it, the secret files are that uid's alone while it runs, the agent's environment and memory are out of reach — but the kernel and the network namespace are shared. What holds on every runner: the OIDC token is written to a `0600` file outside the checkout (`Workspace.secret_file`) only for the duration of each tofu command and each platform hook — never while a repo hook runs (§8.3) — exposed to them via `AWS_WEB_IDENTITY_TOKEN_FILE`; the deploy key likewise (`0600`, `<workspace>/repo_ssh_key`) only while the clone and each `init` run — never while any hook does (§8.3); and the whole workspace is removed in the `finally` `ws.cleanup()`. Repo code also runs inside tofu (`data "external"`, provisioners), and feeds the check tools platform hooks run (their config files in the checkout): on the `local` runner, tofu and platform hooks get the worker's environment **minus the agent's own settings** — the whole `STACKD_*` namespace (the pool token, the API URL, …, and any platform setting a worker host carries) — then the run's `env` and `sensitive_env` and the OIDC workload env (§10.4); tofu also gets, for managed state, `TF_HTTP_*` (§11.2). Everything else a provider may need stays: `PATH` and locale, proxies and CA bundle, `TF_*` (plugin cache, …), provider settings. Repo hooks run untrusted: `sh -c <repo command>` with an allowlisted `repo_env` (§8.3). In production the `isolated` runner is accepted on one-shot workers only (see below): the uid boundary is backed by a task that runs one job and is thrown away, so the kernel and network it shares carry nothing from one job to the next. The `local` runner (dev) with a mounted `~/.aws` is **trusted-dev only** — never prod (`STACKD_ENV=production` requires the `docker` runner, or `isolated` on a one-shot worker, enforced by the API, see below).
 
@@ -1447,7 +1459,7 @@ The loop ticks every 10 s. The every-tick tasks run in turn, each with its own s
 
 ### 7.6 On-demand workers
 
-An `on_demand` pool (§3.7) gets **one disposable worker per job**, started in the customer's AWS account when a run needs it — ECS Fargate first, Lambda MicroVMs as a second compute later. Event-driven, and **Stackd holds no AWS right**.
+An `on_demand` pool (§3.7) gets **one disposable worker per job**, started in the customer's AWS account when a run needs it — ECS Fargate by default, or an AWS Lambda MicroVM. Event-driven, and **Stackd holds no AWS right**.
 
 **Flow**
 
@@ -1458,9 +1470,11 @@ An `on_demand` pool (§3.7) gets **one disposable worker per job**, started in t
 5. The Fargate task: the agent with `STACKD_ONE_SHOT=true` (§7.1) registers with the launch token (consumed), claims one job, runs it, deregisters (the launch is `done`), exits.
 6. The job's cloud credentials come from OIDC as for any job (§10). The task role is empty.
 
+**On Lambda MicroVMs**, steps 4–5 differ: the workflow calls `lambda:RunMicrovm` (client token = the launch id, no ingress, no idle policy — it would suspend a worker mid-job — maximum duration 8 h) and reports the MicroVM's id as `external_id`. The settings, launch token included, travel in `runHookPayload`: `{"region", "environment": {"STACKD_…": "…"}}`. The image is a memory snapshot in which `python -m agent.microvm` answers Lambda's hooks: `/ready` and `/validate` fail the image build when no tool is on PATH or a capability of the `isolated` runner is missing; `/run`, taken once, starts the one-shot agent as a new process (nothing per-launch, nor any random state, comes from the snapshot). When the agent exits, whatever its code, that supervisor calls `TerminateMicrovm`. The MicroVM's execution role — readable by the job's commands on the metadata endpoint — holds only the log group's writes and `TerminateMicrovm` on its own image.
+
 Stackd re-emits the wake-up while a launch is `pending` and fails it after a timeout — there is no reconcile component in the customer's account.
 
-**Reference launcher (AWS).** `deploy/terraform/aws-ondemand-workers` implements the customer side above (`compute = "fargate"`; Lambda MicroVMs later): REST API Gateway with an API key and usage plan (`POST /launches/{launch_id}` → `states:StartExecution` direct integration — a finished execution's `ExecutionAlreadyExists` answered 200, already handled; `GET /probe` → a MOCK 200), a Standard state machine whose HTTP tasks authenticate through an EventBridge connection holding the pool token, and an ECS cluster with a Fargate task definition (`initProcessEnabled`, no task role, on-demand Fargate only — never Spot). The worker image is `deploy/images/worker-fargate.Dockerfile` (the agent + one verified OpenTofu version, `isolated` runner, one-shot by default). The registration token is visible in the execution history and the task's overrides for its short, single-use life. Guide: `docs/guide/on-demand-workers.md`.
+**Reference launcher (AWS).** `deploy/terraform/aws-ondemand-workers` implements the customer side above (`compute = "fargate"`, or `"lambda_microvm"` with an image built by `deploy/terraform/aws-microvm-worker-image`): REST API Gateway with an API key and usage plan (`POST /launches/{launch_id}` → `states:StartExecution` direct integration — a finished execution's `ExecutionAlreadyExists` answered 200, already handled; `GET /probe` → a MOCK 200), a Standard state machine whose HTTP tasks authenticate through an EventBridge connection holding the pool token, and, on Fargate, an ECS cluster with a task definition (`initProcessEnabled`, no task role, on-demand Fargate only — never Spot). The worker image is `deploy/images/worker-fargate.Dockerfile` (targets `fargate` and `microvm`; the agent + one verified OpenTofu or Terraform version, `isolated` runner, one-shot by default). The registration token is visible in the execution history and the task's overrides for its short, single-use life. Guide: `docs/guide/on-demand-workers.md`.
 
 **Launch lifecycle**: `pending` (row created, wake-up sent and re-sent) → `launched` (the launcher reported its task) → `registered` (a worker registered with the launch token) → `done` (that worker went offline: it deregistered — `POST /worker/v1/deregister` ends the launch in its transaction — or stopped heartbeating). `failed` from `pending` or `launched`, with a reason: `wakeup_unanswered` (still `pending` past the wake-up timeout), `worker_never_registered` (`launched` but no registration past the register timeout), or the error the launcher reported.
 
@@ -2151,6 +2165,18 @@ GET|POST /api/v1/stacks ; GET|PATCH|DELETE /api/v1/stacks/{id}          # DELETE
 POST /api/v1/stacks/{id}/check-repo                                    #   a run or rollout is active (§3.2)
 GET|POST /api/v1/stacks/{id}/environments ; GET|PATCH|DELETE /api/v1/environments/{id}
 POST /api/v1/environments/{id}/refresh-head        # Git staleness, §9.6
+
+# GitHub connections (§18.2) — admin, except the list (any user, their spaces' connections)
+GET  /api/v1/github/apps
+POST /api/v1/github/apps/registration { organization?, space_id? } → { action_url, manifest }
+POST /api/v1/github/apps { code, state }           # exchange GitHub's one-time code; 409 if the
+                                                   #   account is already connected
+POST /api/v1/github/apps/{id}/sync                 # ask GitHub where the App is installed
+PATCH|DELETE /api/v1/github/apps/{id}              # { space_id }; 409 while stacks use it
+# Import (§18.7) — writer in the space
+GET  /api/v1/github/apps/{id}/repositories ?space_id=
+POST /api/v1/github/apps/{id}/detect { space_id, repository, branch }        # creates nothing
+POST /api/v1/github/apps/{id}/import { space_id, repository, stacks: [...] } # all or nothing
 POST /api/v1/environments/{id}/out-of-band-change/acknowledge   # can_apply; clears the flag (§19.7)
 POST /api/v1/environments/{id}/discover-inputs     # shallow clone + HCL parse → placeholder
                                                    #   env variables for required inputs (§20.3)
@@ -2320,10 +2346,11 @@ Specified but **not served yet**: `GET /api/v1/run-groups/{id}` (§9.4).
 | Apply permissions | tier per env × `allowed_tiers` set per user (§2.4, configurable catalog, non-linear); distinct `can_destroy`; double lock with the OIDC trust policy on the tier name |
 | Protected envs | autodeploy forbidden and 4-eyes (also automatic on a tier flagged `requires_four_eyes`, e.g. `prod`), never bypassed (cascade included); the *right* to apply comes from the tier, not from `protected`. A rollout's approval (§21.5) counts as the human decision only for creates-only plans in an environment never applied, approved under four-eyes, and only while the environment's tier, `protected` and four-eyes are what the approver saw |
 | Proposed runs | plan-only, state RO, mocks allowed; **secrets not injected**: repo code runs inside tofu (§7.4), and a pull request's has not been reviewed. The claim drops every sensitive variable, of either kind, and every external secret reference (§15, not even fetched) — so nothing of them is in `sensitive_env`, the tfvars, `mask_values` or the run's `variable_provenance`. One the plan needs gets no value, never a stand-in: tofu uses the variable's default in the repo, or fails with `No value for required variable`. Kept, as a plan needs them: the **plan role**'s OIDC credentials (read-only by design, §10.3 — scope it so), the `ro` state token (the state itself is readable: it can hold secrets of its own), the repo credential, for the clone and `init`'s module downloads (no hook gets it, §8.3) — the pull request chooses the module sources `init` fetches, so it can read whatever that credential can: keep it read-only and scoped to the repositories the stack needs (a deploy key is per repository). A drift run (§19), a proposed run of the env's last applied commit, keeps the secrets. **Decided: no opt-in.** A per-environment opt-in giving proposed runs the secrets was specified and is rejected: it would hand them to unreviewed code |
-| Webhooks | HMAC SHA-256 (secret per stack, `stacks.webhook_secret_encrypted` §3.1 — the stacks fed by one repo webhook share its value); anti-replay 5 min on the `X-GitHub-Delivery` id (below) |
+| GitHub App | private key and webhook secret AES-256-GCM, never returned, logged nor exported; tokens minted per use, down-scoped to the repositories and permissions it needs, ≤ 1 h, sent to the configured GitHub host only, masked in the job logs; registration bound to the admin who started it by a signed `state` (≤ 1 h); the `installation_id` GitHub puts in the browser's URL is never read (§18.2) |
+| Webhooks | HMAC SHA-256 (secret per stack, `stacks.webhook_secret_encrypted` §3.1 — the stacks fed by one repo webhook share its value; the App's own for a `github_app` stack, §18.2); anti-replay 5 min on the `X-GitHub-Delivery` id (below) |
 | Sessions | access JWT 15 min in Bearer header; refresh httpOnly `SameSite=Strict` + CSRF double-submit, rotation with reuse detection → family revocation (§2.5) |
 | Encryption at rest | AES-256-GCM, random 96-bit nonce per value, never reused (§1) |
-| Rate limiting | Google callback + `/auth/refresh`, `/webhooks/github`, `discover-inputs`: per-IP token buckets, per replica (§20.3). Worker register/claim are not throttled yet; hardening Phase 7 |
+| Rate limiting | Google callback + `/auth/refresh`, `/webhooks/github`, `discover-inputs` and the GitHub `detect` (one shared bucket): per-IP token buckets, per replica (§20.3). Worker register/claim are not throttled yet; hardening Phase 7 |
 | Audit | append-only **at the DB level** (INSERT-only role + anti-update/delete trigger §6.1), denormalized, transactional, 2 years |
 
 **Webhook anti-replay** (`POST /api/v1/webhooks/github`). Once the HMAC verifies, the delivery's
@@ -2699,9 +2726,9 @@ clears the caller's already-read ones (unread ones are kept).
 ## 18. VCS feedback loop — PR comment + commit status (post-MVP)
 
 > Status: **shipped** (Phase A). Closes the review loop: a PR shows the plan result *in GitHub* — a
-> commit **status** + one PR comment edited in place. **Auth: PAT** (the stack's `repo_secret`), not
-> a GitHub App. A VCS post-back is a side-effect of `transition()`, never a source of truth: a VCS
-> outage leaves the run correct. GitHub App (bot identity + Checks API) is deferred to Phase I.
+> commit **status** + one PR comment edited in place. **Auth: a GitHub App** connected in a few clicks
+> (§18.2), or the stack's own token. A VCS post-back is a side-effect of `transition()`, never a source of truth: a VCS
+> outage leaves the run correct. The Checks API is deferred to Phase I.
 
 ### 18.1 Model
 
@@ -2713,11 +2740,62 @@ comment, for idempotent edit), `vcs_head_sha text?` (PR head commit the status r
 index on `(next_attempt_at, created_at) WHERE sent_at IS NULL`. (`notification_outbox` has the same
 columns plus `delivered_target_ids uuid[]`.)
 
-### 18.2 Auth — PAT
+### 18.2 Auth — GitHub App, or a token
 
+**GitHub App** (`repo_auth_kind=github_app`) — the recommended way. Nobody creates, copies or rotates
+a token: an instance admin clicks **Connect GitHub**, and Stackd registers a **private** App in their
+GitHub account through GitHub's *manifest flow*.
+
+`github_apps`: `id`, `space_id?` (the space whose stacks may use it; null = every space), `app_id`
+(unique), `slug`, `owner_login` (unique, case-insensitive), `html_url`, `private_key_encrypted`,
+`webhook_secret_encrypted?`, `installation_id?`, `created_at`, `updated_at` (migration 0055). A private
+App can only be installed on the account that owns it: one App per account, one installation per App.
+A stack names no App: the account in its `repo_url` does.
+
+1. `POST /github/apps/registration` returns GitHub's URL and the manifest; the browser posts it there as
+   a form. The admin confirms on GitHub, which sends the browser back to `<app url>/github/callback`
+   with a one-time `code`. The landing page is the **SPA**, not the API: the session cookies are
+   `SameSite=Strict` (§2.5) and the access token lives in its memory.
+2. The SPA sends `code` and `state` to `POST /github/apps`; the API exchanges the code for the App's key
+   and webhook secret. `state` is a signed JWT (≤ 1 h) bound to the admin who started and carrying the
+   chosen space: an answer to anyone else's request is refused.
+3. The SPA opens the App's install page, where the admin **chooses the repositories**. GitHub then
+   returns to `<app url>/github/installed`. Its `installation_id` parameter is forgeable, so it is
+   ignored: `POST /github/apps/{id}/sync` asks GitHub, as the App, where it is installed. GitHub's
+   signed `installation` event has the same effect, and also only triggers that question — a replayed
+   event cannot bring back an old installation.
+
+**Permissions**: `metadata:read`, `contents:read`, `statuses:write`, `pull_requests:write`; events `push`
+and `pull_request`. An instance GitHub cannot reach (public URL not `https`, or localhost) registers
+no webhook: the branch-head poll (§9.6) finds the new commits, and pull requests trigger nothing.
+
+**Tokens** are minted per use, never stored, never wider than the use:
+
+| Use | Permissions | Repositories |
+|---|---|---|
+| a job's clone and `init` (always a new token) | `contents:read` | the stack's, plus its `module_repos` |
+| the API's own git calls (§3.1), detection (§18.7) | `contents:read` | the stack's |
+| post-back (§18.4) | `statuses:write`, `pull_requests:write` | the stack's |
+
+The claim hands the job's token as `kind: token` (§7.2): an agent needs no change. GitHub ends it
+after one hour, which covers the clone and `init`, its only uses. `module_repos` names the other
+repositories of the **same account** that hold the stack's private modules (at most 20). A writer of a
+space the connection serves can point a stack at any repository the App was granted: grant it, and
+scope the connection to a space, accordingly.
+
+**Failures.** GitHub unreachable, rate-limited or in error → `github_unavailable`: the claim is
+deferred like any transient failure (§7.2), an approved apply keeps its approval. A refusal that needs
+someone — `app_refused` (deleted App or key), `app_not_installed`, `repository_not_granted`,
+`app_missing` (no connection for the account) — fails the run with that code in `run.error`.
+
+**Webhooks.** The App's secret authenticates the deliveries for its stacks, and is the only one that
+does: a repository webhook left from before the App is refused for them, so a push never triggers
+twice. It opens no stack that uses another credential.
+
+**Token fallback** (`repo_auth_kind=token`) — other Git hosts, or no right to create an App.
 Reuse the stack's `repo_secret` (already used to clone) — unless it is a deploy key (`repo_auth_kind=deploy_key`, §3.1): a key is never sent to the VCS API, and such a stack gets no post-back. For post-back it must additionally carry
 **`pull_requests:write` + commit `statuses:write`** (classic `repo`, or a fine-grained PAT with
-those + `contents:read`). No GitHub App, no extra instance config — posts appear as the token's
+those + `contents:read`). Posts appear as the token's
 user. A `repo_secret` without write scope → post-back fails soft (run unaffected, logged).
 
 ### 18.3 Webhook ingestion (`webhooks/router.py`)
@@ -2740,7 +2818,7 @@ the commit status back (a `pending` landing after the `success`). Only runs with
 **plan-only and terminal at `finished`** (never `unconfirmed`). Enqueued on `planning`, `finished`,
 `failed`, `canceled`, `discarded` (intermediate states elided to avoid status churn).
 
-- **Commit status** (Status API — PAT-compatible) on `vcs_head_sha`: `planning → pending`;
+- **Commit status** (Status API — works with both credentials) on `vcs_head_sha`: `planning → pending`;
   `finished → success`; `failed → failure`; `canceled|discarded → error`.
   `POST /repos/{o}/{r}/statuses/{sha}` with `{state, target_url=<ui>/runs/{id}, context="stackd/plan",
   description="+a ~c -d"}`. (The richer **Checks API** is App-only → deferred.)
@@ -2753,7 +2831,8 @@ the commit status back (a `pending` landing after the `success`). Only runs with
 
 ### 18.5 API
 
-- `POST /api/v1/webhooks/github` — unchanged contract, now also persists PR metadata.
+- `POST /api/v1/webhooks/github` — unchanged contract, now also persists PR metadata; also takes the
+  App's `installation` event (§18.2).
 - `POST /api/v1/runs/{id}/vcs/resync` (writer) — re-enqueue the post-back for the run's current
   state (manual recovery).
 
@@ -2763,6 +2842,36 @@ the commit status back (a `pending` landing after the `success`). Only runs with
    run correct (mirrors §17.4).
 2. Same-txn enqueue (invariant §6.3 spirit): a rolled-back transition enqueues nothing.
 3. Sensitive plan values stay masked in the comment (reuse the artifact masking, §13).
+
+### 18.7 Importing a repository's stacks (`stacks/detection.py`)
+
+`POST /github/apps/{id}/detect` reads one branch (shallow clone, nothing executed, removed at once,
+bounded like input discovery §20.3 plus `STACKD_DETECTION_MAX_TF_FILES`, default 10 000) and
+**proposes**. A person reviews; `POST …/import` then creates what they kept, in **one transaction**,
+through the same code and permissions as the ordinary endpoints. No run starts.
+
+- **Stack**: a folder whose `.tf` files declare a `backend` block. Name: its path, without leading
+  folders such as `src/` or `infra/`; made unique in the space. A folder a stack of the space already
+  covers is reported as `existing_stack`.
+- **Environments**: one per backend file (`*.config`, `*.tfbackend`) under the folder, paired with the
+  tfvars files whose path says the same thing once the words that only say what a file is are dropped:
+  `prod.ew1.config` + `prod.ew1.tfvars`, `backend/prod.config` + `vars/prod.tfvars`,
+  `environments/prod/backend.config` + `…/vars.tfvars`. Example files are ignored, and so are the files
+  the tool loads by itself.
+- **No backend file**: a complete backend block is one state, hence one environment. A partial block,
+  or one state for several tfvars files, proposes none and says why: two environments on one state
+  would destroy each other's resources.
+- **Tier**: suggested when the name points to exactly one tier of the catalog, else left empty. An
+  environment without a tier is never created: the tier decides who may apply.
+- **Tool and version**: the nearest `.opentofu-version`, `.terraform-version` or `.tool-versions`, then
+  the lock file's registry, then `required_version`; otherwise OpenTofu, with a warning.
+- **`trigger_paths`**: the local modules outside the folder, followed through each other.
+  **`module_repos`**: the modules hosted in the same account; one the App was not granted is left out
+  and named in a warning.
+
+Imported environments keep their backend (`managed_state=false`, §11.3) with `autodeploy` off. The
+repository URL and `github_app` are set by the server, never read from the item. At most 100 stacks
+per request.
 
 ## 19. Drift detection (post-MVP)
 
@@ -3420,7 +3529,7 @@ JSON (the API's own format; it converts to YAML losslessly). Every object is ide
 | `secret_sources` | name | `provider`, `config` (non-sensitive) | the bootstrap credential |
 | `worker_pools` | name | `labels`, the launch config (`launch_mode`, `wakeup_url`, `max_launches`, `tools`, §7.6) | the pool token (stored hashed anyway), the wake-up API key |
 | `variable_sets` | name | `description`, `auto_attach`, `selector`, `variables`, `attachments` (to a stack, an env or a tier, by name) | — |
-| `stacks` | name | repo, `repo_auth_kind`, `project_root`, `trigger_paths`, tool, `labels`, `variables`, platform `hooks`, `notification_targets`, `environments`; `has_repo_secret` / `has_webhook_secret` flags | the repo token / deploy key, the webhook secret |
+| `stacks` | name | repo, `repo_auth_kind`, `module_repos`, `project_root`, `trigger_paths`, tool, `labels`, `variables`, platform `hooks`, `notification_targets`, `environments`; `has_repo_secret` / `has_webhook_secret` flags | the repo token / deploy key, the webhook secret |
 | `stacks[].environments` | name in the stack | the settings of §3.2 (`tier`, `branch`, `autodeploy`, `protected`, four-eyes, `managed_state`, `allow_*_apply`, unmanaged backend config, `var_files`, `drift_check_enabled`, `labels`, `position`), `variables`, `hooks`, `notification_targets`, `cloud_integration` (named `profiles` and `state_profile` included, §10.6) | operational columns: `locked`, head/staleness (§9.6), drift status (§19) |
 | `dependencies` | (upstream, downstream) | `trigger_policy`, `references` (output → input, `mock_value`) | — |
 
@@ -3435,6 +3544,9 @@ JSON (the API's own format; it converts to YAML losslessly). Every object is ide
 - A variable referencing **another space's** secret source (a row predating the §15.1 check; the
   claim fails it closed) is left out, listed as `secret_reference_out_of_space` without naming that
   source.
+- **GitHub connections** (§18.2) belong to an instance and are not exported. Importing a `github_app`
+  stack whose account is not connected on the target reports the item `github_app` in
+  `missing_secrets`: its runs fail until an admin connects it.
 - `missing_secrets` lists what the export left out (for the reader); the import ignores it and
   computes its own against the target.
 - The document is strict (`extra="forbid"`): an unknown field — a typo in a hand-edited file — is a

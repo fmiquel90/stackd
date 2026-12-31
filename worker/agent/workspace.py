@@ -6,8 +6,10 @@ import re
 import shlex
 import shutil
 import subprocess
+import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import quote, urlsplit, urlunsplit
 
@@ -26,6 +28,10 @@ _FULL_SHA = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 # The run's variable files (§3.4), auto-loaded by tofu/terraform.
 TFVARS_JSON = "stackd.auto.tfvars.json"
 HCL_TFVARS = "zzz_stackd.auto.tfvars"
+# The dependency lock file, under the same name in a checkout and in a saved plan's zip.
+LOCK_FILE = ".terraform.lock.hcl"
+# A lock file is a few KB per provider: past this, what the plan's zip holds is not one.
+_MAX_LOCK_BYTES = 4 * 1024 * 1024
 # The stack's deploy key (§3.1), in the job's secret area: outside the checkout.
 _SSH_KEY_FILE = "repo_ssh_key"
 # ssh:// / git@ remotes: never prompt, and trust a host key on first contact (TOFU) so a fresh
@@ -142,6 +148,17 @@ def _run_git(args: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str]
     if timed_out:
         return 124, f"timed out after {timeout}s"
     return rc, "\n".join(lines).strip()
+
+
+def plan_lock_file(plan: bytes) -> bytes | None:
+    """The dependency lock file a saved plan carries (§7.3): the provider versions the plan was made
+    with. None when there is none to read — a plan without providers, or one the tool encrypted."""
+    try:
+        with zipfile.ZipFile(BytesIO(plan)) as z, z.open(LOCK_FILE) as f:
+            data = f.read(_MAX_LOCK_BYTES + 1)
+    except (zipfile.BadZipFile, KeyError, NotImplementedError, RuntimeError, OSError):
+        return None
+    return data if 0 < len(data) <= _MAX_LOCK_BYTES else None
 
 
 class Workspace:
@@ -381,6 +398,11 @@ class Workspace:
         values in clear), and as a new file — whatever the checkout has at that path (a file, or a
         symlink pointing out of the workspace) is replaced, never written through."""
         return _write_new(cwd / "plan.tfplan", data, self.owner)
+
+    def write_lock_file(self, cwd: Path, data: bytes) -> Path:
+        """The saved plan's dependency lock file, in place of the checkout's before the apply job's
+        `init` (§7.3); written like `write_plan`, never through a symlink."""
+        return _write_new(cwd / LOCK_FILE, data, self.owner)
 
     def write_plan_json(self, cwd: Path, doc: str) -> Path:
         """The plan JSON the after_plan hooks read (§8.3), written like `write_plan`: a symlink a

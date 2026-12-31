@@ -357,7 +357,7 @@ locale, proxies…), the run's non-sensitive environment variables, no cloud cre
 `plan.json` with every sensitive value masked. While a repo hook runs, neither the saved plan, the
 run's tfvars, the cloud token file nor the repo credential is on disk. Platform hooks are trusted: they
 get the run's secrets, the cloud credentials and the raw `plan.json` — but not the repo credential
-(token or deploy key), which only the clone and `init` (module downloads) get. Neither tofu nor any hook sees
+(token, deploy key, or the GitHub App's one-hour token), which only the clone and `init` (module downloads) get. Neither tofu nor any hook sees
 the agent's own `STACKD_*` settings. See [Hooks](guide/hooks.md#what-hooks-can-see).
 
 ---
@@ -365,7 +365,8 @@ the agent's own `STACKD_*` settings. See [Hooks](guide/hooks.md#what-hooks-can-s
 ## 7. Workers — the pull model
 
 Workers are **self-hosted, stateless and disposable**. They **pull** work; the API never connects
-out to them.
+out to them. They are permanent hosts, or started for one job at a time on Fargate or Lambda
+MicroVMs: [Choosing how workers run](guide/choosing-workers.md) shows both with diagrams.
 
 ```
 register (pool token) → heartbeat (every ~20s) → claim (long-poll)

@@ -5,23 +5,26 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import record_audit
 from app.auth.deps import CurrentUser
-from app.crypto import decrypt, encrypt
+from app.crypto import encrypt
 from app.db import get_session
 from app.enums import AuditActorKind, RepoAuthKind, Role
 from app.environments.router import drop_target_references, lock_envs_for_deletion
 from app.errors import ProblemException
+from app.github_app.client import GithubAppError, GithubUnavailable
+from app.github_app.connections import require_app
 from app.models.environment import Environment
 from app.models.stack import Stack
 from app.names import check_rename
 from app.spaces import accessible_space_ids, guard_stack_id, resolve_target_space
+from app.stacks.access import load_credential
 from app.stacks.credentials import check_repo_auth, prepare_repo_secret
 from app.stacks.git import check_repo
 from app.stacks.schemas import CheckRepoResult, StackCreate, StackOut, StackUpdate
+from app.stacks.service import add_stack
 from app.variables.crud import (
     create_variable,
     get_variable,
@@ -58,40 +61,7 @@ async def create_stack(
     # Target space: explicit space_id, else the default space (bootstrap fallback). Access is
     # membership-gated either way (§6, Phase F) — writer+ required to create.
     space_id = await resolve_target_space(session, user, body.space_id, min_role=Role.writer)
-    check_repo_auth(body.repo_auth_kind, body.repo_url)
-    stack = Stack(
-        space_id=space_id,
-        name=body.name,
-        description=body.description,
-        repo_url=body.repo_url,
-        repo_auth_kind=body.repo_auth_kind,
-        project_root=body.project_root,
-        trigger_paths=body.trigger_paths,
-        tool=body.tool,
-        tool_version=body.tool_version,
-        labels=body.labels,
-    )
-    if body.repo_auth_kind != RepoAuthKind.none and body.repo_secret:
-        stack.repo_secret_encrypted = encrypt(
-            prepare_repo_secret(body.repo_auth_kind, body.repo_secret)
-        )
-    session.add(stack)
-    try:
-        await session.flush()
-    except IntegrityError as exc:
-        raise ProblemException(
-            409, "Stack already exists", f"'{body.name}' exists in this space."
-        ) from exc
-    await record_audit(
-        session,
-        action="stack.created",
-        actor_kind=AuditActorKind.user,
-        actor_id=user.id,
-        actor_email=user.email,
-        target_kind="stack",
-        target_id=stack.id,
-        context={"name": stack.name, "repo_url": stack.repo_url, **_client_ctx(request)},
-    )
+    stack = await add_stack(session, user, space_id, body, _client_ctx(request))
     await session.commit()
     await session.refresh(stack)
     return StackOut.of(stack)
@@ -112,7 +82,13 @@ async def update_stack(
     secret = changes.pop("repo_secret", None)
     webhook_secret = changes.pop("webhook_secret", None)
     kind = changes.get("repo_auth_kind") or stack.repo_auth_kind
-    check_repo_auth(kind, changes.get("repo_url") or stack.repo_url)
+    repo_url = changes.get("repo_url") or stack.repo_url
+    check_repo_auth(kind, repo_url)
+    if kind == RepoAuthKind.github_app and (kind, repo_url) != (
+        stack.repo_auth_kind,
+        stack.repo_url,
+    ):
+        await require_app(session, repo_url, stack.space_id)
     # A token is no deploy key, nor the reverse: switching between them needs the new credential.
     if (
         secret is None
@@ -128,6 +104,8 @@ async def update_stack(
         setattr(stack, field, value)
     if secret is not None:
         stack.repo_secret_encrypted = encrypt(prepare_repo_secret(kind, secret)) if secret else None
+    if kind == RepoAuthKind.github_app:
+        stack.repo_secret_encrypted = None  # the App replaces it (§18.2): nothing left to leak
     if webhook_secret is not None:
         stack.webhook_secret_encrypted = encrypt(webhook_secret) if webhook_secret else None
     await record_audit(
@@ -172,8 +150,13 @@ async def check_stack_repo(
     stack_id: uuid.UUID, user: CurrentUser, session: DbSession
 ) -> CheckRepoResult:
     stack = await guard_stack_id(session, user, stack_id, min_role=Role.writer)
-    secret = decrypt(stack.repo_secret_encrypted) if stack.repo_secret_encrypted else None
-    ok, branches, detail = await check_repo(stack.repo_url, stack.repo_auth_kind, secret)
+    credential = await load_credential(session, stack)
+    await session.commit()  # no DB transaction held across the calls to GitHub and git
+    try:
+        kind, secret = await credential.git()
+    except (GithubAppError, GithubUnavailable) as exc:
+        return CheckRepoResult(ok=False, detail=exc.detail)
+    ok, branches, detail = await check_repo(stack.repo_url, kind, secret)
     return CheckRepoResult(ok=ok, branches=branches, detail=detail)
 
 

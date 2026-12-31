@@ -206,6 +206,12 @@ tasks:
       - docker build -f deploy/images/opentofu.Dockerfile -t stackd/opentofu:1.12.2 .
       - docker build -f deploy/images/terraform.Dockerfile -t stackd/terraform:1.14.9 .
 
+  build-microvm-images:
+    desc: "Build the Lambda MicroVM worker images, OpenTofu + Terraform (host arch, loaded locally)"
+    cmds:
+      - docker build -f deploy/images/worker-fargate.Dockerfile --target microvm --build-arg OPENTOFU_VERSION=1.12.2 -t stackd/worker-microvm:opentofu-1.12.2 .
+      - docker build -f deploy/images/worker-fargate.Dockerfile --target microvm --build-arg TOOL=terraform --build-arg TERRAFORM_VERSION=1.14.9 -t stackd/worker-microvm:terraform-1.14.9 .
+
   build-images:
     desc: "Build the production api/front/worker images (TAG=…, PREFIX=…; extra docker args after --)"
     vars:

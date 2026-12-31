@@ -33,6 +33,7 @@ class RepoAuthKind(enum.StrEnum):
     none = "none"
     token = "token"
     deploy_key = "deploy_key"
+    github_app = "github_app"  # the account's GitHub App (§18.2): no secret on the stack
 
 
 class Tool(enum.StrEnum):

@@ -20,7 +20,8 @@ an `errors` list; `detail` is always a string. Stack, environment and tier names
 (`^[a-z0-9][a-z0-9-]*$`, ≤ 63 characters) and variable names Terraform identifiers
 (`^[A-Za-z_][A-Za-z0-9_-]*$`) — checked on create and on a rename, not on existing rows. A few sensitive routes are rate-limited per client IP (in-process, per replica) and
 answer **429** when the bucket is empty: the Google login callback and `/auth/refresh` (30/min),
-`POST /webhooks/github` (120/min) and `POST /environments/{id}/discover-inputs` (10/min). Every
+`POST /webhooks/github` (120/min), and `POST /environments/{id}/discover-inputs` with
+`POST /github/apps/{id}/detect` (10/min together). Every
 response carries an `X-Request-ID` header (echoed from the request when it sends one).
 
 ## Authentication
@@ -86,6 +87,7 @@ exhaustive list):
 | Users & tiers | `GET /users` (admin), `PATCH /users/{id}` (admin), `GET /users/mentionable`, `GET/POST /tiers`, `PATCH/DELETE /tiers/{id}` |
 | Audit | `GET /audit` (filters; each event with `actor_label` and `target_label`; `target_kind=environment&target_id=` includes that environment's runs), `GET /audit/export` (CSV, streamed, with a `target_label` column) — both admin-only |
 | Webhooks | `POST /webhooks/github` |
+| GitHub | connections: `GET/POST /github/apps`, `POST /github/apps/registration`, `POST /github/apps/{id}/sync`, `PATCH/DELETE /github/apps/{id}` (admin, except the list); import: `GET /github/apps/{id}/repositories`, `POST /github/apps/{id}/detect`, `POST /github/apps/{id}/import` (writer) — SPECS §18.2, §18.7 |
 | OIDC issuer | outside `/api/v1`: `GET /.well-known/openid-configuration`, `GET /oidc/jwks`; signing keys (admin): `GET /oidc/keys`, `POST /oidc/keys/rotate` |
 | Workers | `GET/POST /worker-pools`, `PATCH/DELETE /worker-pools/{id}` (`labels` editable — the pool's workers relabelled at once; an incomplete on-demand config is a 422 with one `errors[]` entry per missing field), `POST /worker-pools/{id}/token` (rotate the pool token, shown once), `POST /worker-pools/{id}/wakeup-probe`, `GET /worker-pools/{id}/launches` (recent on-demand launches, `limit` ≤ 200; `error` the failure reason, `last_wakeup_error` the last wake-up's failure) (admin), `GET /workers` (`launch_id` set on a one-shot worker), `GET /queue` (blocking reasons, incl. `launching` / `launch_failed` with `launch_error` for on-demand pools), `GET/POST /workers/{id}/diagnostics` (admin) |
 | Observability | `GET /health` (`env` — `production` on a production API —, workers with their `pool_id` and, on a one-shot worker, `launch_id`), `GET /logs` (admin); outside `/api/v1`: `GET /healthz`, `GET /metrics` |

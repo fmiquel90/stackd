@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -10,10 +11,9 @@ from sqlalchemy import delete, func, or_, select, text, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.config import get_settings
-from app.crypto import decrypt
 from app.db import SessionLocal, get_engine
 from app.drift.service import detect_drift
-from app.enums import ACTIVE_STATES, RepoAuthKind, RunState, WorkerStatus
+from app.enums import ACTIVE_STATES, RunState, WorkerStatus
 from app.logging import get_logger
 from app.models.environment import Environment
 from app.models.run import Run
@@ -25,6 +25,7 @@ from app.observability.metrics import scheduler_task_failures
 from app.oidc.issuer import retire_keys
 from app.rollouts.service import expire_approvals
 from app.runs.logs_archive import archive_run_logs, purge_hot_logs
+from app.stacks.access import RepoCredential, credential_of, load_apps
 from app.stacks.git import ls_remote_sha
 from app.vcs.dispatcher import dispatch_vcs
 from app.webhooks.replay import purge_webhook_deliveries
@@ -214,29 +215,25 @@ async def poll_branch_heads(session: AsyncSession, now: datetime) -> int:
     )
     rows = (
         await session.execute(
-            select(
-                Environment.id,
-                Environment.branch,
-                Stack.id,
-                Stack.repo_url,
-                Stack.repo_auth_kind,
-                Stack.repo_secret_encrypted,
-            )
+            select(Environment.id, Environment.branch, Stack)
             .join(Stack, Stack.id == Environment.stack_id)
             .where(due)
         )
     ).all()
-    await session.commit()  # release the read transaction before any git call
+    apps = await load_apps(session, [stack for _, _, stack in rows])
+    await session.commit()  # release the read transaction before any call to GitHub or git
 
-    groups: dict[tuple[str, RepoAuthKind, str | None, str], list[uuid.UUID]] = {}
-    secrets: dict[uuid.UUID, str | None] = {}
+    groups: dict[tuple[str, RepoCredential, str], list[uuid.UUID]] = {}
+    credentials: dict[uuid.UUID, RepoCredential] = {}
     unreadable: set[uuid.UUID] = set()
-    for env_id, branch, stack_id, repo_url, auth_kind, secret_encrypted in rows:
+    for env_id, branch, stack in rows:
+        stack_id = stack.id
         if stack_id in unreadable:
             continue
-        if stack_id not in secrets:
+        if stack_id not in credentials:
             try:
-                secrets[stack_id] = decrypt(secret_encrypted) if secret_encrypted else None
+                # Reading a head needs the repository alone, whatever modules each stack declares.
+                credentials[stack_id] = replace(credential_of(stack, apps), module_repos=())
             except Exception as exc:  # undecryptable credentials: skip this stack only
                 unreadable.add(stack_id)
                 _log.warning(
@@ -248,21 +245,20 @@ async def poll_branch_heads(session: AsyncSession, now: datetime) -> int:
                     },
                 )
                 continue
-        groups.setdefault((repo_url, auth_kind, secrets[stack_id], branch), []).append(env_id)
+        groups.setdefault((stack.repo_url, credentials[stack_id], branch), []).append(env_id)
 
     bound = asyncio.Semaphore(_HEAD_POLL_CONCURRENCY)
 
     async def _read_head(
         repo_url: str,
-        auth_kind: RepoAuthKind,
-        secret: str | None,
+        credential: RepoCredential,
         branch: str,
         env_ids: list[uuid.UUID],
     ) -> tuple[str, str, list[uuid.UUID]] | None:
         error = "unreachable or no such branch"
         try:
             async with bound:
-                sha = await ls_remote_sha(repo_url, auth_kind, secret, branch)
+                sha = await ls_remote_sha(repo_url, *await credential.git(), branch)
         except Exception as exc:  # one failing repo must not abort the others
             sha, error = None, type(exc).__name__  # the type only: a message may carry the URL
         if sha is None:

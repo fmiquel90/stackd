@@ -277,6 +277,7 @@ async def export_space(session: AsyncSession, space: Space) -> ConfigDocument:
                 has_webhook_secret=stack.webhook_secret_encrypted is not None,
                 project_root=stack.project_root,
                 trigger_paths=list(stack.trigger_paths or []),
+                module_repos=list(stack.module_repos or []),
                 tool=stack.tool,
                 tool_version=stack.tool_version,
                 labels=stack.labels,
