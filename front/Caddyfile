@@ -28,8 +28,11 @@
 	# client-side router resolves the path. The shell is never cached, so a deploy is picked up.
 	# The user guide (MkDocs build): plain files, no SPA fallback — a missing page is a 404.
 	redir /docs /docs/ 308
+	# It shares the app's origin, so nothing may load or connect to another host. The theme relies on
+	# inline scripts, and Mermaid on inline styles: both stay allowed (the pages are static).
 	handle /docs/* {
 		header Cache-Control "no-cache"
+		header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 		file_server
 	}
 

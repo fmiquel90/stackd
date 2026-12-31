@@ -32,6 +32,7 @@ import {
   Pill,
   Section,
   Sha,
+  ScrollX,
   Table,
   Tabs,
   TabsContent,
@@ -145,7 +146,7 @@ export function StackPage({ stackId }: { stackId: string }) {
               Add one to plan this stack (dev, staging, prod…).
             </EmptyState>
           ) : (
-            <div className="flex flex-col gap-3 overflow-x-auto">
+            <div className="flex flex-col gap-3">
               {runQueries.some((q) => q.error && !q.data) && (
                 <QueryError
                   error={runQueries.find((q) => q.error)?.error}
@@ -153,58 +154,60 @@ export function StackPage({ stackId }: { stackId: string }) {
                   onRetry={() => runQueries.forEach((q) => q.error && void q.refetch())}
                 />
               )}
-              <Table>
-                <thead>
-                  <tr>
-                    <Th>Environment</Th>
-                    <Th>State</Th>
-                    <Th>Tier</Th>
-                    <Th className="max-md:hidden">Branch</Th>
-                    <Th className="max-md:hidden">Deployed</Th>
-                    <Th className="max-md:hidden">Protections</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {envList.map((e, i) => {
-                    const summary = summarizeEnv(e, runQueries[i]?.data ?? []);
-                    const unknown = !!runQueries[i]?.error && !runQueries[i]?.data;
-                    const tierDef = catalog.data?.find((t) => t.name === e.tier);
-                    const four = tierDef?.requires_four_eyes;
-                    return (
-                      <tr key={e.id} className="hover:bg-raised/50">
-                        <Td>
-                          <Link
-                            to={`${base}/envs/${encodeURIComponent(e.name)}`}
-                            className="cell-link text-[14px]"
-                          >
-                            {e.name}
-                          </Link>
-                        </Td>
-                        <Td className="min-w-[220px]">
-                          <EnvCell
-                            summary={summary}
-                            needsYou={needsYouOn(summary.primary, e, tierDef, me)}
-                            unknown={unknown}
-                          />
-                        </Td>
-                        <Td>{e.tier}</Td>
-                        <Td className="text-muted max-md:hidden">{e.branch}</Td>
-                        <Td className="max-md:hidden">
-                          <Sha value={summary.deployedSha} />
-                        </Td>
-                        <Td className="max-md:hidden">
-                          <span className="flex flex-wrap gap-1">
-                            {four && <Pill>Four-eyes</Pill>}
-                            {e.protected && <Pill>Protected</Pill>}
-                            {e.require_second_pair_of_eyes && <Pill>Second pair of eyes</Pill>}
-                            {e.autodeploy && <Pill>Autodeploy</Pill>}
-                          </span>
-                        </Td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </Table>
+              <ScrollX label="Environments">
+                <Table>
+                  <thead>
+                    <tr>
+                      <Th>Environment</Th>
+                      <Th>State</Th>
+                      <Th>Tier</Th>
+                      <Th className="max-md:hidden">Branch</Th>
+                      <Th className="max-md:hidden">Deployed</Th>
+                      <Th className="max-md:hidden">Protections</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {envList.map((e, i) => {
+                      const summary = summarizeEnv(e, runQueries[i]?.data ?? []);
+                      const unknown = !!runQueries[i]?.error && !runQueries[i]?.data;
+                      const tierDef = catalog.data?.find((t) => t.name === e.tier);
+                      const four = tierDef?.requires_four_eyes;
+                      return (
+                        <tr key={e.id} className="hover:bg-raised/50">
+                          <Td>
+                            <Link
+                              to={`${base}/envs/${encodeURIComponent(e.name)}`}
+                              className="cell-link text-[14px]"
+                            >
+                              {e.name}
+                            </Link>
+                          </Td>
+                          <Td className="min-w-[220px]">
+                            <EnvCell
+                              summary={summary}
+                              needsYou={needsYouOn(summary.primary, e, tierDef, me)}
+                              unknown={unknown}
+                            />
+                          </Td>
+                          <Td>{e.tier}</Td>
+                          <Td className="text-muted max-md:hidden">{e.branch}</Td>
+                          <Td className="max-md:hidden">
+                            <Sha value={summary.deployedSha} />
+                          </Td>
+                          <Td className="max-md:hidden">
+                            <span className="flex flex-wrap gap-1">
+                              {four && <Pill>Four-eyes</Pill>}
+                              {e.protected && <Pill>Protected</Pill>}
+                              {e.require_second_pair_of_eyes && <Pill>Second pair of eyes</Pill>}
+                              {e.autodeploy && <Pill>Autodeploy</Pill>}
+                            </span>
+                          </Td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </Table>
+              </ScrollX>
             </div>
           )}
         </TabsContent>

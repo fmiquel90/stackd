@@ -81,7 +81,7 @@ tasks:
   front:
     # Optional: `task dev` already serves the front from the compose `front` service. Stop that
     # service first (`docker compose -f deploy/docker-compose.dev.yml stop front`), otherwise
-    # :5173 is taken and Vite falls back to :5174.
+    # :5173 is taken and Vite falls back to :5174. The help links (/docs/) need `task docs` too.
     desc: "Optional — run Vite on the host instead of in the compose `front` service (stop that service first)"
     deps: [front-install]
     dir: front

@@ -1,17 +1,26 @@
 site_name: StackD
 site_description: Self-hostable Terraform/OpenTofu orchestration — plan → human approval → apply.
-repo_url: https://github.com/fmiquel90/stackd
+# Empty in the front image (front/Dockerfile): with a repository, the theme calls api.github.com.
+repo_url: !ENV [DOCS_REPO_URL, "https://github.com/fmiquel90/stackd"]
 repo_name: fmiquel90/stackd
-edit_uri: edit/main/docs/
 
 exclude_docs: |
   redesign/
+  hooks/
+
+hooks:
+  - docs/hooks/vendor_mermaid.py
 
 extra_css:
   - assets/brand.css
 
+# Added to the site by the hook above; without it the theme loads Mermaid from unpkg.
+extra_javascript:
+  - assets/javascripts/mermaid.min.js
+
 theme:
   name: material
+  font: false # system fonts: no request to Google Fonts
   logo: assets/logo-mark-white.svg
   favicon: assets/logo-mark.svg
   palette:

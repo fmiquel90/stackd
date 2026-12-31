@@ -37,10 +37,19 @@ describe("attentionOf", () => {
     expect(attentionOf(entry(makeEnv(), [run]), "/env")?.group).toBe("needs_you");
     const forBob = attentionOf(entry(makeEnv(), [run], BOB), "/env");
     expect(forBob?.group).toBe("waiting");
-    expect(forBob?.reason).toBe("needs an approver with tier prod other than the person who triggered it");
+    expect(forBob?.reason).toBe("needs an approver with tier prod other than you"); // bob's own run
   });
-  it("blocks a mocked plan for everyone", () => {
-    expect(attentionOf(entry(makeEnv(), [makeRun({ used_mocks: true })]), "/env")?.group).toBe("blocked");
+  it("blocks a mocked or fallback plan for everyone, in words rather than flag names", () => {
+    const mocked = attentionOf(entry(makeEnv(), [makeRun({ used_mocks: true })]), "/env");
+    expect(mocked).toMatchObject({
+      group: "blocked",
+      reason: "the plan used placeholder values, so it cannot be applied",
+    });
+    const fallback = attentionOf(entry(makeEnv(), [makeRun({ used_secret_fallback: true })]), "/env");
+    expect(fallback).toMatchObject({
+      group: "blocked",
+      reason: "a secret came from a fallback, so it cannot be applied",
+    });
   });
   it("keeps a pending prod decision visible behind a newer canceled run (audit C1)", () => {
     const pending = makeRun({ created_at: "2026-10-10T20:00:00Z" });
@@ -123,7 +132,7 @@ describe("a mocked plan blocking a real-input plan (UX review #2)", () => {
     const item = attentionOf(entry(makeEnv(), [mocked]), "/env");
     expect(item?.group).toBe("blocked");
     expect(item?.waitingRunId).toBeFalsy();
-    expect(item?.reason).toMatch(/mocked inputs/);
+    expect(item?.reason).toMatch(/placeholder values/);
   });
   it("ignores an older queued run", () => {
     const older = makeRun({ id: "run-old", state: "queued", created_at: "2026-10-10T19:00:00Z" });

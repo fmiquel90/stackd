@@ -6,7 +6,7 @@ import { RunStateBadge } from "@/identity/StateBadge";
 import { buildSegments } from "@/lib/phases";
 import { formatDuration } from "@/lib/time";
 import { Button } from "@/ui/Button";
-import { EmptyState, NativeSelect, RelativeTime, Sha, Table, Td, Th } from "@/ui/primitives";
+import { EmptyState, NativeSelect, RelativeTime, Sha, ScrollX, Table, Td, Th } from "@/ui/primitives";
 import { shortId } from "@/lib/ids";
 
 // The environment's run history (DESIGN §5.8) — v1 had none: only the latest run was reachable.
@@ -73,7 +73,7 @@ export function RunsHistory({
       {filtered.length === 0 ? (
         <EmptyState title="No run of this kind yet." />
       ) : (
-        <div className="overflow-x-auto">
+        <ScrollX label="Runs">
           <Table>
             <thead>
               <tr>
@@ -126,7 +126,7 @@ export function RunsHistory({
               ))}
             </tbody>
           </Table>
-        </div>
+        </ScrollX>
       )}
       {filtered.length > limit && (
         <Button className="self-start" onClick={() => setLimit((l) => l + PAGE)}>

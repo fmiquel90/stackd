@@ -99,6 +99,7 @@ services:
       DOCS_PROXY_TARGET: http://docs:8001
     volumes:
       - ../front:/app
+      - ../docs:/docs:ro  # src/lib/docs.test.ts checks the help links against the guide's headings
       # Keep the container's node_modules (Linux binaries) off the host's front/node_modules,
       # so `task front` on the host gets its own native deps (rollup, esbuild…).
       - front_node_modules:/app/node_modules
@@ -108,7 +109,8 @@ services:
         condition: service_healthy
 
   # The user guide (mkdocs serve, live reload): the front proxies /docs to it, as the front image
-  # serves the built guide under /docs in production (DESIGN §7, Help). Also on :8001 directly.
+  # serves the built guide under /docs in production (DESIGN §7, Help). Not published on the host:
+  # :8001 is `task docs`'s port. Open it through the front, http://localhost:5173/docs/.
   docs:
     image: ghcr.io/astral-sh/uv:0.11.32-python3.13-trixie-slim
     working_dir: /repo
@@ -122,7 +124,6 @@ services:
       - ../uv.lock:/repo/uv.lock:ro
       - ../docs:/repo/docs:ro
       - docs_uv:/uv
-    ports: ["8001:8001"]
 
   # --- optional profiles ---
   gitea:
