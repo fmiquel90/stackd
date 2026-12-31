@@ -1,6 +1,6 @@
 output "cluster_arn" {
-  description = "ARN of the ECS cluster the worker tasks run in."
-  value       = aws_ecs_cluster.main.arn
+  description = "ARN of the ECS cluster the worker tasks run in (null on Lambda MicroVMs)."
+  value       = one(aws_ecs_cluster.main[*].arn)
 }
 
 output "launcher_log_group_name" {
@@ -9,7 +9,7 @@ output "launcher_log_group_name" {
 }
 
 output "security_group_ids" {
-  description = "Security groups of the worker tasks."
+  description = "Security groups of the worker tasks (empty on Lambda MicroVMs)."
   value       = local.security_group_ids
 }
 
@@ -19,8 +19,8 @@ output "state_machine_arn" {
 }
 
 output "task_definition_arn" {
-  description = "ARN of the worker task definition."
-  value       = aws_ecs_task_definition.worker.arn
+  description = "ARN of the worker task definition (null on Lambda MicroVMs)."
+  value       = one(aws_ecs_task_definition.worker[*].arn)
 }
 
 output "wakeup_api_key" {
@@ -35,6 +35,6 @@ output "wakeup_url" {
 }
 
 output "worker_log_group_name" {
-  description = "CloudWatch log group of the worker tasks (the agent's log lines)."
+  description = "CloudWatch log group of the workers (the agent's log lines)."
   value       = aws_cloudwatch_log_group.worker.name
 }

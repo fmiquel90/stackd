@@ -109,6 +109,10 @@ jobs:
           - { component: worker, file: worker/Dockerfile, context: worker }
           # The on-demand Fargate worker (agent + OpenTofu, isolated runner), SPECS §7.6.
           - { component: worker-fargate, file: deploy/images/worker-fargate.Dockerfile, context: . }
+          # The same for Lambda MicroVMs, with each tool. The Terraform one (BUSL, PLAN §5) is built
+          # to check it, never published.
+          - { component: worker-microvm-opentofu, file: deploy/images/worker-fargate.Dockerfile, context: ., build_contexts: "--target microvm", version: '"opentofu": ["1.12.2"]' }
+          - { component: worker-microvm-terraform, file: deploy/images/worker-fargate.Dockerfile, context: ., build_contexts: "--target microvm --build-arg TOOL=terraform --build-arg TERRAFORM_VERSION=1.14.9", version: '"terraform": ["1.14.9"]' }
     steps:
       - uses: actions/checkout@v6
       - name: Build ${{ matrix.component }} image
@@ -126,6 +130,20 @@ jobs:
             --clear-groups ssh -o BatchMode=yes -p 1 x@127.0.0.1 2>&1 || true)"
           echo "$out"
           grep -q 'Connection refused' <<<"$out"
+      # What Lambda does at image build: start the container, call /ready. A 200 means a tool is there
+      # and the default capabilities are enough for the isolated runner.
+      - name: The MicroVM worker image answers its hooks
+        if: startsWith(matrix.component, 'worker-microvm')
+        env:
+          IMAGE: stackd/${{ matrix.component }}:ci
+          VERSION: ${{ matrix.version }}
+        run: |
+          docker run --rm "$IMAGE" python -c \
+            'import json; from agent.tools import probe_local; print(json.dumps(probe_local()))' | tee /dev/stderr | grep -qF "$VERSION"
+          docker run -d --name microvm -p 9000:9000 "$IMAGE"
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 -X POST \
+            http://127.0.0.1:9000/aws/lambda-microvms/runtime/v1/ready
+          docker rm -f microvm
       - name: The API image has no dev login
         if: matrix.component == 'api'
         run: |
@@ -135,23 +153,34 @@ jobs:
           docker run --rm stackd/api:ci python -c \
             'import importlib.util, sys; sys.exit(importlib.util.find_spec("app.auth.dev") is not None)'
 
-  # The on-demand workers module (docs/guide/on-demand-workers.md): formatted, valid, and its
-  # `tofu test` suite green — the AWS provider is mocked, no account involved.
+  # The on-demand workers modules (docs/guide/on-demand-workers.md): formatted, valid, and their test
+  # suites green with OpenTofu and Terraform — the AWS providers are mocked, no account involved.
   terraform-ondemand-module:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [aws-ondemand-workers, aws-microvm-worker-image]
+        tool: [tofu, terraform]
     defaults:
       run:
-        working-directory: deploy/terraform/aws-ondemand-workers
+        working-directory: deploy/terraform/${{ matrix.module }}
     steps:
       - uses: actions/checkout@v6
       - uses: opentofu/setup-opentofu@v1
+        if: matrix.tool == 'tofu'
         with:
           tofu_version: 1.12.2
           tofu_wrapper: false
-      - run: tofu fmt -check -recursive
-      - run: tofu init -backend=false -input=false
-      - run: tofu validate
-      - run: tofu test
+      - uses: hashicorp/setup-terraform@v3
+        if: matrix.tool == 'terraform'
+        with:
+          terraform_version: 1.14.9
+          terraform_wrapper: false
+      - run: ${{ matrix.tool }} fmt -check -recursive
+      - run: ${{ matrix.tool }} init -backend=false -input=false
+      - run: ${{ matrix.tool }} validate
+      - run: ${{ matrix.tool }} test
 
   front:
     runs-on: ubuntu-latest

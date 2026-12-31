@@ -1,6 +1,6 @@
 """What the `isolated` runner (SPECS §7.4, agent.isolated_runner) is made of. For a host without a
-Docker daemon (ECS Fargate), every command of a job — each tofu subcommand and every hook — runs
-as a **fresh unprivileged uid**.
+Docker daemon (ECS Fargate, Lambda MicroVMs), every command of a job — each tofu subcommand and
+every hook — runs as a **fresh unprivileged uid**.
 
 Per command, the agent (root, or holding the capabilities below):
 

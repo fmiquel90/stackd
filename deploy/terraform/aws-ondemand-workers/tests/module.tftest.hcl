@@ -53,23 +53,23 @@ run "defaults" {
   # --- the worker task ---
 
   assert {
-    condition     = aws_ecs_task_definition.worker.task_role_arn == null
+    condition     = aws_ecs_task_definition.worker[0].task_role_arn == null
     error_message = "The worker task must have no task role (isolated commands can reach the metadata endpoint)."
   }
 
   assert {
-    condition     = jsondecode(aws_ecs_task_definition.worker.container_definitions)[0].linuxParameters.initProcessEnabled == true
+    condition     = jsondecode(aws_ecs_task_definition.worker[0].container_definitions)[0].linuxParameters.initProcessEnabled == true
     error_message = "The worker container must run under an init (initProcessEnabled)."
   }
 
   assert {
-    condition     = jsondecode(aws_ecs_task_definition.worker.container_definitions)[0].stopTimeout == 120
+    condition     = jsondecode(aws_ecs_task_definition.worker[0].container_definitions)[0].stopTimeout == 120
     error_message = "stopTimeout must be Fargate's maximum, 120 s."
   }
 
   assert {
     condition = {
-      for e in jsondecode(aws_ecs_task_definition.worker.container_definitions)[0].environment : e.name => e.value
+      for e in jsondecode(aws_ecs_task_definition.worker[0].container_definitions)[0].environment : e.name => e.value
       } == {
       STACKD_API_URL               = "https://stackd.example.com"
       STACKD_RUNNER                = "isolated"
@@ -81,12 +81,12 @@ run "defaults" {
   }
 
   assert {
-    condition     = !nonsensitive(strcontains(aws_ecs_task_definition.worker.container_definitions, var.pool_token))
+    condition     = !nonsensitive(strcontains(aws_ecs_task_definition.worker[0].container_definitions, var.pool_token))
     error_message = "The pool token must never reach the worker task."
   }
 
   assert {
-    condition     = aws_ecs_task_definition.worker.requires_compatibilities == toset(["FARGATE"])
+    condition     = aws_ecs_task_definition.worker[0].requires_compatibilities == toset(["FARGATE"])
     error_message = "The task definition must be Fargate-only."
   }
 
@@ -145,7 +145,7 @@ run "defaults" {
   assert {
     condition = [
       for s in jsondecode(aws_iam_role_policy.launcher.policy).Statement : s.Resource if s.Action == "iam:PassRole"
-    ] == [aws_iam_role.execution.arn]
+    ] == [aws_iam_role.execution[0].arn]
     error_message = "The launcher may pass the execution role only."
   }
 
@@ -221,12 +221,12 @@ run "ephemeral_storage" {
   }
 
   assert {
-    condition     = aws_ecs_task_definition.worker.ephemeral_storage[0].size_in_gib == 50
+    condition     = aws_ecs_task_definition.worker[0].ephemeral_storage[0].size_in_gib == 50
     error_message = "ephemeral_storage_gib must size the task's storage."
   }
 
   assert {
-    condition     = aws_ecs_task_definition.worker.runtime_platform[0].cpu_architecture == "ARM64"
+    condition     = aws_ecs_task_definition.worker[0].runtime_platform[0].cpu_architecture == "ARM64"
     error_message = "cpu_architecture must reach the task definition."
   }
 }
@@ -237,10 +237,30 @@ run "rejects_other_compute" {
   command = plan
 
   variables {
-    compute = "lambda_microvm"
+    compute = "ec2"
   }
 
   expect_failures = [var.compute]
+}
+
+run "fargate_needs_subnets" {
+  command = plan
+
+  variables {
+    subnet_ids = []
+  }
+
+  expect_failures = [data.aws_subnet.first]
+}
+
+run "fargate_needs_an_image" {
+  command = plan
+
+  variables {
+    image = null
+  }
+
+  expect_failures = [aws_ecs_task_definition.worker]
 }
 
 run "rejects_image_tag" {

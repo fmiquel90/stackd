@@ -1,4 +1,4 @@
-# Runner images (OpenTofu / Terraform) and the Fargate worker image
+# Runner images (OpenTofu / Terraform) and the on-demand worker images
 
 Minimal, hardened images that carry **one IaC tool + git + jq**, built for Stackd's prod `docker`
 runner, where the worker executes each job's commands (tofu and hooks) inside one of these
@@ -85,41 +85,63 @@ docker run --rm stackd/terraform:1.14.9                     # → Terraform v1.1
 docker run --rm stackd/opentofu:1.12.2 git --version
 ```
 
-## Fargate worker image (`worker-fargate.Dockerfile`)
+## On-demand worker images (`worker-fargate.Dockerfile`)
 
-The image an [on-demand pool](../../docs/guide/on-demand-workers.md) launches on AWS Fargate
-(SPECS §7.6), through `deploy/terraform/aws-ondemand-workers`. Fargate has no Docker daemon, so
-this one is not a runner image: it carries the **agent and OpenTofu** together, and the agent runs
-every command itself with the `isolated` runner (one fresh unprivileged uid per command, §7.4).
+The images an [on-demand pool](../../docs/guide/on-demand-workers.md) launches on AWS (SPECS §7.6),
+through `deploy/terraform/aws-ondemand-workers`. There is no Docker daemon there, so these are not
+runner images: they carry the **agent and one IaC tool** together, and the agent runs every command
+itself with the `isolated` runner (one fresh unprivileged uid per command, §7.4).
 
-- OpenTofu is fetched and verified **exactly as in `opentofu.Dockerfile`** (Sigstore signature of
-  the checksum file, then the checksum), version pinned by `--build-arg OPENTOFU_VERSION`; jq
-  likewise. The agent's virtualenv is built as in `worker/Dockerfile` (same pinned Python and uv
-  images — keep them in step).
+| | `--target fargate` (default) | `--target microvm` |
+|---|---|---|
+| Runs on | ECS Fargate | AWS Lambda MicroVMs, through `deploy/terraform/aws-microvm-worker-image` |
+| Starts | the agent | the hooks server (`agent/microvm.py`, port 9000), which starts the agent on `/run` |
+| Init | ECS `initProcessEnabled`, which the module sets | `tini`, in the image |
+
+- **The tool** is OpenTofu (`TOOL=opentofu`, the default; `OPENTOFU_VERSION`) or Terraform
+  (`TOOL=terraform`; `TERRAFORM_VERSION`, 1.14.9 by default — BUSL, opt-in, see PLAN §5). Each is
+  fetched and verified **exactly as in `opentofu.Dockerfile` and `terraform.Dockerfile`** (signature
+  of the checksum file, then the checksum); jq likewise. The agent's virtualenv is built as in
+  `worker/Dockerfile` (same pinned Python and uv images — keep them in step).
 - git, openssh-client and ca-certificates for the clone and `init`'s module downloads.
 - `/etc/passwd` and `/etc/group` list the isolated uid range (`--build-arg
   ISOLATED_UID_RANGE`, default `20000-29999`, which must match `STACKD_ISOLATED_UID_RANGE` if you set
   it): no home, no shell. The runner needs no entry, but ssh refuses to run for a uid it cannot look
   up, so a deploy key would fail in `init` without them.
 - Runs as **root** (the isolated runner hands files to each command's uid and takes them back), with
-  `STACKD_RUNNER=isolated` and `STACKD_ONE_SHOT=true` as defaults: it refuses to start without a
-  `STACKD_LAUNCH_TOKEN`, which the launcher passes per task. Run it under an init (ECS
-  `initProcessEnabled`, which the module sets).
+  `STACKD_RUNNER=isolated` and `STACKD_ONE_SHOT=true` as defaults: the agent refuses to start without
+  a `STACKD_LAUNCH_TOKEN`, which the launcher passes per launch.
 - The build context is the repository root; `worker-fargate.Dockerfile.dockerignore` keeps it to
   `worker/`'s agent and lock file.
 
 ```bash
+# Fargate, OpenTofu
 docker buildx build -f deploy/images/worker-fargate.Dockerfile \
   --build-arg OPENTOFU_VERSION=1.12.2 \
   --platform linux/amd64 -t <registry>/stackd/worker-fargate:1.12.2 --push .
+
+# Lambda MicroVMs, OpenTofu
+docker buildx build -f deploy/images/worker-fargate.Dockerfile --target microvm \
+  --build-arg OPENTOFU_VERSION=1.12.2 \
+  --platform linux/arm64 -t <registry>/stackd/worker-microvm:opentofu-1.12.2 --push .
+
+# Lambda MicroVMs, Terraform 1.14 (BUSL — opt-in)
+docker buildx build -f deploy/images/worker-fargate.Dockerfile --target microvm \
+  --build-arg TOOL=terraform --build-arg TERRAFORM_VERSION=1.14.9 \
+  --platform linux/arm64 -t <registry>/stackd/worker-microvm:terraform-1.14.9 --push .
 ```
 
-Build it for the task's `cpu_architecture` (`linux/amd64` for `X86_64`, `linux/arm64` for
+Build it for the module's `cpu_architecture` (`linux/amd64` for `X86_64`, `linux/arm64` for
 `ARM64`), push it, and give the module its digest. The on-demand pool's `tools` must name the baked
-OpenTofu version exactly (`{"opentofu": ["1.12.2"]}`): a launch is decided before the worker
-registers. CI builds it (no push) on every PR.
+tool and version exactly (`{"opentofu": ["1.12.2"]}`, `{"terraform": ["1.14.9"]}`): a launch is
+decided before the worker registers. CI builds them (no push) on every PR; `task
+build-microvm-images` builds the two MicroVM ones locally.
 
 ```bash
 docker run --rm <image> tofu version                 # → OpenTofu v1.12.2
 docker run --rm <image> getent passwd 20000          # → stackd-20000:x:20000:20000::/nonexistent:…
+
+# a MicroVM image, as Lambda checks it at build time (→ ok)
+docker run -d --name microvm -p 9000:9000 <image>
+curl -X POST http://127.0.0.1:9000/aws/lambda-microvms/runtime/v1/ready
 ```

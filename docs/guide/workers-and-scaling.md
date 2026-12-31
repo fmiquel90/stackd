@@ -160,7 +160,7 @@ can't read the pool token from its environment.
 
 ### One-shot workers
 
-An on-demand pool's launcher (in your cloud account) starts one disposable worker per job (an ECS Fargate task) with `STACKD_ONE_SHOT=true` and a `STACKD_LAUNCH_TOKEN` it got for that launch — see [On-demand workers](on-demand-workers.md) for the AWS launcher and its image. Such a worker:
+An on-demand pool's launcher (in your cloud account) starts one disposable worker per job (an ECS Fargate task or a Lambda MicroVM) with `STACKD_ONE_SHOT=true` and a `STACKD_LAUNCH_TOKEN` it got for that launch — see [On-demand workers](on-demand-workers.md) for the AWS launcher and its image. Such a worker:
 
 1. registers once with the launch token, which is then spent. A refused registration (the token was already used, has expired, or the runner is not allowed) ends it at once with a non-zero exit; an unreachable API is retried for up to `STACKD_ONE_SHOT_IDLE_SECONDS`;
 2. waits for **one** job, up to `STACKD_ONE_SHOT_IDLE_SECONDS` — none came: it deregisters and exits `0`;
@@ -275,7 +275,7 @@ Drift detection adds background load: every environment with `drift_check_enable
 ## See also
 
 - [Installing in production](installing.md#7-workers) — the production worker image and its compose file
-- [On-demand workers](on-demand-workers.md) — one disposable Fargate worker per job, started in your AWS account
+- [On-demand workers](on-demand-workers.md) — one disposable worker per job (Fargate or Lambda MicroVM), started in your AWS account
 - [Cloud credentials](cloud-credentials.md)
 - [Observability](observability.md)
 - [SPECS — worker protocol (§7)](../SPECS.md)

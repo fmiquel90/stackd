@@ -287,7 +287,7 @@ One disposable worker per job, started in the customer's AWS account when a run 
 - [x] **#82 one-shot agent + production gate** (on #80) — `STACKD_ONE_SHOT`: register with the launch token, run one job, deregister, exit; production accepts `isolated` only from a one-shot worker
 - [x] **#83 front** (on #81) — on-demand pool settings (key write-only, probe), recent launches, the new queue reasons
 - [x] **#84 Fargate image + Terraform module + guide** (on #82) — the Fargate worker image, `deploy/terraform/aws-ondemand-workers` (outputs `wakeup_url`, `wakeup_api_key`), the user guide
-- [ ] **#85 spike: Lambda MicroVMs** — a second `compute` for the module; needs an AWS test account
+- [ ] **#85 Lambda MicroVMs** — a second `compute` for the module. Written: the `microvm` image target (OpenTofu or Terraform), its hooks supervisor (`worker/agent/microvm.py`), `deploy/terraform/aws-microvm-worker-image`, `compute = "lambda_microvm"`. Left: a real run on an AWS test account (image build, start time, `TerminateMicrovm`, cost)
 
 **Deliverable: a run on an on-demand pool starts a Fargate task in the customer's account, which registers, runs that one job and exits — no long-running worker, no AWS credential in Stackd.**
 
