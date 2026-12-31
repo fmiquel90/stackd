@@ -157,7 +157,7 @@ def test_modules_give_trigger_paths_and_module_repos(tmp_path: Path) -> None:
         {
             "src/app/main.tf": main,
             "src/app/prod.config": "",
-            "modules/a/main.tf": 'module "b" {\n  source = "../b"\n}',
+            "modules/a/main.tf": 'module "b" { source = "../b" }',  # on one line
             "modules/b/main.tf": 'module "a" {\n  source = "../a"\n}',  # a cycle ends
         },
     )

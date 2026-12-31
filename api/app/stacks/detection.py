@@ -44,7 +44,7 @@ _HOLDERS = frozenset(
 _BACKEND = re.compile(r'\bbackend\s+"([A-Za-z0-9_-]+)"\s*\{')
 _ATTRIBUTE = re.compile(r"^\s*([A-Za-z_]+)\s*=", re.M)
 _TERRAFORM = re.compile(r"\bterraform\s*\{")
-_SOURCE = re.compile(r'^\s*source\s*=\s*"([^"]+)"', re.M)
+_SOURCE = re.compile(r'(?:^|\{)\s*source\s*=\s*"([^"]+)"', re.M)  # `module "m" { source = … }` too
 _REQUIRED = re.compile(r'\brequired_version\s*=\s*"([^"]+)"')
 _PINNED = re.compile(r"^(?:=\s*)?v?(\d+\.\d+\.\d+)$")
 _SERIES = re.compile(r"^~>\s*(\d+)\.(\d+)(?:\.\d+)?$")
