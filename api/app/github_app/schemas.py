@@ -32,6 +32,9 @@ def _check_repository(value: str) -> str:
 class RegistrationStart(BaseModel):
     organization: str | None = None  # null = the GitHub user's own account
     space_id: uuid.UUID | None = None  # null = every space may use the connection
+    # The connection whose App this one replaces (deleted on GitHub, or its key is compromised): its
+    # stacks and its space stay as they are, and `space_id` is not read.
+    replace_app_id: uuid.UUID | None = None
 
     @field_validator("organization")
     @classmethod

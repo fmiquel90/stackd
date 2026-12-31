@@ -8,7 +8,7 @@ from tests.conftest_phase2 import login
 async def test_tier_name_charset_rejected(client: httpx.AsyncClient) -> None:
     admin = await login(client, "admin")
     # ':' would alias the OIDC sub (run:<tier>:<stack>:<phase>); whitespace likewise.
-    for bad in ["prod:foo", "pre prod", "Prod"]:
+    for bad in ["prod:foo", "pre prod", "Prod", "p" * 64]:
         r = await client.post("/api/v1/tiers", headers=admin, json={"name": bad})
         assert r.status_code == 422, bad
     ok = await client.post("/api/v1/tiers", headers=admin, json={"name": "qa-eu"})

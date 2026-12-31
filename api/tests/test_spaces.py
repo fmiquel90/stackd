@@ -245,7 +245,7 @@ async def test_a_space_writer_writes_there_whatever_their_instance_role(
     assert grant.status_code == 200, grant.text
     stack_id = await _stack_in(client, admin, space_id, "carol-stack")
     env_id = await _env_in(client, admin, stack_id, "dev")
-    wh = await register_worker(client, admin, "pool-carol")
+    wh = await register_worker(client, admin, "pool-carol", space_id=space_id)
 
     var = await client.post(
         f"/api/v1/environments/{env_id}/variables",

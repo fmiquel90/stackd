@@ -2,20 +2,25 @@ from __future__ import annotations
 
 import time
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Response
-from sqlalchemy import bindparam, func, select, text
+from fastapi import APIRouter, Depends, Request, Response
+from sqlalchemy import bindparam, func, select
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.deps import CurrentUser, require_role
+from app import __version__
+from app.auth.deps import get_current_user, require_role
 from app.config import get_settings
 from app.db import get_session
 from app.enums import ACTIVE_STATES, TERMINAL_STATES, Role, RunState, WorkerStatus
+from app.errors import ProblemException
 from app.logging import ring_buffer
 from app.models.run import Run
 from app.models.worker import Worker, WorkerPool
 from app.observability import metrics
+from app.service_accounts.tokens import is_api_token
 
 router = APIRouter(prefix="/api/v1", tags=["observability"])
 # Prometheus scrapes `GET /metrics` (no prefix, unauthenticated — restrict at the network layer; it
@@ -86,23 +91,48 @@ async def prometheus_metrics(session: DbSession) -> Response:
     return Response(content=body, media_type=content_type)
 
 
-@router.get("/health")
-async def health(_: CurrentUser, session: DbSession) -> dict:
-    """One-glance system health (DB, workers, queue, recent errors)."""
-    settings = get_settings()
-    now = datetime.now(UTC)
+# What a query raises when the database can't be reached: refused or reset connections come as the
+# driver's own OSError, the rest wrapped by SQLAlchemy.
+_DB_UNREACHABLE = (DBAPIError, PoolTimeoutError, OSError)
 
+
+@router.get("/health")
+async def health(request: Request, session: DbSession) -> dict[str, Any]:
+    """One-glance system health (DB, workers, queue, recent errors). Still answers `degraded` when
+    the database is down, to whoever holds a valid access token: its signature needs no query. An
+    API token can't be checked then."""
+    now = datetime.now(UTC)
+    workers: dict[str, Any] = {"total": 0, "online": 0, "items": []}
+    runs = {"active": 0, "queued": 0}
     db_ok = True
     try:
-        await session.execute(text("SELECT 1"))
-    except Exception:
+        await get_current_user(request, session)
+        workers = await _worker_health(session, now)
+        runs = await _run_counts(session)
+    except _DB_UNREACHABLE as exc:
+        token = request.headers.get("authorization", "").removeprefix("Bearer ")
+        if is_api_token(token):
+            raise ProblemException(503, "Database unavailable", None) from exc
         db_ok = False
 
+    recent_errors = sum(1 for r in ring_buffer().buffer if r.get("level") in ("ERROR", "WARNING"))
+    return {
+        "status": "ok" if db_ok else "degraded",
+        "env": get_settings().stackd_env,
+        "version": __version__,
+        "checks": {"database": "ok" if db_ok else "error"},
+        "workers": workers,
+        "runs": runs,
+        "log_buffer": {"size": len(ring_buffer().buffer), "recent_warn_error": recent_errors},
+    }
+
+
+async def _worker_health(session: AsyncSession, now: datetime) -> dict[str, Any]:
     workers = (await session.execute(select(Worker))).scalars().all()
     # Workers are heterogeneous and routed by pool + labels (SPECS §7), so the UI groups by pool and
     # shows each worker's labels (its declared, routable capability — e.g. tool/version/arch).
     pools = {p.id: p for p in (await session.execute(select(WorkerPool))).scalars().all()}
-    offline_after = settings.stackd_worker_offline_seconds
+    offline_after = get_settings().stackd_worker_offline_seconds
     worker_rows = []
     online = 0
     for w in workers:
@@ -131,6 +161,10 @@ async def health(_: CurrentUser, session: DbSession) -> dict:
             }
         )
 
+    return {"total": len(workers), "online": online, "items": worker_rows}
+
+
+async def _run_counts(session: AsyncSession) -> dict[str, int]:
     active = (
         await session.execute(
             select(func.count()).select_from(Run).where(Run.state.in_(list(ACTIVE_STATES)))
@@ -141,18 +175,7 @@ async def health(_: CurrentUser, session: DbSession) -> dict:
             select(func.count()).select_from(Run).where(Run.state == RunState.queued)
         )
     ).scalar_one()
-
-    recent_errors = sum(1 for r in ring_buffer().buffer if r.get("level") in ("ERROR", "WARNING"))
-
-    return {
-        "status": "ok" if db_ok else "degraded",
-        "env": settings.stackd_env,
-        "version": "0.1.0",
-        "checks": {"database": "ok" if db_ok else "error"},
-        "workers": {"total": len(workers), "online": online, "items": worker_rows},
-        "runs": {"active": int(active), "queued": int(queued)},
-        "log_buffer": {"size": len(ring_buffer().buffer), "recent_warn_error": recent_errors},
-    }
+    return {"active": int(active), "queued": int(queued)}
 
 
 @router.get("/logs", dependencies=[Depends(require_role(Role.admin))])

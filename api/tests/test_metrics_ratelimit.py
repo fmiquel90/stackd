@@ -122,3 +122,29 @@ def test_clone_budget_rejects_oversized(tmp_path: Path) -> None:
     with pytest.raises(ProblemException) as exc:
         enforce_clone_budget(tmp_path, max_mb=0)  # 0 MB cap → over budget
     assert exc.value.status == 413
+
+
+def test_metrics_add_up_across_the_processes_of_a_container(tmp_path: Path) -> None:
+    """§20.1: with several API processes, whichever answers a scrape speaks for all."""
+    import os
+    import subprocess
+    import sys
+
+    code = (
+        "from app.observability import metrics as m;"
+        "m.webhook_total.labels(result='accepted').inc(); m.queue_depth.set(int('{depth}'));"
+        "print(m.render()[0].decode())"
+    )
+    env = {**os.environ, "PROMETHEUS_MULTIPROC_DIR": str(tmp_path / "metrics")}
+    out = ""
+    for depth in ("4", "3"):
+        done = subprocess.run(
+            [sys.executable, "-c", code.format(depth=depth)],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        out = done.stdout
+    assert 'stackd_webhook_total{result="accepted"} 2.0' in out
+    assert "stackd_queue_depth 3.0" in out  # the latest value, not a sum nor one per process

@@ -675,3 +675,67 @@ async def test_detect_then_import(
     )
     for c in clones:
         shutil.rmtree(c, ignore_errors=True)
+
+
+# --- replacing the App ---------------------------------------------------------------------------
+
+
+async def _replace(client: httpx.AsyncClient, admin: dict[str, str], app_id: str) -> httpx.Response:
+    start = await client.post(
+        f"{APPS}/registration",
+        headers=admin,
+        json={"organization": "acme", "replace_app_id": app_id},
+    )
+    assert start.status_code == 200, start.text
+    state = parse_qs(urlsplit(start.json()["action_url"]).query)["state"][0]
+    return await client.post(APPS, headers=admin, json={"code": "good-code", "state": state})
+
+
+async def test_a_deleted_app_is_replaced_while_its_stacks_stay(
+    client: httpx.AsyncClient, github: FakeGithub
+) -> None:
+    admin = await login(client, "admin")
+    old = await _connect(client, admin)
+    await _app_stack(client, admin, "gh-replaced")
+    assert (await client.delete(f"{APPS}/{old['id']}", headers=admin)).status_code == 409
+
+    previous = github.app_id
+    github.app_id += 1
+    done = await _replace(client, admin, old["id"])
+    assert done.status_code == 201, done.text
+    assert done.json()["id"] == old["id"] and done.json()["installed"] is False
+    synced = await client.post(f"{APPS}/{old['id']}/sync", headers=admin)
+    assert synced.json()["installed"] is True
+
+    async with SessionLocal() as s:
+        row = (await s.execute(select(GithubApp))).scalar_one()
+        assert row.app_id == previous + 1
+        audit = (
+            await s.execute(
+                select(AuditEvent).where(
+                    AuditEvent.target_id == row.id, AuditEvent.action == "github_app.replaced"
+                )
+            )
+        ).scalar_one()
+    assert audit.context["previous_app_id"] == previous
+    assert HOOK_SECRET not in str(audit.context)
+
+
+async def test_the_replacing_app_must_be_on_the_same_account(
+    client: httpx.AsyncClient, github: FakeGithub
+) -> None:
+    admin = await login(client, "admin")
+    old = await _connect(client, admin)
+    wrong = await client.post(
+        f"{APPS}/registration",
+        headers=admin,
+        json={"organization": "other", "replace_app_id": old["id"]},
+    )
+    assert wrong.status_code == 422
+    github.owner = "other"
+    github.app_id += 1
+    refused = await _replace(client, admin, old["id"])
+    assert refused.status_code == 409 and "delete it on GitHub" in refused.json()["detail"]
+    async with SessionLocal() as s:
+        row = (await s.execute(select(GithubApp))).scalar_one()
+    assert (row.owner_login, row.installation_id) == ("Acme", 77)

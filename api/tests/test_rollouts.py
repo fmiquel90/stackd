@@ -378,8 +378,8 @@ async def test_cancel_also_stops_a_confirmed_unclaimed_run(client: httpx.AsyncCl
 async def test_an_approver_removed_from_the_space_loses_the_gate(client: httpx.AsyncClient) -> None:
     """No fallback to the instance defaults once the approver's membership is gone (§21.5)."""
     admin, alice = await login(client, "admin"), await login(client, "alice")
-    wh = await register_worker(client, admin, "pool-ro-gone")
     space = (await client.post("/api/v1/spaces", headers=admin, json={"name": "ro-gone"})).json()
+    wh = await register_worker(client, admin, "pool-ro-gone", space_id=space["id"])
     users = (await client.get("/api/v1/users", headers=admin)).json()
     alice_id = next(u["id"] for u in users if u["email"] == "alice@dev.local")
     member = {"user_id": alice_id, "role": "approver", "allowed_tiers": ["prod"]}
@@ -604,8 +604,8 @@ async def test_a_closed_gate_starts_nothing_and_a_reapproval_reopens_it(
     """`approver_lost_rights` closes the gate (§21.4): no member starts while it is closed — none
     is stranded at `unconfirmed` — it stays until a re-approval, which re-runs the gate."""
     admin, alice = await login(client, "admin"), await login(client, "alice")
-    wh = await register_worker(client, admin, "pool-ro-strand")
     space_id, alice_id = await _space(client, admin, "ro-strand", ["staging"])
+    wh = await register_worker(client, admin, "pool-ro-strand", space_id=space_id)
     net = await _space_env(client, admin, space_id, "ro-strand-net", "ro-strand", "staging")
     solo = await _space_env(client, admin, space_id, "ro-strand-solo", "ro-strand", "staging")
     app = await _space_env(client, admin, space_id, "ro-strand-app", "ro-strand", "staging")

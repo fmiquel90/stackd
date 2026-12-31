@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.enums import LaunchState, Tool, WorkerStatus
-from app.models.worker import WorkerPool
+from app.models.worker import Worker, WorkerPool
 from app.runs.logs_archive import valid_phase
 from app.workers.wakeup import API_KEY_RE, check_wakeup_url
 
@@ -231,6 +231,7 @@ class PoolUpdate(_LaunchConfig):
 
 class PoolOut(BaseModel):
     id: uuid.UUID
+    space_id: uuid.UUID  # the only space whose runs its workers take (§3.7)
     name: str
     labels: dict | None
     launch_mode: LaunchMode
@@ -244,6 +245,7 @@ class PoolOut(BaseModel):
     def of(cls, p: WorkerPool) -> PoolOut:
         return cls(
             id=p.id,
+            space_id=p.space_id,
             name=p.name,
             labels=p.labels,
             launch_mode=p.launch_mode,
@@ -266,10 +268,9 @@ class PoolCreated(PoolOut):
 
 
 class WorkerOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     id: uuid.UUID
     pool_id: uuid.UUID
+    space_id: uuid.UUID  # its pool's: the only space whose runs it takes (§3.7)
     name: str
     status: WorkerStatus
     labels: dict | None
@@ -278,6 +279,11 @@ class WorkerOut(BaseModel):
     tools: dict | None
     last_heartbeat_at: datetime | None
     launch_id: uuid.UUID | None  # set on a one-shot worker: the launch it registered for (§7.6)
+
+    @classmethod
+    def of(cls, w: Worker, space_id: uuid.UUID) -> WorkerOut:
+        fields = {name: getattr(w, name) for name in cls.model_fields if name != "space_id"}
+        return cls(space_id=space_id, **fields)
 
 
 class QueueEntry(BaseModel):

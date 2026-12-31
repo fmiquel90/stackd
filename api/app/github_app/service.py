@@ -20,7 +20,13 @@ from app.config import get_settings
 from app.crypto import encrypt
 from app.enums import AuditActorKind
 from app.errors import ProblemException
-from app.github_app.client import APP_PERMISSIONS, AppKey, convert_manifest, find_installation
+from app.github_app.client import (
+    APP_PERMISSIONS,
+    AppKey,
+    convert_manifest,
+    find_installation,
+    forget_tokens,
+)
 from app.github_app.connections import app_key
 from app.github_app.schemas import RegistrationOut
 from app.models.github_app import GithubApp
@@ -46,7 +52,10 @@ def _webhook_url() -> str | None:
 
 
 def start_registration(
-    user: User, organization: str | None, space_id: uuid.UUID | None
+    user: User,
+    organization: str | None,
+    space_id: uuid.UUID | None,
+    replaces: uuid.UUID | None = None,
 ) -> RegistrationOut:
     app_url = _app_url()
     manifest: dict[str, Any] = {
@@ -70,6 +79,7 @@ def start_registration(
             "sub": str(user.id),
             "org": organization,
             "space": str(space_id) if space_id else None,
+            "replaces": str(replaces) if replaces else None,
             "exp": int((datetime.now(UTC) + _STATE_TTL).timestamp()),
         },
         get_settings().stackd_jwt_secret,
@@ -110,6 +120,8 @@ async def finish_registration(
     data = await convert_manifest(code)
     owner = str(data["owner"]["login"])
     webhook_secret = data.get("webhook_secret")
+    if claims.get("replaces"):
+        return await _replace_app(session, user, uuid.UUID(claims["replaces"]), data, context)
     app = GithubApp(
         space_id=uuid.UUID(claims["space"]) if claims.get("space") else None,
         app_id=int(data["id"]),
@@ -147,6 +159,61 @@ async def finish_registration(
         },
     )
     await session.commit()
+    return app
+
+
+async def _replace_app(
+    session: AsyncSession,
+    user: User,
+    connection_id: uuid.UUID,
+    data: dict[str, Any],
+    context: dict[str, Any],
+) -> GithubApp:
+    """Give an existing connection the App just registered (§18.2). The stacks name an account, not
+    an App, so they keep working once the new App is installed."""
+    app = (
+        await session.execute(
+            select(GithubApp).where(GithubApp.id == connection_id).with_for_update()
+        )
+    ).scalar_one_or_none()
+    owner = str(data["owner"]["login"])
+    if app is None or app.owner_login.lower() != owner.lower():
+        raise ProblemException(
+            409,
+            "GitHub App not replaced",
+            f"The new App belongs to '{owner}', which is not the account of the connection to "
+            f"replace, or that connection is gone. The App is unused: delete it on GitHub "
+            f"({data['html_url']}).",
+        )
+    previous = app.app_id
+    webhook_secret = data.get("webhook_secret")
+    app.app_id = int(data["id"])
+    app.slug = str(data["slug"])
+    app.owner_login = owner
+    app.html_url = str(data["html_url"])
+    app.private_key_encrypted = encrypt(str(data["pem"]))
+    app.webhook_secret_encrypted = (
+        encrypt(str(webhook_secret)) if webhook_secret and _webhook_url() else None
+    )
+    app.installation_id = None  # the new App is not installed yet
+    await record_audit(
+        session,
+        action="github_app.replaced",
+        actor_kind=AuditActorKind.user,
+        actor_id=user.id,
+        actor_email=user.email,
+        target_kind="github_app",
+        target_id=app.id,
+        context={
+            **context,
+            "owner": owner,
+            "app_id": app.app_id,
+            "previous_app_id": previous,
+        },
+    )
+    await session.commit()
+    await session.refresh(app)
+    forget_tokens()
     return app
 
 

@@ -116,7 +116,11 @@ async def update_stack(
         actor_email=user.email,
         target_kind="stack",
         target_id=stack.id,
-        context={"fields": sorted(changes) + (["repo_secret"] if secret is not None else [])},
+        context={
+            "fields": sorted(changes)
+            + (["repo_secret"] if secret is not None else [])
+            + (["webhook_secret"] if webhook_secret is not None else [])
+        },
     )
     await session.commit()
     await session.refresh(stack)

@@ -69,9 +69,16 @@ async def make_proposed_run(env_id: str, commit_sha: str | None = None) -> str:
 
 
 async def register_worker(
-    client: httpx.AsyncClient, admin: dict[str, str], pool_name: str, worker_name: str = "w1"
+    client: httpx.AsyncClient,
+    admin: dict[str, str],
+    pool_name: str,
+    worker_name: str = "w1",
+    *,
+    space_id: str | None = None,
 ) -> dict[str, str]:
-    pool = await client.post("/api/v1/worker-pools", headers=admin, json={"name": pool_name})
+    pool = await client.post(
+        "/api/v1/worker-pools", headers=admin, json={"name": pool_name, "space_id": space_id}
+    )
     token = pool.json()["token"]
     reg = await client.post(
         "/worker/v1/register",
