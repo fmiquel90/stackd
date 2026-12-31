@@ -20,7 +20,8 @@ sub = run:<tier>:<stack>:<phase>      e.g.  run:prod:core-network:apply
 
 The token expires after `session_duration`, capped per phase: 30 min for `plan`, and the
 apply window (the apply budget + grace, 20 min by default) for `apply` — so apply
-credentials never outlive the job they were minted for.
+credentials never outlive the job they were minted for. An environment that only inherits the
+profiles of its space has no `session_duration`: its token lasts that cap.
 
 Besides `iss` (`STACKD_PUBLIC_URL`), `sub`, `aud` (always `sts.amazonaws.com`), `iat` and `exp`,
 the token carries `environment`, `tier`, `stack`, `phase`, `environment_id`, `run_id` and
@@ -403,10 +404,12 @@ profile's role. Region precedence is the AWS SDK's: a `region` in the code, then
 (the integration's, else a run variable), then the profile's own `region`.
 
 With named profiles and **no default role**, the config file has no `[default]` section and the first
-four variables are not set: only code that names a profile gets a role.
+four variables are not set: only code that names a profile gets a role. On a worker with the `local`
+runner, the config file then also holds the host's own profiles, and `AWS_SHARED_CREDENTIALS_FILE`
+names a copy of its credentials file — both without the names Stackd defines.
 
-The token file and the config file are written right before each tofu command or platform hook
-and deleted right after: neither is ever on disk while a repo hook runs.
+These files are written right before each tofu command or platform hook and deleted right after:
+none is ever on disk while a repo hook runs.
 
 The AWS SDK inside the providers performs the AssumeRoleWithWebIdentity natively. The
 session name ties every CloudTrail entry back to the run — and thus to the human who

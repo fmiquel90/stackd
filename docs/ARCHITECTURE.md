@@ -163,7 +163,8 @@ to tofu only, as `TF_HTTP_*` environment variables — hooks never see it. A loc
 token took it, and `transition()` releases it when that run ends (audited `state.lock_released`): a
 worker lost mid-plan or mid-apply never strands the environment's lock. The worker reads the
 lifetime of this token and of the OIDC token at the claim: every step of the job ends 60 s before
-the first expires, and an apply that would start with too little left is not started at all
+the first expires — except a plan whose OIDC token is there only for the profiles of its space,
+which that token does not cut —, and an apply that would start with too little left is not started at all
 (SPECS §7.4). A state that tofu could not write back (`errored.tfstate`) is uploaded and kept
 encrypted (SPECS §7.3).
 
