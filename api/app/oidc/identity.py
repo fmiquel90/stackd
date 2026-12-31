@@ -4,6 +4,7 @@ view, so what they say about a job is what the job gets."""
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -14,7 +15,7 @@ from app.models.environment import Environment
 from app.models.oidc import CloudIntegration
 from app.models.space import Space
 from app.models.stack import Stack
-from app.oidc.profiles import DEFAULT_SESSION_SECONDS
+from app.oidc.profiles import MAX_SESSION_SECONDS
 
 
 @dataclass(frozen=True)
@@ -29,6 +30,8 @@ class CloudIdentity:
     profiles: dict[str, dict[str, str | None]]
     inherited: frozenset[str]  # the names of `profiles` that come from the space
     state_profile: str | None
+    # Nothing but the profiles of the space, which the code may not name: no integration of its own.
+    inherited_only: bool
 
     @property
     def has_default_role(self) -> bool:
@@ -64,8 +67,19 @@ async def effective_identity(session: AsyncSession, env: Environment) -> CloudId
         plan_role_arn=ci.plan_role_arn if ci else None,
         apply_role_arn=ci.apply_role_arn if ci else None,
         region=ci.region if ci else None,
-        session_duration=ci.session_duration if ci else DEFAULT_SESSION_SECONDS,
+        # Without an integration nothing sets a duration: the phase cap alone applies.
+        session_duration=ci.session_duration if ci else MAX_SESSION_SECONDS,
         profiles={**of_space, **own},
         inherited=frozenset(of_space.keys() - own.keys()),
         state_profile=ci.state_profile if ci else None,
+        inherited_only=ci is None,
+    )
+
+
+async def lock_space_profiles(session: AsyncSession, space_id: uuid.UUID) -> Space | None:
+    """The space, re-read under a row lock: its `aws_profiles` are one JSON value, written back
+    whole, so a write starts from what the last one committed. `key_share`: the inserts that
+    reference the space are not blocked."""
+    return await session.get(
+        Space, space_id, with_for_update={"key_share": True}, populate_existing=True
     )

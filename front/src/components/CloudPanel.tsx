@@ -83,7 +83,12 @@ export function CloudPanel({
           environment&apos;s variables, else the worker&apos;s own.
         </p>
         {isAdmin ? (
-          <InheritedActions envId={envId} inherited={inherited} onConfigure={() => setCreating(true)} />
+          <InheritedActions
+            envId={envId}
+            inherited={inherited}
+            space={space}
+            onConfigure={() => setCreating(true)}
+          />
         ) : (
           <p className="text-[13px] text-muted">Read-only. {ADMIN_ONLY}</p>
         )}
@@ -123,6 +128,7 @@ export function CloudPanel({
           envName={envName}
           ci={ci}
           ofSpace={ofSpace}
+          space={space}
           managedState={managedState}
           backendProfile={"profile" in (backendConfig ?? {})}
           onClosed={() => {
@@ -175,10 +181,12 @@ function InheritedProfiles({
 function InheritedActions({
   envId,
   inherited,
+  space,
   onConfigure,
 }: {
   envId: string;
   inherited: Record<string, CloudProfile>;
+  space?: { name: string };
   onConfigure: () => void;
 }) {
   const test = useMutation({ mutationFn: () => cloudApi.test(envId) });
@@ -190,7 +198,7 @@ function InheritedActions({
           Test plan roles
         </Button>
       </div>
-      {test.data && <PlanRoleTestResults ci={null} inherited={inherited} report={test.data} />}
+      {test.data && <PlanRoleTestResults ci={null} inherited={inherited} space={space} report={test.data} />}
       {test.error && <ProblemBanner error={test.error} title="The test could not run" />}
     </>
   );
@@ -245,6 +253,7 @@ function CloudEditor({
   envName,
   ci,
   ofSpace,
+  space,
   managedState,
   backendProfile,
   onClosed,
@@ -257,6 +266,7 @@ function CloudEditor({
   ci: CloudIntegration | null;
   /** The profiles of the env's space. */
   ofSpace: Record<string, CloudProfile>;
+  space?: { name: string };
   managedState: boolean;
   backendProfile: boolean;
   onClosed: () => void;
@@ -523,7 +533,12 @@ function CloudEditor({
       )}
       {save.error && <ProblemBanner error={save.error} title="The API refused the cloud integration" />}
       {test.data && ci && (
-        <PlanRoleTestResults ci={ci} inherited={inheritedProfiles(ofSpace, ci)} report={test.data} />
+        <PlanRoleTestResults
+          ci={ci}
+          inherited={inheritedProfiles(ofSpace, ci)}
+          space={space}
+          report={test.data}
+        />
       )}
       {test.error && <ProblemBanner error={test.error} title="The test could not run" />}
     </form>

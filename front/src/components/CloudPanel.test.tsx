@@ -102,25 +102,41 @@ describe("the profiles inherited from the space (SPECS §10.6)", () => {
     expect(screen.queryByRole("button", { name: "Test plan roles" })).toBeNull();
   });
 
-  it("are tested from the environment, a refusal for another tier being expected", async () => {
-    mocks.test.mockResolvedValueOnce({
-      ok: false,
-      results: [
-        {
-          target: "shared",
-          state_backend: false,
-          inherited: true,
-          role_arn: ofSpace.shared.plan_role_arn,
-          region: "us-east-1",
-          ok: false,
-          error: "AccessDenied",
-        },
-      ],
-    });
+  const result = (target: string, inherited: boolean, ok: boolean) => ({
+    target,
+    state_backend: false,
+    inherited,
+    role_arn: ofSpace.shared.plan_role_arn,
+    region: "us-east-1",
+    ok,
+    ...(ok ? { assumed_role: "arn:aws:sts::1:assumed-role/x/s" } : { error: "AccessDenied" }),
+  });
+
+  it("are tested from the environment, a refusal for another tier not being an error", async () => {
+    mocks.test.mockResolvedValueOnce({ ok: true, results: [result("shared", true, false)] });
     renderAs("admin", null, { ofSpace: { shared: ofSpace.shared } });
     fireEvent.click(screen.getByRole("button", { name: "Test plan roles" }));
     expect(await screen.findByText("AccessDenied")).toBeInTheDocument();
-    expect(screen.getByText(/that is expected/)).toBeInTheDocument();
+    expect(screen.queryByText("AssumeRole refused")).toBeNull();
+    expect(screen.queryByText("Every plan role was assumed")).toBeNull();
+    expect(screen.getByText("AWS refused roles of the space's profiles")).toBeInTheDocument();
+    // The policy to fix is with the space's profiles, not in an environment's AWS setup.
+    expect(screen.getByRole("link", { name: "the profiles of demo" })).toHaveAttribute(
+      "href",
+      "/settings?section=aws-profiles&space=demo",
+    );
+  });
+
+  it("do not make a well configured environment fail its test", async () => {
+    mocks.test.mockResolvedValueOnce({
+      ok: true,
+      results: [result("default", false, true), result("shared", true, false)],
+    });
+    renderAs("admin", INTEGRATION, { ofSpace });
+    fireEvent.click(screen.getByRole("button", { name: "Test plan roles" }));
+    expect(await screen.findByText("This environment's plan roles were assumed")).toBeInTheDocument();
+    expect(screen.queryByText("AssumeRole refused")).toBeNull();
+    expect(screen.getByText("AWS setup").closest("details")!.open).toBe(false);
   });
 
   it("leave out the ones the environment replaces", () => {

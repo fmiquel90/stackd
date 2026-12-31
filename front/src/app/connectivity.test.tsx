@@ -11,7 +11,7 @@ vi.mock("@/api/client", () => ({
 }));
 
 const { signedOutReason, useOnline, useSessionExpiryReason } = await import("./connectivity");
-const { UNSAVED_MESSAGE, useUnsavedGuard } = await import("./unsavedGuard");
+const { confirmLeave, UNSAVED_MESSAGE, useUnsavedGuard } = await import("./unsavedGuard");
 
 function Probe() {
   useSessionExpiryReason();
@@ -113,5 +113,17 @@ describe("unsaved guard", () => {
     const e = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(e);
     expect(e.defaultPrevented).toBe(true);
+  });
+
+  it("answers navigations that are not links through confirmLeave", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    expect(confirmLeave()).toBe(true); // nothing pending: no question
+    expect(confirm).not.toHaveBeenCalled();
+    const { unmount } = mount(true);
+    expect(confirmLeave()).toBe(false);
+    expect(confirm).toHaveBeenCalledWith(UNSAVED_MESSAGE);
+    unmount();
+    expect(confirmLeave()).toBe(true);
+    confirm.mockRestore();
   });
 });

@@ -40,6 +40,7 @@ from app.models.variable import Variable
 from app.models.variable_set import VariableSet, VariableSetAttachment
 from app.models.worker import WorkerPool
 from app.notifications.dispatcher import ensure_url_safe
+from app.oidc.identity import lock_space_profiles
 from app.oidc.profiles import MAX_PROFILES, backend_profile_conflict, changed_names
 from app.oidc.profiles import stored as stored_profiles
 from app.portability.schemas import (
@@ -370,6 +371,9 @@ class Importer:
 
     async def _aws_profiles(self) -> None:
         """The space's named AWS profiles (§10.6): merged by name, none removed."""
+        if not self.doc.aws_profiles:
+            return
+        await lock_space_profiles(self.s, self.space.id)
         before = self.space.aws_profiles
         wanted = stored_profiles(self.doc.aws_profiles)
         after = {**before, **wanted}

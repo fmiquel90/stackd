@@ -153,16 +153,17 @@ def test_named_profiles_only_leave_the_default_identity_alone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """No default role (a space's profiles, §10.6): the file defines the names, and code naming
-    none keeps the static credentials of the run, or of the trusted-dev host."""
+    none keeps the static credentials of the run, or the worker's own environment variables."""
     monkeypatch.setenv("AWS_PROFILE", "host-profile")
     monkeypatch.setenv("AWS_CONFIG_FILE", "/host/config")
+    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", "/host/credentials")
     monkeypatch.setenv("AWS_SESSION_TOKEN", "host-session")
     ws = Workspace(str(tmp_path), "run-1")
     job = _job(
         {**CLOUD, "role_arn": None, "region": None},
         env={"AWS_ACCESS_KEY_ID": "AKIAX", "AWS_DEFAULT_PROFILE": "x-tfstates"},
     )
-    env = _run_env(ws, job)
+    env = _run_env(ws, job, "isolated")
     assert env["AWS_ACCESS_KEY_ID"] == "AKIAX" and env["AWS_SESSION_TOKEN"] == "host-session"
     assert env["AWS_DEFAULT_PROFILE"] == "x-tfstates"  # the run's own: one of the job's profiles
     assert "AWS_PROFILE" not in env  # the host's names a profile of the file replaced here
@@ -175,3 +176,92 @@ def test_named_profiles_only_leave_the_default_identity_alone(
         assert ws.secret_path("oidc_token").read_text() == "eyJ-workload"
     assert parsed.sections() == ["profile x-prod.admin", "profile x-tfstates"]
     assert parsed["profile x-tfstates"]["role_arn"] == STATE_ROLE
+
+
+HOST_CONFIG = """\
+[default]
+region = eu-west-3
+
+[profile host-sso]
+sso_session = corp
+
+[sso-session corp]
+sso_region = eu-west-1
+
+[profile x-tfstates]
+source_profile = default
+role_arn = arn:aws:iam::999999999999:role/host
+"""
+HOST_CREDENTIALS = """\
+# mine
+[default]
+aws_access_key_id = AKIAHOST
+aws_secret_access_key = host-secret
+[ x-tfstates ]
+aws_access_key_id = AKIASHADOW
+aws_secret_access_key = shadow
+[host-sso]
+aws_access_key_id = AKIASSO
+"""
+
+
+@pytest.fixture
+def host_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = tmp_path / "home"
+    (home / ".aws").mkdir(parents=True)
+    (home / ".aws" / "config").write_text(HOST_CONFIG)
+    (home / ".aws" / "credentials").write_text(HOST_CREDENTIALS)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("AWS_PROFILE", "host-sso")
+    monkeypatch.delenv("AWS_CONFIG_FILE", raising=False)
+    monkeypatch.delenv("AWS_SHARED_CREDENTIALS_FILE", raising=False)
+
+
+def test_without_a_default_role_the_local_runner_keeps_the_host_files(
+    tmp_path: Path, host_files: None
+) -> None:
+    """Code that names no profile, or one of the host's, runs as it did without the space's
+    profiles; a name the job defines is the job's alone, never the host's keys."""
+    ws = Workspace(str(tmp_path), "run-1")
+    job = _job({**CLOUD, "role_arn": None})
+    env = _run_env(ws, job)
+    assert env["AWS_PROFILE"] == "host-sso"
+    config, credentials = Path(env["AWS_CONFIG_FILE"]), Path(env["AWS_SHARED_CREDENTIALS_FILE"])
+    assert credentials == ws.secret_path("aws_credentials")
+    with _cloud_files(ws, job):
+        assert oct(credentials.stat().st_mode & 0o777) == "0o600"
+        ini, keys = configparser.ConfigParser(), configparser.ConfigParser()
+        ini.read(config)
+        keys.read(credentials)
+    assert ini.sections() == [
+        "default",
+        "profile host-sso",
+        "sso-session corp",
+        "profile x-prod.admin",
+        "profile x-tfstates",
+    ]
+    assert ini["profile x-tfstates"]["role_arn"] == STATE_ROLE
+    assert "source_profile" not in ini["profile x-tfstates"]
+    assert keys.sections() == ["default", "host-sso"]
+    assert not config.exists() and not credentials.exists()  # gone before any repo hook
+
+
+@pytest.mark.parametrize("runner", ["isolated", "docker"])
+def test_the_host_files_stay_out_of_the_other_runners(
+    tmp_path: Path, host_files: None, runner: str
+) -> None:
+    ws = Workspace(str(tmp_path), "run-1")
+    job = _job({**CLOUD, "role_arn": None})
+    env = _run_env(ws, job, runner)
+    assert "AWS_PROFILE" not in env and env["AWS_SHARED_CREDENTIALS_FILE"] == os.devnull
+    with _cloud_files(ws, job):
+        assert "host-sso" not in Path(env["AWS_CONFIG_FILE"]).read_text()
+        assert not ws.secret_path("aws_credentials").exists()
+
+
+def test_a_default_role_masks_the_host_files(tmp_path: Path, host_files: None) -> None:
+    ws = Workspace(str(tmp_path), "run-1")
+    env = _run_env(ws, _job())
+    assert "AWS_PROFILE" not in env and env["AWS_SHARED_CREDENTIALS_FILE"] == os.devnull
+    with _cloud_files(ws, _job()):
+        assert "host-sso" not in Path(env["AWS_CONFIG_FILE"]).read_text()

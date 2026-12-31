@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import type { Space } from "@/api/types";
@@ -30,6 +30,8 @@ vi.mock("@/api/resources", () => ({
   users: { list: vi.fn(async () => []), update: vi.fn() },
   serviceAccounts: { list: vi.fn(async () => []) },
   spaces: { members: vi.fn(async () => []), exportConfig: vi.fn(), importConfig: vi.fn() },
+  spaceAwsProfiles: { get: vi.fn(async () => ({})), put: vi.fn(), awsSetup: vi.fn() },
+  cloudApi: {},
   observability: {
     health: vi.fn(async () => ({ env: "dev", version: "1.2.3", checks: { database: "ok" } })),
   },
@@ -90,5 +92,21 @@ describe("SettingsPage", () => {
     expect(nav).not.toHaveTextContent("Members");
     expect(nav).toHaveTextContent("Configuration");
     expect(screen.getByRole("heading", { name: "Preferences" })).toBeInTheDocument();
+  });
+
+  it("asks before the space picker drops pending edits", async () => {
+    state.admin = true;
+    setup("/settings?section=aws-profiles&space=demo");
+    fireEvent.click(await screen.findByRole("button", { name: "Add profile" }));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const picker = screen.getByRole("combobox");
+    fireEvent.change(picker, { target: { value: "payments" } });
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(picker).toHaveValue("demo");
+    expect(screen.getByLabelText("Profile 1 name")).toBeInTheDocument();
+    confirm.mockReturnValue(true);
+    fireEvent.change(picker, { target: { value: "payments" } });
+    expect(await screen.findByText("AWS profiles of payments")).toBeInTheDocument();
+    confirm.mockRestore();
   });
 });

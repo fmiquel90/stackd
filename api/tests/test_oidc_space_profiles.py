@@ -4,15 +4,21 @@ for code that names no profile when there is no default role."""
 
 from __future__ import annotations
 
+import asyncio
 import uuid
+from typing import Any
 
+import boto3
 import httpx
+import jwt
 import pytest
 from moto import mock_aws
 from sqlalchemy import select
 
+from app.config import get_settings
 from app.db import SessionLocal
 from app.models.audit import AuditEvent
+from app.models.space import Space
 from tests.conftest_phase2 import login, make_env, register_worker
 
 
@@ -165,6 +171,7 @@ async def test_an_env_without_integration_inherits_the_profiles(client: httpx.As
             "tfstates": {"role_arn": TFSTATES["plan_role_arn"], "region": None},
         },
         "state_profile": None,
+        "bounds_job": False,
     }
 
 
@@ -303,6 +310,138 @@ async def test_the_plan_role_test_covers_inherited_profiles(client: httpx.AsyncC
         ("tfstates", True, TFSTATES["plan_role_arn"]),
     ]
     assert report["ok"] is True
+
+
+async def test_an_inherited_refusal_does_not_fail_the_test(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A profile of the space whose role trusts other tiers is refused: the environment is still
+    set up right. One of its own refused is not."""
+    admin = await login(client, "admin")
+    space = await _space(client, admin)
+    env_id = await _env(client, admin, space)
+    url = f"/api/v1/environments/{env_id}/cloud-integration"
+    assert (await _put(client, admin, space, {"tfstates": TFSTATES, "prod": PROD})).is_success
+    await client.put(url, headers=admin, json={"profiles": {"prod": OWN_PROD}})
+
+    refused = TFSTATES["plan_role_arn"]
+
+    class Sts:
+        def assume_role_with_web_identity(self, RoleArn: str, **_: Any) -> dict[str, Any]:
+            if RoleArn == refused:
+                raise RuntimeError("AccessDenied")
+            return {"AssumedRoleUser": {"Arn": RoleArn}}
+
+    class Session:
+        def client(self, *_: Any, **__: Any) -> Sts:
+            return Sts()
+
+    monkeypatch.setattr(boto3.session, "Session", Session)
+    report = (await client.post(f"{url}/test", headers=admin)).json()
+    assert {r["target"]: r["ok"] for r in report["results"]} == {"prod": True, "tfstates": False}
+    assert report["ok"] is True
+    refused = OWN_PROD["plan_role_arn"]
+    assert (await client.post(f"{url}/test", headers=admin)).json()["ok"] is False
+
+
+async def test_an_inherited_token_does_not_bound_a_plan(client: httpx.AsyncClient) -> None:
+    """One profile on the space must not cut the plans of all its environments to the token's
+    30 min, nor their applies to an hour (§7.4)."""
+    admin = await login(client, "admin")
+    space = await _space(client, admin)
+    env_id = await _env(client, admin, space)
+    assert (await _put(client, admin, space, {"tfstates": TFSTATES})).is_success
+    wh = await _pool(client, admin, space)
+    job = await _claim(client, admin, wh, env_id)
+    assert job["cloud_credentials"]["bounds_job"] is False
+
+    # With an integration of its own, the environment's token bounds its jobs.
+    other = await _env(client, admin, space, "staging")
+    url = f"/api/v1/environments/{other}/cloud-integration"
+    assert (await client.put(url, headers=admin, json={"profiles": {"p": PROD}})).is_success
+    job = await _claim(client, admin, wh, other)
+    assert job["cloud_credentials"]["bounds_job"] is True
+
+
+async def test_an_inherited_apply_token_covers_the_apply_window(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.enums import JobPhase
+    from app.models.environment import Environment
+    from app.models.run import Run
+    from app.models.stack import Stack
+    from app.oidc.identity import effective_identity
+    from app.workers.claim import _cloud_credentials
+
+    admin = await login(client, "admin")
+    space = await _space(client, admin)
+    env_id = await _env(client, admin, space)
+    assert (await _put(client, admin, space, {"tfstates": TFSTATES})).is_success
+    r = await client.post(f"/api/v1/environments/{env_id}/runs", headers=admin, json={})
+    monkeypatch.setattr(get_settings(), "stackd_apply_timeout_seconds", 7200)
+    window = get_settings().apply_reclaim_window_seconds
+    assert window > 3600
+    async with SessionLocal() as session:
+        run = await session.get(Run, uuid.UUID(r.json()["id"]))
+        env = await session.get(Environment, uuid.UUID(env_id))
+        assert run is not None and env is not None
+        stack = await session.get(Stack, env.stack_id)
+        identity = await effective_identity(session, env)
+        creds = await _cloud_credentials(session, identity, env, stack, run, JobPhase.apply)
+    assert creds is not None and creds["bounds_job"] is True
+    claims = jwt.decode(creds["oidc_token"], options={"verify_signature": False})
+    assert claims["exp"] - claims["iat"] == window
+
+
+async def test_a_save_based_on_an_outdated_set_is_refused(client: httpx.AsyncClient) -> None:
+    admin = await login(client, "admin")
+    space = await _space(client, admin)
+    url = f"/api/v1/spaces/{space}/aws-profiles"
+
+    async def save(profiles: dict, expected: dict) -> httpx.Response:
+        body = {"profiles": profiles, "expected": expected}
+        return await client.put(url, headers=admin, json=body)
+
+    assert (await save({"tfstates": TFSTATES}, {})).status_code == 200
+    r = await save({"prod": PROD}, {})  # opened before `tfstates` was saved
+    assert r.status_code == 409, r.text
+    assert (await client.get(url, headers=admin)).json()["profiles"] == {"tfstates": TFSTATES}
+    both = {"tfstates": TFSTATES, "prod": PROD}
+    assert (await save(both, {"tfstates": TFSTATES})).json()["profiles"] == both
+
+
+@pytest.mark.parametrize("via", ["import", "put"])
+async def test_a_concurrent_save_is_not_lost(client: httpx.AsyncClient, via: str) -> None:
+    """A write waits for the one in progress, then starts from what it committed."""
+    admin = await login(client, "admin")
+    space = await _space(client, admin)
+    doc = (await client.get(f"/api/v1/spaces/{space}/export", headers=admin)).json()
+    doc["aws_profiles"] = {"prod": PROD}
+    async with SessionLocal() as session:
+        row = await session.get(Space, uuid.UUID(space), with_for_update=True)
+        assert row is not None
+        row.aws_profiles = {"tfstates": TFSTATES}
+        await session.flush()
+        if via == "import":
+            url = f"/api/v1/spaces/{space}/import"
+            writing = asyncio.create_task(client.post(url, headers=admin, json=doc))
+        else:
+            writing = asyncio.create_task(_put(client, admin, space, {"prod": PROD}))
+        done, _ = await asyncio.wait({writing}, timeout=1)
+        assert not done
+        await session.commit()
+    assert (await writing).status_code == 200
+    got = (await client.get(f"/api/v1/spaces/{space}/aws-profiles", headers=admin)).json()
+    kept = {"tfstates": TFSTATES} if via == "import" else {}
+    assert got["profiles"] == {"prod": PROD, **kept}
+    async with SessionLocal() as session:
+        stmt = select(AuditEvent).where(
+            AuditEvent.action == "space.aws_profiles_updated",
+            AuditEvent.target_id == uuid.UUID(space),
+        )
+        context = (await session.execute(stmt)).scalar_one().context
+    assert context["added"] == ["prod"]
+    assert context["removed"] == ([] if via == "import" else ["tfstates"])
 
 
 async def test_export_and_import_merge_them_by_name(client: httpx.AsyncClient) -> None:

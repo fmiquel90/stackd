@@ -633,6 +633,7 @@ export interface CloudTestResult {
 
 /** `POST …/cloud-integration/test`: every plan role, never an apply role. */
 export interface CloudTestReport {
+  /** Every plan role of the environment's own was assumed; an inherited one refused is not counted. */
   ok: boolean;
   results: CloudTestResult[];
 }
@@ -685,11 +686,11 @@ export const spaceAwsProfiles = {
     api<{ profiles: Record<string, CloudProfile> }>(`/spaces/${spaceId}/aws-profiles`).then(
       (r) => r.profiles,
     ),
-  /** Replaces the whole set (instance admin). */
-  put: (spaceId: string, profiles: Record<string, CloudProfile>) =>
+  /** Replaces the whole set (instance admin); a 409 when `expected` is no longer the stored one. */
+  put: (spaceId: string, profiles: Record<string, CloudProfile>, expected: Record<string, CloudProfile>) =>
     api<{ profiles: Record<string, CloudProfile> }>(`/spaces/${spaceId}/aws-profiles`, {
       method: "PUT",
-      body: { profiles },
+      body: { profiles, expected },
     }).then((r) => r.profiles),
   awsSetup: (spaceId: string, tierNames: string[]) =>
     api<SpaceAwsSetup>(

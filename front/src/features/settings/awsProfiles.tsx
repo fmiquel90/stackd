@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "@/api/client";
 import { spaceAwsProfiles, tiers as tiersApi, type CloudProfile } from "@/api/resources";
 import type { Space } from "@/api/types";
 import { useUnsavedGuard } from "@/app/unsavedGuard";
@@ -66,31 +67,54 @@ export function SpaceAwsProfiles({ space }: { space: Space }) {
   );
 }
 
+/** One text per set: the API does not promise the order of the names. */
+const canonical = (profiles: Record<string, CloudProfile>) =>
+  JSON.stringify(
+    Object.keys(profiles)
+      .sort()
+      .map((n) => [n, profiles[n].plan_role_arn, profiles[n].apply_role_arn, profiles[n].region ?? null]),
+  );
+
 function Editor({ space, profiles }: { space: Space; profiles: Record<string, CloudProfile> }) {
   const qc = useQueryClient();
+  // The set the rows were edited from.
+  const [baseline, setBaseline] = useState(profiles);
   const [rows, setRows] = useState<ProfileRow[]>(() => rowsFrom(profiles));
   const [touched, setTouched] = useState<Set<string>>(() => new Set());
   const errors = validateRows(rows);
   const invalid = Object.keys(errors).length;
-  const canonical = (r: ProfileRow[]) => JSON.stringify(rowsPayload(r));
-  const dirty =
-    rows.length !== Object.keys(profiles).length || canonical(rows) !== canonical(rowsFrom(profiles));
+  const edited = canonical(rowsPayload(rows));
+  const dirty = rows.length !== Object.keys(baseline).length || edited !== canonical(baseline);
+  const reload = () => {
+    setBaseline(profiles);
+    setRows(rowsFrom(profiles));
+    setTouched(new Set());
+  };
+  // The stored set moved on: a refetch after a cached render, an import, another admin. Without edits
+  // the form follows it; with edits the save, which replaces the whole set, would undo that change.
+  const outdated = canonical(profiles) !== canonical(baseline);
+  if (outdated && (!dirty || edited === canonical(profiles))) reload();
   useUnsavedGuard(dirty);
   const save = useMutation({
-    mutationFn: () => spaceAwsProfiles.put(space.id, rowsPayload(rows)),
+    mutationFn: () => spaceAwsProfiles.put(space.id, rowsPayload(rows), baseline),
     onSuccess: (next) => {
       qc.setQueryData(["space-aws-profiles", space.id], next);
+      setBaseline(next);
       setRows(rowsFrom(next));
       setTouched(new Set());
     },
+    onError: (e) => {
+      if (e instanceof ApiError && e.status === 409)
+        void qc.invalidateQueries({ queryKey: ["space-aws-profiles", space.id], exact: true });
+    },
   });
-  const removed = Object.keys(profiles).filter((name) => !rows.some((r) => r.name.trim() === name));
+  const removed = Object.keys(baseline).filter((name) => !rows.some((r) => r.name.trim() === name));
   return (
     <form
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!invalid) save.mutate();
+        if (!invalid && !outdated) save.mutate();
       }}
     >
       {rows.length === 0 && <p className="text-muted">No AWS profile in {space.name}.</p>}
@@ -109,8 +133,33 @@ function Editor({ space, profiles }: { space: Space; profiles: Record<string, Cl
           does not define it itself, the next run naming it fails.
         </Banner>
       )}
+      {outdated && (
+        <Banner
+          tone="decision"
+          role="status"
+          title="These profiles changed while you were editing"
+          action={
+            <Button
+              onClick={() => {
+                save.reset();
+                reload();
+              }}
+            >
+              Discard my changes and load them
+            </Button>
+          }
+        >
+          Someone else saved or imported AWS profiles in {space.name}. Saving yours would undo that: load the
+          current ones, then make your changes again.
+        </Banner>
+      )}
       <div>
-        <Button type="submit" variant="primary" loading={save.isPending} disabled={invalid > 0 || !dirty}>
+        <Button
+          type="submit"
+          variant="primary"
+          loading={save.isPending}
+          disabled={invalid > 0 || !dirty || outdated}
+        >
           Save
         </Button>
       </div>
@@ -125,7 +174,7 @@ function Editor({ space, profiles }: { space: Space; profiles: Record<string, Cl
           see AWS setup below. An environment&apos;s Settings → Cloud integration tests its plan roles.
         </Banner>
       )}
-      {save.error && <ProblemBanner error={save.error} title="The API refused the profiles" />}
+      {save.error && !outdated && <ProblemBanner error={save.error} title="The API refused the profiles" />}
     </form>
   );
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import {
   cloudApi,
   type AwsSetup,
@@ -31,27 +32,53 @@ const UNTESTABLE = "Not testable from the UI (requires an apply-phase token)";
 export function PlanRoleTestResults({
   ci,
   inherited = {},
+  space,
   report,
 }: {
   ci: CloudIntegration | null;
   /** The space's profiles the environment uses as they are. */
   inherited?: Record<string, CloudProfile>;
+  /** The space they come from. */
+  space?: { name: string };
   report: CloudTestReport;
 }) {
-  const refused = report.results.filter((r) => !r.ok).length;
-  const refusedInherited = report.results.some((r) => !r.ok && r.inherited);
+  const own = report.results.filter((r) => !r.inherited);
+  const refused = own.filter((r) => !r.ok).length;
+  const refusedInherited = report.results.filter((r) => !r.ok && r.inherited).map((r) => r.target);
   return (
     <div className="flex flex-col gap-2">
-      {refused === 0 ? (
+      {refused > 0 && (
+        <Banner tone="failed" role="status" title="AssumeRole refused" inline>
+          {refused} of this environment&apos;s {own.length} plan roles: the STS error is in its row. AWS setup
+          lists the identity provider and the trust policy each role needs.
+        </Banner>
+      )}
+      {refused === 0 && refusedInherited.length === 0 && (
         <Banner tone="info" role="status" title="Every plan role was assumed" inline>
           {report.results.length} of {report.results.length}.
         </Banner>
-      ) : (
-        <Banner tone="failed" role="status" title="AssumeRole refused" inline>
-          {refused} of {report.results.length} plan roles: the STS error is in its row. AWS setup lists the
-          identity provider and the trust policy each role needs.
-          {refusedInherited &&
-            " A profile of the space whose role is not meant for this tier is refused: that is expected, as long as this environment's code does not name it."}
+      )}
+      {refused === 0 && refusedInherited.length > 0 && own.length > 0 && (
+        <Banner tone="info" role="status" title="This environment's plan roles were assumed" inline>
+          {own.length} of {own.length}.
+        </Banner>
+      )}
+      {refusedInherited.length > 0 && (
+        <Banner tone="decision" role="status" title="AWS refused roles of the space's profiles" inline>
+          <span className="font-data">{refusedInherited.join(", ")}</span> — expected when a role does not
+          trust this tier, as long as this environment&apos;s code does not name the profile. If it does, the
+          trust policy to fix is in the AWS setup of{" "}
+          {space ? (
+            <Link
+              className="link"
+              to={`/settings?section=aws-profiles&space=${encodeURIComponent(space.name)}`}
+            >
+              the profiles of {space.name}
+            </Link>
+          ) : (
+            "the space's profiles"
+          )}
+          .
         </Banner>
       )}
       <div className="overflow-x-auto">

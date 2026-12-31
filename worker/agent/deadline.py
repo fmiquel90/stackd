@@ -58,10 +58,12 @@ class Deadline:
 
     @classmethod
     def for_job(cls, job: dict[str, Any], received_at: float) -> Deadline:
-        tokens = [
-            (job.get("backend") or {}).get("password"),
-            (job.get("cloud_credentials") or {}).get("oidc_token"),
-        ]
+        cloud = job.get("cloud_credentials") or {}
+        tokens = [(job.get("backend") or {}).get("password")]
+        # False: a plan's token held only for the profiles of the space (§10.6), which the code may
+        # not name.
+        if cloud.get("bounds_job", True):
+            tokens.append(cloud.get("oidc_token"))
         lifetimes = [
             token_lifetime(t) if isinstance(t, str) else None for t in tokens if t is not None
         ]

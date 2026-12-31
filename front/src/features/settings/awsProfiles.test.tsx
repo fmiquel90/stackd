@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
+import { ApiError } from "@/api/client";
 import type { CloudProfile, SpaceAwsSetup } from "@/api/resources";
 import { TooltipProvider } from "@/ui/overlays";
 
@@ -28,11 +29,13 @@ const TFSTATES: CloudProfile = {
 };
 const SPACE = { id: "sp1", name: "demo", description: null, created_at: "2026-01-01T00:00:00Z" };
 
-function setup(profiles: Record<string, CloudProfile>, admin = true) {
+function setup(profiles: Record<string, CloudProfile>, admin = true, cached?: Record<string, CloudProfile>) {
   state.admin = admin;
   mocks.get.mockResolvedValue(profiles);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  if (cached) qc.setQueryData(["space-aws-profiles", "sp1"], cached);
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={qc}>
       <TooltipProvider>
         <MemoryRouter>
           <SpaceAwsProfiles space={SPACE} />
@@ -40,6 +43,7 @@ function setup(profiles: Record<string, CloudProfile>, admin = true) {
       </TooltipProvider>
     </QueryClientProvider>,
   );
+  return qc;
 }
 
 afterEach(() => vi.clearAllMocks());
@@ -59,9 +63,50 @@ describe("AWS profiles of a space (DESIGN §5.10)", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
-      expect(mocks.put).toHaveBeenCalledWith("sp1", { tfstates: TFSTATES, admin: TFSTATES }),
+      expect(mocks.put).toHaveBeenCalledWith(
+        "sp1",
+        { tfstates: TFSTATES, admin: TFSTATES },
+        { tfstates: TFSTATES },
+      ),
     );
     expect(await screen.findByText("Saved")).toBeInTheDocument();
+  });
+
+  it("follows the stored set while nothing is edited", async () => {
+    // Opened on a cached set, before the refetch brings a profile someone just imported.
+    setup({ tfstates: TFSTATES, imported: TFSTATES }, true, { tfstates: TFSTATES });
+    expect(screen.getByRole("textbox", { name: "Profile tfstates name" })).toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: "Profile imported name" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.queryByText(/Removing a profile/)).toBeNull();
+    expect(screen.queryByText(/changed while you were editing/)).toBeNull();
+  });
+
+  it("blocks a save that would undo someone else's, and loads the current set", async () => {
+    const qc = setup({ tfstates: TFSTATES });
+    const region = await screen.findByLabelText("Profile tfstates region");
+    fireEvent.change(region, { target: { value: "eu-west-1" } });
+    mocks.get.mockResolvedValue({ imported: TFSTATES, tfstates: TFSTATES });
+    await act(() => qc.invalidateQueries());
+    expect(await screen.findByText("These profiles changed while you were editing")).toBeInTheDocument();
+    expect(screen.getByLabelText("Profile tfstates region")).toHaveValue("eu-west-1"); // still there
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Discard my changes and load them" }));
+    expect(screen.getByRole("textbox", { name: "Profile imported name" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Profile tfstates region")).toHaveValue("");
+    expect(screen.queryByText("These profiles changed while you were editing")).toBeNull();
+  });
+
+  it("reads the set again when the API answers that it changed", async () => {
+    mocks.put.mockRejectedValue(new ApiError(409, "AWS profiles changed", "Reload, then edit again."));
+    setup({ tfstates: TFSTATES });
+    fireEvent.change(await screen.findByLabelText("Profile tfstates region"), {
+      target: { value: "eu-west-1" },
+    });
+    mocks.get.mockResolvedValue({ imported: TFSTATES, tfstates: TFSTATES });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("These profiles changed while you were editing")).toBeInTheDocument();
+    expect(screen.queryByText("The API refused the profiles")).toBeNull();
   });
 
   it("warns before a profile goes away", async () => {

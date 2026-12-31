@@ -17,6 +17,7 @@ import yaml
 
 from agent.cancel import JobCanceled
 from agent.cancel import current as current_cancel
+from agent.host_aws import HostAws
 from agent.runner import LOCAL
 
 # A git ref/SHA must start alphanumeric (never `-`, so it can't be read as a git option) and stay
@@ -169,6 +170,7 @@ class Workspace:
         self.path.mkdir(parents=True, exist_ok=True)
         self.path.chmod(0o700)  # workspace holds secrets/tfvars — not world-readable
         self.owner: tuple[int, int] | None = None
+        self.host_aws = HostAws()  # what the job keeps of the host's AWS files (§10.6)
 
     def hand_over(self, uid: int, gid: int) -> None:
         """Give the workspace to another user (a root agent's `docker` runner, §7.4: the runner

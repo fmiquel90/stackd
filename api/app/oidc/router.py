@@ -26,7 +26,7 @@ from app.models.stack import Stack
 from app.models.tier import Tier
 from app.models.user import User
 from app.oidc.aws_setup import aws_setup, space_aws_setup
-from app.oidc.identity import effective_identity
+from app.oidc.identity import effective_identity, lock_space_profiles
 from app.oidc.issuer import (
     ensure_active_key,
     jwks,
@@ -251,7 +251,9 @@ async def test_assume_roles(
         return {**out, "ok": True, "assumed_role": assumed}
 
     results = await asyncio.gather(*(_one(*t) for t in targets))
-    return {"ok": all(r["ok"] for r in results), "results": results}
+    # A profile of the space is refused wherever its role trusts other tiers: an expected answer,
+    # reported in its own result only.
+    return {"ok": all(r["ok"] for r in results if not r["inherited"]), "results": results}
 
 
 space_profiles_router = APIRouter(prefix="/api/v1/spaces", tags=["cloud-integration"])
@@ -261,11 +263,18 @@ class SpaceProfiles(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     profiles: CloudProfiles
+    # The set the edit started from: a 409 when it is no longer the stored one, rather than
+    # dropping what someone else saved in between. Optional.
+    expected: CloudProfiles | None = None
 
 
-async def _space(session: AsyncSession, user: User, space_id: uuid.UUID) -> Space:
+async def _space(
+    session: AsyncSession, user: User, space_id: uuid.UUID, *, for_update: bool = False
+) -> Space:
     await require_space_access(session, user, space_id)
-    space = await session.get(Space, space_id)
+    space = await (
+        lock_space_profiles(session, space_id) if for_update else session.get(Space, space_id)
+    )
     if space is None:
         raise ProblemException(404, "Space not found", None)
     return space
@@ -289,7 +298,13 @@ async def put_space_profiles(
 ) -> dict[str, Any]:
     """Replaces the whole set. Instance admin, as for an environment's integration: the token's
     `sub` names no space, so AWS cannot tell two spaces apart (§10.2)."""
-    space = await _space(session, user, space_id)
+    space = await _space(session, user, space_id, for_update=True)
+    if body.expected is not None and stored_profiles(body.expected) != space.aws_profiles:
+        raise ProblemException(
+            409,
+            "AWS profiles changed",
+            "This space's AWS profiles changed since you loaded them. Reload, then edit again.",
+        )
     profiles = stored_profiles(body.profiles)
     context = changed_names(space.aws_profiles, profiles)
     if any(context.values()):

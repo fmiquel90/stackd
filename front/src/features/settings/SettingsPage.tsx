@@ -5,6 +5,7 @@ import type { Space } from "@/api/types";
 import { useKeyboardSettings } from "@/app/keyboard";
 import { useSpaces } from "@/app/SpaceContext";
 import { useTheme, type Theme } from "@/app/theme";
+import { confirmLeave } from "@/app/unsavedGuard";
 import { useIsAdmin } from "@/auth/session";
 import { cn } from "@/ui/cn";
 import { Checkbox, NativeSelect, Skeleton } from "@/ui/primitives";
@@ -217,6 +218,7 @@ export function SettingsPage() {
     return q ? `/settings?${q}` : "/settings";
   };
   const onSpace = (name: string) => {
+    if (!confirmLeave()) return;
     const next = new URLSearchParams(params);
     next.set("space", name);
     setParams(next, { replace: true });

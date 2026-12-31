@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMatch, useNavigate } from "react-router-dom";
 import { spaces, stacks } from "@/api/resources";
 import type { Space } from "@/api/types";
+import { confirmLeave } from "./unsavedGuard";
 
 interface SpaceCtx {
   list: Space[];
@@ -51,7 +52,7 @@ export function SpaceProvider({ children }: { children: ReactNode }) {
   const setCurrentId = useCallback(
     (id: string) => {
       const s = list.find((x) => x.id === id);
-      if (s) navigate(`/s/${encodeURIComponent(s.name)}`);
+      if (s && confirmLeave()) navigate(`/s/${encodeURIComponent(s.name)}`);
     },
     [list, navigate],
   );

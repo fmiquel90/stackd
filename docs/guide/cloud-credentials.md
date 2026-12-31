@@ -161,8 +161,12 @@ never assumed. In the UI: **Settings → AWS profiles**, one row per profile. An
 
 - Reading them takes access to the space; changing them takes the **instance admin** role, and is
   audited (`space.aws_profiles_updated`). A `PUT` replaces the whole set.
-- Code that names **no** profile keeps the static AWS credentials of its variables, if any. To give
-  it a role, add a cloud integration to the environment.
+- Send the set you started from as `"expected": {…}` next to `profiles` to get a `409`, rather than
+  undo someone else's change, when it has moved on. The UI does it.
+- Code that names **no** profile keeps the static AWS credentials of its variables, if any, else the
+  worker's own. To give it a role, add a cloud integration to the environment.
+- With inherited profiles only, a plan may run longer than its 30 min token, but it can no longer
+  assume a role after that. An apply's token lasts the whole apply window.
 - The rules of a profile are [the same everywhere](#named-profiles-of-an-environment).
 
 !!! warning "Any stack of the space may name any of its profiles"
@@ -364,12 +368,13 @@ unreachable issuer. The answer is always a `200` with one result per role:
 }
 ```
 
-`ok` is true only when every plan role was assumed; one refusal never stops the others, and its
+`ok` is true when every plan role **of the environment's own** was assumed; one refusal never stops the others, and its
 `error` is the STS message as is. The **Test plan roles** button shows the same table.
 
-A refusal is **expected** for a profile of the space whose role does not trust this environment's
-tier: a dev environment is refused the production roles. It only matters if its code names that
-profile.
+A refusal is **expected** for a profile of the space (`"inherited": true`) whose role does not trust
+this environment's tier: a dev environment is refused the production roles. It does not change `ok`,
+and only matters if the environment's code names that profile — the trust policy to fix is then in
+**Settings → AWS profiles → AWS setup** of the space.
 
 !!! note "Apply roles are never tested"
     Testing an apply role would take signing an **apply**-phase token outside an apply job —
@@ -417,8 +422,10 @@ With no cloud integration and no profile in the space, Stackd falls back to clas
 (for example an `aws-credentials` variable set).
 
 With named profiles and **no default role**, both live side by side: code that names a profile
-assumes its role, code that names none uses the static variables. Only `AWS_CONFIG_FILE` and
-`AWS_SHARED_CREDENTIALS_FILE` are dropped, since Stackd writes that file.
+assumes its role, code that names none uses the static variables. Of those variables, only
+`AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` are dropped, since Stackd writes that file.
+On a worker with the `local` runner, the host's own `~/.aws` keeps working too, except for the
+profile names Stackd defines: those always take the roles declared here.
 
 With **default roles**, the OIDC role is the job's **only** AWS identity: Stackd drops every
 static AWS credential resolved for the environment (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,

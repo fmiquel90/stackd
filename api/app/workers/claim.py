@@ -515,6 +515,10 @@ async def _cloud_credentials(  # type: ignore[no-untyped-def]
     return {
         "provider": identity.provider.value,
         "oidc_token": token,
+        # Whether the token's expiry is part of the job's deadline (§7.4). Not for a plan that may
+        # never use it: 30 min would cut the plans of every environment of the space. An apply's
+        # covers its whole window, and its last state write may need it.
+        "bounds_job": phase == JobPhase.apply or not identity.inherited_only,
         # null: named profiles only — the worker sets no default identity (§10.6).
         "role_arn": identity.default_role(phase),
         "region": identity.region,

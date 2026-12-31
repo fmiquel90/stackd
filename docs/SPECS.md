@@ -1110,6 +1110,8 @@ POST /worker/v1/jobs/claim?wait=25        # wait capped at stackd_claim_max_wait
                                            # space's aws_profiles (§10.6); null with neither
       "provider": "aws",
       "oidc_token": "<signed workload JWT>",
+      "bounds_job": true,                  # §7.4: the token's expiry is part of the job's
+                                           # deadline; false: a plan with the space's profiles only
       "role_arn": "arn:aws:iam::123:role/stackd-prod-plan",   # default role of the
                                            # cred_phase; null: named profiles only (§10.6)
       "region": "eu-west-1",
@@ -1422,11 +1424,15 @@ reads their `exp - iat` (nothing else, nothing verified) and anchors it at the m
 the claim — a clock skew with the API changes nothing — and the **deadline** is the first to
 expire. A token it cannot read counts as the documented window of its credential phase (30 min for
 `plan`; the apply budget + 300 s otherwise); a job holding neither (unmanaged state, static
-credentials) has no deadline. Every step — the runner image pull, `init`, every hook, `state pull`,
+credentials) has no deadline. Nor does the OIDC token of a **plan** whose env has no
+`cloud_integration` (`cloud_credentials.bounds_job = false`, §10.6): it is there for the profiles of
+the space, which the code may not name, and would cut the plans of every env of the space to 30 min
+— the state token still counts. Every step — the runner image pull, `init`, every hook, `state pull`,
 `plan`, `show`, `apply`, `output`, a command — gets min(its own budget, the deadline − now − a
 **60 s safety margin**), never less than 30 s (an `output -json` after a successful apply still
 reads the state inside the margin): what tofu sends as it exits — its last state write, the
-`UNLOCK` — must go out with a valid token, and a plan can't run past its 30 min OIDC token. The
+`UNLOCK` — must go out with a valid token, and a plan can't run past the 30 min OIDC token of its env's
+own integration. The
 **apply**, and a mutating command, is **not started** when less than min(its budget, 300 s) is left
 by then — the clone, `init`, the state read, the saved-plan download and the `before_apply` hooks
 having used the rest: the job fails `apply not started: the job's credentials expire in <n>s …`,
@@ -1983,7 +1989,8 @@ included and flagged — each through the STS endpoint of its region (the profil
 integration's, else its partition's default), at most 8 at a time, with the API's AWS client
 timeouts. Always **200** when the integration exists, whatever the outcomes — `{ok, results:
 [{target: "default" | <profile>, state_backend, inherited, role_arn, region, ok, assumed_role | error}]}`,
-`ok` = every target assumed, `error` the STS error text verbatim; one refusal never stops the
+`ok` = every target of the env's own assumed — a profile inherited from the space may be refused
+because its role trusts other tiers, which only its own result says —, `error` the STS error text verbatim; one refusal never stops the
 others. **Apply roles are never tested**: that would take signing an apply-phase token outside an
 apply job, which is exactly what the double lock forbids (§2.4, §10.2) — a real apply is their
 first test.
@@ -1995,7 +2002,7 @@ The worker exchanges nothing itself in the simple case: it writes the token to a
 Alongside the token, the worker writes a platform-generated AWS config file (`aws_config`, same
 place, same lifecycle) and exports `AWS_CONFIG_FILE` to it, plus `AWS_SHARED_CREDENTIALS_FILE=/dev/null`
 (no credentials file of the worker host — the trusted-dev `local` runner's `~/.aws` — may define a
-profile's credentials ahead of its role); the file holds a `[default]` section mirroring the
+profile's credentials ahead of its role; without a default role, see §10.5); the file holds a `[default]` section mirroring the
 default role and one section per named profile (§10.6).
 
 Fallback: neither a `cloud_integration` nor a profile in the space → classic static variables (variable set `aws-credentials`). With named profiles but **no default role** (§10.6), none of the variables of the first paragraph is exported and the config file has no `[default]` section: code naming a profile assumes its role, code naming none keeps those static variables.
@@ -2010,7 +2017,10 @@ If the job has a **default role** AND static AWS credentials are resolved → th
 
 Without OIDC credentials, static credentials are the env's fallback (§10.4) and pass unchanged.
 
-**Named profiles without a default role** (§10.6): the static credentials are still the identity of the code that names no profile, so they pass — a named profile wins over them where the code names it (checked with OpenTofu 1.12 and Terraform 1.14). Only `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` are dropped, at claim and on the worker: the job's own config file defines the profiles. A run variable `AWS_PROFILE` / `AWS_DEFAULT_PROFILE` stays (it may name one of them); the worker host's is dropped, since it names a profile of a file the job does not read.
+**Named profiles without a default role** (§10.6): the static credentials are still the identity of the code that names no profile, so they pass — a named profile wins over them where the code names it (checked with OpenTofu 1.12 and Terraform 1.14). Only `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` are dropped, at claim and on the worker: the job's own config file defines the profiles. A run variable `AWS_PROFILE` / `AWS_DEFAULT_PROFILE` stays (it may name one of them). The worker host's own AWS files depend on the runner:
+
+- `local` (trusted dev): the commands already read them as the agent's user, so declaring a profile on a space must not take them away. The agent copies the host's config file into the job's, and its credentials file next to it (`aws_credentials`, 0600, `AWS_SHARED_CREDENTIALS_FILE`), **without the sections whose name the job defines** — keys the host holds under such a name would win over its role. Same lifecycle as the token file: on disk only while tofu or a platform hook runs. The host's `AWS_PROFILE` stays.
+- `isolated`, `docker`: the commands never read the host's files; its `AWS_PROFILE` is dropped, since it names a profile of a file the job does not read.
 
 ### 10.6 Named AWS profiles
 
@@ -2028,7 +2038,9 @@ so that code runs unchanged — and the same code keeps working by hand, on the 
   **every** environment of the space, with or without a `cloud_integration`. Nothing says which
   profiles an environment uses: its code names them, and an unused one is never assumed.
   - `GET /spaces/{id}/aws-profiles` (any member of the space) returns `{profiles}`; `PUT` replaces
-    the whole set. **Instance admin only**, a space admin included in the refusal: the workload
+    the whole set. Its optional `expected` is the set the edit started from: `409` when it is no
+    longer the stored one, so a save never undoes another. Both this and an import (§22) re-read the
+    set under a lock on the space's row. **Instance admin only**, a space admin included in the refusal: the workload
     token names no space (§10.2), so a role that trusts Stackd trusts it for every space, and
     declaring one is an instance decision, as for a cloud integration. Audited
     `space.aws_profiles_updated` with the names added, removed and changed.
@@ -2043,6 +2055,9 @@ so that code runs unchanged — and the same code keeps working by hand, on the 
     the role only if that role's trust policy accepts the run's tier and phase (§10.3). A role
     that only some environments may use belongs to their `cloud_integration`.
   - Consequence at claim: every run of a space with profiles carries a workload token (§10.2).
+    Without an integration nothing sets its duration, so it lasts the phase cap: 30 min for a plan
+    — which may itself run longer (§7.4), but can't assume a role past that — and the whole apply
+    window for an apply.
 - **Validation** (`PUT …/cloud-integration`, `PUT …/aws-profiles`, the configuration document §22 — one Pydantic model,
   422 otherwise): at most **50** profiles; a name matches `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`
   (it becomes an INI section header: no space, bracket or newline) and is not `default` (reserved,
@@ -2056,7 +2071,7 @@ so that code runs unchanged — and the same code keeps working by hand, on the 
   rule, from the same `cred_phase`, as the default role (§10.2). There is one workload token per
   job; every profile assumes its role with it, so the `sub` (tier, phase) gates each profile's
   role exactly as it gates the default one.
-- **Worker** — the config file of §10.4, generated from the payload only:
+- **Worker** — the config file of §10.4, generated from the payload:
 
     ```ini
     [default]
@@ -2071,6 +2086,8 @@ so that code runs unchanged — and the same code keeps working by hand, on the 
     role_session_name = stackd-<run_id>
     region = <the profile's region, when set>
     ```
+
+    Without a default role on the `local` runner, the host's own sections come first (§10.5).
 
     `AWS_CONFIG_FILE` points at it for tofu and platform hooks only — never repo hooks (§8.3) —
     and, like the token file, it is on disk only while one of them runs. It is written whenever the
