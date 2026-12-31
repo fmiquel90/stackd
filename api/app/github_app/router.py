@@ -255,7 +255,7 @@ async def detect(
     app_id: uuid.UUID, body: DetectIn, user: CurrentUser, session: DbSession
 ) -> DetectOut:
     """Read a branch of a repository (shallow clone, nothing executed) and propose its stacks and
-    environments (§18.3). Creates nothing."""
+    environments (§18.7). Creates nothing."""
     app = await _usable(session, user, app_id, body.space_id)
     name, repo_url = _repo_of(app, body.repository)
     owner, key = app.owner_login, app_key(app)

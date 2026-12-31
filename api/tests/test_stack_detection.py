@@ -1,4 +1,4 @@
-"""Stack detection (SPECS §18.3): what a clone proposes, for the usual repository layouts."""
+"""Stack detection (SPECS §18.7): what a clone proposes, for the usual repository layouts."""
 
 from __future__ import annotations
 

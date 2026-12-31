@@ -126,6 +126,12 @@ function DeleteStackPanel({ stackId, name }: { stackId: string; name: string }) 
 const TEXTAREA =
   "min-h-16 w-full rounded-base border border-control bg-base px-3 py-2 font-data text-[13px] text-primary placeholder:text-muted";
 
+const lines = (text: string) =>
+  text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+
 interface FormState {
   name: string;
   description: string;
@@ -136,6 +142,7 @@ interface FormState {
   tool_version: string;
   repo_auth_kind: RepoAuthKind;
   repo_secret: string; // empty = leave the stored credential untouched
+  module_repos: string; // one repository name per line
   webhook_secret: string; // empty = leave the stored HMAC secret untouched
   labels: Record<string, string>;
 }
@@ -166,6 +173,7 @@ function StackGeneralForm({ stack }: { stack: Stack }) {
     tool_version: stack.tool_version,
     repo_auth_kind: stack.repo_auth_kind,
     repo_secret: "",
+    module_repos: stack.module_repos.join("\n"),
     webhook_secret: "",
     labels: Object.fromEntries(Object.entries(stack.labels ?? {}).map(([k, v]) => [k, String(v)])),
   }));
@@ -188,6 +196,8 @@ function StackGeneralForm({ stack }: { stack: Stack }) {
     fieldError(save.error, "repo_url");
   const err = (field: string) => fieldError(save.error, field);
 
+  const usesApp = form.repo_auth_kind === "github_app";
+
   const submit = () => {
     if (nameError || urlError) return;
     const body: StackPatch = {
@@ -195,17 +205,15 @@ function StackGeneralForm({ stack }: { stack: Stack }) {
       description: form.description || null,
       repo_url: form.repo_url,
       project_root: form.project_root,
-      trigger_paths: form.trigger_paths
-        .split("\n")
-        .map((l) => l.trim())
-        .filter(Boolean),
+      trigger_paths: lines(form.trigger_paths),
       tool: form.tool,
       tool_version: form.tool_version,
       repo_auth_kind: form.repo_auth_kind,
       labels: form.labels,
     };
-    if (form.repo_secret) body.repo_secret = form.repo_secret; // omit → keep the stored secret
-    if (canWrite && form.webhook_secret) body.webhook_secret = form.webhook_secret;
+    if (usesApp) body.module_repos = lines(form.module_repos);
+    else if (form.repo_secret) body.repo_secret = form.repo_secret; // omit → keep the stored secret
+    if (canWrite && !usesApp && form.webhook_secret) body.webhook_secret = form.webhook_secret;
     save.mutate(body);
   };
 
@@ -304,6 +312,7 @@ function StackGeneralForm({ stack }: { stack: Stack }) {
                 onChange={(e) => set({ repo_auth_kind: e.target.value as RepoAuthKind })}
               >
                 <option value="none">None</option>
+                <option value="github_app">GitHub App</option>
                 <option value="token">Token</option>
                 <option value="deploy_key">Deploy key</option>
               </Select>
@@ -340,17 +349,39 @@ function StackGeneralForm({ stack }: { stack: Stack }) {
               />
             </Field>
           )}
+          {usesApp && (
+            <HelpField
+              label="Private module repositories"
+              help={
+                <FieldHelp
+                  error={err("module_repos")}
+                  help="Other repositories of the same GitHub account that init downloads modules from, one name per line. Grant them to the App on GitHub too."
+                />
+              }
+            >
+              <textarea
+                value={form.module_repos}
+                rows={2}
+                spellCheck={false}
+                placeholder="terraform-modules"
+                onChange={(e) => set({ module_repos: e.target.value })}
+                className={TEXTAREA}
+              />
+            </HelpField>
+          )}
           {form.repo_auth_kind !== "none" && (
             <p className="text-[14px] text-muted">
-              {form.repo_auth_kind === "deploy_key"
-                ? "Needs an ssh:// or git@host:path URL. The same key lets init download the private modules of this repository."
-                : "Also sent with init's module downloads from this repository's host."}
+              {usesApp
+                ? "Nothing is stored on the stack: each job gets its own read-only GitHub token, valid for an hour. Pushes and pull requests arrive through the App, so no webhook secret is needed."
+                : form.repo_auth_kind === "deploy_key"
+                  ? "Needs an ssh:// or git@host:path URL. The same key lets init download the private modules of this repository."
+                  : "Also sent with init's module downloads from this repository's host."}
             </p>
           )}
 
           {/* Webhook HMAC secret (§3.1) — writer, like the rest of the stack. Write-only: blank keeps
               the stored value. */}
-          {canWrite && (
+          {canWrite && !usesApp && (
             <Field label={`Webhook secret${stack.has_webhook_secret ? " (set — leave blank to keep)" : ""}`}>
               <TextInput
                 type="password"

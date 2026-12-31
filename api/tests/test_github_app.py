@@ -1,4 +1,4 @@
-"""GitHub connections (SPECS §18.2, §18.3): the App registered through the manifest flow, its
+"""GitHub connections (SPECS §18.2, §18.7): the App registered through the manifest flow, its
 short-lived tokens in place of a stored one, its webhook secret, and the import of a repository.
 GitHub is a fake that checks the App's signature and records what each token was asked for."""
 

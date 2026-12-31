@@ -1,5 +1,5 @@
 """Creating a stack (SPECS §3.1), in the caller's transaction: the API's own route and the GitHub
-import (§18.3) go through it."""
+import (§18.7) go through it."""
 
 from __future__ import annotations
 

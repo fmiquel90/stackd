@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
-import { Copy, Ellipsis } from "lucide-react";
+import { Copy, Ellipsis, Github } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { graphApi, rollouts, runs, tiers, users } from "@/api/resources";
 import { useAnnounce } from "@/app/announcer";
@@ -12,6 +12,7 @@ import { EnvCell } from "@/identity/EnvCell";
 import { ModifierChips, RunStateBadge } from "@/identity/StateBadge";
 import { downstreamOf, type CascadeStep } from "@/lib/cascade";
 import { Button } from "@/ui/Button";
+import { cn } from "@/ui/cn";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/overlays";
 import {
   Banner,
@@ -208,6 +209,7 @@ export function OverviewPage() {
                   />
                 </>
               )}
+              {data.stacks.length > 0 && <ImportLink to={`${spaceBase}/import`} />}
               <NewStackDialog spaceId={space.id} spaceName={space.name} />
             </>
           )
@@ -254,9 +256,10 @@ export function OverviewPage() {
       ) : data.stacks.length === 0 ? (
         <EmptyState
           title={`No stack in ${space.name} yet.`}
-          action={canWrite ? <NewStackDialog spaceId={space.id} spaceName={space.name} /> : undefined}
+          action={canWrite ? <ImportLink to={`${spaceBase}/import`} primary /> : undefined}
         >
-          Connect a repository to get started. <HelpLink topic="defineStack">Defining a stack</HelpLink>
+          Import the stacks a GitHub repository already holds, or create one by hand with New stack.{" "}
+          <HelpLink topic="defineStack">Defining a stack</HelpLink>
           {otherSpacesWithStacks.length > 0 && (
             <span>
               {" "}
@@ -392,6 +395,22 @@ export function OverviewPage() {
         </>
       )}
     </div>
+  );
+}
+
+/** To the import page: a link, styled as the header's buttons. */
+function ImportLink({ to, primary }: { to: string; primary?: boolean }) {
+  return (
+    <Link
+      to={to}
+      className={cn(
+        "inline-flex h-9 items-center gap-1.5 rounded-base px-3.5 font-medium max-md:h-11",
+        primary ? "bg-primary text-onfill hover:bg-primary/90" : "border border-control hover:bg-raised",
+      )}
+    >
+      <Github size={14} aria-hidden />
+      Import from GitHub
+    </Link>
   );
 }
 

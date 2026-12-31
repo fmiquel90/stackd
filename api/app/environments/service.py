@@ -1,5 +1,5 @@
 """Creating an environment (SPECS §3.2), in the caller's transaction: the API's own route and the
-GitHub import (§18.3) go through it."""
+GitHub import (§18.7) go through it."""
 
 from __future__ import annotations
 

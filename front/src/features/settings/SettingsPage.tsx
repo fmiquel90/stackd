@@ -9,6 +9,7 @@ import { useIsAdmin } from "@/auth/session";
 import { cn } from "@/ui/cn";
 import { Checkbox, NativeSelect, Skeleton } from "@/ui/primitives";
 import { SpaceMembers, Users } from "./access";
+import { GithubConnections } from "./githubConnections";
 import { Section } from "./Section";
 import { ServiceAccounts } from "./serviceAccounts";
 import { SpaceConfiguration } from "./spaceConfig";
@@ -19,7 +20,14 @@ import { Tiers } from "./tiers";
 // (`?section=users&space=demo`, DESIGN §4); preferences stay in memory (no browser storage).
 
 type SectionKey =
-  "preferences" | "tiers" | "users" | "service-accounts" | "members" | "configuration" | "deployment";
+  | "preferences"
+  | "tiers"
+  | "users"
+  | "service-accounts"
+  | "github"
+  | "members"
+  | "configuration"
+  | "deployment";
 
 interface NavGroup {
   label: string;
@@ -39,6 +47,7 @@ function navGroups(isAdmin: boolean): NavGroup[] {
               { key: "tiers", label: "Tiers" },
               { key: "users", label: "Users" },
               { key: "service-accounts", label: "Service accounts" },
+              { key: "github", label: "GitHub" },
             ],
           } satisfies NavGroup,
         ]
@@ -235,6 +244,7 @@ export function SettingsPage() {
           )}
           {active === "users" && <Users tierNames={tierNames} />}
           {active === "service-accounts" && <ServiceAccounts />}
+          {active === "github" && <GithubConnections />}
           {spaceSection && !space && <Skeleton className="h-32 w-full max-w-[720px]" />}
           {active === "members" && space && (
             <SpaceMembers key={space.id} tierNames={tierNames} space={space} />
@@ -243,7 +253,7 @@ export function SettingsPage() {
           {active === "deployment" && <Deployment />}
           {!isAdmin && active === "preferences" && (
             <p className="mt-8 max-w-[72ch] text-[14px] text-muted">
-              Tiers, users and service accounts are managed by instance administrators.
+              Tiers, users, service accounts and GitHub connections are managed by instance administrators.
             </p>
           )}
         </div>

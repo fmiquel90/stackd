@@ -17,6 +17,7 @@ const STACK: Stack = {
   has_webhook_secret: true,
   project_root: ".",
   trigger_paths: ["modules/**"],
+  module_repos: [],
   tool: "opentofu",
   tool_version: "1.12",
   labels: {},
@@ -104,5 +105,24 @@ describe("StackGeneralPanel trigger paths", () => {
     renderAs("writer");
     const box = screen.getByLabelText(/Trigger paths/) as HTMLTextAreaElement;
     expect(box.value).toBe("modules/**");
+  });
+});
+
+describe("StackGeneralPanel with the GitHub App", () => {
+  it("asks for module repositories instead of a secret", async () => {
+    const update = vi.spyOn(stacks, "update").mockResolvedValue(STACK);
+    renderAs("writer", { ...STACK, repo_auth_kind: "token", has_repo_secret: true });
+    fireEvent.change(screen.getByLabelText("Repository authentication"), { target: { value: "github_app" } });
+    expect(screen.queryByText(/Webhook secret/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Private module repositories"), {
+      target: { value: "tf-modules\n\n" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    const body = update.mock.calls[0][1];
+    expect(body).toMatchObject({ repo_auth_kind: "github_app", module_repos: ["tf-modules"] });
+    expect(body).not.toHaveProperty("repo_secret");
+    expect(body).not.toHaveProperty("webhook_secret");
+    update.mockRestore();
   });
 });

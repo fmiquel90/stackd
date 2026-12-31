@@ -1,4 +1,4 @@
-"""Finding the stacks of a repository (SPECS §18.3): every folder whose Terraform files declare a
+"""Finding the stacks of a repository (SPECS §18.7): every folder whose Terraform files declare a
 backend, with one environment per backend file (`prod.config`, paired with `prod.tfvars`). Reads a
 clone, never runs anything in it, and proposes: a person reviews before anything is created.
 

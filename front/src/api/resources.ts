@@ -5,6 +5,9 @@ import type {
   AuditEvent,
   CommentAnchor,
   ConfigDocument,
+  DetectedStack,
+  GithubConnection,
+  GithubRepository,
   ImportReport,
   ServiceAccount,
   Environment,
@@ -77,6 +80,7 @@ export interface StackPatch {
   repo_url?: string;
   repo_auth_kind?: RepoAuthKind;
   repo_secret?: string; // write-only; "" clears it, omit to keep
+  module_repos?: string[];
   webhook_secret?: string; // write-only HMAC secret; "" clears it, omit to keep
   project_root?: string;
   trigger_paths?: string[];
@@ -166,6 +170,45 @@ export const stacks = {
     api<Variable>(`/stacks/${id}/variables/${varId}`, { method: "PATCH", body }),
   removeVariable: (id: string, varId: string) =>
     api<void>(`/stacks/${id}/variables/${varId}`, { method: "DELETE" }),
+};
+
+// GitHub connections (SPECS §18.2) and the import of a repository's stacks (§18.7).
+export interface ImportedStack {
+  name: string;
+  project_root: string;
+  tool: Tool;
+  tool_version: string;
+  trigger_paths: string[];
+  module_repos: string[];
+  environments: {
+    name: string;
+    tier: Tier;
+    branch: string;
+    managed_state: boolean;
+    backend_config_file: string | null;
+    var_files: string[];
+  }[];
+}
+
+export const github = {
+  list: () => api<GithubConnection[]>("/github/apps"),
+  /** What the browser posts to GitHub to create the App. */
+  start: (body: { organization: string | null; space_id: string | null }) =>
+    api<{ action_url: string; manifest: string }>("/github/apps/registration", { body }),
+  finish: (body: { code: string; state: string }) => api<GithubConnection>("/github/apps", { body }),
+  /** Ask GitHub where the App is installed. */
+  sync: (id: string) => api<GithubConnection>(`/github/apps/${id}/sync`, { method: "POST" }),
+  update: (id: string, body: { space_id: string | null }) =>
+    api<GithubConnection>(`/github/apps/${id}`, { method: "PATCH", body }),
+  remove: (id: string) => api<void>(`/github/apps/${id}`, { method: "DELETE" }),
+  repositories: (id: string, spaceId: string) =>
+    api<{ repositories: GithubRepository[]; truncated: boolean }>(
+      `/github/apps/${id}/repositories?space_id=${encodeURIComponent(spaceId)}`,
+    ),
+  detect: (id: string, body: { space_id: string; repository: string; branch: string }) =>
+    api<{ stacks: DetectedStack[]; truncated: boolean }>(`/github/apps/${id}/detect`, { body }),
+  importStacks: (id: string, body: { space_id: string; repository: string; stacks: ImportedStack[] }) =>
+    api<{ stack_ids: string[]; environments: number }>(`/github/apps/${id}/import`, { body }),
 };
 
 // Editable environment settings (PATCH) — all optional, omitted fields are left unchanged.

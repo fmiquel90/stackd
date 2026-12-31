@@ -143,7 +143,7 @@ class Settings(BaseSettings):
     stackd_otlp_endpoint: str | None = None  # set → enable OpenTelemetry OTLP export (no-op unset)
     stackd_discovery_max_repo_mb: int = 200  # reject input-discovery clones larger than this
     stackd_discovery_max_tf_files: int = 500  # cap the .tf files parsed during discovery
-    stackd_detection_max_tf_files: int = 10_000  # cap the .tf files stack detection reads (§18.3)
+    stackd_detection_max_tf_files: int = 10_000  # cap the .tf files stack detection reads (§18.7)
 
     @field_validator("stackd_dev_auth")
     @classmethod
