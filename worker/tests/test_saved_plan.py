@@ -4,9 +4,11 @@ closed when it is missing, unreadable or stale."""
 
 from __future__ import annotations
 
+import io
 import os
 import stat
 import subprocess
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -16,7 +18,7 @@ import pytest
 
 import agent.main as main
 from agent.client import ApiClient
-from agent.workspace import Workspace
+from agent.workspace import Workspace, plan_lock_file
 
 PLAN = b"PK\x03\x04 the reviewed plan \x00\xff"
 STALE = {
@@ -254,8 +256,55 @@ def test_apply_fails_closed_without_a_usable_saved_plan(
     assert kind == "job_failed"
     assert kw["result"]["error"].startswith("saved plan unavailable, not applied: ")
     assert reason in kw["result"]["error"]
-    assert [c[1] for c in calls] == ["init"]  # no apply, no re-plan
+    assert calls == []  # refused before `init`: no apply, no re-plan
     assert "BEFORE-APPLY-RAN" not in client.lines
+
+
+def _plan_zip(lock: bytes | None) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("tfplan", b"plan")
+        if lock is not None:
+            z.writestr(".terraform.lock.hcl", lock)
+    return buf.getvalue()
+
+
+def test_apply_inits_with_the_lock_file_of_the_plan(monkeypatch, tmp_path: Path) -> None:
+    """A provider released between the plan and the apply must not be picked by the apply's init:
+    it runs with the plan's own lock file, whatever the checkout has there."""
+    outside = tmp_path / "outside"
+    outside.write_bytes(b"keep")
+    lock = b'provider "registry.opentofu.org/hashicorp/random" {}\n'
+    seen: list[bytes] = []
+    calls: list[list[str]] = []
+    _patch(monkeypatch, calls)
+    _FakeWorkspace.repo_hooks = {}
+
+    def clone(self: Workspace, *args: Any, **kw: Any) -> Path:
+        cwd = self.path / "repo"
+        cwd.mkdir(exist_ok=True)
+        (cwd / ".terraform.lock.hcl").symlink_to(outside)  # planted by the repo
+        return cwd
+
+    def run(cmd: list[str], cwd: Path, *a: Any, **kw: Any) -> int:
+        if cmd[1] == "init":
+            seen.append((cwd / ".terraform.lock.hcl").read_bytes())
+        return 0
+
+    monkeypatch.setattr(_FakeWorkspace, "git_clone", clone)
+    monkeypatch.setattr(main, "run_command", run)
+    client = _FakeClient(_plan_zip(lock))
+    main.handle_apply(client, _job("apply"), _settings(tmp_path))
+    assert client.events[-1][0] == "phase_finished", client.events
+    assert seen == [lock]
+    assert outside.read_bytes() == b"keep"
+
+
+def test_plan_lock_file_is_none_when_unreadable() -> None:
+    assert plan_lock_file(_plan_zip(b"x")) == b"x"
+    assert plan_lock_file(_plan_zip(None)) is None  # no provider
+    assert plan_lock_file(b"not a zip") is None  # an encrypted plan
+    assert plan_lock_file(b"") is None
 
 
 def test_stale_saved_plan_is_a_clear_failure(monkeypatch, tmp_path: Path) -> None:

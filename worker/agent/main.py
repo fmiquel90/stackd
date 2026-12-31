@@ -43,7 +43,7 @@ from agent.runner import (
     run_hooks,
     stream_json_command,
 )
-from agent.workspace import HCL_TFVARS, TFVARS_JSON, Workspace
+from agent.workspace import HCL_TFVARS, TFVARS_JSON, Workspace, plan_lock_file
 
 log = get_logger()
 
@@ -1181,6 +1181,21 @@ def handle_apply(
             checks.extend({**r, "stage": name} for r in results)
             return aborted
 
+        # The saved plan the human reviewed (§7.4). Missing or unreadable → the apply fails closed:
+        # it never re-plans, so it can only ever apply what was reviewed.
+        try:
+            saved_plan = client.download_artifact(job_id, "plan.tfplan")
+            refusal = "" if saved_plan else "the plan file is empty"
+        except Exception as exc:  # noqa: BLE001 — any refusal or transport error: fail closed
+            saved_plan, refusal = b"", str(exc)
+        if refusal:
+            error = masker.mask(f"saved plan unavailable, not applied: {refusal}")
+            return _job_failed(client, job_id, "apply", checks, error=error)
+        # `init` then installs the providers the plan was made with: without a lock file committed in
+        # the repo, a version released since the plan would be picked, and tofu would refuse the plan.
+        lock = plan_lock_file(saved_plan)
+        if lock is not None:
+            ws.write_lock_file(cwd, lock)
         init_rc = _init(
             ws,
             cwd,
@@ -1197,16 +1212,6 @@ def handle_apply(
         # A write made outside Stackd since the plan job shows here (§19.7) — tofu would then
         # refuse the saved plan as stale, and the baseline below must not absorb that write.
         observe(baseline=False)
-        # The saved plan the human reviewed (§7.4). Missing or unreadable → the apply fails closed:
-        # it never re-plans, so it can only ever apply what was reviewed.
-        try:
-            saved_plan = client.download_artifact(job_id, "plan.tfplan")
-            refusal = "" if saved_plan else "the plan file is empty"
-        except Exception as exc:  # noqa: BLE001 — any refusal or transport error: fail closed
-            saved_plan, refusal = b"", str(exc)
-        if refusal:
-            error = masker.mask(f"saved plan unavailable, not applied: {refusal}")
-            return _job_failed(client, job_id, "apply", checks, error=error)
         # A failing before_apply hook fails the job before tofu runs: nothing is applied.
         if stage("before_apply"):
             return _job_failed(client, job_id, "before_apply", checks)
