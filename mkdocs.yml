@@ -64,6 +64,7 @@ nav:
   - Guide:
       - Getting started: guide/getting-started.md
       - Installing in production: guide/installing.md
+      - Connecting GitHub: guide/connecting-github.md
       - Stacks & environments: guide/stacks-and-environments.md
       - Variables & secrets: guide/variables.md
       - External secret sources: guide/external-secrets.md

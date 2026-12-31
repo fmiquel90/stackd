@@ -142,7 +142,8 @@ spaces (
 
 ```
 id uuid PK, space_id FK, name text unique(space), description,
-repo_url, repo_auth_kind enum(none|token|deploy_key), repo_secret_encrypted,
+repo_url, repo_auth_kind enum(none|token|deploy_key|github_app), repo_secret_encrypted,
+module_repos text[] not null default '{}', -- §18.2: github_app only, other repos of the account `init` reads
 webhook_secret_encrypted bytea nullable,   -- §5/§9.6: HMAC secret of the incoming webhook
 project_root text default '.',
 trigger_paths text[] not null default '{}', -- §9.6: extra repo paths that concern the stack (globs)
@@ -156,10 +157,11 @@ created_at, updated_at
 > **Repository credential** (`repo_secret` in the API — write-only, AES-256-GCM in `repo_secret_encrypted`, never returned: the stack only says `has_repo_secret`, and the configuration export never carries it, §22):
 > - `token` — an HTTPS access token (read-only is enough to run; §18.2 for post-back). A value that is an SSH private key is refused (422: use `deploy_key`).
 > - `deploy_key` — an SSH **private** key, its public half registered as a read-only deploy key on the Git host. Accepted: OpenSSH format (what `ssh-keygen` writes), PEM RSA/EC, unencrypted PKCS#8; **no passphrase** (the agent never prompts) — an encrypted key, a public key or anything else is refused with 422, whose detail never quotes the value. Stored normalized (LF line endings, one trailing newline, which ssh requires). Only for an SSH `repo_url` (`ssh://…` or scp-like `user@host:path`): 422 otherwise, on create, on update (a URL moved to https while the key stays) and on import (§22).
+> - `github_app` — no secret on the stack: the GitHub App connected for the account in `repo_url` (§18.2) mints a short-lived token for each use. Only for an `https://` URL on the configured GitHub host whose account has a connection serving the stack's space (422 otherwise). Switching a stack to it drops the stored `repo_secret`; supplying one with it is refused.
 > - Switching a stack between `token` and `deploy_key` needs the new credential in the same request (422 otherwise: the stored one cannot serve the other kind); an import that switches it drops the stored one and reports it missing (§22). Rotation = writing a new value (`stack.updated`, the field name only in its context, §6.3).
 > - Who uses it: the API's own git calls (`check-repo`, staleness `ls-remote` §9.6, input discovery clone §3.4 — a key goes to a `0600` file in a private temp dir for the duration of the git command, `GIT_SSH_COMMAND="ssh -i <file> -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new"`), and the job: the clone and `init`'s module downloads (§7.2, §7.4, §8.3) — never a hook. A deploy key is never sent to the VCS API (§18.2).
 
-> **Incoming webhook & shared repo**: one repo can serve several stacks (distinct `project_root`). Since the GitHub/GitLab webhook is configured **per repo** with a unique secret, `webhook_secret_encrypted` is shared across these stacks (same value). On receipt (`POST /api/v1/webhooks/github`, §12), the API resolves the stacks whose `repo_url` matches the payload, verifies the HMAC against their common secret, then filters environments by branch and by the paths that concern the stack (below, §9.6).
+> **Incoming webhook & shared repo**: one repo can serve several stacks (distinct `project_root`). Since the GitHub/GitLab webhook is configured **per repo** with a unique secret, `webhook_secret_encrypted` is shared across these stacks (same value). On receipt (`POST /api/v1/webhooks/github`, §12), the API resolves the stacks whose `repo_url` matches the payload, verifies the HMAC against their common secret (a `github_app` stack: against its App's secret and that one only, §18.2), then filters environments by branch and by the paths that concern the stack (below, §9.6).
 
 > **Paths that concern a stack** (`project_root` + `trigger_paths`): in a monorepo a stack also depends on code outside its folder — local modules (`../../modules/x`), shared configuration. `trigger_paths` lists extra **glob patterns, relative to the repository root**, that concern the stack in addition to `project_root`. A changed file concerns the stack when its path is under `project_root` (always true for `.`) **or** matches one of `trigger_paths`. That single predicate (`app/stacks/paths.py::touches_stack`) is the only answer to "does this change touch the stack": the push webhook's run filter and the staleness level 2 (`affects_project_root`, §9.6) both go through it.
 > - **Paths**: repo-root-relative POSIX paths, as the VCS reports them; matching is case-sensitive. A **rename** contributes both its old and its new path (a file moved out of the stack still concerns it); a deletion contributes its path.
@@ -810,6 +812,12 @@ auth.login / auth.logout / auth.domain_denied / auth.refresh_reuse_detected
 space.created / space.member_set / space.member_removed            # Phase F memberships (§2.4);
                                   #   member_set context: user_id, role, allowed_tiers, can_destroy
 stack.created / stack.updated / stack.deleted
+                                  # stack/environment.created context: via=github_import when
+                                  #   created by an import (§18.7)
+github_app.connected / github_app.installed / github_app.uninstalled /
+github_app.updated / github_app.disconnected     # §18.2 — context: owner, app_id or installation_id,
+                                  #   space_id; installed/uninstalled: system actor when GitHub's
+                                  #   event reported it. Never a key, a secret or a token
 environment.created / environment.updated / environment.deleted   # created: also by a clone
                                   #   (context cloned_from, autodeploy, autodeploy_off_reason, §21.2)
                                   # updated: written only when a field actually changed (a no-op
@@ -1134,7 +1142,8 @@ the worker's heartbeat and worker-lost detection (§7.5) take. A failed build is
   (no `transition()`, no audit; logged `worker.claim_deferred`);
 - **anything else** fails the run closed (`→ failed`, `run.apply_failed`), the worker getting **204**:
   an unresolvable dependency (§9.3, `reason: dependency`), external secret (§15.2, `secret`) or
-  workload token (§3.11, `oidc`), or an **unexpected error** — e.g. a stored secret that no longer
+  workload token (§3.11, `oidc`), a repository the GitHub App cannot read (§18.2, `repository`,
+  `run.error = github_app:<code>: <detail>`), or an **unexpected error** — e.g. a stored secret that no longer
   decrypts, a bug — `reason: internal`, `run.error = job_build_failed:<exception type>` (the type
   only: a message may carry a value; the stack goes to the server log, `worker.claim_build_failed`).
   A run whose job cannot be built never stays at the head of the queue failing every poll.
@@ -2152,6 +2161,18 @@ GET|POST /api/v1/stacks ; GET|PATCH|DELETE /api/v1/stacks/{id}          # DELETE
 POST /api/v1/stacks/{id}/check-repo                                    #   a run or rollout is active (§3.2)
 GET|POST /api/v1/stacks/{id}/environments ; GET|PATCH|DELETE /api/v1/environments/{id}
 POST /api/v1/environments/{id}/refresh-head        # Git staleness, §9.6
+
+# GitHub connections (§18.2) — admin, except the list (any user, their spaces' connections)
+GET  /api/v1/github/apps
+POST /api/v1/github/apps/registration { organization?, space_id? } → { action_url, manifest }
+POST /api/v1/github/apps { code, state }           # exchange GitHub's one-time code; 409 if the
+                                                   #   account is already connected
+POST /api/v1/github/apps/{id}/sync                 # ask GitHub where the App is installed
+PATCH|DELETE /api/v1/github/apps/{id}              # { space_id }; 409 while stacks use it
+# Import (§18.7) — writer in the space
+GET  /api/v1/github/apps/{id}/repositories ?space_id=
+POST /api/v1/github/apps/{id}/detect { space_id, repository, branch }        # creates nothing
+POST /api/v1/github/apps/{id}/import { space_id, repository, stacks: [...] } # all or nothing
 POST /api/v1/environments/{id}/out-of-band-change/acknowledge   # can_apply; clears the flag (§19.7)
 POST /api/v1/environments/{id}/discover-inputs     # shallow clone + HCL parse → placeholder
                                                    #   env variables for required inputs (§20.3)
@@ -2321,10 +2342,11 @@ Specified but **not served yet**: `GET /api/v1/run-groups/{id}` (§9.4).
 | Apply permissions | tier per env × `allowed_tiers` set per user (§2.4, configurable catalog, non-linear); distinct `can_destroy`; double lock with the OIDC trust policy on the tier name |
 | Protected envs | autodeploy forbidden and 4-eyes (also automatic on a tier flagged `requires_four_eyes`, e.g. `prod`), never bypassed (cascade included); the *right* to apply comes from the tier, not from `protected`. A rollout's approval (§21.5) counts as the human decision only for creates-only plans in an environment never applied, approved under four-eyes, and only while the environment's tier, `protected` and four-eyes are what the approver saw |
 | Proposed runs | plan-only, state RO, mocks allowed; **secrets not injected**: repo code runs inside tofu (§7.4), and a pull request's has not been reviewed. The claim drops every sensitive variable, of either kind, and every external secret reference (§15, not even fetched) — so nothing of them is in `sensitive_env`, the tfvars, `mask_values` or the run's `variable_provenance`. One the plan needs gets no value, never a stand-in: tofu uses the variable's default in the repo, or fails with `No value for required variable`. Kept, as a plan needs them: the **plan role**'s OIDC credentials (read-only by design, §10.3 — scope it so), the `ro` state token (the state itself is readable: it can hold secrets of its own), the repo credential, for the clone and `init`'s module downloads (no hook gets it, §8.3) — the pull request chooses the module sources `init` fetches, so it can read whatever that credential can: keep it read-only and scoped to the repositories the stack needs (a deploy key is per repository). A drift run (§19), a proposed run of the env's last applied commit, keeps the secrets. **Decided: no opt-in.** A per-environment opt-in giving proposed runs the secrets was specified and is rejected: it would hand them to unreviewed code |
-| Webhooks | HMAC SHA-256 (secret per stack, `stacks.webhook_secret_encrypted` §3.1 — the stacks fed by one repo webhook share its value); anti-replay 5 min on the `X-GitHub-Delivery` id (below) |
+| GitHub App | private key and webhook secret AES-256-GCM, never returned, logged nor exported; tokens minted per use, down-scoped to the repositories and permissions it needs, ≤ 1 h, sent to the configured GitHub host only, masked in the job logs; registration bound to the admin who started it by a signed `state` (≤ 1 h); the `installation_id` GitHub puts in the browser's URL is never read (§18.2) |
+| Webhooks | HMAC SHA-256 (secret per stack, `stacks.webhook_secret_encrypted` §3.1 — the stacks fed by one repo webhook share its value; the App's own for a `github_app` stack, §18.2); anti-replay 5 min on the `X-GitHub-Delivery` id (below) |
 | Sessions | access JWT 15 min in Bearer header; refresh httpOnly `SameSite=Strict` + CSRF double-submit, rotation with reuse detection → family revocation (§2.5) |
 | Encryption at rest | AES-256-GCM, random 96-bit nonce per value, never reused (§1) |
-| Rate limiting | Google callback + `/auth/refresh`, `/webhooks/github`, `discover-inputs`: per-IP token buckets, per replica (§20.3). Worker register/claim are not throttled yet; hardening Phase 7 |
+| Rate limiting | Google callback + `/auth/refresh`, `/webhooks/github`, `discover-inputs` and the GitHub `detect` (one shared bucket): per-IP token buckets, per replica (§20.3). Worker register/claim are not throttled yet; hardening Phase 7 |
 | Audit | append-only **at the DB level** (INSERT-only role + anti-update/delete trigger §6.1), denormalized, transactional, 2 years |
 
 **Webhook anti-replay** (`POST /api/v1/webhooks/github`). Once the HMAC verifies, the delivery's
@@ -2700,9 +2722,9 @@ clears the caller's already-read ones (unread ones are kept).
 ## 18. VCS feedback loop — PR comment + commit status (post-MVP)
 
 > Status: **shipped** (Phase A). Closes the review loop: a PR shows the plan result *in GitHub* — a
-> commit **status** + one PR comment edited in place. **Auth: PAT** (the stack's `repo_secret`), not
-> a GitHub App. A VCS post-back is a side-effect of `transition()`, never a source of truth: a VCS
-> outage leaves the run correct. GitHub App (bot identity + Checks API) is deferred to Phase I.
+> commit **status** + one PR comment edited in place. **Auth: a GitHub App** connected in a few clicks
+> (§18.2), or the stack's own token. A VCS post-back is a side-effect of `transition()`, never a source of truth: a VCS
+> outage leaves the run correct. The Checks API is deferred to Phase I.
 
 ### 18.1 Model
 
@@ -2714,11 +2736,62 @@ comment, for idempotent edit), `vcs_head_sha text?` (PR head commit the status r
 index on `(next_attempt_at, created_at) WHERE sent_at IS NULL`. (`notification_outbox` has the same
 columns plus `delivered_target_ids uuid[]`.)
 
-### 18.2 Auth — PAT
+### 18.2 Auth — GitHub App, or a token
 
+**GitHub App** (`repo_auth_kind=github_app`) — the recommended way. Nobody creates, copies or rotates
+a token: an instance admin clicks **Connect GitHub**, and Stackd registers a **private** App in their
+GitHub account through GitHub's *manifest flow*.
+
+`github_apps`: `id`, `space_id?` (the space whose stacks may use it; null = every space), `app_id`
+(unique), `slug`, `owner_login` (unique, case-insensitive), `html_url`, `private_key_encrypted`,
+`webhook_secret_encrypted?`, `installation_id?`, `created_at`, `updated_at` (migration 0055). A private
+App can only be installed on the account that owns it: one App per account, one installation per App.
+A stack names no App: the account in its `repo_url` does.
+
+1. `POST /github/apps/registration` returns GitHub's URL and the manifest; the browser posts it there as
+   a form. The admin confirms on GitHub, which sends the browser back to `<app url>/github/callback`
+   with a one-time `code`. The landing page is the **SPA**, not the API: the session cookies are
+   `SameSite=Strict` (§2.5) and the access token lives in its memory.
+2. The SPA sends `code` and `state` to `POST /github/apps`; the API exchanges the code for the App's key
+   and webhook secret. `state` is a signed JWT (≤ 1 h) bound to the admin who started and carrying the
+   chosen space: an answer to anyone else's request is refused.
+3. The SPA opens the App's install page, where the admin **chooses the repositories**. GitHub then
+   returns to `<app url>/github/installed`. Its `installation_id` parameter is forgeable, so it is
+   ignored: `POST /github/apps/{id}/sync` asks GitHub, as the App, where it is installed. GitHub's
+   signed `installation` event has the same effect, and also only triggers that question — a replayed
+   event cannot bring back an old installation.
+
+**Permissions**: `metadata:read`, `contents:read`, `statuses:write`, `pull_requests:write`; events `push`
+and `pull_request`. An instance GitHub cannot reach (public URL not `https`, or localhost) registers
+no webhook: the branch-head poll (§9.6) finds the new commits, and pull requests trigger nothing.
+
+**Tokens** are minted per use, never stored, never wider than the use:
+
+| Use | Permissions | Repositories |
+|---|---|---|
+| a job's clone and `init` (always a new token) | `contents:read` | the stack's, plus its `module_repos` |
+| the API's own git calls (§3.1), detection (§18.7) | `contents:read` | the stack's |
+| post-back (§18.4) | `statuses:write`, `pull_requests:write` | the stack's |
+
+The claim hands the job's token as `kind: token` (§7.2): an agent needs no change. GitHub ends it
+after one hour, which covers the clone and `init`, its only uses. `module_repos` names the other
+repositories of the **same account** that hold the stack's private modules (at most 20). A writer of a
+space the connection serves can point a stack at any repository the App was granted: grant it, and
+scope the connection to a space, accordingly.
+
+**Failures.** GitHub unreachable, rate-limited or in error → `github_unavailable`: the claim is
+deferred like any transient failure (§7.2), an approved apply keeps its approval. A refusal that needs
+someone — `app_refused` (deleted App or key), `app_not_installed`, `repository_not_granted`,
+`app_missing` (no connection for the account) — fails the run with that code in `run.error`.
+
+**Webhooks.** The App's secret authenticates the deliveries for its stacks, and is the only one that
+does: a repository webhook left from before the App is refused for them, so a push never triggers
+twice. It opens no stack that uses another credential.
+
+**Token fallback** (`repo_auth_kind=token`) — other Git hosts, or no right to create an App.
 Reuse the stack's `repo_secret` (already used to clone) — unless it is a deploy key (`repo_auth_kind=deploy_key`, §3.1): a key is never sent to the VCS API, and such a stack gets no post-back. For post-back it must additionally carry
 **`pull_requests:write` + commit `statuses:write`** (classic `repo`, or a fine-grained PAT with
-those + `contents:read`). No GitHub App, no extra instance config — posts appear as the token's
+those + `contents:read`). Posts appear as the token's
 user. A `repo_secret` without write scope → post-back fails soft (run unaffected, logged).
 
 ### 18.3 Webhook ingestion (`webhooks/router.py`)
@@ -2741,7 +2814,7 @@ the commit status back (a `pending` landing after the `success`). Only runs with
 **plan-only and terminal at `finished`** (never `unconfirmed`). Enqueued on `planning`, `finished`,
 `failed`, `canceled`, `discarded` (intermediate states elided to avoid status churn).
 
-- **Commit status** (Status API — PAT-compatible) on `vcs_head_sha`: `planning → pending`;
+- **Commit status** (Status API — works with both credentials) on `vcs_head_sha`: `planning → pending`;
   `finished → success`; `failed → failure`; `canceled|discarded → error`.
   `POST /repos/{o}/{r}/statuses/{sha}` with `{state, target_url=<ui>/runs/{id}, context="stackd/plan",
   description="+a ~c -d"}`. (The richer **Checks API** is App-only → deferred.)
@@ -2754,7 +2827,8 @@ the commit status back (a `pending` landing after the `success`). Only runs with
 
 ### 18.5 API
 
-- `POST /api/v1/webhooks/github` — unchanged contract, now also persists PR metadata.
+- `POST /api/v1/webhooks/github` — unchanged contract, now also persists PR metadata; also takes the
+  App's `installation` event (§18.2).
 - `POST /api/v1/runs/{id}/vcs/resync` (writer) — re-enqueue the post-back for the run's current
   state (manual recovery).
 
@@ -2764,6 +2838,36 @@ the commit status back (a `pending` landing after the `success`). Only runs with
    run correct (mirrors §17.4).
 2. Same-txn enqueue (invariant §6.3 spirit): a rolled-back transition enqueues nothing.
 3. Sensitive plan values stay masked in the comment (reuse the artifact masking, §13).
+
+### 18.7 Importing a repository's stacks (`stacks/detection.py`)
+
+`POST /github/apps/{id}/detect` reads one branch (shallow clone, nothing executed, removed at once,
+bounded like input discovery §20.3 plus `STACKD_DETECTION_MAX_TF_FILES`, default 10 000) and
+**proposes**. A person reviews; `POST …/import` then creates what they kept, in **one transaction**,
+through the same code and permissions as the ordinary endpoints. No run starts.
+
+- **Stack**: a folder whose `.tf` files declare a `backend` block. Name: its path, without leading
+  folders such as `src/` or `infra/`; made unique in the space. A folder a stack of the space already
+  covers is reported as `existing_stack`.
+- **Environments**: one per backend file (`*.config`, `*.tfbackend`) under the folder, paired with the
+  tfvars files whose path says the same thing once the words that only say what a file is are dropped:
+  `prod.ew1.config` + `prod.ew1.tfvars`, `backend/prod.config` + `vars/prod.tfvars`,
+  `environments/prod/backend.config` + `…/vars.tfvars`. Example files are ignored, and so are the files
+  the tool loads by itself.
+- **No backend file**: a complete backend block is one state, hence one environment. A partial block,
+  or one state for several tfvars files, proposes none and says why: two environments on one state
+  would destroy each other's resources.
+- **Tier**: suggested when the name points to exactly one tier of the catalog, else left empty. An
+  environment without a tier is never created: the tier decides who may apply.
+- **Tool and version**: the nearest `.opentofu-version`, `.terraform-version` or `.tool-versions`, then
+  the lock file's registry, then `required_version`; otherwise OpenTofu, with a warning.
+- **`trigger_paths`**: the local modules outside the folder, followed through each other.
+  **`module_repos`**: the modules hosted in the same account; one the App was not granted is left out
+  and named in a warning.
+
+Imported environments keep their backend (`managed_state=false`, §11.3) with `autodeploy` off. The
+repository URL and `github_app` are set by the server, never read from the item. At most 100 stacks
+per request.
 
 ## 19. Drift detection (post-MVP)
 
@@ -3421,7 +3525,7 @@ JSON (the API's own format; it converts to YAML losslessly). Every object is ide
 | `secret_sources` | name | `provider`, `config` (non-sensitive) | the bootstrap credential |
 | `worker_pools` | name | `labels`, the launch config (`launch_mode`, `wakeup_url`, `max_launches`, `tools`, §7.6) | the pool token (stored hashed anyway), the wake-up API key |
 | `variable_sets` | name | `description`, `auto_attach`, `selector`, `variables`, `attachments` (to a stack, an env or a tier, by name) | — |
-| `stacks` | name | repo, `repo_auth_kind`, `project_root`, `trigger_paths`, tool, `labels`, `variables`, platform `hooks`, `notification_targets`, `environments`; `has_repo_secret` / `has_webhook_secret` flags | the repo token / deploy key, the webhook secret |
+| `stacks` | name | repo, `repo_auth_kind`, `module_repos`, `project_root`, `trigger_paths`, tool, `labels`, `variables`, platform `hooks`, `notification_targets`, `environments`; `has_repo_secret` / `has_webhook_secret` flags | the repo token / deploy key, the webhook secret |
 | `stacks[].environments` | name in the stack | the settings of §3.2 (`tier`, `branch`, `autodeploy`, `protected`, four-eyes, `managed_state`, `allow_*_apply`, unmanaged backend config, `var_files`, `drift_check_enabled`, `labels`, `position`), `variables`, `hooks`, `notification_targets`, `cloud_integration` (named `profiles` and `state_profile` included, §10.6) | operational columns: `locked`, head/staleness (§9.6), drift status (§19) |
 | `dependencies` | (upstream, downstream) | `trigger_policy`, `references` (output → input, `mock_value`) | — |
 
@@ -3436,6 +3540,9 @@ JSON (the API's own format; it converts to YAML losslessly). Every object is ide
 - A variable referencing **another space's** secret source (a row predating the §15.1 check; the
   claim fails it closed) is left out, listed as `secret_reference_out_of_space` without naming that
   source.
+- **GitHub connections** (§18.2) belong to an instance and are not exported. Importing a `github_app`
+  stack whose account is not connected on the target reports the item `github_app` in
+  `missing_secrets`: its runs fail until an admin connects it.
 - `missing_secrets` lists what the export left out (for the reader); the import ignores it and
   computes its own against the target.
 - The document is strict (`extra="forbid"`): an unknown field — a typo in a hand-edited file — is a

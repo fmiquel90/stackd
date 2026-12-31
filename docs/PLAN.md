@@ -148,7 +148,7 @@ The platform becomes an **OIDC issuer** (the same mechanism as GitHub Actions OI
   - final resolution: **variable sets (by priority) < stack < environment**
   - UI: provenance badge on each resolved variable ("inherited from `common-aws`", "overridden here")
 - [x] Stack variables + env overrides (existing model, integrated into the resolution)
-- [x] Git integration via token/deploy key (encrypted), check-repo endpoint
+- [x] Git integration via token/deploy key (encrypted), check-repo endpoint; post-MVP: a GitHub App connected in a few clicks, and the import of the stacks a repository holds (SPECS §18.2, §18.7)
 - [x] AES-256-GCM encryption of sensitive values (write-only)
 - [x] Front: list of stacks × envs, creation wizard, stack page, **Variable Sets page** (CRUD + list of attachments + "where is this set used")
 - [x] Audit: CRUD stacks/envs/variables/variable sets + attachments
