@@ -26,7 +26,8 @@ how to leave and get everything back.
 - **History** — runs, logs, audit. Runs list per environment (`GET /environments/{id}/runs`); a
   run's logs download as plain text (`GET /runs/{id}/logs/download`), and once archived they also
   sit in your bucket under `logs/<run_id>/<phase>.log.gz`. The audit trail exports to CSV
-  (`GET /api/v1/audit/export`, admin, same filters as `GET /audit`). Export it before it ages out
+  (`GET /api/v1/audit/export`, admin, same filters as `GET /audit`, see
+  [The audit page](collaborating.md#the-audit-page)). Export it before it ages out
   if your instance purges it (`AUDIT_RETENTION_DAYS`, 730 days, with a purge role configured).
 - **Sensitive variable values** — write-only by design (AES-GCM, never returned in clear). Keep
   your own source of truth for secrets — you should anyway; secrets read from an

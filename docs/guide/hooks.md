@@ -75,14 +75,23 @@ Every hook result is kept on the run, with the stage it ran at, across the plan 
 ```json
 "check_results": {
   "results": [
-    {"name": "fmt",       "status": "ok",   "detail": null,     "stage": "before_plan"},
-    {"name": "infracost", "status": "warn", "detail": "exit 1", "stage": "after_plan"}
+    {"name": "fmt", "status": "ok", "detail": null, "stage": "before_plan", "source": "repo"},
+    {"name": "infracost", "status": "warn", "detail": "exit 1", "stage": "after_plan",
+     "source": "platform", "hook_id": "0190e...c3", "hook_scope": "stack",
+     "output": "monthly cost: +412 USD\n"}
   ],
   "checks": [
-    {"name": "infracost", "status": "warn", "detail": "exit 1", "stage": "after_plan"}
+    {"name": "infracost", "status": "warn", "detail": "exit 1", "stage": "after_plan",
+     "source": "platform", "hook_id": "0190e...c3", "hook_scope": "stack",
+     "output": "monthly cost: +412 USD\n"}
   ]
 }
 ```
+
+- `source` is `platform` or `repo`. A platform hook also has its `hook_id` and `hook_scope` (`stack`
+  or `environment`).
+- `output`, on a `warn` or a `fail` only, is the end of what the hook printed: at most 2 KiB, sensitive
+  values masked. The full output is in the run's logs.
 
 `results` lists every check (`ok`, `warn`, `fail`), which the run page shows with each one's
 stage; `checks` only the ones that need attention. A job that fails on something other than a
@@ -143,4 +152,4 @@ curl -s -X POST localhost:8000/api/v1/stacks/$STACK_ID/hooks -H "$AUTH" \
 ## See also
 
 - [Runs & approvals](runs-and-approvals.md) · [Cloud credentials (OIDC)](cloud-credentials.md)
-- [Workers & scaling](workers-and-scaling.md) · [Concepts](../CONCEPTS.md) · [SPECS §8](../SPECS.md)
+- [Roles, tiers & spaces](access.md) · [Workers & scaling](workers-and-scaling.md) · [Concepts](../CONCEPTS.md) · [SPECS §8](../SPECS.md)

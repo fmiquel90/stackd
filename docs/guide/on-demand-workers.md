@@ -36,8 +36,8 @@ sequenceDiagram
 ```
 
 1. A run is claimable, the environment's labels and the stack's tool version match an on-demand
-   pool, and no idle worker of that pool can take it: Stackd creates a **launch** (`pending`) and
-   sends the wake-up. Nothing secret travels in it.
+   pool of the stack's space, and no idle worker of that pool can take it: Stackd creates a
+   **launch** (`pending`) and sends the wake-up. Nothing secret travels in it.
 2. API Gateway starts a Step Functions execution **named after the launch** — re-sending the same
    wake-up (Stackd does every 30 s while the launch is `pending`) never starts a second one.
 3. The workflow exchanges the pool token for a single-use registration token, starts the task with
@@ -55,15 +55,17 @@ got back (`HTTP 403`, `timeout`…) — the cause a `wakeup_unanswered` failure 
 launches keep failing backs off rather than calling its launcher forever (see
 [Troubleshooting](#troubleshooting)).
 
-When two on-demand pools can both take a run (their labels and tools overlap), only one launches a
-worker for it: the first by name. The other takes the run over only if that launch fails.
+When two on-demand pools of a space can both take a run (their labels and tools overlap), only one
+launches a worker for it: the first by name. The other takes the run over only if that launch fails.
 
 ## Set it up
 
 ### 1. Create the pool
 
 Create the pool as `manual` first: the module needs its token, and the pool needs the module's URL
-and key before it can be `on_demand`.
+and key before it can be `on_demand`. A pool serves the runs of its space only: add `space_id` to the
+request for another space than `default`
+([One pool per space](workers-and-scaling.md#one-pool-per-space)).
 
 ```bash
 AUTH="Authorization: Bearer $TOKEN"
@@ -148,9 +150,9 @@ starts nothing. A `403` means a wrong key.
 
 ### 6. Route runs to the pool
 
-Give the environments that should run on Fargate labels the pool satisfies (here `runner:
-fargate`, see [labels](workers-and-scaling.md#dedicate-a-pool-with-labels)). Their next run wakes a
-worker up.
+In the pool's space, give the environments that should run on Fargate labels the pool satisfies (here
+`runner: fargate`, see [labels](workers-and-scaling.md#dedicate-a-pool-with-labels)). Their next run
+wakes a worker up.
 
 ### 7. Cloud credentials for the jobs
 

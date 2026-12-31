@@ -79,7 +79,42 @@ curl -s localhost:8000/api/v1/environments/$ENV/resolved-variables \
 ]
 ```
 
-The provenance snapshot is frozen onto the run (`variable_provenance`) for audit, and the UI uses it to show "inherited from `common-aws`", "overridden here" or `MOCK`.
+The provenance snapshot is frozen onto the run (`variable_provenance`) for audit, and the UI shows it as a badge next to each value:
+
+| Badge | The value comes from |
+|---|---|
+| **Environment**, **Stack** | a variable of the environment, of the stack |
+| **Variable set · common-aws** | that variable set |
+| **Dependency · …** | an upstream environment's output |
+| **Mock** | a [mock](dependencies-and-mocks.md#mocks-the-apply-block), the upstream has no value yet |
+| **Secret · …** | an [external secret source](external-secrets.md) |
+| **Fallback · …**, **Override · …** | the source was down: its static fallback, or a break-glass value |
+| **Not passed (OIDC)** | a static cloud credential the environment's [OIDC integration](cloud-credentials.md) replaces |
+
+## Discover inputs
+
+Stackd can list the variables a stack's code requires, so you only fill in the values. On the
+environment's **Inputs** tab, under **Environment overrides**, click **Discover inputs** (`writer`), or:
+
+```bash
+curl -s -X POST localhost:8000/api/v1/environments/$ENV/discover-inputs \
+  -H "Authorization: Bearer $TOKEN" | jq
+```
+
+```json
+{ "created": ["cidr", "db_password"], "skipped": ["region"], "required_total": 3 }
+```
+
+Stackd clones the environment's branch and reads the `variable` blocks of the `.tf` files in the
+project root. It runs no tofu command. For each variable **without a default**, it creates an
+environment variable with an empty value (`[]` or `{}` for a list or a map), marked sensitive when the
+code says so. A variable that already has a value is `skipped`, never overwritten. Fill in the created
+ones before you plan: an empty value is passed as it is.
+
+If an input should come from another environment, declare a
+[dependency](dependencies-and-mocks.md#declare-a-dependency) and delete the empty variable. An empty
+list or map is an `hcl` variable, so it would win over the upstream's output
+([above](#dependency-inputs-override-the-layers)).
 
 ## Variable sets
 

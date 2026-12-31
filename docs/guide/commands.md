@@ -139,6 +139,7 @@ needs apply rights.
     which time its tokens have expired — two workers never write the env's state at once. See
     [Workers & scaling](workers-and-scaling.md#worker-loss) and
     [Cloud credentials](cloud-credentials.md).
+
 - **Audited**: `run.command_triggered` on trigger and `run.command_executed` on success; a failure
   is `run.apply_failed`.
 
@@ -149,4 +150,5 @@ needs apply rights.
 ## See also
 
 - [Runs & approvals](runs-and-approvals.md) · [Importing an existing stack](importing-existing-state.md)
+- [Roles, tiers & spaces](access.md) — who may run a mutating command
 - [SPECS §4.3](../SPECS.md)

@@ -32,10 +32,10 @@ curl -s localhost:8000/api/v1/health -H "Authorization: Bearer $TOKEN"
     "total": 1,
     "online": 1,
     "items": [
-      { "id": "0190e…", "name": "worker-1", "pool": "local", "pool_labels": null,
-        "labels": null, "status": "idle", "online": true,
+      { "id": "0190e…", "name": "worker-1", "pool_id": "0190d…", "pool": "local",
+        "pool_labels": null, "labels": null, "launch_id": null, "status": "idle", "online": true,
         "last_heartbeat_at": "2026-10-10T09:31:02+00:00", "seconds_since_heartbeat": 3.2,
-        "runner": "local", "version": null }
+        "runner": "local", "version": "0.1.0" }
     ]
   },
   "runs": { "active": 1, "queued": 4 },
@@ -43,7 +43,14 @@ curl -s localhost:8000/api/v1/health -H "Authorization: Bearer $TOKEN"
 }
 ```
 
-`status` turns `degraded` when the database check fails. A worker whose heartbeat
+The top-level `version` is the API's, each worker's is its agent's. `launch_id` is set on a worker
+started by an [on-demand pool](on-demand-workers.md).
+
+When the database can't be reached, the endpoint still answers `200` to a valid access token, with
+`status: "degraded"`, `checks.database: "error"`, no worker and zero counts: these zeros mean
+"unknown". A service account's API token can't be checked then, and gets a `503`.
+
+A worker whose heartbeat
 is older than 60 s shows as offline; see
 [Workers & scaling](workers-and-scaling.md#worker-loss) for the worker-lost
 lifecycle (only runs *executing* on a lost worker are failed).
@@ -60,22 +67,28 @@ the network layer.
 | `stackd_workers_online` | gauge | workers that heartbeated within the offline window (60 s) |
 | `stackd_claim_latency_seconds` | histogram | how long a run waited claimable: from its creation to a plan (or command) claim, from its confirmation to an apply claim |
 | `stackd_run_duration_seconds{phase}` | histogram | from the last claim to the terminal state; `phase="apply"` if the run was confirmed, else `"plan"` |
-| `stackd_webhook_total{result}` | counter | VCS webhooks received: `accepted`, `rejected`, `no_match` |
+| `stackd_webhook_total{result}` | counter | VCS webhooks received: `accepted`, `rejected`, `no_match`, `duplicate` (a delivery already received) |
 | `stackd_scheduler_task_failures_total{task}` | counter | periodic task runs that raised or overran their time budget (each also logged as `scheduler.task_failed`) |
 | `stackd_worker_launches_total{pool,outcome}` | counter | on-demand worker launches by outcome: `launched`, `registered`, `done`, `failed_wakeup_unanswered`, `failed_worker_never_registered`, `failed_launcher` — a rising `failed_*` is worth an alert |
 | `stackd_worker_launch_seconds` | histogram | how long the run that motivated an on-demand launch waited for its worker to register |
 | `stackd_outbox_dead_letters_total{outbox}` | counter | `notification` / `vcs` outbox rows abandoned after their last attempt (each also logged at error level as `notification.dead_lettered` / `vcs.dead_lettered`) — worth an alert |
 
-The gauges are database-wide; the histograms and the counters are kept per API
-process, so sum them across replicas. Setting `STACKD_OTLP_ENDPOINT` also exports
+The gauges are database-wide: every replica reports the same values, so don't sum them. The
+histograms and the counters cover all the processes of one API container
+(`STACKD_API_PROCESSES`), whichever answers the scrape: sum them across replicas. They restart
+from zero with the container.
+
+Setting `STACKD_OTLP_ENDPOINT` also exports
 OpenTelemetry traces (HTTP requests and SQL queries, service `stackd-api`) over
 OTLP/HTTP; unset, tracing is off.
 
 ## Querying logs
 
 `GET /api/v1/logs` (admin only) serves the structured JSON ring buffer: the
-last 5,000 records of the API process that answers, in memory (each replica has
-its own). Filter by `level` (that level and above), `logger`, `event`,
+last 5,000 records of the API process that answers, in memory. Each process has its own, and
+production runs two per container (`STACKD_API_PROCESSES`): the same query can answer differently
+from one call to the next, and the `log_buffer` of `/health` counts one process only. For the
+complete logs, read the container's output (`docker compose logs api`). Filter by `level` (that level and above), `logger`, `event`,
 `worker_id`, `run_id`, `request_id`, or free-text `q`; `limit` (default 200, at
 most 1,000) caps the newest-first answer. The **Workers & health** page has the
 same view, filtered by level, worker or text.
@@ -110,16 +123,19 @@ JSON object per line on stderr; `pretty` is for reading locally.
 
 The rate-limited routes answer `429` (problem+json) past their budget, counted
 per client IP and per API replica: the Google sign-in callback and session refresh
-(30/min), the GitHub webhook (120/min) and input discovery (10/min). Behind a reverse proxy, the client IP is
-the one the API sees.
+(30/min, together), the GitHub webhook (120/min), input discovery and the GitHub import's stack
+detection (10/min, together), and an on-demand pool's wake-up probe (10/min). Behind a load balancer,
+the API must [trust its addresses](installing.md#behind-a-load-balancer), or all users count as one
+client.
 
 ## Worker diagnostics
 
 From the **Workers & health** page, an admin's **Diagnostics** button (on an
-online worker) queues a read-only debug bundle: platform, runner and API URL,
-`tofu` / `terraform` / `git` versions on the agent's host, disk usage, running
-containers (`docker` runner), environment variable *names*, and the last 50 agent
-log lines. The request is audited (`worker.diagnostics_requested`). There is no
+online worker) queues a read-only debug bundle: agent version, platform, runner and API URL, the
+tools (the pinned runner images with the `docker` runner, else the `tofu` and `terraform` versions
+installed next to the agent), the `git` version, disk usage, the job containers running on the host
+(`docker` runner, read through the Docker Engine API), environment variable *names*, and the last 50
+agent log lines. The request is audited (`worker.diagnostics_requested`). There is no
 inbound connection to a worker — the request is delivered over
 the **heartbeat command channel** (the worker pulls it on its next 20 s beat) and
 the result comes back via `POST /worker/v1/commands/{id}/result`.

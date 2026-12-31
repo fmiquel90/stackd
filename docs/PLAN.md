@@ -246,7 +246,7 @@ The platform becomes an **OIDC issuer** (the same mechanism as GitHub Actions OI
 - [x] **OIDC issuer**: `/.well-known/openid-configuration`, JWKS (RS256 keys, rotation), signing of workload tokens at claim time
 - [x] `CloudIntegration` model per environment: provider `aws`, `plan_role_arn`, `apply_role_arn` (see SPECS §10)
 - [x] Agent: token writing, export of `AWS_WEB_IDENTITY_TOKEN_FILE`/`AWS_ROLE_ARN` (or explicit AssumeRoleWithWebIdentity + export of the 3 variables if compatibility is needed)
-- [ ] Documentation + provided Terraform module: create the AWS Identity Provider + example roles with trust policies filtered on the claims — *status: documentation done (docs/guide/cloud-credentials.md); no Terraform module for the OIDC provider and roles yet (`deploy/terraform/` only ships `aws-ondemand-workers`, Phase 8)*
+- [ ] Documentation + provided Terraform module: create the AWS Identity Provider + example roles with trust policies filtered on the claims — *status: documentation done (docs/guide/cloud-credentials.md); no Terraform module for the OIDC provider and roles yet (`deploy/terraform/` only ships worker modules: `aws-ec2-workers`, `aws-ondemand-workers`, `aws-microvm-worker-image`)*
 - [x] UI: integration config per env, "dynamic credentials" vs "static variables" indicator, AssumeRole test
 - [x] Audit: `cloud_integration.created/updated`, assumed role traced in the run context
 

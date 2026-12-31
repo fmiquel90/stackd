@@ -1,5 +1,10 @@
 # Keyboard and screen-reader check — run page and matrix
 
+> **Historical snapshot (2026-10-10), not maintained.** It checks the front before v2.1 (2026-12). Since
+> then the nav gained Rollouts, the rail's segments open the plan, the checks or the logs and are named
+> accordingly, Discard and Cancel moved from `d` / `x` to `Shift+D` / `Shift+X`, and the typed
+> confirmation is `stack/env`. The current reference is `docs/DESIGN.md` (§4.3, §7).
+
 Stage 4 definition of done: "keyboard and screen-reader check on the run page and the matrix".
 Run on the seeded demo data, Chromium 1440×900, as `alice` (approver, tiers dev/staging/prod).
 

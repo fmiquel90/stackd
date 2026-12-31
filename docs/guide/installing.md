@@ -45,6 +45,7 @@ proxy routes by path:
 | `/worker/*` | api | worker protocol (long-poll claims) |
 | `/state/*` | api | Terraform/OpenTofu HTTP backend — uses the `LOCK`/`UNLOCK` methods |
 | `/.well-known/openid-configuration`, `/oidc/*` | api | the workload OIDC issuer: AWS fetches them over public https ([Cloud credentials](cloud-credentials.md)) |
+| `/openapi.json` | api | the API's OpenAPI description ([API](../api.md)) |
 | `/healthz` | api | liveness, for a load balancer or uptime check |
 | `/metrics` | **404** | unauthenticated Prometheus endpoint: [scrape it internally](#monitoring) |
 | everything else | front | the SPA |
@@ -82,27 +83,42 @@ API refuses to start in production on dev-grade settings (see [Configure](#3-con
   [Cloud credentials](cloud-credentials.md#the-signing-key).
 - **Docker hosts for the workers** — the main host, or dedicated VMs (recommended: access to the
   Docker socket is root-equivalent, and the jobs run your repositories' code) — and **a container
-  registry** for the runner images.
+  registry** for the runner images, and for the platform's images if you build them and use several
+  hosts.
+- **To build images** (no release to use, a fork): a checkout of the repository, Docker with
+  `buildx`, and [Task](https://taskfile.dev).
 
 ## 1. Get the images
 
-Each [release](https://github.com/fmiquel90/stackd/releases) publishes the images to GitHub's
-container registry, for `linux/amd64` and `linux/arm64`, signed with cosign:
+**No release listed yet?** If the [releases page](https://github.com/fmiquel90/stackd/releases) is
+empty, no image is published: [build them](#build-them-yourself) from `main`, runner image included.
+
+Each release publishes the images to GitHub's container registry, for `linux/amd64` and
+`linux/arm64`, signed with cosign:
 `ghcr.io/fmiquel90/stackd/api`, `…/front`, `…/worker` and the OpenTofu runner image
 `…/opentofu`. The release notes give each reference pinned by digest — use those, not a tag — and
 the `cosign verify` command. The release also attaches `stackd-deploy-X.Y.Z.tar.gz`: this
 directory (`deploy/production/`) as released, its `.env.example` and `worker.env.example` already
 pointing at the release's images. Start from it rather than from a checkout of `main`.
 
-To build them yourself instead (a fork, a patched build, an air-gapped registry), check out the
-release tag, then build, tag and push the three images:
+### Build them yourself
+
+For a fork, a patched build, an air-gapped registry, or while there is no release: check out the
+release tag (or `main`), then build and push the three images. Use the commit as the tag when you
+build from `main`, so that you know what runs:
 
 ```bash
-task build-images TAG=1.4.0 PREFIX=registry.example.com/stackd
-docker push registry.example.com/stackd/api:1.4.0
-docker push registry.example.com/stackd/front:1.4.0
-docker push registry.example.com/stackd/worker:1.4.0
+TAG=$(git rev-parse --short HEAD)      # or the release's version
+task build-images TAG=$TAG PREFIX=registry.example.com/stackd
+docker push registry.example.com/stackd/api:$TAG
+docker push registry.example.com/stackd/front:$TAG
+docker push registry.example.com/stackd/worker:$TAG
 ```
+
+Then put these references in `.env` ([step 3](#3-configure)), and build the
+[runner image](#6-runner-images) too. If everything runs on the host that built the images, you need
+no push: `task build-images` alone gives the names `.env.example` already holds. The runner image
+always needs a registry, because workers pin it by digest.
 
 `task build-images` builds `api/Dockerfile`, `front/Dockerfile` and `worker/Dockerfile` for the
 host's architecture (pass extra `docker build` arguments after `--`, e.g.
@@ -164,14 +180,17 @@ cd deploy/production
 ```
 
 `init-env.sh` creates the env files from their examples and generates `STACKD_ENCRYPTION_KEY`
-(AES-256 master key) and `STACKD_JWT_SECRET`; with the `bundled-postgres` profile in
-`COMPOSE_PROFILES`, also the database password and `DATABASE_URL`. It never overwrites a value
-already set. Then edit them — **one file per recipient**, so a secret cannot reach the wrong
+(AES-256 master key) and `STACKD_JWT_SECRET`. It never overwrites a value already set.
+
+For the bundled PostgreSQL, set `COMPOSE_PROFILES=bundled-postgres` in the new `.env`, then run
+`./init-env.sh` **again**: it generates the database password and `DATABASE_URL`.
+
+Then edit the files — **one file per recipient**, so a secret cannot reach the wrong
 container:
 
 | File | Read by | Holds |
 |---|---|---|
-| `.env` | `docker compose` (interpolation) | `STACKD_DOMAIN`, image references, `COMPOSE_PROFILES`, `CADDY_GLOBAL_OPTIONS` (the ACME email), ports |
+| `.env` | `docker compose` (interpolation), on the main host and on each worker host | `STACKD_DOMAIN`, image references, `COMPOSE_PROFILES`, `CADDY_GLOBAL_OPTIONS` (the ACME email), ports |
 | `stackd.env` | `api`, `migrate` | every platform setting and secret: database, S3, master key, JWT secret, Google client, OIDC signer, timings |
 | `migrate.env` (optional) | `migrate` | the schema owner's `DATABASE_URL` |
 | `worker.env` | `worker` | API URL, pool token, runner images, job container limits — **never a platform secret** |
@@ -181,6 +200,14 @@ Each example file documents every variable. The API derives `STACKD_PUBLIC_URL` 
 `STACKD_ENCRYPTION_KEY` decodes to 32 bytes, `STACKD_JWT_SECRET` has at least 32 characters, the
 public URL is `https://`, `STACKD_ALLOWED_DOMAINS` lists at least one domain, and the signer is
 `kms` (or `local` with `STACKD_ALLOW_LOCAL_SIGNER=true`). The error names what is missing.
+
+!!! note "GitHub Enterprise Server"
+    Set both `STACKD_GITHUB_URL` (e.g. `https://github.example.com`) and `STACKD_GITHUB_API_URL`
+    (`https://github.example.com/api/v3`) in `stackd.env`. [Connecting GitHub](connecting-github.md)
+    then registers the App on that server, and only repositories on that host can use it. Commit
+    statuses and pull request comments go to that API for **every** stack, those using a token
+    included: an instance works with one GitHub, github.com or yours, not both. Cloning with a
+    token or a deploy key works with any host. This has not been tested against a real server.
 
 !!! danger "Back up `stackd.env`"
     `STACKD_ENCRYPTION_KEY` encrypts the sensitive variables, the secret source credentials, the
@@ -214,11 +241,14 @@ Set **`STACKD_BOOTSTRAP_ADMIN_EMAILS`** (in `stackd.env`) to the email(s) of the
 administrator(s): they become `admin` at their first sign-in, everyone else `reader` (SPECS §2.1).
 Without it, the **first user to sign in becomes `admin`** — then sign in right after the first
 start, before announcing the URL. Then promote the others in
-**Settings → Users** (role, allowed tiers, destroy right) and scope them per space under **Settings → Space → Members**. Only accounts of the `STACKD_ALLOWED_DOMAINS` Workspace domains can sign in at all.
+**Settings → Users** (role, allowed tiers, destroy right) and scope them per space under
+**Settings → Space → Members**. Only accounts of the `STACKD_ALLOWED_DOMAINS` Workspace domains can
+sign in at all. [Roles, tiers & spaces](access.md) explains what each one allows.
 
 For automation (CI triggering plans, scheduled configuration exports), create a **service
 account** and an expiring API token (**Settings → Service accounts**) rather than using a
-person's session — see [API › Authentication](../api.md#authentication). It reads and plans; it
+person's session — see
+[Roles, tiers & spaces](access.md) and [API › Authentication](../api.md#authentication). It reads and plans; it
 never confirms an apply.
 
 ## 6. Runner images
@@ -227,10 +257,23 @@ Workers run every tofu/terraform command and every hook in a fresh container of 
 image** (`deploy/images/`: one IaC tool + git + jq, non-root, signature-verified downloads).
 Workers pin each one by **digest** — they refuse tags. Each release publishes the OpenTofu image
 of its pinned version (`ghcr.io/fmiquel90/stackd/opentofu`); its release notes give the
-`STACKD_RUNNER_IMAGES` line below, ready to use. For another OpenTofu version, or for Terraform
-(never published: BUSL), build the image for your workers' architectures and push it:
+`STACKD_RUNNER_IMAGES` line below, ready to use. While there is no release, for another OpenTofu
+version, or for Terraform (never published: BUSL), build the image and push it.
+
+For one architecture, the one of the host that builds:
 
 ```bash
+docker build -f deploy/images/opentofu.Dockerfile \
+  --build-arg OPENTOFU_VERSION=1.12.2 -t registry.example.com/stackd/opentofu:1.12.2 .
+docker push registry.example.com/stackd/opentofu:1.12.2      # prints the digest: sha256:…
+```
+
+For workers of both architectures, Docker needs a builder that can build several platforms, and
+emulation of the one the host is not
+([Docker's guide](https://docs.docker.com/build/building/multi-platform/)):
+
+```bash
+docker buildx create --name stackd --driver docker-container --use    # once
 docker buildx build -f deploy/images/opentofu.Dockerfile \
   --build-arg OPENTOFU_VERSION=1.12.2 --platform linux/amd64,linux/arm64 \
   -t registry.example.com/stackd/opentofu:1.12.2 --push .
@@ -269,8 +312,17 @@ version (and a Terraform image if you use it — BUSL, opt-in, see `deploy/image
 ### Create a pool
 
 As an admin, open **Workers** → *New pool* → *Create pool*, and copy the **pool token**: it is
-shown once (stored hashed). Pools belong to a space; label one to dedicate its workers (e.g.
-production) — see [Workers & scaling](workers-and-scaling.md#dedicate-a-pool-with-labels).
+shown once (stored hashed).
+
+**Create at least one pool per space.** A pool belongs to a space, and its workers only take the runs
+of the stacks of that space: in a space without workers, runs stay queued. Choose the space in the
+form (over the API, `space_id`; without it, the `default` space).
+
+A worker holds the token of one pool, so each space needs a worker of its own. Several can share a
+host: give each its own directory and project name (`docker compose -p stackd-worker-payments …`).
+Within a space, label a pool to dedicate its workers (e.g. to production). See
+[One pool per space](workers-and-scaling.md#one-pool-per-space) and
+[labels](workers-and-scaling.md#dedicate-a-pool-with-labels).
 
 ### A worker on the main host
 
@@ -280,15 +332,20 @@ the internal `agents` network (`STACKD_API_URL=http://api:8000` is set by compos
 
 ### Workers on other hosts
 
-On each worker host (Docker Engine installed, nothing else):
+On each worker host (Docker Engine and the Compose plugin, nothing else):
 
 ```bash
 mkdir -p /opt/stackd && cd /opt/stackd
 # copy deploy/production/worker.compose.yml and worker.env.example (as worker.env)
-$EDITOR worker.env    # STACKD_API_URL=https://stackd.example.com, the pool token, the images
+$EDITOR worker.env    # STACKD_API_URL=https://stackd.example.com, the pool token, the runner images
+# the worker's own image: the STACKD_WORKER_IMAGE line of the main host's .env
+echo 'STACKD_WORKER_IMAGE=registry.example.com/stackd/worker@sha256:…' > .env
+chmod 600 .env worker.env
 docker compose -f worker.compose.yml up -d
 docker compose -f worker.compose.yml logs -f    # → "registered"
 ```
+
+Without `STACKD_WORKER_IMAGE`, the pull fails on `unset.invalid/set-stackd_worker_image-in-dotenv`.
 
 Run as many as you need: they are stateless and only make outbound connections. The worker
 appears on the **Workers** page; `STACKD_WORKER_NAME` gives it a readable name (default: the
@@ -326,28 +383,30 @@ slowly.
 `/metrics` is unauthenticated and blocked at the proxy. Scrape `http://api:8000/metrics` from a
 Prometheus attached to the compose network (`docker network connect stackd_agents prometheus`, or
 a compose override adding your Prometheus to `agents`). Set `STACKD_OTLP_ENDPOINT` to export
-traces. Logs are JSON on stdout (`docker compose logs`). See [Observability](observability.md).
+traces. Logs are JSON on stderr (`docker compose logs`). See [Observability](observability.md).
 
 ## Upgrading
 
 Stackd upgrades are **migrate, then restart**; the migration runs before the new API starts:
 
-1. Read the release notes (configuration changes, required steps).
+1. Read the release notes (configuration changes, required steps), and
+   [Notes for some upgrades](#notes-for-some-upgrades) below.
 2. Stop the workers (`docker compose stop worker`, and on worker hosts
    `docker compose -f worker.compose.yml stop`). A stopped worker **drains**: it takes no new
    job, lets its running ones finish and report, then exits — so `stop` can take as long as the
    longest running job, up to `STACKD_DRAIN_TIMEOUT_SECONDS` (20 min by default); past it, the
    remaining jobs are stopped and their runs fail with `worker_shutdown`. The compose files give
-   the worker a `stop_grace_period` (`STACKD_WORKER_STOP_GRACE` in `.env`, default `23m` — raise it with the apply budget) so Docker does not kill it first; with plain Docker use
+   the worker a `stop_grace_period` (`STACKD_WORKER_STOP_GRACE` in `.env`, default `23m` — raise it
+   with the apply budget) so Docker does not kill it first; with plain Docker use
    `docker stop -t 1380 <container>` (the default 10 s would kill a running apply). Stop the
    workers **before** the API: a draining worker reports to it. A second `Ctrl-C`/signal stops
    the running jobs at once. See [Workers & scaling](workers-and-scaling.md#stopping-a-worker).
 3. [Back up](backup-restore.md) the database (and keep `stackd.env`).
-4. Point `.env` at the new release's image references (its release notes list them by digest, or
-   rebuild them), then:
+4. Point `.env` at the new image references (the release notes list them by digest; without a
+   release, [rebuild them](#build-them-yourself)), then:
 
     ```bash
-    docker compose pull          # registry images
+    docker compose pull          # skip it for images built on this host and not pushed
     docker compose up -d         # migrate (one-shot) → api → front → proxy
     docker compose logs migrate  # "Running upgrade …", then "seed: spaces + tiers ensured"
     ```
@@ -356,10 +415,20 @@ Stackd upgrades are **migrate, then restart**; the migration runs before the new
     on a failed migration (each runs in a transaction) the `api` is not replaced and the error is
     in `docker compose logs migrate`. To run the migration alone: `docker compose run --rm migrate`.
 
-5. Upgrade the workers to the same release (new `STACKD_WORKER_IMAGE`), then start them again.
+5. Upgrade the workers to the same version (new `STACKD_WORKER_IMAGE`, in the `.env` of each worker
+   host too), then start them again.
 
 Never edit an applied migration and never downgrade the database schema in place; restoring the
 pre-upgrade backup is the way back.
+
+### Notes for some upgrades
+
+- **Workers now serve their pool's space only.** Before, any worker could take a run of any space. If
+  all your workers belong to pools of one space, the runs of the others stay queued after the
+  upgrade: [create a pool](#create-a-pool) in each of the other spaces that runs something, and start
+  workers with its token.
+- **`STACKD_WORKER_IMAGE` has no usable default any more.** Set it in the `.env` of each worker host:
+  before, a missing value meant `stackd/worker:latest`, looked up on Docker Hub.
 
 ## TLS options
 
@@ -368,18 +437,45 @@ pre-upgrade backup is the way back.
   it holds the certificates and the ACME account.
 - **Your own certificate**: mount it into the `proxy` service with a compose override and add
   `tls /certs/fullchain.pem /certs/privkey.pem` to the site block of `deploy/production/Caddyfile`.
-- **Behind a TLS-terminating load balancer**: point the load balancer at the proxy, add
-  `trusted_proxies static <LB ranges>` to a `servers` global option so client addresses are kept,
-  and keep the public URL `https://`. WebSockets, the `LOCK`/`UNLOCK` methods and long requests
-  (a worker's claim waits 25 s) must pass the load balancer.
+- **Behind a TLS-terminating load balancer**: see [below](#behind-a-load-balancer).
 - **Tests / private networks**: `CADDY_GLOBAL_OPTIONS=local_certs` uses Caddy's internal CA —
   browsers, workers and AWS will not trust it.
+
+### Behind a load balancer
+
+When the load balancer terminates TLS and forwards plain HTTP to port 80, the default settings loop:
+the proxy redirects every request to `https://`. Tell it to serve plain HTTP, keep the public URL in
+`https://`, and trust the load balancer's addresses (here `10.0.0.0/16`), in `.env`:
+
+```bash
+STACKD_DOMAIN=http://stackd.example.com
+STACKD_PUBLIC_URL=https://stackd.example.com
+CADDY_GLOBAL_OPTIONS="servers {\n trusted_proxies static 10.0.0.0/16\n}"
+```
+
+The API must trust them too, or it takes the load balancer for the client and all users share one
+rate limit. Next to `compose.yml`, in `compose.override.yml`:
+
+```yaml
+services:
+  api:
+    environment:
+      # the edge network (STACKD_EDGE_SUBNET), then the load balancer
+      FORWARDED_ALLOW_IPS: 172.31.250.0/24,10.0.0.0/16
+```
+
+- Port 80 of the host must be reachable from the load balancer only: whoever reaches it speaks plain
+  HTTP to Stackd.
+- The load balancer must keep the `Host` header, and let through WebSockets, the `LOCK`/`UNLOCK`
+  methods and long requests (a worker's claim waits 25 s).
+- A load balancer that forwards **HTTPS** to port 443 needs none of the first two lines, but the proxy
+  needs a certificate: its own automatic one if it can still be validated, or yours.
 
 ## Security checklist
 
 - [ ] `stackd.env` mode `0600`, backed up outside the host; `STACKD_ENCRYPTION_KEY` never rotated
       in place.
-- [ ] `worker.env` holds no platform secret; workers on dedicated hosts.
+- [ ] `worker.env` holds no platform secret; workers on dedicated hosts; one pool per space.
 - [ ] `STACKD_ALLOWED_DOMAINS` lists only your Workspace domain(s); you signed in first (admin).
 - [ ] The OIDC signer is KMS, or `STACKD_ALLOW_LOCAL_SIGNER=true` is a deliberate choice.
 - [ ] Only the proxy publishes ports (80/443); Postgres and the API are not reachable from
@@ -403,8 +499,8 @@ this as a design sketch, not a supported install:
 - **migrate**: a `Job` (or a Helm pre-upgrade hook) running `alembic upgrade head` and the
   bootstrap seed with the same image, before the API rolls out.
 - **front**: a `Deployment` + `Service` of the front image (`:8080`).
-- **Ingress**: one host; `/api`, `/worker`, `/state`, `/oidc`, `/.well-known/openid-configuration`
-  and `/healthz` to the API, the rest to the front; WebSockets and the `LOCK`/`UNLOCK` methods
+- **Ingress**: one host; `/api`, `/worker`, `/state`, `/oidc`, `/.well-known/openid-configuration`,
+  `/openapi.json` and `/healthz` to the API, the rest to the front; WebSockets and the `LOCK`/`UNLOCK` methods
   allowed; `/metrics` not routed (a `ServiceMonitor` scrapes the Service).
 - **Workers — the constraint**: the `docker` runner needs a Docker Engine socket and host-path
   workspaces at identical paths. Inside Kubernetes that means a dedicated node pool with a Docker
@@ -422,10 +518,13 @@ this as a design sketch, not a supported install:
 |---|---|
 | `migrate` exits with `STACKD_ENV=production: …` | a setting the production check refuses — the message lists them |
 | `migrate` cannot connect | `DATABASE_URL` (driver `postgresql+asyncpg://`, URL-encoded password); with an external server, the host's firewall |
+| the browser reports too many redirects | a load balancer forwards plain HTTP to a proxy that expects HTTPS — see [Behind a load balancer](#behind-a-load-balancer) |
 | the proxy has no certificate | DNS not pointing at the host yet, or port 80/443 closed; `docker compose logs proxy` |
 | Google sign-in fails with `redirect_uri_mismatch` | the OAuth client lacks `https://<domain>/api/v1/auth/google/callback` |
-| a worker logs `registration refused by the API` | a production API refuses any runner but `docker` |
+| a pull fails on `unset.invalid/set-stackd_worker_image-in-dotenv` | `STACKD_WORKER_IMAGE` is missing from the host's `.env` |
+| a worker logs `registration refused by the API` | a production API only accepts the `docker` runner (and `isolated` on the one-shot workers of an on-demand pool) |
 | a worker logs `register failed, retrying` (401) | a wrong pool token, or its pool was deleted |
+| runs stay queued (`no_compatible_worker`) | no online worker in a pool of the stack's space, or none with its labels or tool version — see [Create a pool](#create-a-pool) |
 | a run fails reaching `/state/v1/…` | the job containers cannot reach `STACKD_INTERNAL_URL` — see [What the docker runner needs](#what-the-docker-runner-needs) |
 | a run fails `docker pull … failed: … unauthorized` / `pull access denied` | a private registry without a matching credential: set `STACKD_REGISTRY_AUTH_FILE` (an `auths` entry for the image's registry host), or pre-pull the runner images on the worker host |
 | a worker refuses to start: `STACKD_REGISTRY_AUTH_FILE …` | the file is not mounted at that path, or is not valid JSON / its `auth` is not base64 `user:password` |

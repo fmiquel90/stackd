@@ -109,7 +109,8 @@ command runs under [its own throwaway user](workers-and-scaling.md#runners) inst
 
 ## How a worker stops
 
-A worker never drops a job it has started. What ends it depends on the model:
+A worker that is stopped lets its running job finish, within a time limit. What ends it depends on the
+model:
 
 ```mermaid
 flowchart TB
@@ -126,12 +127,16 @@ flowchart TB
         P2 -->|"done"| P1
         P1 -->|"host stops it"| P4["Exit"]
         P2 -->|"host stops it"| P3["Draining: no new job,<br/>the running one finishes"]
-        P3 --> P4
+        P3 -->|"done"| P4
+        P3 -->|"time limit reached"| P5["Job stopped,<br/>its run fails"]
+        P5 --> P4
     end
 ```
 
 - **A permanent worker has no end of its own.** Stop it (`docker stop`, a host going away) and it
-  *drains*: up to 20 minutes by default, and never less than what a running apply is allowed.
+  *drains*: up to 20 minutes by default, and never less than what a running apply is allowed. A job
+  still running after that, such as a very long plan, is stopped and its run fails with
+  `worker_shutdown`.
   Whatever stops it must wait that long, **23 minutes** with the defaults:
   [Stopping a worker](workers-and-scaling.md#stopping-a-worker).
 - **An on-demand worker ends with its job.** On a MicroVM, the worker also asks AWS to terminate the
@@ -162,7 +167,7 @@ workers with **the same pool's token**. Two things to get right:
   A worker with a free slot still counts as busy as soon as it runs one job, so Stackd would launch
   another one for nothing.
 
-To keep the two apart instead, use two pools and route with
+To keep the two apart instead, use two pools of the same space and route with
 [labels](workers-and-scaling.md#dedicate-a-pool-with-labels), e.g. production on its own hosts.
 
 ## Where to configure what
@@ -174,7 +179,8 @@ To keep the two apart instead, use two pools and route with
 | run more jobs at once | more workers; `max_launches` on an on-demand pool | [Scale](workers-and-scaling.md#scale) |
 | change how long a stop waits | `STACKD_DRAIN_TIMEOUT_SECONDS`, plus the process manager's own limit | [Stopping a worker](workers-and-scaling.md#stopping-a-worker) |
 | allow longer applies | `STACKD_APPLY_TIMEOUT_SECONDS` on the API | [Time budgets](workers-and-scaling.md#time-budgets) |
-| reserve workers for production | pool labels, `STACKD_WORKER_LABELS` | [Labels](workers-and-scaling.md#dedicate-a-pool-with-labels) |
+| reserve workers for a team | a pool in the team's space: its workers take that space's runs only | [One pool per space](workers-and-scaling.md#one-pool-per-space) |
+| reserve workers for production, within a space | pool labels, `STACKD_WORKER_LABELS` | [Labels](workers-and-scaling.md#dedicate-a-pool-with-labels) |
 | stop downloading providers each time | `STACKD_PLUGIN_CACHE_DIR` | [Provider plugin cache](workers-and-scaling.md#provider-plugin-cache) |
 | limit a job's memory, CPU, network | `STACKD_DOCKER_MEMORY`, `_CPUS`, `_NETWORK` | [Runners](workers-and-scaling.md#runners) |
 | harden the containers with gVisor | `STACKD_DOCKER_RUNTIME=runsc` | [Runners](workers-and-scaling.md#runners) |

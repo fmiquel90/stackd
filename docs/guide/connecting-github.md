@@ -13,7 +13,8 @@ You need to be a Stackd **admin**, and an **owner** of the GitHub organization (
 4. GitHub asks where to install it. Pick **Only select repositories**, choose them, and install.
 
 You are back in Stackd, on the import page. The connection is listed under **Settings → GitHub**, where
-an admin can change the space it serves, check its installation or disconnect it.
+an admin can change the space it serves, check its installation, disconnect it, or replace an App that was
+[deleted on GitHub](#the-app-was-removed-on-github).
 
 The App belongs to **your** account, and only that account can install it. It can read code, and write
 commit statuses and pull request comments. It cannot push.
@@ -30,7 +31,7 @@ commit statuses and pull request comments. It cannot push.
 
 1. Choose a repository and a branch, then click **Find its stacks**.
 2. Tick the stacks to import. Nothing is ticked for you: start with one or two.
-3. Check each environment's **tier**: it decides who may apply. Stackd suggests one when the name is
+3. Check each environment's **tier**: it decides [who may apply](access.md#tiers). Stackd suggests one when the name is
    clear (`prod-eu` → `prod`); an environment left on *Do not import* is not created.
 4. Click **Create**.
 
@@ -81,7 +82,28 @@ are refused from then on.
 |---|---|
 | `github_app:app_not_installed` | install the App on the account (**Settings → GitHub**) |
 | `github_app:repository_not_granted` | add the repository, or one of its module repositories, to the App on GitHub |
-| `github_app:app_refused` | the App or its key was deleted on GitHub: disconnect it, then connect again |
+| `github_app:app_refused` | GitHub refuses the App: see [The App was removed on GitHub](#the-app-was-removed-on-github) |
 | `github_app:app_missing` | no connection serves this account in this space: connect it, or change its space |
 
 While GitHub itself is down, runs wait in the queue and start again by themselves.
+
+### The App was removed on GitHub
+
+| On GitHub, the App is | Do (admin, **Settings → GitHub**) |
+|---|---|
+| uninstalled or suspended | install it again, or lift the suspension, on GitHub, then click **Check installation** |
+| deleted, or its key leaked | replace it, as below |
+
+To replace the App:
+
+1. Click **Replace App…** on the connection, choose the account type, then **Create the new App on GitHub**.
+2. Confirm on GitHub, and install the new App on the **same repositories**. A repository left out fails its
+   runs with `github_app:repository_not_granted`.
+
+The new App must belong to the same account. The stacks stay connected: there is nothing to change on them.
+Over the API, send the connection's id as `replace_app_id` to `POST /api/v1/github/apps/registration`.
+
+## See also
+
+- [Stacks & environments](stacks-and-environments.md) · [Cloud credentials (OIDC)](cloud-credentials.md)
+- [Roles, tiers & spaces](access.md) — who may import, and what a tier decides

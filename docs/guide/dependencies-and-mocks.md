@@ -42,7 +42,10 @@ cycle, and returns `{"created": N}` — running it twice is harmless. The edges 
 carry **no** `output_references`, and there is no endpoint to edit an edge: to give one
 references, delete it and re-create it with `POST …/environments/{id}/dependencies` as
 above. Until then, an `on_output_change` edge has nothing to compare and only triggers a
-downstream that has never finished a run (see [Cascade](#cascade)).
+downstream that was never applied (see [Cascade](#cascade)).
+
+The two environments may belong to **different spaces**, if whoever creates the edge is at least
+`writer` in both ([Roles, tiers & spaces](access.md#spaces)).
 
 ## How inputs resolve
 
@@ -61,6 +64,10 @@ flowchart TD
 
 A `sensitive` upstream output is **never stored nor propagated**: a reference pointing
 at one is a visible config error, never a silent null.
+
+An output you remove from the upstream's code, or whose environment is destroyed, is no longer served
+once that apply finishes: the downstream's next run falls back to the mock if there is one, or fails with
+`missing_upstream_output`.
 
 ## Mocks & the apply block
 
@@ -123,8 +130,8 @@ was discarded or canceled, else `succeeded` (counting only the runs you can read
     creator and approver get a `rollout_upstream_changed` in-app notification instead (SPECS §9.2,
     §21).
 
-Launch a whole subgraph at once with `with_downstream: true` in the trigger body; the
-root starts and subsequent levels follow via cascade:
+Launch a whole subgraph at once with **More → Plan with downstream** on the environment page, or
+`with_downstream: true` in the trigger body; the root starts and subsequent levels follow via cascade:
 
 ```bash
 curl -s -X POST localhost:8000/api/v1/environments/$NETWORK_DEV/runs \
@@ -152,5 +159,6 @@ To remove an edge: `DELETE /api/v1/dependencies/{id}`.
 ## See also
 
 - [Runs & approvals](runs-and-approvals.md)
+- [Roles, tiers & spaces](access.md)
 - [Concepts](../CONCEPTS.md)
 - [SPECS §9](../SPECS.md)

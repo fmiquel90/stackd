@@ -70,8 +70,12 @@ serial-regression guard). Migrate your current state **once** with a standard
 config:
 
 ```bash
-curl -s -X POST localhost:8000/api/v1/environments/$ENV_ID/state/import-session -H "$AUTH"
+SESSION=$(curl -s -X POST localhost:8000/api/v1/environments/$ENV_ID/state/import-session -H "$AUTH")
+jq 'del(.backend.password)' <<<"$SESSION"     # the password is a secret: do not print it
 ```
+
+The whole response, password included, looks like this:
+
 ```json
 {
   "expires_in": 1800,
@@ -89,7 +93,16 @@ curl -s -X POST localhost:8000/api/v1/environments/$ENV_ID/state/import-session 
 ```
 
 **3. Migrate your state** with the returned config. In a local checkout, switch the backend block
-to `terraform { backend "http" {} }`, then run once:
+to `terraform { backend "http" {} }`. `$ADDRESS` is `backend.address` from the response, and
+`$STATE_TOKEN` is `backend.password`: the import session's own token, not your API token. With the
+response saved in `$SESSION`:
+
+```bash
+ADDRESS=$(jq -r .backend.address <<<"$SESSION")
+STATE_TOKEN=$(jq -r .backend.password <<<"$SESSION")
+```
+
+Then run once:
 
 ```bash
 TF_HTTP_ADDRESS="$ADDRESS" \
@@ -98,7 +111,7 @@ TF_HTTP_UNLOCK_ADDRESS="$ADDRESS/lock" \
 TF_HTTP_LOCK_METHOD=LOCK \
 TF_HTTP_UNLOCK_METHOD=UNLOCK \
 TF_HTTP_USERNAME=env \
-TF_HTTP_PASSWORD="$TOKEN" \
+TF_HTTP_PASSWORD="$STATE_TOKEN" \
 tofu init -migrate-state
 ```
 
@@ -135,5 +148,6 @@ In the local dev stack, the imported state lands in the Garage bucket that `task
 ## See also
 
 - [Exit & data portability](leaving.md) — the reverse: getting your state back out.
+- [Drift detection](drift.md) — the same question for the infrastructure itself.
 - [Stacks & environments](stacks-and-environments.md) · [Cloud credentials (OIDC)](cloud-credentials.md)
 - [SPECS §11](../SPECS.md)

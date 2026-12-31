@@ -5,8 +5,16 @@ no Google account or AWS needed.
 
 ## Prerequisites
 
-Docker, [Task](https://taskfile.dev), [`uv`](https://docs.astral.sh/uv/), and `pnpm` (via
-corepack).
+- Docker with the Compose plugin, [Task](https://taskfile.dev) and
+  [`uv`](https://docs.astral.sh/uv/);
+- `git`, `openssl` and `python3`, used by the setup scripts;
+- `curl` and `jq` for the API example below.
+
+Node and `pnpm` are only needed to run the front outside its container (`task front`).
+
+!!! note "Architecture"
+    The dev worker image contains `linux/amd64` builds of OpenTofu and Terraform. Docker Desktop
+    emulates them on Apple Silicon; an ARM Linux host needs QEMU emulation (binfmt).
 
 ## Launch the stack
 
@@ -47,8 +55,8 @@ and a `prod` environment; `demo-app` consumes `demo-network`'s output. From the 
 2. Watch the **Run page**: the phase rail, the plan diff, the checks, the resolved inputs with
    their provenance, and the live log.
 3. When it reaches **unconfirmed**, an approver clicks **Confirm apply**. On `prod`, that
-   approver must be someone other than the person who triggered the run (four-eyes), and types the
-   environment's name to confirm. The apply runs exactly the plan you reviewed, on the
+   approver must be someone other than the person who triggered the run (four-eyes), and types
+   `stack/environment` (`demo-network/prod`) to confirm. The apply runs exactly the plan you reviewed, on the
    commit it was made on — see [Runs & approvals](runs-and-approvals.md#what-gets-applied-is-what-was-reviewed).
 
 The same flow over the API:
@@ -59,11 +67,25 @@ TOKEN=$(curl -s -X POST localhost:8000/api/v1/auth/dev/login \
   -H 'content-type: application/json' -d '{"persona":"alice"}' | jq -r .access_token)
 AUTH="Authorization: Bearer $TOKEN"
 
-# Trigger a plan on an environment, then confirm the resulting run
-curl -s -X POST localhost:8000/api/v1/environments/$ENV_ID/runs -H "$AUTH" \
-  -H 'content-type: application/json' -d '{}'
-curl -s -X POST localhost:8000/api/v1/runs/$RUN_ID/confirm -H "$AUTH"
+# Find the environment demo-network/dev
+STACK_ID=$(curl -s localhost:8000/api/v1/stacks -H "$AUTH" \
+  | jq -r '.[] | select(.name == "demo-network") | .id')
+ENV_ID=$(curl -s localhost:8000/api/v1/stacks/$STACK_ID/environments -H "$AUTH" \
+  | jq -r '.[] | select(.name == "dev") | .id')
+
+# Trigger a plan, and wait until it is reviewable (unconfirmed) or over
+RUN_ID=$(curl -s -X POST localhost:8000/api/v1/environments/$ENV_ID/runs -H "$AUTH" \
+  -H 'content-type: application/json' -d '{}' | jq -r .id)
+while STATE=$(curl -s localhost:8000/api/v1/runs/$RUN_ID -H "$AUTH" | jq -r .state)
+      [[ $STATE =~ ^(queued|preparing|planning|checking)$ ]]; do sleep 2; done
+echo "$STATE"
+
+# unconfirmed: confirm, the apply starts
+curl -s -X POST localhost:8000/api/v1/runs/$RUN_ID/confirm -H "$AUTH" | jq -r .state
 ```
+
+`finished` instead of `unconfirmed` means that the plan had no change (you already applied it):
+there is nothing to confirm. After `task push-change`, a new plan has one.
 
 ## Useful tasks
 
@@ -72,8 +94,13 @@ task test     # API unit + integration (real Postgres via testcontainers) + fron
 task e2e      # the full live scenario, a real worker running OpenTofu (re-runnable)
 task reset    # tear everything down (DB + Garage volumes) and start fresh; .env keeps its keys
 task s3-ls    # list the dev bucket (saved plans, managed states)
-task psql · task logs · task lint · task docs
+task psql     # a Postgres shell
+task logs     # follow the API and worker logs
+task lint     # ruff on the API
 ```
+
+`task dev` also serves this guide, on <http://localhost:8001>. `task docs` serves it from the host on
+the same port: only use it when the stack is stopped.
 
 !!! tip "A plan fails while saving the plan file"
     The API could not reach the dev S3. Run `task s3` (idempotent), then `task dev` again so the

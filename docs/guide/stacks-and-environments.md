@@ -31,7 +31,7 @@ STACK=$(curl -s -X POST localhost:8000/api/v1/stacks \
 
 ### Trigger paths: code shared outside the project root
 
-In a monorepo a stack usually depends on code outside its folder — local modules reached through `../../modules/x`, shared configuration files. List them in `trigger_paths` (stack **Settings → General**, one per line, or the API): glob patterns relative to the **repository root**. A push that touches one of them concerns the stack exactly like a change under its `project_root`: it triggers the stack's autodeploy runs, and it counts for staleness.
+In a monorepo a stack usually depends on code outside its folder — local modules reached through `../../modules/x`, shared configuration files. List them in `trigger_paths` (stack **Settings → General**, one per line, or the API): glob patterns relative to the **repository root**. A push that touches one of them concerns the stack exactly like a change under its `project_root`: it triggers a run on every environment of the stack that tracks the branch, and it counts for staleness. (`autodeploy` does not decide whether a run starts, only whether a clean plan is applied without a human.)
 
 ```bash
 curl -s -X PATCH localhost:8000/api/v1/stacks/$STACK \
@@ -119,7 +119,7 @@ curl -s -X POST localhost:8000/api/v1/stacks/$STACK/environments \
 
 ### Fields that matter
 
-- **`tier`** (a configurable catalog, e.g. `dev`/`staging`/`prod`/`qa`, listed by `GET /api/v1/tiers`) — carries apply/destroy permissions: `can_apply` requires `env.tier ∈ user.allowed_tiers`. The tier must exist in the catalog (`422 Unknown tier` otherwise). See [Runs & approvals](runs-and-approvals.md).
+- **`tier`** (a configurable catalog, e.g. `dev`/`staging`/`prod`/`qa`, listed by `GET /api/v1/tiers`) — carries apply/destroy permissions: `can_apply` requires `env.tier ∈ user.allowed_tiers`. The tier must exist in the catalog (`422 Unknown tier` otherwise). See [Roles, tiers & spaces](access.md#tiers).
 - **`branch`** — the branch this environment tracks for staleness and webhook-driven runs.
 - **`autodeploy`** — confirm a clean plan without a human (default `false`). See [Runs & approvals](runs-and-approvals.md#autodeploy-checks).
 - **`protected`** — forces confirmation (never autodeploys: `autodeploy` is forced off) and four-eyes; it is **not** the access control (that is `tier`).
@@ -127,9 +127,10 @@ curl -s -X POST localhost:8000/api/v1/stacks/$STACK/environments \
 - **`managed_state`** (default `true`) — when true, Terraform talks to Stackd's HTTP backend (state bytes in S3) and the repo must declare **no** `backend` block: the worker adds `backend "http" {}` itself. Set `false` to keep your own `backend "s3"`. See [Concepts §8](../CONCEPTS.md#8-managed-state-s3-behind-an-http-backend).
 - **`allow_mock_apply`** — allow applying a run that consumed mock outputs (default `false`). See [Dependencies & mocks](dependencies-and-mocks.md).
 - **`allow_fallback_apply`** — allow applying a run whose external secret came from a fallback (default `false`). See [External secret sources](external-secrets.md#fallback-blocks-apply-by-default).
-- **`drift_check_enabled`** — include the environment in the periodic drift check (default `true`).
+- **`drift_check_enabled`** — include the environment in the periodic drift check (default `true`). See [Drift detection](drift.md).
+- **`locked`** — freeze the environment (default `false`): while it is on, no run of it starts and no drift check is queued. Runs can still be triggered; they wait in the queue until you unlock, and a job already running goes on. Set it with `PATCH /api/v1/environments/{id}` (`{"locked": true}`) or with **Lock this environment** in the environment's **Settings → Protections**.
 - **`var_files`** — the repo's own tfvars files for this environment, relative to the project root, passed in order as `-var-file=`; Stackd's variables still win over them. See [Variables](variables.md#the-repos-own-tfvars-files).
-- **`labels`** — JSON tags: a run is only claimed by a worker whose labels contain all of them (see [Workers & scaling](workers-and-scaling.md#dedicate-a-pool-with-labels): its pool's labels plus its own `STACKD_WORKER_LABELS`); with the stack's labels they also select variable sets (see [Variables](variables.md)).
+- **`labels`** — JSON tags: a run is only claimed by a worker of the stack's own space whose labels contain all of them (see [Workers & scaling](workers-and-scaling.md#dedicate-a-pool-with-labels): its pool's labels plus its own `STACKD_WORKER_LABELS`); with the stack's labels they also select variable sets (see [Variables](variables.md)).
 
 !!! warning "Why not Terraform workspaces"
     Workspaces share code, backend and credentials and only suffix the state key — easy to target the wrong one. A Stackd environment is **physically isolated**: its own state, variables, protections and worker pool.
@@ -189,7 +190,7 @@ curl -s -X POST localhost:8000/api/v1/spaces/$SPACE/environment-clones \
   `cloned_from`, then one `environment.cloned` summary).
 
 What a new environment takes from its reference: its settings (tier, branch, protections,
-`autodeploy`, `managed_state`, `drift_check_enabled`, labels, position), its non-sensitive
+`autodeploy`, `managed_state`, `drift_check_enabled`, `var_files`, labels, position), its non-sensitive
 env-level variables, its external secret references, its variable-set attachments, its platform
 hooks, its notification targets and its dependency edges (re-wired to the new environments when both
 ends are cloned). It never takes `allow_mock_apply`/`allow_fallback_apply` (always `false`), nor
@@ -199,7 +200,9 @@ a static secret fallback, the cloud integration unless `copy_cloud_integration`,
 option — in `to_configure`). While anything is left to fill, the new environment is created with
 `autodeploy` off. The response also lists `not_copied` items (an env value a newly selected label
 set should provide) and `warnings` (an edge still wired to the old region's upstream, a changed
-tier) — review them before applying. See [SPECS §21.2](../SPECS.md).
+tier) — review them before applying. `var_files` are copied **as they are**: a clone of `prod` still
+reads `envs/prod.tfvars` until you point it at its own file
+([Variables](variables.md#the-repos-own-tfvars-files)). See [SPECS §21.2](../SPECS.md).
 
 To then plan and apply the new environments in dependency order under one approval, start a
 [rollout](runs-and-approvals.md#rollouts).
@@ -208,5 +211,7 @@ To then plan and apply the new environments in dependency order under one approv
 
 - [Variables](variables.md) — variable sets, resolution and sensitive values
 - [Runs & approvals](runs-and-approvals.md) — triggering plans and confirming applies
+- [Roles, tiers & spaces](access.md) — who can do what, and where
+- [Drift detection](drift.md) — finding changes made to the infrastructure by hand
 - [Concepts](../CONCEPTS.md) — the full mental model
 - [SPECS](../SPECS.md) — data model and API reference

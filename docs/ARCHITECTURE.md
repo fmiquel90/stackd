@@ -161,8 +161,7 @@ read and lock while planning, never write), `rw` (an apply or a mutating command
 apply budget + grace). A token whose run has ended can no longer write or lock. The worker hands it
 to tofu only, as `TF_HTTP_*` environment variables — hooks never see it. A lock records the run whose
 token took it, and `transition()` releases it when that run ends (audited `state.lock_released`): a
-worker lost mid-plan or mid-apply never strands the environment's lock.
-to tofu only, as `TF_HTTP_*` environment variables — hooks never see it. The worker reads the
+worker lost mid-plan or mid-apply never strands the environment's lock. The worker reads the
 lifetime of this token and of the OIDC token at the claim: every step of the job ends 60 s before
 the first expires, and an apply that would start with too little left is not started at all
 (SPECS §7.4). A state that tofu could not write back (`errored.tfstate`) is uploaded and kept
@@ -206,7 +205,10 @@ it, and the other commands read it (SPECS §7.4).
 At claim the API resolves each referenced input as **real upstream output › mock › explicit
 error**. A run that consumed a mock is flagged `used_mocks` and can't be applied unless the env opts
 in. When a tracked apply finishes, downstream environments cascade (as each edge's `trigger_policy`
-allows) — protections are never bypassed.
+allows) — protections are never bypassed. An apply replaces the captured outputs: an output removed
+from the code, or every output of a destroyed environment, is no longer passed on.
+
+A dependency may link two spaces, when its creator is a writer in both.
 
 ```mermaid
 flowchart TD
@@ -286,9 +288,11 @@ the `one_active_run_per_env` unique index). What's worth knowing:
 
 - 🧩 **The unit of parallelism is the environment, not the worker** — one active run per env, but
   different envs run concurrently. Throughput ≈ `min(workers, envs with queued work)`.
-- 🏷️ **Labels segment pools** — a worker only claims runs whose env labels are a subset of its own
-  (and whose stack's tool version it can run), so you can dedicate (and scale) a prod pool
-  independently.
+- 🗂️ **A pool serves its space** — its workers only claim runs of stacks in the pool's space, so each
+  space needs its own workers ([one pool per space](guide/workers-and-scaling.md#one-pool-per-space)).
+- 🏷️ **Labels segment the pools of a space** — a worker only claims runs whose env labels are a
+  subset of its own (and whose stack's tool version it can run), so you can dedicate (and scale) a
+  prod pool independently.
 - ♻️ **Workers are interchangeable & disposable** — apply affinity prefers the worker that planned
   for 60 s, but the apply never depends on it (pinned commit + saved plan from the API). Losing a
   worker only fails the runs *executing* on it (`worker_lost`); runs waiting for a human or for the
