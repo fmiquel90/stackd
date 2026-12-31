@@ -79,6 +79,7 @@ ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     STACKD_ENV=production \
     WEB_CONCURRENCY=2 \
+    PROMETHEUS_MULTIPROC_DIR=/tmp/stackd-metrics \
     FORWARDED_ALLOW_IPS=127.0.0.1
 
 WORKDIR /app

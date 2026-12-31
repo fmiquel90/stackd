@@ -197,7 +197,7 @@ export function ModifierChips({
     );
   if (modifiers.locked)
     chips.push(
-      <Badge key="lock" glyph="⚿" title="State is locked">
+      <Badge key="lock" glyph="⚿" title="Environment locked: no run of it starts">
         Locked
       </Badge>,
     );

@@ -126,6 +126,9 @@ class _Workspace:
     def head_sha(self) -> str:
         return "c" * 40
 
+    def head_info(self) -> dict[str, str]:
+        return {}
+
     def repo_credentials(self, *args: object, **kw: object) -> AbstractContextManager[dict]:
         return nullcontext({})
 

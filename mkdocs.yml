@@ -1,11 +1,13 @@
 site_name: StackD
 site_description: Self-hostable Terraform/OpenTofu orchestration — plan → human approval → apply.
+site_url: https://fmiquel90.github.io/stackd/
 repo_url: https://github.com/fmiquel90/stackd
 repo_name: fmiquel90/stackd
 edit_uri: edit/main/docs/
 
 exclude_docs: |
   redesign/
+  showcase/
 
 extra_css:
   - assets/brand.css
@@ -69,10 +71,13 @@ nav:
       - Variables & secrets: guide/variables.md
       - External secret sources: guide/external-secrets.md
       - Runs & approvals: guide/runs-and-approvals.md
+      - Roles, tiers & spaces: guide/access.md
+      - Comments, audit & shortcuts: guide/collaborating.md
       - Running commands: guide/commands.md
       - Hooks & .stackd.yml: guide/hooks.md
       - Dependencies & mocks: guide/dependencies-and-mocks.md
       - Importing an existing stack: guide/importing-existing-state.md
+      - Drift detection: guide/drift.md
       - Exit & data portability: guide/leaving.md
       - Backup & restore: guide/backup-restore.md
       - Cloud credentials (OIDC): guide/cloud-credentials.md

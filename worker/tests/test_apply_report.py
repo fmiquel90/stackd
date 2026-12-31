@@ -54,6 +54,9 @@ class _Workspace(Workspace):
     def head_sha(self) -> str:
         return "c" * 40
 
+    def head_info(self) -> dict[str, str]:
+        return {}
+
     def load_stackd_yml(self, cwd: Path) -> dict[str, list[dict]]:
         return {}
 
@@ -113,7 +116,16 @@ def test_a_successful_apply_report_is_retried_until_it_gets_through(
     client = _Client({"phase_finished": [_down(), _down(), _down()]})
     _run(monkeypatch, tmp_path, "apply", client)
     assert client.events == [
-        ("phase_finished", {"result": {"outputs": {"ip": {"value": "1"}}, "checks": []}})
+        (
+            "phase_finished",
+            {
+                "result": {
+                    "outputs": {"ip": {"value": "1"}},
+                    "outputs_complete": True,
+                    "checks": [],
+                }
+            },
+        )
     ]
     assert client.attempts.count("phase_finished") == 4
     assert client.uploads == ["outputs.json"]  # its failure did not fail the job

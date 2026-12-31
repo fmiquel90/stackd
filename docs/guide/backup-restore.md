@@ -6,7 +6,7 @@ covers all three:
 | What | Where | Holds | Lose it and… |
 |---|---|---|---|
 | **Database** | PostgreSQL | all configuration (spaces, stacks, environments, variables, sets, hooks, dependencies, tiers, users, memberships), run history, the **audit trail**, the state *index* (which version is the latest, the lock), encrypted secrets, the local OIDC signing key | everything is gone but your code and your state files |
-| **Object storage** | the S3 bucket (`S3_BUCKET`) | `states/` (every state version, plain tfstate), `logs/` (archived run logs), `artifacts/` (saved plans, transient) | managed-state environments lose their state — the worst case: the next plan wants to re-create everything |
+| **Object storage** | the S3 bucket (`S3_BUCKET`) | `states/` (every state version, plain tfstate), `logs/` (archived run logs), `artifacts/` (saved plans, transient; and `errored.tfstate` files, which are not) | managed-state environments lose their state — the worst case: the next plan wants to re-create everything |
 | **Keys** | your secret manager / deployment config | `STACKD_ENCRYPTION_KEY` (master key), `STACKD_JWT_SECRET`, the KMS signing key (if `STACKD_OIDC_SIGNER=kms`), the Google OAuth client | see below — the master key is the one you can't lose |
 
 !!! danger "The master key is part of the backup"
@@ -22,8 +22,10 @@ What you can lose without harm:
   tokens). A new value logs everyone out and makes in-flight jobs fail their next state call; the
   workers re-register by themselves (on a `401`) with their **pool token**, which is stored hashed
   in the database and survives.
-- `artifacts/` — saved plans live only while their run can be applied; a restored run whose saved
-  plan is gone fails closed (re-plan it).
+- The saved plans in `artifacts/` (`plan-….tfplan`) — they live only while their run can be applied; a
+  restored run whose saved plan is gone fails closed (re-plan it). **Not** the
+  `artifacts/<run_id>/errored.tfstate` files: when an apply could not write its state, that file is
+  the only record of what it changed. Keep them in the backup.
 - Hot log rows older than 7 days are already archived in `logs/`.
 
 ## What to back up, and how
@@ -38,16 +40,28 @@ Use what you already trust for Postgres. Two tiers:
 - **Logical dumps**, also as a portable second copy:
 
   ```bash
-  # DATABASE_URL is SQLAlchemy's form (postgresql+asyncpg://…): drop the "+asyncpg" for libpq tools
-  PGURL="${DATABASE_URL/+asyncpg/}"
+  # The schema owner's URL, as in migrate.env but without "+asyncpg" (SQLAlchemy's form).
+  # pg_dump must be at least as recent as the server (18).
+  PGURL='postgresql://stackd_owner:…@db.example.com:5432/stackd'
   pg_dump --format=custom --no-owner --file="stackd-$(date -u +%Y%m%dT%H%M%SZ).dump" "$PGURL"
   # roles are cluster objects, not in pg_dump: keep their definitions too
   pg_dumpall --globals-only --no-role-passwords -d "$PGURL" > stackd-roles.sql
   ```
 
+  With the **bundled PostgreSQL**, whose port is not published, run the tools in its container, from
+  `deploy/production/`:
+
+  ```bash
+  docker compose exec -T postgres pg_dump -U stackd --format=custom --no-owner stackd \
+    > "stackd-$(date -u +%Y%m%dT%H%M%SZ).dump"
+  docker compose exec -T postgres pg_dumpall -U stackd --globals-only --no-role-passwords \
+    > stackd-roles.sql
+  ```
+
   The roles matter: the audit trail is append-only through grants (the application role holds
   `INSERT, SELECT` only on `audit_events`) and the purge goes through the separate
-  `stackd_audit_purge` role ([SPECS §6.1](../SPECS.md)). Re-apply those grants after a restore.
+  `stackd_audit_purge` role ([SPECS §6.1](../SPECS.md)). The dump holds the grants, but they can only
+  be restored if the roles exist.
 
 ### 2. The S3 bucket
 
@@ -58,7 +72,9 @@ Use what you already trust for Postgres. Two tiers:
   periodic copy for any S3-compatible store:
 
   ```bash
-  aws s3 sync "s3://$S3_BUCKET" "s3://$BACKUP_BUCKET/stackd/" --exclude "artifacts/*"
+  # keep this order: the last filter that matches a file wins
+  aws s3 sync "s3://$S3_BUCKET" "s3://$BACKUP_BUCKET/stackd/" \
+    --exclude "artifacts/*" --include "artifacts/*/errored.tfstate"
   ```
 
 - Keep the bucket's encryption (SSE-KMS or SSE-S3) on the copy, and restrict who can read it:
@@ -82,15 +98,33 @@ bucket versioning on, any combination is consistent.
 ## Restoring
 
 1. **Stop the API and the workers** (scale to zero). Nothing must claim or write while you restore.
-2. **Restore the roles, then the database** into an empty database:
+2. **Restore the roles, then the database** into an empty database, **as the schema owner**
+   (`stackd_owner`, the user of `migrate.env`). The application role can't create the tables, and
+   with `--no-owner` the user who restores owns them:
 
-   ```bash
-   psql "$PGURL_ADMIN" -f stackd-roles.sql          # then set the roles' passwords
-   pg_restore --no-owner --dbname="$PGURL" stackd-<timestamp>.dump
-   ```
+    ```bash
+    # PGURL_ADMIN: a server admin, on the `postgres` database. "already exists" errors are harmless
+    psql "$PGURL_ADMIN" -f stackd-roles.sql          # then set the roles' passwords
+    psql "$PGURL_ADMIN" -c 'CREATE DATABASE stackd OWNER stackd_owner'
+    # PGURL: the schema owner's URL, as for the dump
+    pg_restore --no-owner --exit-on-error --dbname="$PGURL" stackd-<timestamp>.dump
+    # the audit trail stays append-only for the application role
+    psql "$PGURL" -c 'REVOKE UPDATE, DELETE ON audit_events FROM stackd_app'
+    ```
 
-   Re-apply the audit grants (`REVOKE UPDATE, DELETE ON audit_events FROM <app role>`).
-3. **Restore the bucket** if it was lost — at least `states/` and `logs/`.
+    With the bundled PostgreSQL, from `deploy/production/`:
+
+    ```bash
+    docker compose up -d --wait postgres
+    docker compose exec -T postgres psql -U stackd -d postgres < stackd-roles.sql
+    # not on a new volume: replaces the current database, whose content is LOST
+    docker compose exec -T postgres psql -U stackd -d postgres \
+      -c 'DROP DATABASE stackd WITH (FORCE)' -c 'CREATE DATABASE stackd'
+    docker compose exec -T postgres pg_restore -U stackd --no-owner --exit-on-error \
+      --dbname=stackd < stackd-<timestamp>.dump
+    ```
+
+3. **Restore the bucket** if it was lost: `states/`, `logs/` and the `errored.tfstate` files.
 4. **Start the API with the same `STACKD_ENCRYPTION_KEY`.** If the image is newer than the backup,
    run the migrations first (`alembic upgrade head`), as for an upgrade.
 5. **Start the workers.** They re-register on their own.

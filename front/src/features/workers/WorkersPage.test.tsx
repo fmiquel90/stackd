@@ -18,11 +18,16 @@ vi.mock("@/api/resources", () => ({
   pools: { list: mocks.poolsList, launches: mocks.launches },
 }));
 
+vi.mock("@/app/SpaceContext", () => ({
+  useSpaces: () => ({ list: [{ id: "sp1", name: "default" }], current: null }),
+}));
+
 // Imported after the mock.
 const { WorkersPage } = await import("./WorkersPage");
 
 const POOL: WorkerPool = {
   id: "p1",
+  space_id: "sp1",
   name: "aws",
   labels: null,
   launch_mode: "on_demand",

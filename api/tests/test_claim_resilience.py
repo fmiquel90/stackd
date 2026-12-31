@@ -253,9 +253,11 @@ async def test_claim_candidates_use_the_partial_index(client: httpx.AsyncClient)
         )
         await session.commit()
         await session.execute(text("ANALYZE runs"))
+        space_id = await session.scalar(text("SELECT id FROM spaces WHERE name = 'default'"))
         plan = (
             await session.execute(
                 text("EXPLAIN " + _SELECT_CANDIDATE.text).bindparams(
+                    space=space_id,
                     wid=uuid.uuid4(),
                     labels=json.dumps({}),
                     tools=None,

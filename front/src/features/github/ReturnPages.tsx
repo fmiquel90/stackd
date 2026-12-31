@@ -72,15 +72,17 @@ export function GithubInstalledPage() {
     mutationFn: async () => {
       const apps = await github.list();
       // Only an admin records it; for anyone else GitHub's own event does.
-      if (!isAdmin) return apps;
+      if (!isAdmin) return { apps, installed: [] };
       const missing = apps.filter((a) => !a.installed);
       const synced = await Promise.all(missing.map((a) => github.sync(a.id)));
-      return apps.map((a) => synced.find((s) => s.id === a.id) ?? a);
+      return { apps, installed: synced.filter((a) => a.installed) };
     },
-    onSuccess: (apps: GithubConnection[]) => {
+    onSuccess: ({ apps, installed }: { apps: GithubConnection[]; installed: GithubConnection[] }) => {
       void qc.invalidateQueries({ queryKey: ["github"] });
-      // The connection made last is the one just installed.
-      const [last] = [...apps].sort((a, b) => b.created_at.localeCompare(a.created_at));
+      // The one just installed (new, or its App replaced), else the connection made last.
+      const [last] = [...(installed.length ? installed : apps)].sort((a, b) =>
+        b.created_at.localeCompare(a.created_at),
+      );
       const space = spaces.find((s) => s.id === last?.space_id) ?? current;
       if (space) navigate(`/s/${encodeURIComponent(space.name)}/import`, { replace: true });
     },

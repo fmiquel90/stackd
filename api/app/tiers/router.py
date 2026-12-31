@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 import uuid
 from datetime import datetime
 from typing import Annotated
@@ -19,6 +18,7 @@ from app.errors import ProblemException
 from app.models.environment import Environment
 from app.models.tier import Tier
 from app.models.variable_set import VariableSetAttachment
+from app.names import check_slug
 
 router = APIRouter(prefix="/api/v1/tiers", tags=["tiers"])
 DbSession = Annotated[AsyncSession, Depends(get_session)]
@@ -36,9 +36,6 @@ class TierOut(BaseModel):
     created_at: datetime
 
 
-_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
-
-
 class TierCreate(BaseModel):
     name: str
     requires_four_eyes: bool = False
@@ -50,9 +47,7 @@ class TierCreate(BaseModel):
     def _safe_name(cls, v: str) -> str:
         # The tier name lands verbatim in the OIDC workload `sub` (run:<tier>:<stack>:<phase>,
         # §10.3), so it must not contain the ':' delimiter or whitespace that could alias a policy.
-        if not _NAME_RE.match(v):
-            raise ValueError("tier name must match ^[a-z0-9][a-z0-9-]*$ (no ':' or whitespace)")
-        return v
+        return check_slug(v)
 
 
 class TierUpdate(BaseModel):

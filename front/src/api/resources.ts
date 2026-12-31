@@ -193,7 +193,7 @@ export interface ImportedStack {
 export const github = {
   list: () => api<GithubConnection[]>("/github/apps"),
   /** What the browser posts to GitHub to create the App. */
-  start: (body: { organization: string | null; space_id: string | null }) =>
+  start: (body: { organization: string | null; space_id?: string | null; replace_app_id?: string }) =>
     api<{ action_url: string; manifest: string }>("/github/apps/registration", { body }),
   finish: (body: { code: string; state: string }) => api<GithubConnection>("/github/apps", { body }),
   /** Ask GitHub where the App is installed. */
@@ -223,6 +223,7 @@ export interface EnvironmentPatch {
   allow_mock_apply?: boolean;
   allow_fallback_apply?: boolean;
   drift_check_enabled?: boolean;
+  locked?: boolean;
   backend_config_file?: string | null;
   backend_config?: Record<string, string> | null;
   var_files?: string[];
@@ -384,8 +385,9 @@ export const queue = {
 // Worker pools (§7) — admin-only. Creating one mints the agent token (returned once, in cleartext).
 export const pools = {
   list: () => api<WorkerPool[]>("/worker-pools"),
-  create: (body: { name: string; labels?: Record<string, unknown> | null } & PoolLaunchConfig) =>
-    api<PoolCreated>("/worker-pools", { body }),
+  create: (
+    body: { name: string; space_id?: string; labels?: Record<string, unknown> | null } & PoolLaunchConfig,
+  ) => api<PoolCreated>("/worker-pools", { body }),
   /** Edits the launch configuration (SPECS §7.6) and, on APIs that support it, the labels. */
   update: (id: string, body: PoolLaunchConfig & { labels?: Record<string, string> | null }) =>
     api<WorkerPool>(`/worker-pools/${id}`, { method: "PATCH", body }),

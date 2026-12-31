@@ -22,7 +22,7 @@ Space                  a team or project boundary: who can see and do what
 
 | Concept | What it is | Why it matters | § |
 |---|---|---|---|
-| **Space** | A boundary for a team or project, holding its stacks, variable sets, worker pools and secret sources. | Members get a role and a set of tiers *per space*; nothing crosses from one space to another. | 1 |
+| **Space** | A boundary for a team or project, holding its stacks, variable sets, worker pools and secret sources. | Members get a role and a set of tiers *per space*. Workers, secrets and variable sets never serve another space; only a dependency may link two, when its creator is a writer in both. | 1 |
 | **Stack** | The code: a Git repository, a folder in it, and the tool (OpenTofu or Terraform). | Written once, deployed many times. A stack never runs on its own. | 2 |
 | **Environment** | One real deployment of a stack (`dev`, `prod`…): its branch, state, variables and protections. | Environments are fully isolated from each other — the opposite of Terraform workspaces. | 2 |
 | **Variables & variable sets** | The code's inputs, set on the environment, the stack, or in sets shared across stacks. | The most specific value wins and the UI shows where each value came from. Secrets are write-only. | 3 |
@@ -83,6 +83,9 @@ variable sets, worker pools and secret sources. The bootstrap creates `default` 
 `demo`), and an instance admin can create more. A space is also a **permission boundary**: each
 member has a membership in it (role, allowed tiers, destroy right), you only see and touch the
 spaces you belong to (an instance admin reaches all), and configuration never crosses spaces (§3).
+Neither do workers: a pool's workers only take runs of its own space, so each space needs a pool
+(§7). The one exception is a dependency (§9), which may link two spaces when its creator is a writer
+in both.
 
 ```
 default                      ← space
@@ -377,8 +380,10 @@ register (pool token) → heartbeat (every ~20s) → claim (long-poll)
   per environment, and the `one_active_run_per_env` unique index is the hard guarantee (a losing racer
   gets a `23505` and simply re-polls). A run whose job cannot be built never blocks the queue: a
   transient failure sets it aside for a backoff, any other fails it.
-- **Labels** target work to pools (e.g. a dedicated `prod` pool): a worker claims only runs whose
-  environment labels are a subset of its own, and whose stack's tool version it can run.
+- **A pool serves its space**: its workers only claim runs of stacks in that space. A space without
+  workers leaves its runs queued (`no_compatible_worker`).
+- **Labels** target work to pools within a space (e.g. a dedicated `prod` pool): a worker claims only
+  runs whose environment labels are a subset of its own, and whose stack's tool version it can run.
 - **Apply affinity**: the worker that produced a plan is preferred for the apply for ~60s; past
   that, any compatible worker takes it. Either way the apply worker starts from a fresh clone of
   the pinned commit and applies the saved plan it downloads from the API (§4) — no workspace is
@@ -399,8 +404,9 @@ register (pool token) → heartbeat (every ~20s) → claim (long-poll)
 - **Command channel.** The heartbeat response is also the *downward* channel (still no inbound to
   the worker). It carries **diagnostics**: an admin clicks a button, a `pending` command is
   queued, the worker picks it up on its next heartbeat, runs a **read-only** bundle (versions, disk,
-  environment variable *names* — never values, recent agent logs) and posts it back. It also carries
-  `cancel_job`, which stops a job the worker is executing (§4): SIGINT to the tool, SIGKILL after
+  job containers — listed through the Docker Engine API —, environment variable *names* — never
+  values, recent agent logs) and posts it back. It also carries `cancel_job`, which stops
+  a job the worker is executing (§4): SIGINT to the tool, SIGKILL after
   `STACKD_CANCEL_GRACE_SECONDS` (120 s). Delivery latency is bounded by the heartbeat interval (~20 s). Delivery is at least once: a command
   without a result after 90 s is delivered again (3 times at most).
 - **Drain.** A worker stopped with SIGTERM/SIGINT claims nothing more, keeps heartbeating, lets
@@ -463,6 +469,7 @@ curl -s -X POST localhost:8000/api/v1/environments/$APP_DEV/dependencies -H "$AU
 | `network/dev` already applied, output exists | the **real value**, provenance `dependency:core-network/dev` |
 | `network/dev` never applied, a `mock_value` exists | the **mock**, run flagged `used_mocks=true` |
 | `network/dev` never applied, no mock | run **fails** immediately (`missing_upstream_output`) |
+| `network/dev` destroyed, or the output removed from its code | the captured value is gone: the mock, or a failed run, as if never applied |
 | upstream output is `sensitive` | run **fails** at claim (sensitive outputs are never propagated) |
 
 **Mocks solve the chicken-and-egg of bootstrapping a cascade:** you can plan `app/dev` with
@@ -589,7 +596,8 @@ curl -s "localhost:8000/api/v1/audit?action=run.applied" -H "$AUTH" | jq   # who
 `ERROR`. Set `STACKD_LOG_LEVEL=DEBUG` to see everything.
 
 - **Worker diagnostics**: from the Workers page, a per-worker button runs the read-only bundle
-  (§7) — the simplest remote debug without opening a shell.
+  (§7) — the simplest remote debug without opening a shell. The page also shows each worker's agent
+  version.
 - **First-login walkthrough**: a short tour explains the model on first connection. "Seen" is
   stored server-side (`users.onboarded_at`) — never in browser storage (invariant #8).
 
@@ -710,7 +718,7 @@ bypasses the apply gate.
 | **Four-eyes** | the person who triggered a run can't confirm it, on a `requires_four_eyes` tier, a `protected` environment, or when the environment requires it |
 | **Hook** | shell step at a lifecycle stage; platform (governance, trusted) or repo (no secrets) |
 | **Check** | a hook's result (`ok`, `warn`, `fail`), kept on the run with its stage |
-| **Worker** | stateless agent that pulls and runs jobs |
+| **Worker** | stateless agent that pulls and runs the jobs of its pool's space |
 | **Managed state** | tfstate in S3 via Stackd's HTTP backend, per-job scoped tokens |
 | **Saved plan** | the reviewed `plan.tfplan`, kept encrypted until the run ends; the apply applies exactly it |
 | **Mock output** | placeholder value to bootstrap a cascade; blocks the apply unless the environment sets `allow_mock_apply` |

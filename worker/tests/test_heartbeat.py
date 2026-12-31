@@ -94,8 +94,8 @@ def test_diagnostics_run_off_the_heartbeat_thread(monkeypatch: pytest.MonkeyPatc
     release = threading.Event()
     calls: list[str] = []
 
-    def slow_collect(api_url: str, runner: str) -> dict:
-        calls.append(api_url)
+    def slow_collect(settings: Settings) -> dict:
+        calls.append(settings.api_url)
         release.wait(5)
         return {"platform": "test"}
 

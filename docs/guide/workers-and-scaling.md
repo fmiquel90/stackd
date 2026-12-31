@@ -69,7 +69,7 @@ Past `STACKD_DRAIN_TIMEOUT_SECONDS` (default **1200 s**), or at once on a **seco
 
 A running **apply** (or mutating command) is never stopped before its own apply budget — as the API sent it in the claim — plus 300 s, even past the drain timeout; a second signal still stops it at once.
 
-**The process manager must wait longer than the drain**, or it kills the worker mid-job — the very thing draining avoids. Allow max(drain timeout, apply budget + 300 s) + cancel grace + 30 s to report, **1380 s** with the defaults (raise it with `STACKD_APPLY_TIMEOUT_SECONDS`):
+**The process manager must wait longer than the drain**, or it kills the worker mid-job — the very thing draining avoids. Allow at least max(drain timeout, apply budget + 300 s) + cancel grace + 30 s to report: 1350 s with the defaults, rounded up to **1380 s** (23 min) below. Raise it with `STACKD_APPLY_TIMEOUT_SECONDS`:
 
 | Where | Setting |
 |---|---|
@@ -104,7 +104,7 @@ A worker killed without draining (OOM, `kill -9`) can leave job containers still
 
 ## Create a pool
 
-Workers register to a **pool**, scoped to a space (`space_id` in the request, the `default` space otherwise). The pool token is shown once at creation and stored **hashed**. If a token leaks, rotate it: **Workers** → the pool → *Rotate token…*, or
+Workers register to a **pool**, which belongs to a space (`space_id` in the request, the `default` space otherwise) and serves [that space only](#one-pool-per-space). The pool token is shown once at creation and stored **hashed**. If a token leaks, rotate it: **Workers** → the pool → *Rotate token…*, or
 `POST /api/v1/worker-pools/{id}/token` (admin, audited `worker_pool.token_rotated`). It returns the
 new token once, and the old one stops working at once. Workers already registered keep running on
 their own worker tokens. A new registration, a worker re-registering after its token expired, and an
@@ -117,6 +117,13 @@ POOL_TOKEN=$(curl -s -X POST localhost:8000/api/v1/worker-pools \
   -H "$AUTH" -H "Content-Type: application/json" \
   -d '{"name": "default"}' | jq -r .token)
 ```
+
+### One pool per space
+
+A pool's workers only take runs of stacks **in the pool's space**, whatever their labels. So each space that runs something needs its own pool, with at least one worker (or an [on-demand](#on-demand-pools) launcher). A worker holds the token of one pool: to serve two spaces from one host, run a worker for each. In a space without any worker, runs stay queued with the reason `no_compatible_worker`.
+
+!!! warning "Upgrading from a version where a pool served every space"
+    If all your workers are in one space, the runs of the other spaces stay queued after the upgrade. Create a pool in each of those spaces and start workers with its token.
 
 ## Run a worker
 
@@ -211,7 +218,7 @@ Without a cache, every job's `init` downloads every provider it uses (hundreds o
 
 ## Dedicate a pool with labels
 
-Labels route work to workers. A run is eligible for a worker only when `env.labels <@ worker.labels` (the environment's labels are a subset of the worker's). A worker's labels are its pool's `labels` plus its own `STACKD_WORKER_LABELS` (the pool's value wins on a key both set: pool labels are set by an admin, a worker's are declared by its host), worked out each time it registers. To dedicate workers to production, label both the prod environments and a prod-only pool with `tier: prod`, and give the general pools a different `tier` label (e.g. `tier: general`) — their workers then never pick up prod runs, whatever they declare. Put such a boundary on the **pool**: a worker's own labels are self-declared by its host, and only fill keys its pool leaves unset.
+Within a space, labels route work to workers (to separate teams, use [a pool per space](#one-pool-per-space)). A run is eligible for a worker of its space only when `env.labels <@ worker.labels` (the environment's labels are a subset of the worker's). A worker's labels are its pool's `labels` plus its own `STACKD_WORKER_LABELS` (the pool's value wins on a key both set: pool labels are set by an admin, a worker's are declared by its host), worked out each time it registers. To dedicate workers to production, label both the prod environments and a prod-only pool with `tier: prod`, and give the general pools a different `tier` label (e.g. `tier: general`) — their workers then never pick up prod runs, whatever they declare. Put such a boundary on the **pool**: a worker's own labels are self-declared by its host, and only fill keys its pool leaves unset.
 
 Labels are exact string matches: an environment label `{"replicas": 2}` (a number) never matches a worker's `replicas=2`. An environment's labels also select variable sets ([Variables](variables.md)).
 
@@ -230,18 +237,20 @@ This is the recommended isolation for sensitive environments: combine it with pr
 
 **Scaling = run more workers.** They are stateless, so just increase the replica count — e.g. an ECS service `desiredCount`, a Deployment `replicas`, or more agent processes. Nothing to coordinate; they all long-poll the same queue.
 
-Because the environment is the unit of parallelism, **throughput ≈ min(workers, environments with queued work)**. Adding workers beyond the number of environments that currently have queued runs buys nothing; they will idle on `204`.
+Because the environment is the unit of parallelism, **throughput ≈ min(workers, environments with queued work)**, counted per space. Adding workers beyond the number of environments that currently have queued runs buys nothing; they will idle on `204`.
 
 There is **no built-in autoscaler**, but the signals you need are exposed:
 
 - `GET /api/v1/health` — DB, workers (online/total + last heartbeat), runs active/queued, recent errors.
 - `GET /api/v1/queue` — waiting runs and *why* they wait (`active_run` | `env_locked` | `claim_backoff` | `no_compatible_worker` | `apply_affinity_hold` | `launching` | `launch_failed`). `claim_backoff` is a run whose job could not be prepared for a transient reason (database, KMS); it is retried at `claimable_after` (up to 5 min apart, after `claim_attempts` failures) while the runs behind it keep moving.
 
-A `no_compatible_worker` backlog means no online worker carries the environment's labels or can run the stack's `tool_version` — not a capacity problem: adding generic workers will not help; you need workers with the right labels or tool versions. See [Observability](observability.md) for the Workers & health page.
+A `no_compatible_worker` backlog means no online worker **of the stack's space** both carries the environment's labels and can run the stack's `tool_version` — or the space has no online worker at all. It is not a capacity problem: you need a worker in the right space, with the right labels and tool versions. See [Observability](observability.md) for the Workers & health page.
+
+The Workers page shows each worker's agent version. An admin can also ask a worker for its diagnostics, read-only: tool versions, disk, job containers (listed through the Docker Engine API), environment variable names and recent agent logs.
 
 ### On-demand pools
 
-A pool in `on_demand` launch mode gets workers started for it, one disposable worker per job: every 10 s, Stackd counts the runs a worker of the pool could take (the environment's labels covered by the pool's, the stack's `tool_version` in the pool's `tools`), subtracts the pool's idle workers and the launches already under way, and asks the pool's launcher for the rest — up to `max_launches` at once — with a `POST {wakeup_url}/launches/{id}` carrying the pool's wake-up key, re-sent every 30 s until the launcher reports the task started. A launch the launcher never acknowledges fails after 5 min (`wakeup_unanswered`), one whose worker never registers after 10 min (`worker_never_registered`). After failed launches the pool **backs off**: no new launch for 1 min after the first failure, doubling with each consecutive one up to 30 min, then one launch at a time until a worker registers — editing the pool's launch settings resets it ([troubleshooting](on-demand-workers.md#troubleshooting)). A run two on-demand pools can both take gets one launch, from the first pool by name. Meanwhile the queue shows such a run as `launching` (with the last wake-up error, if any), or `launch_failed` with the error while the pool is backing off after failed launches, rather than `no_compatible_worker`; the pool's launches list (`GET /api/v1/worker-pools/{id}/launches`) has the detail. The timings are settings: `STACKD_LAUNCH_INTERVAL_SECONDS`, `STACKD_LAUNCH_WAKEUP_RETRY_SECONDS`, `STACKD_LAUNCH_WAKEUP_TIMEOUT_SECONDS`, `STACKD_LAUNCH_REGISTER_TIMEOUT_SECONDS`, `STACKD_LAUNCH_BACKOFF_BASE_SECONDS` (60), `STACKD_LAUNCH_BACKOFF_MAX_SECONDS` (1800); one-shot worker rows are deleted after `STACKD_LAUNCH_WORKER_RETENTION_SECONDS` (24 h) offline.
+A pool in `on_demand` launch mode gets workers started for it, one disposable worker per job: every 10 s, Stackd counts the runs a worker of the pool could take (a stack of the pool's space, the environment's labels covered by the pool's, the stack's `tool_version` in the pool's `tools`), subtracts the pool's idle workers and the launches already under way, and asks the pool's launcher for the rest — up to `max_launches` at once — with a `POST {wakeup_url}/launches/{id}` carrying the pool's wake-up key, re-sent every 30 s until the launcher reports the task started. A launch the launcher never acknowledges fails after 5 min (`wakeup_unanswered`), one whose worker never registers after 10 min (`worker_never_registered`). After failed launches the pool **backs off**: no new launch for 1 min after the first failure, doubling with each consecutive one up to 30 min, then one launch at a time until a worker registers — editing the pool's launch settings resets it ([troubleshooting](on-demand-workers.md#troubleshooting)). A run two on-demand pools of its space can both take gets one launch, from the first pool by name. Meanwhile the queue shows such a run as `launching` (with the last wake-up error, if any), or `launch_failed` with the error while the pool is backing off after failed launches, rather than `no_compatible_worker`; the pool's launches list (`GET /api/v1/worker-pools/{id}/launches`) has the detail. The timings are settings: `STACKD_LAUNCH_INTERVAL_SECONDS`, `STACKD_LAUNCH_WAKEUP_RETRY_SECONDS`, `STACKD_LAUNCH_WAKEUP_TIMEOUT_SECONDS`, `STACKD_LAUNCH_REGISTER_TIMEOUT_SECONDS`, `STACKD_LAUNCH_BACKOFF_BASE_SECONDS` (60), `STACKD_LAUNCH_BACKOFF_MAX_SECONDS` (1800); one-shot worker rows are deleted after `STACKD_LAUNCH_WORKER_RETENTION_SECONDS` (24 h) offline.
 
 In the UI (admin, **Workers → Worker pools**):
 

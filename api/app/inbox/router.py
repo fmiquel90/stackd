@@ -141,7 +141,7 @@ async def mark_read(body: MarkRead, user: CurrentUser, session: DbSession) -> No
         .where(UserNotification.user_id == user.id, UserNotification.read_at.is_(None))
         .values(read_at=datetime.now(UTC))
     )
-    if body.ids:
+    if body.ids is not None:  # [] marks nothing
         stmt = stmt.where(UserNotification.id.in_(body.ids))
     await session.execute(stmt)
     await session.commit()

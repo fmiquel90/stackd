@@ -71,6 +71,9 @@ class _FakeWorkspace(Workspace):
     def head_sha(self) -> str:
         return "c" * 40
 
+    def head_info(self) -> dict[str, str]:
+        return {}
+
     def load_stackd_yml(self, cwd: Path) -> dict[str, list[dict]]:
         return {
             stage: [{**h, "name": f"repo-{stage}", "source": "repo"} for h in hooks]

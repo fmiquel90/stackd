@@ -49,6 +49,7 @@ class EnvironmentUpdate(BaseModel):
     allow_mock_apply: bool | None = None
     allow_fallback_apply: bool | None = None
     drift_check_enabled: bool | None = None
+    locked: bool | None = None  # §3.3: while true, no worker takes a run of the env
     backend_config_file: str | None = None
     backend_config: dict | None = None
     var_files: list[str] | None = None  # null clears it, like []

@@ -149,3 +149,61 @@ async def test_queue_reports_claim_backoff(client: httpx.AsyncClient) -> None:
         await session.commit()
     after = await _entry()
     assert (after["blocking_reason"], after["claim_attempts"]) == (None, 2)
+
+
+async def _space_run(client: httpx.AsyncClient, admin: dict, name: str) -> tuple[str, str, str]:
+    """A queued run of a stack in a space of its own: (space, env, run)."""
+    space = await client.post("/api/v1/spaces", headers=admin, json={"name": name})
+    assert space.status_code == 201, space.text
+    stack = await client.post(
+        "/api/v1/stacks",
+        headers=admin,
+        json={
+            "name": f"{name}-stack",
+            "repo_url": "file:///repos/x",
+            "tool_version": "1.12.0",
+            "space_id": space.json()["id"],
+        },
+    )
+    env_id = await make_env(client, admin, stack.json()["id"], "dev", "dev")
+    run = await client.post(f"/api/v1/environments/{env_id}/runs", headers=admin, json={})
+    return space.json()["id"], env_id, run.json()["id"]
+
+
+async def test_a_pool_serves_its_space_only(client: httpx.AsyncClient) -> None:
+    """§3.7, §13: a worker never receives the secrets of another space's stacks."""
+    admin = await login(client, "admin")
+    outsider = await register_worker(client, admin, "pool-space-default")  # the default space
+    space_id, env_id, run_id = await _space_run(client, admin, "isolated-a")
+
+    assert (await client.post("/worker/v1/jobs/claim", headers=outsider)).status_code == 204
+    assert (await _reasons(client, admin, env_id))[run_id] == "no_compatible_worker"
+
+    insider = await register_worker(client, admin, "pool-space-own", space_id=space_id)
+    assert (await _reasons(client, admin, env_id))[run_id] is None
+    claim = await client.post("/worker/v1/jobs/claim", headers=insider)
+    assert claim.status_code == 200 and claim.json()["job_id"] == run_id
+
+    pools = (await client.get("/api/v1/worker-pools", headers=admin)).json()
+    own = next(p for p in pools if p["name"] == "pool-space-own")
+    workers = (await client.get("/api/v1/workers", headers=admin)).json()
+    assert own["space_id"] == space_id
+    assert [w["space_id"] for w in workers if w["pool_id"] == own["id"]] == [space_id]
+
+
+async def test_locking_an_environment_holds_its_runs(client: httpx.AsyncClient) -> None:
+    admin = await login(client, "admin")
+    wh = await register_worker(client, admin, "pool-env-lock")
+    env_id = await make_env(client, admin, await make_stack(client, admin, "e-lock"), "dev", "dev")
+    await client.post(f"/api/v1/environments/{env_id}/runs", headers=admin, json={})
+
+    url = f"/api/v1/environments/{env_id}"
+    locked = await client.patch(url, headers=admin, json={"locked": True})
+    assert locked.status_code == 200 and locked.json()["locked"] is True
+    assert (await client.post("/worker/v1/jobs/claim", headers=wh)).status_code == 204
+    audit = (await client.get("/api/v1/audit", headers=admin)).json()
+    update_event = next(a for a in audit if a["action"] == "environment.updated")
+    assert update_event["context"]["changes"]["locked"] == {"before": False, "after": True}
+
+    await client.patch(url, headers=admin, json={"locked": False})
+    assert (await client.post("/worker/v1/jobs/claim", headers=wh)).status_code == 200

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { environments, runs, stateApi, workers } from "@/api/resources";
+import { environments, runs, stacks, stateApi, workers } from "@/api/resources";
 import type { Environment, Worker } from "@/api/types";
 import { ADMIN, BOB, TIERS, makeEnv, makeRun } from "@/lib/__fixtures__/factories";
 import { TooltipProvider } from "@/ui/overlays";
@@ -104,12 +104,17 @@ describe("weakenings (UX review #5)", () => {
 });
 
 describe("workerCarries", () => {
-  const w = (labels: Record<string, string>, status = "idle") => ({ labels, status }) as unknown as Worker;
+  const w = (labels: Record<string, string>, status = "idle") =>
+    ({ labels, status, space_id: "sp1" }) as unknown as Worker;
   it("needs one online worker with every label", () => {
     expect(workerCarries({}, [])).toBe(true);
     expect(workerCarries({ region: "eu" }, [w({ region: "eu", tier: "prod" })])).toBe(true);
     expect(workerCarries({ region: "eu" }, [w({ region: "eu" }, "offline")])).toBe(false);
     expect(workerCarries({ region: "eu", tier: "prod" }, [w({ region: "eu" })])).toBe(false);
+  });
+  it("ignores the workers of another space", () => {
+    expect(workerCarries({ region: "eu" }, [w({ region: "eu" })], "sp1")).toBe(true);
+    expect(workerCarries({ region: "eu" }, [w({ region: "eu" })], "sp2")).toBe(false);
   });
 });
 
@@ -168,15 +173,27 @@ describe("EnvSettings", () => {
     expect(screen.getByText(/already in force through tier prod/)).toBeInTheDocument();
   });
 
+  it("locks the environment", async () => {
+    const update = vi.spyOn(environments, "update").mockResolvedValue(makeEnv({ locked: true }));
+    renderSettings(makeEnv(), { sub: "protections" });
+    fireEvent.click(screen.getByRole("checkbox", { name: /Lock this environment/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Save settings/ }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update.mock.calls[0][1]).toMatchObject({ locked: true });
+  });
+
   it("explains both roles of labels and warns when no online worker carries them", async () => {
     vi.spyOn(workers, "list").mockResolvedValue([
       { labels: { tier: "dev" }, status: "idle" } as unknown as Worker,
     ]);
+    vi.spyOn(stacks, "list").mockResolvedValue([]);
     renderSettings(makeEnv({ labels: { region: "eu-west-3" } }), { sub: "variables" });
     expect(
       screen.getByText(/variable sets whose selector matches these labels apply here/),
     ).toBeInTheDocument();
-    expect(await screen.findByText("No online worker carries these labels")).toBeInTheDocument();
+    expect(
+      await screen.findByText("No online worker of this space carries these labels"),
+    ).toBeInTheDocument();
   });
 
   it("explains managed state off and requires the typed name when a state exists", async () => {

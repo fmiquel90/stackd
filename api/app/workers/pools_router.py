@@ -257,12 +257,16 @@ async def delete_pool(pool_id: uuid.UUID, user: CurrentUser, session: DbSession)
 
 
 @router.get("/workers", response_model=list[WorkerOut])
-async def list_workers(user: CurrentUser, session: DbSession) -> list[Worker]:
-    q = select(Worker).order_by(Worker.registered_at)
+async def list_workers(user: CurrentUser, session: DbSession) -> list[WorkerOut]:
+    q = (
+        select(Worker, WorkerPool.space_id)
+        .join(WorkerPool, WorkerPool.id == Worker.pool_id)
+        .order_by(Worker.registered_at)
+    )
     ids = await accessible_space_ids(session, user)  # None = instance admin → all pools
     if ids is not None:
-        q = q.join(WorkerPool, WorkerPool.id == Worker.pool_id).where(WorkerPool.space_id.in_(ids))
-    return list((await session.execute(q)).scalars().all())
+        q = q.where(WorkerPool.space_id.in_(ids))
+    return [WorkerOut.of(worker, space_id) for worker, space_id in await session.execute(q)]
 
 
 @router.post("/workers/{worker_id}/diagnostics", status_code=202, dependencies=[Admin])
@@ -336,29 +340,27 @@ def _blocking_reason(
     return None
 
 
-async def online_workers(session: AsyncSession) -> list[Worker]:
+async def online_workers(session: AsyncSession) -> list[tuple[Worker, uuid.UUID]]:
+    """The online workers, each with the space its pool serves."""
     since = datetime.now(UTC) - timedelta(seconds=get_settings().stackd_worker_offline_seconds)
-    return list(
-        (
-            await session.execute(
-                select(Worker).where(
-                    Worker.status != WorkerStatus.offline, Worker.last_heartbeat_at >= since
-                )
-            )
-        )
-        .scalars()
-        .all()
+    rows = await session.execute(
+        select(Worker, WorkerPool.space_id)
+        .join(WorkerPool, WorkerPool.id == Worker.pool_id)
+        .where(Worker.status != WorkerStatus.offline, Worker.last_heartbeat_at >= since)
     )
+    return [(worker, space_id) for worker, space_id in rows]
 
 
-def compatible(env: Environment, stack: Stack, workers: list[Worker]) -> bool:
-    """True when an online worker could claim a run of `env` (§7.2/§7.4): its labels cover the env's
-    and it can run the stack's tool version — the claim's own filters, evaluated in Python."""
+def compatible(env: Environment, stack: Stack, workers: list[tuple[Worker, uuid.UUID]]) -> bool:
+    """True when an online worker could claim a run of `env` (§7.2/§7.4): its pool serves the
+    stack's space, its labels cover the env's and it can run the stack's tool version — the claim's
+    own filters, evaluated in Python."""
     wanted = env.labels or {}
     return any(
-        all((w.labels or {}).get(k) == v for k, v in wanted.items())
+        space_id == stack.space_id
+        and all((w.labels or {}).get(k) == v for k, v in wanted.items())
         and can_run(w.tools, stack.tool.value, stack.tool_version)
-        for w in workers
+        for w, space_id in workers
     )
 
 
@@ -415,7 +417,11 @@ async def queue(user: CurrentUser, session: DbSession) -> list[QueueEntry]:
     affinity = get_settings().stackd_apply_affinity_seconds
     now = datetime.now(UTC)
     # A one-shot worker that claimed its job takes no other (§7.6): it cannot take a waiting run.
-    online = [w for w in online if w.launch_id is None or w.status == WorkerStatus.idle]
+    online = [
+        (w, space_id)
+        for w, space_id in online
+        if w.launch_id is None or w.status == WorkerStatus.idle
+    ]
     on_demand = await on_demand_pools(session, now)
     out: list[QueueEntry] = []
     for r in runs:

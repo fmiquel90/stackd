@@ -164,8 +164,16 @@ async def logout(
     _require_csrf(request)
     presented = request.cookies.get(REFRESH_COOKIE)
     if presented:
-        await revoke_family_of(session, presented)
-        await record_audit(session, action="auth.logout", actor_kind=AuditActorKind.user)
+        user_id = await revoke_family_of(session, presented)
+        user = await session.get(User, user_id) if user_id else None
+        if user is not None:  # an unknown token ends no session: nothing to record
+            await record_audit(
+                session,
+                action="auth.logout",
+                actor_kind=AuditActorKind.user,
+                actor_id=user.id,
+                actor_email=user.email,
+            )
         await session.commit()
     clear_auth_cookies(response)
     response.status_code = 204

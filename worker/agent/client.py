@@ -9,6 +9,7 @@ from typing import Any
 
 import httpx
 
+from agent import __version__
 from agent.config import pool_token_from_env
 from agent.logging import get_logger
 
@@ -131,7 +132,13 @@ class ApiClient:
             # The runner is declared on every (re-)registration: a production API refuses any
             # worker that is not on the `docker` runner (SPECS §7.4).
             # …and the tool versions it can run: the API hands it only runs it can execute.
-            json={"name": name, "labels": labels, "runner": self._runner, "tools": self._tools},
+            json={
+                "name": name,
+                "labels": labels,
+                "version": __version__,
+                "runner": self._runner,
+                "tools": self._tools,
+            },
         )
         resp.raise_for_status()
         self._worker_token = resp.json()["worker_token"]

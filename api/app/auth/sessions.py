@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import jwt
@@ -187,15 +188,18 @@ async def rotate_session(
     return create_access_token(user)
 
 
-async def revoke_family_of(session: AsyncSession, presented: str) -> None:
+async def revoke_family_of(session: AsyncSession, presented: str) -> uuid.UUID | None:
+    """Revoke the session a refresh token belongs to; whose it was, if known."""
     row = (
         await session.execute(
             select(RefreshToken).where(RefreshToken.token_hash == hash_token(presented))
         )
     ).scalar_one_or_none()
-    if row is not None:
-        await session.execute(
-            RefreshToken.__table__.update()
-            .where(RefreshToken.family_id == row.family_id)
-            .values(revoked_at=datetime.now(UTC))
-        )
+    if row is None:
+        return None
+    await session.execute(
+        RefreshToken.__table__.update()
+        .where(RefreshToken.family_id == row.family_id)
+        .values(revoked_at=datetime.now(UTC))
+    )
+    return row.user_id

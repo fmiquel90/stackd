@@ -205,3 +205,16 @@ async def test_concurrent_refreshes_do_not_fork_the_family(client: httpx.AsyncCl
     rotated = [r for r in rs if r.headers.get_list("set-cookie")]
     assert len(rotated) == 1  # one child minted, the others served in the grace window
     assert await _family(ck["stackd_refresh"]) == (2, 0)
+
+
+async def test_logout_is_audited_with_its_actor(client: httpx.AsyncClient) -> None:
+    login = await client.post("/api/v1/auth/dev/login", json={"persona": "alice"})
+    ck = _set_cookies(login)
+    headers = _auth_cookie_header(ck["stackd_refresh"], ck["stackd_csrf"])
+    assert (await client.post("/api/v1/auth/logout", headers=headers)).status_code == 204
+    admin = (await client.post("/api/v1/auth/dev/login", json={"persona": "admin"})).json()
+    audit = await client.get(
+        "/api/v1/audit", headers={"Authorization": f"Bearer {admin['access_token']}"}
+    )
+    logout = next(a for a in audit.json() if a["action"] == "auth.logout")
+    assert logout["actor_email"] == "alice@dev.local"

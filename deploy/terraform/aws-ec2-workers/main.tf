@@ -205,6 +205,11 @@ resource "aws_autoscaling_group" "host" {
     delete = "130m" # the hosts drain first
   }
 
-  # On destroy, a draining host still needs its role.
-  depends_on = [aws_iam_role_policy.host, aws_iam_role_policy_attachment.session_manager]
+  # What a host needs from its first boot until the end of its drain: created before the hosts, and
+  # destroyed after them.
+  depends_on = [
+    aws_iam_role_policy.host,
+    aws_vpc_security_group_egress_rule.host_ipv4,
+    aws_vpc_security_group_egress_rule.host_ipv6,
+  ]
 }

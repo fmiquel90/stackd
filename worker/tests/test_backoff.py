@@ -138,6 +138,9 @@ def test_the_pull_timeout_is_a_setting_cut_to_the_deadline(
     class Ws:
         path = tmp_path
 
+        def hand_over(self, uid: int, gid: int) -> None:  # when the agent is root
+            pass
+
     assert Settings.from_env().docker_pull_timeout_seconds == 600
     monkeypatch.setenv("STACKD_DOCKER_PULL_TIMEOUT_SECONDS", "120")
     settings = Settings.from_env()

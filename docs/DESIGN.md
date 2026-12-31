@@ -16,29 +16,17 @@ its plan says "Plan unavailable", and the confirmation repeats it.
 
 ## What changed in v2.1 (visual pass, 2026-12)
 
-v2.1 is a readability pass inspired by Scalr's interface: same information, same tokens, same
-behaviour, less visual noise. It **supersedes** the rules below where they conflict (the tables of
-§3.3 and §3.4 are updated in place; older sections that still say "uppercase mono" describe v2).
-Before/after screenshots: `docs/redesign/screenshots/v2.1/`.
+v2.1 is a readability pass inspired by Scalr's interface: same information, same state language and
+colours, same behaviour, less visual noise. **The sections below describe v2.1 as shipped**; this table
+only records what moved since v2. Before/after screenshots: `docs/redesign/screenshots/v2.1/`.
 
-| Area | v2 | v2.1 |
+| § | v2 | v2.1 |
 |---|---|---|
-| Base size | UI 13 px, data 12 px, eyebrow 11 px | UI **14 px**, data 13 px, eyebrow 12 px, section 15 px, title 20 px |
-| Labels (eyebrow) | mono, uppercase, tracked | **sans, sentence case**, `text-secondary` |
-| Mono | everything from the system | **machine identifiers only**: run ids, SHAs, resource addresses, paths/URLs, variable/output keys, `key=value` labels, logs/code, diff counts. Names (stack, env, pool, tier, space), emails, statuses, relative times are **sans** (`tabular-nums` where figures align) |
-| State badges | outlined box, uppercase label | **glyph + sentence-case word, no box**; only the personal *needs you* is a filled pill — the one thing that stands out |
-| Properties | loose words / bordered chips | neutral grey **`Pill`** (tier, protected, four-eyes, launch mode…) |
-| Links in tables | underlined | `cell-link`: medium weight, underline on hover/focus only |
-| Tables | bordered box, filled header band | flat: a quiet header row over one rule, 10 × 12 px cells |
-| Structure | bordered panels | whitespace + headings: `PageHeader` (title, muted meta line, actions), `Section` (heading, ≤ 72 ch description, content); cards only for repeated editable items |
-| Run page | tinted decision bar, many lines, kbd hints | one headline + one muted context line, the rest under *Details*; ghost Cancel/Discard, one primary; rail as selectable cards that drive the right pane |
-| Overview | tinted attention rows, mini rails in cells | amber left edge only (no fill); badge-only cells |
-| Radius | 4 px, 2 px badges, no pills | 6 px; badges and `Pill` fully rounded |
-| Controls | 32 px, mono values | 36 px (44 px < 768 px), sans values |
-
-Unchanged: the state language and its colours (§3.2), amber = a human decision, magenta = mocked,
-the environment summary rule (§2.3), typed-name friction, destroys never hidden, no browser storage,
-tokens only, no shadows.
+| 3.3 | UI 13 px; labels and data in mono, labels uppercase | UI 14 px; labels in sentence-case Sans; mono only for paths, URLs, code, identifiers and IDs |
+| 3.2 | state badges are outlined boxes, uppercase | glyph + sentence-case word, no box; only *needs you* is a filled pill |
+| 3.4 | bordered tables and panels, 4 px radius, 32 px controls | flat tables, `PageHeader` / `Section`, neutral `Pill`s, 6 px radius, 36 px controls (44 px < 768 px) |
+| 2.2, 5.2 | tinted decision bar, many lines; the rail opens the logs | one headline, one context line, the rest under *Details*; the rail drives the right pane |
+| 5.1 | tinted attention rows, mini rails in the cells | amber left edge, badge-only cells |
 
 ## What changed in v2 (front-end redesign, 2026-10)
 
@@ -67,13 +55,34 @@ subject. Changes versus v1:
 | 8 | Folder structure, primitives, identity component contracts, lint/format tooling, story requirements. | C8. |
 | 8 | UI text never cites the decision documents (no `§x.y`, `SPECS.md`, `AUDIT A5`): they are for the team. Enforced by lint. | A few helper texts pointed users to SPECS sections. |
 
-What did **not** change in v2 (v2.1 later relaxed density and "data is mono", see above): dark-first, density, flat and ruled, "data is mono", the phase rail as
+What did **not** change in v2 (v2.1 later relaxed density and "data is mono"): dark-first, density, flat and ruled, "data is mono", the phase rail as
 signature, amber = needs a human, magenta = mocked modifier, typed-name friction, destroys never
 hidden, no browser storage, tokens only, WS invalidates queries (logs streamed).
 
-Items that need API work are listed in `docs/redesign/AUDIT.md` §6 (A1–A14); every screen below is
-specified with a version that works on today's API, marked **[today]**, and the exact version once
-the API exists, marked **[with Ax]**.
+This table is history: where v2.1 changed a rule again (page title size, radius, badges, mono), the
+sections below are current.
+
+**API work still open.** Every screen below is specified with a version that works on today's API,
+marked **[today]**, and the exact version once the API exists, marked **[with Ax]**. The numbers come
+from `docs/redesign/AUDIT.md` §6 (a snapshot, not maintained); this list is the current one:
+
+| # | Still missing |
+|---|---|
+| A1 | the structured plan (`resource_changes`) on `GET /runs/{id}/plan` |
+| A2 | the caller's effective rights on a run or a space |
+| A3 | who may still confirm, by name |
+| A4 | the space's runs, or each env's last run, in one request |
+| A6 | `commits_ahead`: the field exists and the UI shows it, but nothing computes it |
+| A7 | run events, for exact phase timings |
+| A8 | display preferences (theme, shortcuts) on the profile |
+| A9 | an audit journal non-admins can read, scoped to their spaces |
+| A11 | queue entries with their creation time, worker name and the run holding the env |
+| A12 | the dev personas' `allowed_tiers` |
+| A13 | the stack and env names in a run notification |
+| A14 | a paging cursor on the audit |
+
+Delivered: A5 (`run_group_id`, `parent_run_id`, `triggered_run_ids` on a run) and A10 (log download),
+both only partly used by the front (§5.3, §5.4).
 
 ---
 
@@ -91,20 +100,20 @@ the API exists, marked **[with Ax]**.
 
 ### 2.1 Concept: "operational blueprint", achromatic chrome
 
-The aesthetic draws on **technical drawings and engineering schematics**: deep slate-blue backgrounds, fine strokes, monospace labels, hierarchy carried by typography and rules rather than by shadowed boxes.
+The aesthetic draws on **technical drawings and engineering schematics**: deep slate-blue backgrounds, fine strokes, short sentence-case labels, hierarchy carried by typography, whitespace and rules rather than by shadowed boxes.
 
 - **Dark-first**: the dark theme is the reference theme (logs, on-call duty, the habits of the trade). The light theme is a full peer: same tokens, same contrast requirements, reachable from the UI (§8).
-- **Deliberately high density**: compact tables, tight line-height on data, generous margins only around decision areas. Density is a service rendered to an expert, not a defect.
-- **Flat and delimited by rules**: separations via 1px borders and subtle background variations. No drop shadows, no glassmorphism. Low radius (4 px) — the tool is angular like a schematic.
+- **High density, but readable**: compact tables, tight line-height on data, generous margins around decision areas and between sections. Density is a service rendered to an expert, not a defect.
+- **Flat and delimited by rules**: separations via whitespace, 1px borders and subtle background variations. No drop shadows, no glassmorphism. Radius 6 px (§3.4).
 - **Achromatic chrome (v2).** Navigation, buttons, links, headings, tables and forms are drawn in the neutral scale only. **Every chromatic pixel on a screen means a state** (§3.2) or a diff (§3.5). The eye can then scan the matrix by colour in one second, and the label and glyph next to each colour carry the meaning for those who cannot see it.
   - Primary button: `text-primary` fill with `on-fill` text (the highest-contrast element of the chrome, without a hue).
-  - Links: `text-primary`, underlined (1 px, offset 2 px); visited links are not distinguished.
+  - Links: `text-primary`, underlined (1 px, offset 2 px); visited links are not distinguished. In tables and lists, `cell-link`: medium weight, underlined on hover and focus only.
   - Active nav item: `bg-raised` + `text-primary` + a 2 px `focus`-coloured bar on the left (the selection mark).
   - **Brand violet** survives in exactly three places: the logo's "D", the **focus ring**, and the **selection mark** (active nav, selected matrix cell, selected row). It never fills a button and never carries a state.
 
 ### 2.2 Signature element: the **phase rail**
 
-THE memorable thing about the interface: a **vertical rail** on every run page that materializes the state machine (SPECS §4), and its **mini** horizontal variant everywhere a run is listed.
+THE memorable thing about the interface: a **vertical rail** on every run page that materializes the state machine (SPECS §4), and its **mini** horizontal variant in the environment's run history (§5.8).
 
 **Segments** (in order):
 
@@ -116,11 +125,9 @@ THE memorable thing about the interface: a **vertical rail** on every run page t
 | `Decision` | `unconfirmed`, `confirmed` | always for `tracked`/`destroy`; shows **auto** when confirmed by the system (autodeploy), **not needed** when the plan was empty, absent for `proposed` runs |
 | `Apply` | `applying` | `tracked`/`destroy`; **not needed** when the plan was empty |
 
-`command` runs use `Prepare · Run`. After the last segment, the rail ends with the **outcome cap**: the
-terminal outcome label of §3.2 (`APPLIED +3 ~1 −0`, `NO CHANGES`, `FAILED at Check`, `DISCARDED`,
-`CANCELED`, `PLANNED`, `DESTROYED −3`, `EXECUTED`), or nothing while the run is live.
-**[not built yet]** `PhaseRail` renders no cap today: on the run page the outcome is carried by the `StateBadge`
-of the action bar, and in a cell by the compact badge next to the mini rail.
+`command` runs use `Prepare · Run`. The run's outcome (§3.2) is not on the rail: the `StateBadge` of the
+action bar carries it ("Applied +3 ~1 −0", "No changes", "Failed at check"). An **outcome cap** after the
+last segment is **[not built yet]**.
 
 **Segment status** (each status = colour + glyph + text, never colour alone):
 
@@ -138,23 +145,27 @@ of the action bar, and in a cell by the compact badge next to the mini rail.
 `fail` check (`before_init`/`after_init` → Prepare, `before_plan` → Plan, `after_plan` → Check);
 otherwise `Plan` (a tofu failure before a plan exists), or `Prepare` when no worker ever claimed the
 run (`command` runs: `Run` once claimed, else `Prepare`). A failure during Apply is labelled
-**"FAILED during apply — infrastructure may be partially changed"**: that sentence is the most
+**"Failed during apply — infrastructure may be partially changed"**: that sentence is the most
 important thing on the page and is never truncated.
 
-**Metadata** under each vertical segment (mono, `text-secondary`): duration computed from the first
-and last log line timestamps of that phase **[today]**, exact from run events **[with A7]** — on
-Plan, Apply and Run, and only once the phase ran; Plan: the summary `+a ~c −d`; Check: `2 ok · 1 warn`;
+**Metadata** under each segment (Sans, `text-secondary`, diff counts in mono): duration computed from
+the first and last log line timestamps of that phase **[today]**, exact from run events **[with A7]** —
+on Plan, Apply and Run, and only once the phase ran; Plan: the summary `+a ~c −d`; Check: `2 ok · 1 warn`;
 Decision: the confirmer's email (`… (rollout approval)` under a rollout, §5.11), `auto`, `discarded`,
-`canceled` or `no changes`. A "waiting 12m" on a pending decision is **[not built yet]**.
+`canceled` or `no changes`. How long a decision has been pending is in the run header's timeline
+(§5.2); on the rail it is **[not built yet]**.
 
-**Interaction**: each segment with a log phase (Plan, Check, Apply, Run) is a button that opens the
-Logs tab at that phase's first line (`?tab=logs&line=planning.1`). Keyboard: segments are in the tab
-order after the action bar. Below 1024 px the vertical rail is replaced by a **horizontal** variant
-(same segments, labels under a coloured top rule) above the tabs.
+**Interaction**: the rail is the page's navigation (master–detail). Every segment is a button that shows
+its own evidence in the right pane: Plan and Decision open the Plan tab, Check the Checks tab, Prepare,
+Apply and Run the Logs tab at that phase's first line (`?tab=logs&line=applying.1`). The segment whose
+evidence is on screen is selected (`bg-raised`, `aria-current`). Keyboard: segments are in the tab order
+after the action bar. Below 1024 px the vertical rail is replaced by a **horizontal** variant (same
+segments, labels under a coloured top rule) above the tabs.
 
-**Mini variant**: 5 cells of 10 × 4 px, 2 px gaps, same statuses (pending = 1 px outline, done =
-fill, failed = fill + `✕` cap glyph after the rail, waiting = fill amber), followed — in `EnvCell` —
-by the compact state badge. `role="img"` with an `aria-label` that reads the outcome: "Unconfirmed, needs your decision, plan +2 ~1 −0".
+**Mini variant** (run history rows): one 10 × 4 px cell per segment, 2 px gaps, same statuses (pending =
+1 px outline, done = fill, failed = fill + a `✕` after the rail, waiting = amber fill). `role="img"` with
+an `aria-label`: the one it is given, else each segment and its status in words. Matrix cells and graph
+nodes do not use it: there the compact badge is the only encoding of the state.
 
 **Motion**: the active segment pulses (opacity 1 → 0.45, 1.6 s) — the only ambient animation in the
 app; `prefers-reduced-motion` replaces it with a static 0.7 opacity.
@@ -176,10 +187,10 @@ unit-tested:
    (`drift_status`), stale (`stale`, `commits_ahead`), locked (`locked`), mocked (primary run
    `used_mocks`), fallback (primary run `used_secret_fallback`).
 4. **Deployed commit** = `commit_sha` of the last `finished` tracked run (applied or no changes),
-   shown on hover and on the env page.
+   shown in the overview's selection panel, on the stack page and on the env page.
 
 Consequence: an env whose last run was discarded still shows its last real outcome; an env with an
-unconfirmed plan shows UNCONFIRMED even if newer runs were queued and canceled.
+unconfirmed plan shows Unconfirmed even if newer runs were queued and canceled.
 
 ---
 
@@ -189,7 +200,7 @@ unconfirmed plan shows UNCONFIRMED even if newer runs were queued and canceled.
 
 Tokens are CSS custom properties on `:root` / `[data-theme]` (§8). Contrast ratios are WCAG 2.x,
 computed for each foreground on each background it is drawn on. Requirement: **≥ 4.5:1 for any
-text** (badges are 11–12 px), **≥ 3:1 for non-text UI** (control borders, focus ring, rail strokes).
+text** (the smallest is 12 px), **≥ 3:1 for non-text UI** (control borders, focus ring, rail strokes).
 `border` is a decorative rule and is exempt; controls use `border-control`.
 
 **Surfaces**
@@ -198,7 +209,7 @@ text** (badges are 11–12 px), **≥ 3:1 for non-text UI** (control borders, fo
 |---|---|---|---|
 | `bg-base` | `#0C1118` | `#F6F8FA` | app background |
 | `bg-surface` | `#141B24` | `#FFFFFF` | panels, tables, the matrix |
-| `bg-raised` | `#1D2733` | `#EEF2F6` | hover, sticky headers, popovers, the action bar |
+| `bg-raised` | `#1D2733` | `#EEF2F6` | hover, sticky headers, popovers, the selected rail segment, `Pill`, the docked actions on phones |
 | `bg-sunken` | `#090D13` | `#EAEEF2` | log viewer, code blocks, plan attribute diffs |
 | `border` | `#2A3542` | `#D3DAE2` | 1 px structural rules (decorative) |
 | `border-control` | `#6B7A8B` | `#7D8A97` | input, select, checkbox and secondary-button borders |
@@ -225,11 +236,11 @@ text** (badges are 11–12 px), **≥ 3:1 for non-text UI** (control borders, fo
 | `state-failed` | `#FF7B72` | `#C4212C` |
 | `mock` | `#F07CC0` | `#A3287F` |
 
-**Tints** — a row or banner background that carries a state, always with the state's glyph and label:
+**Tints** — a banner background that carries a state, always with the state's glyph and label:
 
 | Token | Dark | Light | Usage |
 |---|---|---|---|
-| `decision-tint` | `#2A2213` | `#FFF3D6` | "needs you" attention rows, the action bar when the user can act |
+| `decision-tint` | `#2A2213` | `#FFF3D6` | decision banners (fallback secret, a rollout awaiting approval or paused, an App not installed) |
 | `failed-tint` | `#2A1517` | `#FFEBE9` | failed banner, failed-during-apply banner |
 | `mock-tint` | `#2A1626` | `#FCEBF6` | mocked banner |
 
@@ -261,50 +272,49 @@ the `⏸` glyph and the "needs you" label as well.
 
 ### 3.2 State language (identical semantics in both themes)
 
-**Run states** — badge = glyph + label + colour (v2.1: sentence-case sans label, no box except the *needs you* pill):
+**Run states** — badge = glyph + label + colour. The label is a sentence-case Sans word, without a box; only the *needs you* form is a filled pill. The compact form (cells, lists) drops the counts and the "at …" part.
 
 | State(s) | Badge label | Glyph | Token |
 |---|---|---|---|
-| `queued` | QUEUED | `○` | `state-queued` |
-| `preparing` `planning` `checking` `confirmed` `applying` `running` | PREPARING / PLANNING / CHECKING / APPLYING / RUNNING (`confirmed` shows APPLYING · STARTING; `running` is a `command` run) | `◐` (pulse) | `state-running` |
-| `unconfirmed` | UNCONFIRMED (the SPECS state name, kept for vocabulary consistency; the personal form below says what it means for the viewer) | `⏸` | `state-decision` |
-| `failed` | FAILED (+ `at <segment>`), or FAILED DURING APPLY once an apply was decided (§2.2) | `✕` | `state-failed` |
-| `discarded` | DISCARDED | `⊘` | `state-queued`, label struck through |
-| `canceled` | CANCELED | `⊘` | `state-queued`, label struck through |
+| `queued` | Queued | `○` | `state-queued` |
+| `preparing` `planning` `checking` `confirmed` `applying` `running` | Preparing / Planning / Checking / Applying / Running (`confirmed` shows "Applying · starting"; `running` is a `command` run) | `◐` (pulse) | `state-running` |
+| `unconfirmed` | Unconfirmed (the SPECS state name, kept for vocabulary consistency; the personal form below says what it means for the viewer) | `⏸` | `state-decision` |
+| `failed` | Failed (+ "at `<segment>`"), or "Failed during apply" once an apply was decided (§2.2) or when it was stopped during apply | `✕` | `state-failed` |
+| `discarded` | Discarded | `⊘` | `state-queued`, label struck through |
+| `canceled` | Canceled | `⊘` | `state-queued`, label struck through |
 
 **Outcomes of `finished`** (v2 — "succeeded" is never ambiguous):
 
 | Outcome | Rule (today's data) | Label | Glyph | Token |
 |---|---|---|---|---|
-| Applied | `tracked`, `confirmed_at` set | APPLIED `+a ~c −d` | `✓` | `state-finished` |
-| No changes | `tracked`, no `confirmed_at` (empty plan) | NO CHANGES | `=` | `state-finished` |
-| Destroyed | `destroy`, `confirmed_at` set | DESTROYED `−d` | `✓` | `state-finished` |
-| Planned | `proposed` | PLANNED `+a ~c −d` | `◇` | `state-finished` |
-| Executed | `command` | EXECUTED `<command>` | `✓` | `state-finished` |
+| Applied | `tracked`, `confirmed_at` set | Applied `+a ~c −d` | `✓` | `state-finished` |
+| No changes | `tracked` or `destroy`, no `confirmed_at` (empty plan) | No changes | `=` | `state-finished` |
+| Destroyed | `destroy`, `confirmed_at` set | Destroyed `+0 ~0 −d` | `✓` | `state-finished` |
+| Planned | `proposed` | Planned `+a ~c −d` | `◇` | `state-finished` |
+| Executed | `command` | Executed | `✓` | `state-finished` |
 
-Applied and No changes share the green (both are successes) but never the glyph, the label or the
-counts. On the matrix, *No changes* is visually quieter: its label is `text-secondary`, only the `=`
-glyph is green.
+Applied and No changes share the green (both are successes) but never the glyph or the label, and
+No changes carries no counts.
 
 **The human signal, made personal** — amber means "a human decision is pending", and nothing else.
 Two forms:
 
 | Form | When | Rendering |
 |---|---|---|
-| **Needs you** | `unconfirmed` and the current user may **confirm** it (§5.2 rules; being able to discard is not enough) | **solid** amber badge (`on-fill` text on `state-decision`), `decision-tint` row background in lists |
-| **Waiting on someone** | `unconfirmed` and the current user cannot confirm | **outlined** amber badge, with the reason in words ("needs an approver with tier prod other than you") |
+| **Needs you** | `unconfirmed` and the current user may **confirm** it (§5.2 rules; being able to discard is not enough) | a **solid** amber pill (`on-fill` text on `state-decision`): "Unconfirmed · needs you", "Needs you" when compact. Its attention row and action bar add a 3 px amber left edge, no fill |
+| **Waiting on someone** | `unconfirmed` and the current user cannot confirm | the plain amber glyph and word ("⏸ Unconfirmed"), no box, with the reason in words beside it ("needs an approver with tier prod other than you") |
 
 **Modifiers** overlay any state, are never colour-only, and stack in a fixed order after the badge:
 
 | Modifier | Label / glyph | Token | Note |
 |---|---|---|---|
-| Mocked | `◆ MOCKED` | `mock` | not real; blocks apply unless `allow_mock_apply` (SPECS §9.3) |
-| Fallback | `◈ FALLBACK` | `state-decision` | a secret came from a fallback; blocks apply unless `allow_fallback_apply` (SPECS §15.5) — it demands a decision, hence amber |
-| Stale | `↑3` (or `↑` until AUDIT A6) | `text-secondary` | branch ahead of the deployed commit; attenuated (`text-secondary`, dotted underline) when `affects_project_root=false` (the commits ahead touch neither the project root nor the trigger paths, SPECS §3.1) |
-| Drift | `≈ DRIFT` / `≈? DRIFT CHECK FAILED` | `text-primary` | neutral per SPECS §19.5 — a fact to investigate, not a decision |
-| Changed outside | `⇄ CHANGED OUTSIDE` (compact `⇄ OUTSIDE`) | `text-primary` | unmanaged state written outside Stackd since its last observation (SPECS §19.7) — neutral, like drift |
-| Locked | `⚿ LOCKED` | `text-primary` | |
-| PR | `PR` | `state-queued` (outlined) | the env's active run is a proposed run |
+| Mocked | `◆ Mocked` (compact `◆ Mock`) | `mock` | not real; blocks apply unless `allow_mock_apply` (SPECS §9.3) |
+| Fallback | `◈ Fallback` | `state-decision` | a secret came from a fallback; blocks apply unless `allow_fallback_apply` (SPECS §15.5) — it demands a decision, hence amber |
+| Stale | `↑3` (or `↑` until A6) | `text-secondary` | branch ahead of the deployed commit; attenuated (dotted underline) when `affects_project_root=false` (the commits ahead touch neither the project root nor the trigger paths, SPECS §3.1) |
+| Drift | `≈ Drift` / `≈? Drift check failed` | `text-primary` | neutral per SPECS §19.5 — a fact to investigate, not a decision |
+| Changed outside | `⇄ Changed outside` (compact `⇄ Outside`) | `text-primary` | unmanaged state written outside Stackd since its last observation (SPECS §19.7) — neutral, like drift |
+| Locked | `⚿ Locked` | `text-primary` | the environment's own lock (§5.8) |
+| PR | `PR` | `state-queued` | the env's active run is a proposed run |
 
 Absolute rule: these colours serve **only** state semantics. Never decorative blue, never green on a
 button unrelated to a success, never amber for telemetry or log severity.
@@ -317,16 +327,17 @@ button unrelated to a success, never amber for telemetry or log severity.
 | Page title | IBM Plex Sans SemiBold | 20 / 28 | one per page (`PageHeader`) |
 | Section | IBM Plex Sans SemiBold | 15 / 22 | panel and tab-section headings (`Section`) |
 | UI body | IBM Plex Sans Regular | 14 / 22 | navigation, forms, prose, names, emails, statuses |
-| Data | JetBrains Mono Regular, `tabular-nums` | 13 / 20 | IDs, SHAs, addresses, keys, diff counts, logs |
-| Eyebrow | IBM Plex Sans Medium, sentence case, `text-secondary` | 12 / 16 | column headers, field labels, group titles |
+| Data | JetBrains Mono Regular, `tabular-nums` | 13 / 20 | paths, URLs, IDs, SHAs, addresses, keys, diff counts, code, logs |
+| Eyebrow | IBM Plex Sans Medium, sentence case, `text-secondary` | 12 / 16 | column headers, field labels, group titles (`.eyebrow`) |
 | Big number | JetBrains Mono Medium, `tabular-nums` | 20 / 28 | plan summary on the run page and the confirm popover |
 
-**Mono for identifiers (v2.1)**: a `commit abc1234`, a `vpc-0f3a…`, a `+3 ~1 −0`, a variable key, a
-log line are mono; names people chose (stacks, environments, pools, tiers), emails, statuses and
-relative times are Sans, with `tabular-nums` where figures must align. Weights: 400, 500
-(mono labels), 600. Fonts are **self-hosted** (`@fontsource`), Latin subset, only weights Sans 400/600 and
-Mono 400/500 imported (`main.tsx`), `font-display: swap`. Preloading and fallback metric overrides
-(against layout shift) are **[not built yet]**.
+**Mono is limited to paths, URLs, code, identifiers and IDs**: a `commit abc1234`, a `vpc-0f3a…`, a
+`+3 ~1 −0`, a variable or output key, a `key=value` label, a log line are mono; names people chose
+(stacks, environments, pools, tiers, spaces), emails, statuses, times and counts are Sans, with
+`tabular-nums` where figures must align. Fonts are **self-hosted** (`@fontsource`), Latin subset, only
+the weights in use imported (`main.tsx`): Sans 400, 500 (labels, `cell-link`, active items) and 600
+(headings); Mono 400 and 500 (big numbers). `font-display: swap`. Preloading and fallback metric
+overrides (against layout shift) are **[not built yet]**.
 
 **Short ID**: an entity UUID is shown as its **last eight hex characters** (`run 9ce3880b`,
 `shortId()` in `lib/ids.ts`), in mono. IDs are UUIDv7: the leading characters are a timestamp and only
@@ -335,7 +346,8 @@ first seven characters (git's convention).
 
 ### 3.4 Spacing, radius, elevation
 
-- 4 px grid. Table cell padding 10 × 12 px (row height ~42 px); attention rows 48 px min; forms: 16 px between fields, 32 px between groups, one column ≤ 768 px.
+- 4 px grid. Tables are flat: a quiet header row over one rule, no outer box, cell padding 10 × 12 px (row height ~42 px); attention rows 48 px min; forms: 16 px between fields, 32 px between groups, one column ≤ 768 px. Controls 36 px (44 px < 768 px).
+- Page structure: `PageHeader` (title, one muted meta line, actions), then `Section`s (heading, ≤ 72 ch description, content) separated by whitespace; a bordered card only for a repeated editable item.
 - Page gutters: 24 px ≥ 1024 px, 16 px below.
 - Radius: 6 px everywhere; badges, the *needs you* pill and `Pill` fully rounded.
 - Elevation: no shadows. Overlays (popover, dropdown, dialog, sheet) are `bg-raised` with a 1 px `border-control` border; modal dialogs add the `overlay` scrim.
@@ -348,11 +360,11 @@ a state colour never silently changes the diff (they alias the state values toda
 
 | Token | Value | Glyph | Label in PlanDiff |
 |---|---|---|---|
-| `diff-create` | = `state-finished` | `+` | CREATE |
-| `diff-destroy` | = `state-failed` | `−` | DESTROY |
-| `diff-replace` | = `state-failed` | `±` | REPLACE |
-| `diff-update` | = `text-primary` | `~` | UPDATE |
-| `diff-read` | = `text-secondary` | `<=` / `→` / `·` | READ / MOVE / OTHER |
+| `diff-create` | = `state-finished` | `+` | Create |
+| `diff-destroy` | = `state-failed` | `−` | Destroy |
+| `diff-replace` | = `state-failed` | `±` | Replace |
+| `diff-update` | = `text-primary` | `~` | Update |
+| `diff-read` | = `text-secondary` | `<=` / `→` / `·` | Read / Move / Other |
 
 The update is **neutral** (v1 used amber): an in-place update is the least alarming action, and amber
 is reserved to the decision. Zero counts are rendered in `text-secondary` without colour
@@ -362,17 +374,17 @@ is reserved to the decision. Zero counts are rendered in `text-secondary` withou
 
 | Meaning | Colour | Glyph | Text always present |
 |---|---|---|---|
-| Something is executing | running blue | `◐` | PLANNING / APPLYING… |
-| A human decision is pending | amber | `⏸` | UNCONFIRMED + NEEDS YOU / WAITING ON … |
-| A value is not the real secret (fallback) | amber | `◈` | FALLBACK |
+| Something is executing | running blue | `◐` | Planning / Applying… |
+| A human decision is pending | amber | `⏸` | Unconfirmed, + "needs you" or whom it waits for |
+| A value is not the real secret (fallback) | amber | `◈` | Fallback |
 | Success (applied, no changes, planned…) | green | `✓ = ◇` | outcome label |
-| Failure | red | `✕` | FAILED at … |
-| Not real (mock) | magenta | `◆` | MOCKED / MOCK |
-| Neutral, waiting for a machine | grey | `○` | QUEUED |
-| Ended without effect | grey, struck | `⊘` | DISCARDED / CANCELED |
+| Failure | red | `✕` | Failed at … |
+| Not real (mock) | magenta | `◆` | Mocked / Mock |
+| Neutral, waiting for a machine | grey | `○` | Queued |
+| Ended without effect | grey, struck | `⊘` | Discarded / Canceled |
 | Focus, selection, brand | violet | ring / bar | — |
-| Drift, changed outside, stale, lock, PR | no hue | `≈ ⇄ ↑ ⚿ PR` | DRIFT / CHANGED OUTSIDE / ↑3 / LOCKED / PR |
-| Diff create / destroy / replace / update | green / red / red / neutral | `+ − ± ~` | CREATE / DESTROY / REPLACE / UPDATE |
+| Drift, changed outside, stale, lock, PR | no hue | `≈ ⇄ ↑ ⚿ PR` | Drift / Changed outside / ↑3 / Locked / PR |
+| Diff create / destroy / replace / update | green / red / red / neutral | `+ − ± ~` | Create / Destroy / Replace / Update |
 | Telemetry (HTTP status, log level, worker online) | neutral; red **only** for errors | — | the value itself |
 
 ---
@@ -381,7 +393,7 @@ is reserved to the decision. Zero counts are rendered in `text-secondary` withou
 
 ```
 ┌──────────────┬───────────────────────────────────────────────────────────┐
-│ StackD       │ demo / demo-network / prod / run 01a1276c   ● live  ⌘K  ☾ │ ← top bar
+│ StackD       │ demo / demo-network / prod / run 01a1276c   ● Live ⌘K bell │ ← top bar
 │ ─────────    ├───────────────────────────────────────────────────────────┤
 │ ▣ Overview 3 │                                                           │
 │ ⎇ Graph      │                       content                             │
@@ -397,8 +409,8 @@ is reserved to the decision. Zero counts are rendered in `text-secondary` withou
 └──────────────┴───────────────────────────────────────────────────────────┘
 ```
 
-- **Side nav (208 px, labels always visible — v1 decision kept)**: Overview (solid amber count badge = decisions that need *you*), Graph, Rollouts (§5.11), Queue (neutral outlined count badge = runs waiting > 2 min), Workers (`online/total` in mono, red when none is online or the API is down), Audit (admin only, §5.6), Variable sets, Settings. At the bottom: the **space switcher** (a Radix dropdown listing the space names, the current one marked; hidden when the user sees a single space) and the user block (email, role, allowed tiers) opening a menu with the theme toggle, keyboard shortcuts, single-key shortcuts on/off and sign out. Active item: selection mark (§2.1).
-- **Top bar**: entity breadcrumb, connection indicator (`● live` / `◌ reconnecting…`), ⌘K button ("Search ⌘K"), notification bell.
+- **Side nav (208 px, labels always visible — v1 decision kept)**: Overview (solid amber count badge = decisions that need *you*; `2?` with a tooltip when some environments could not be loaded: at least two), Graph, Rollouts (§5.11), Queue (neutral filled count badge = runs waiting > 2 min), Workers (`online/total`, red when none is online, "API down" when the API does not answer), Audit (admin only, §5.6), Variable sets, Settings. At the bottom: the **space switcher** (a Radix dropdown listing the space names, the current one marked; hidden when the user sees a single space) and the user block (email, role, allowed tiers) opening a menu with the theme toggle, keyboard shortcuts, single-key shortcuts on/off, Documentation and sign out. Active item: selection mark (§2.1).
+- **Top bar**: entity breadcrumb, connection indicator (`● Live` / `◌ reconnecting…` / `✕ Offline`), ⌘K button ("Search ⌘K"), notification bell.
 - **Breadcrumb**: built from entities, never from path segments: `space / stack / env / run 9ce3880b`. Each segment but the last is a link; the run segment is the current page (its URL is copied with ⌘K "Copy the link to this page"). Below 768 px only the **last two** segments are shown (`prod / run 9ce3880b`): the page header repeats the rest, and four truncated segments say nothing.
 - **Responsive**: ≥ 1024 px as above. 768–1023 px: the side nav becomes a drawer (a sheet from the right) opened from a menu button in the top bar. < 768 px: a **bottom bar** with three destinations (Overview, Queue, Menu — the Menu opens the same drawer; notifications stay in the top bar at every width) and the run page's action bar docked above it.
 
@@ -435,17 +447,17 @@ StackD`, so a background tab says a decision is waiting without a notification.
 ### 4.2 ⌘K command palette
 
 Opened with ⌘K / Ctrl-K from anywhere (`cmdk` on a Radix dialog). Sections, in order **[today]**:
-1. **Run** — shown when the query is a full run UUID: open that run.
-2. **Go to** — the nav pages (Audit for admins only).
-3. **Stacks** and **Environments** (`demo-network/prod`, with the tier) across the user's spaces.
-4. **Actions** — Switch to light/dark theme, Copy the link to this page.
-5. **Spaces** — switch space (when the user sees more than one).
 
-Specified, **[not built yet]**: a **Needs you** section first (pending decisions the user can act on),
-recent runs by short ID, actions on the current page (Plan this env, Plan with downstream, Confirm /
-Discard / Cancel — opening the same confirmation as the button, never bypassing it —, Re-plan, Copy
-commit SHA), and the env summary glyphs (§2.3) on results. The palette never performs a
-state-changing action without the same friction as the button it mirrors.
+1. **Run** — for a full run UUID, open that run; for a short ID (8 hex characters or more), the matching run among those already loaded, else a line asking to paste the whole run ID.
+2. **Needs you** — the pending decisions the user can take, each opening its run.
+3. **Go to** — the nav pages (Audit for admins only).
+4. **Stacks** and **Environments** (`demo-network/prod`, with the tier and the compact badge of §2.3 when its runs are loaded, or "never run") across the user's spaces.
+5. **Actions** — switch to light/dark theme, copy the link to this page, open the documentation.
+6. **Spaces** — switch space (when the user sees more than one).
+
+**[not built yet]**: actions on the current page (Plan this env, Plan with downstream, Confirm / Discard /
+Cancel, Re-plan, copy commit SHA). When they are, each opens the same confirmation as the button it
+mirrors: the palette never performs a state-changing action with less friction.
 
 ### 4.3 Keyboard map
 
@@ -454,18 +466,18 @@ state-changing action without the same friction as the button it mirrors.
 | `⌘K` / `Ctrl-K` | everywhere | palette |
 | `g o` / `g q` / `g g` / `g a` | everywhere | go to Overview / Queue / Graph / Audit |
 | `?` | everywhere | keyboard help |
-| `/` | log viewer (lists, matrix and plan: **[not bound yet]**) | focus the filter / search |
+| `/` | run page: the plan search on the Plan tab, the log search on the Logs tab (overview, queue and graph filters: **[not bound yet]**) | focus the filter / search |
 | `j` `k` | matrix rows, attention zone | next / previous row |
 | `h` `l` | matrix | previous / next cell in the row |
 | `Home` `End` | matrix | first / last cell of the row |
 | `Enter` | attention zone, matrix | open (matrix: the env page) |
 | `r` / `s` | matrix | open the cell's run / toggle the downstream preview |
-| `]` `[` | run page | next / previous run that needs you |
+| `]` `[` | run page | next / previous run that needs you, on its Plan tab |
 | `1`…`5` | run page | tabs Plan, Checks, Logs, Inputs, Discussion |
 | `c` / `Shift+D` / `Shift+X` | run page | Confirm (opens its friction), Discard, Cancel — only when enabled, each opening the same friction as its button (a bare `d` / `x` acted in one keystroke: changed after the 2026-12 UX review) |
 | `f`, `t`, `w`, `e` | log viewer | full screen, timestamps, wrap, jump to first error |
 | `n` / `N` | log viewer | next / previous search match |
-| `Esc` | overlays | close, focus returns to the trigger |
+| `Esc` | overlays, full-screen logs, matrix | close, focus returns to the trigger; hide the downstream preview |
 
 Single-letter shortcuts are inactive while focus is in a text field or an overlay is open, and can be
 disabled from the user menu or Settings → Preferences (WCAG 2.1.4); the setting lives in memory.
@@ -479,96 +491,116 @@ disabled from the user menu or Settings → Preferences (WCAG 2.1.4); the settin
 The answer to "what is running, what waits on me, what is wrong" in one screen.
 
 ```
-Overview · demo                                       filter [ app____ ]  state [needs attention ▾]  tier [all ▾]
-┌ ATTENTION · 5 ─────────────────────────────────────────────────────────────────────────────────────────────┐
-│ NEEDS YOU                                                                                                   │
-│ ▌⏸ demo-network / staging  UNCONFIRMED · NEEDS YOU  +1 ~1 −1   bob · 12m   ↑ stale plan                  ⏎  │
-│ WAITING ON SOMEONE                                                                                          │
-│  ⏸ demo-network / prod     UNCONFIRMED  +4 ~0 −0   bob · 20m   needs an approver (prod) ≠ bob               │
-│ FAILED · DRIFT · BLOCKED                                                                                    │
-│  ✕ demo-dns / dev          FAILED at Check    policy: require owner tag             6m                      │
-│  ◆ demo-app / prod         MOCKED · apply blocked (allow_mock_apply off)            20m                     │
-│  ≈ demo-app / staging      DRIFT  checked 1h ago                                                            │
-└─────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
- STACK ▴          dev                          staging                        prod                four-eyes
- ──────────────── ──────────────────────────── ────────────────────────────── ───────────────────────────────
- demo-app         ▰▰▰▰ ✓ APPLIED +3   2h       ▰▰▰▰ ✓ APPLIED +3   1h  ≈       ▰▰⏸· ⏸ 20m  ◆
- demo-dns         ▰▰✕   ✕ FAILED at Check 6m   ▰▰⏸· ⏸ DESTROY −3  9m            —
- demo-network     ▰▰⏸· ⏸ 9m  ↑                 ▰▰⏸· ⏸ 12m  ↑                  ▰▰⏸· ⏸ 20m
- h/j/k/l move · ⏎ open · r run · s downstream
+Overview  demo                                   [New environment from…]  [Import from GitHub]  [New stack]
+filter [ app____ ]   state [ Needs attention ▾ ]   tier [ All ▾ ]
+
+┌ Attention  5 ──────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Needs you                                                                                                  │
+│ ▌(⏸ Needs you)  demo-network / staging  +1 ~1 −1   bob · 12m ago   you can confirm it        ↑ Stale plan  │
+│ Waiting on someone                                                                                         │
+│  ⏸ Unconfirmed  demo-network / prod     +4 ~0 −0   bob · 20m ago   needs an approver with tier prod…       │
+│ Blocked                                                                                                    │
+│  ⏸ Unconfirmed  demo-app / prod         +2 ~0 −0   bob · 20m ago   mocked inputs…                  ◆ Mock  │
+│ Failed                                                                                                     │
+│  ✕ Failed       demo-dns / dev                     bob · 6m ago    policy: require owner tag               │
+│ Drift                                                                                                      │
+│  ✓ Applied      demo-app / staging                 bob · 1h ago    drifted                                 │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ Stack            dev                    staging                prod  four-eyes
+ ──────────────── ────────────────────── ────────────────────── ──────────────────────
+ demo-app         ✓ Applied              ✓ Applied              ⏸ Unconfirmed
+                  2h                     1h  ≈ Drift            20m  +2 ~0 −0  ◆ Mock
+ demo-dns         ✕ Failed               (⏸ Needs you)          —
+                  6m                     9m  +0 ~0 −3
+ demo-network     ✓ Applied              (⏸ Needs you)          ⏸ Unconfirmed
+                  3h  ↑                  12m  +1 ~1 −1  ↑       20m  +4 ~0 −0
 ```
 
 **Attention zone** (pinned above the matrix, never auto-collapsed while it holds a *needs you* item):
 
-- Groups, in order: **Needs you** (unconfirmed, the user can confirm), **Waiting on someone** (unconfirmed, the user cannot confirm — with the missing condition in words), **Blocked** (unconfirmed, and nobody can confirm: mocked or fallback with apply not allowed on the env), **Failed** (env's primary run failed, during apply or before), **Drift** (`drifted`, check error, or a state changed outside Stackd — SPECS §19.7). A row appears in the first matching group only. A stale plan (unconfirmed run whose commit ≠ env head) is a `↑ stale plan` tag on its row — every unconfirmed run already falls in one of the first three groups.
-- Row: badge (compact) + `stack / env` + plan summary + who/age + the reason or next step + Enter target (the run page: Plan tab for decisions, Logs tab — opening at the first error — for failures; for drift, the drift run's Plan tab, else the env page).
-- Empty zone: one line, "Nothing needs attention in demo." — not hidden, so its absence is never ambiguous.
+- Groups, in order: **Needs you** (unconfirmed, the user can confirm), **Waiting on someone** (unconfirmed, the user cannot confirm — with the missing condition in words), **Blocked** (unconfirmed, and nobody can confirm: mocked or fallback with apply not allowed on the env), **Failed** (env's primary run failed, during apply or before), **Drift** (`drifted`, check error, or a state changed outside Stackd — SPECS §19.7). A row appears in the first matching group only. A stale plan (unconfirmed run whose commit ≠ env head) is a `↑ Stale plan` tag on its row — every unconfirmed run already falls in one of the first three groups.
+- Row: badge (compact) + `stack / env` + plan summary + who/age + the reason or next step + Enter target (the run page: Plan tab for decisions, Logs tab — opening at the first error — for failures; for drift, the drift run's Plan tab, else the env page). A *needs you* row has a 3 px amber left edge and no fill. The reason is never truncated: on a phone it wraps on its own line.
+- A **Blocked** mocked plan with a real-input plan queued behind it says so ("A plan with real inputs is waiting behind it — discard this one") and links "Open the waiting plan `<id>`".
+- Empty zone: one line, "Nothing needs attention in demo." — not hidden, so its absence is never ambiguous. When some environments could not be loaded, the count reads `n+?` and the empty line says the others are unknown.
+- Between the header and the zone: one banner per rollout awaiting approval, paused or running (§5.11); an error banner with **Retry** when stacks or environments could not be loaded.
 
 **Matrix**:
 
 - Rows = stacks of the space, by name (sorting by "worst state" or last activity is **[not built yet]**). Columns = environment **names** present in the space, ordered by tier `position`, then env `position`, then name; a stack without that env shows `—`. A column header shows the env name, plus `four-eyes` when every env in the column is on a `requires_four_eyes` tier.
 - Sticky header row and first column. A wide matrix scrolls horizontally inside its own container, never the page.
-- **`EnvCell`** (one per env, 180 px min): line 1 = mini rail + compact state badge (wrapping under the rail when the cell is narrow); line 2 = relative age (+ plan summary when unconfirmed) + modifiers (`↑` `≈` `⇄` `⚿` `◆` `◈` `PR`). Cell background stays the matrix's `bg-surface`, except `decision-tint` when the cell *needs you*.
+- **`EnvCell`** (one per env, 180 px min): line 1 = the compact state badge; line 2 = short age (`45s`, `12m`, `3h`, `4d`), the plan summary when unconfirmed, then the modifiers (§3.2). "Never run" when the env has no run to show, "? Couldn't load" when its runs could not be read. The cell background never changes; the selected cell has a violet left edge (`ring`).
 - **Selection details**: clicking or focusing a cell selects it (`?sel=stack/env`) and opens a panel under the matrix: `stack / env`, tier, branch, modifiers, deployed commit, branch head, active run or last outcome with who/age, "Confirm needs …" for a pending run, and the actions the user can take (Show downstream, Open run, Open environment, Plan — writer+, when no run is active). A hover popover on the cell is **[not built yet]**.
 - **Cascade preview on demand**: `s` (or "Show downstream" in the selection panel; `?cascade=1`) outlines the selected cell's downstream cells (BFS over `GET /graph` edges) with a dashed selection mark and a `↳ will plan` / `↳ plans if outputs change` line, and the panel lists them ("demo-app/prod (if outputs change)"). `s` again or "Hide downstream" clears.
 - **Filters** in a top bar, reflected in the URL: text (stack or env name), state (All, Needs attention, Needs you, Running, Failed, Drift, Branch ahead), tier. Filtering by state hides non-matching rows, not cells.
 - **Keyboard**: the matrix is a `role="grid"` with roving tabindex (`h/j/k/l`, arrows, `Home`/`End`, Enter, `r`, `s`); the attention zone is a list before it in the tab order.
 - **Data** **[today]**: `stacks.list` → `stacks.environments` per stack → `runs.list` per env (the summary needs the active run and the last tracked outcome), one WebSocket subscribed to every `environment:<id>` channel invalidating `["env-runs", id]` (and the stack's environments), plus a 60 s poll. Skeleton blocks while loading. **[with A4]** one request.
-- **Empty states**: no stack → "No stack in demo yet. Connect a repository to get started." + New stack (writer+), and the user's other spaces listed as links. The header carries **New environment from…** (§5.11) and **New stack** (writer+).
+- **Header actions** (writer+): **New environment from…** (§5.11, when the space has environments), **Import from GitHub** (§5.12, when it has stacks) and **New stack**; on phones the secondary ones fold into a "More" menu.
+- **Empty states**: no stack → "No stack in demo yet.", with **Import from GitHub** as the primary action (writer+), "or create one by hand with New stack", a help link, and the user's other spaces as links. No match → "No stack matches these filters." and a button that clears them.
 - **< 768 px**: the attention zone first, then one block per stack listing its envs as rows (`EnvCell` full width). No horizontal scroll.
 
 ### 5.2 `/runs/{id}` — the most important screen
 
 ```
-┌ demo / demo-network / prod / run 01a1276c ─────────────────────────────────────────── ● live ┐
-│ tracked · 2af0351 "widen subnet, drop NAT" · jdoe · branch main · triggered by bob (manual) · 20m ago │
+┌ demo / demo-network / prod / run 01a1276c ────────────────────────────────────────── ● Live ─┐
+│ demo-network / prod  run 01a1276c                                                            │
+│ 2af0351 “widen subnet, drop NAT” · jdoe · branch main · triggered by bob@… · 20m ago         │
+│ · queued 40s · planned in 14s · waiting 20m for a decision                                   │
 ├──────────────────────────────────────────────────────────────────────────────────────────────┤
-│ ⏸ UNCONFIRMED · NEEDS YOU                                                     ← RunActionBar │
-│ Four-eyes (tier prod): bob triggered this run — another approver with tier prod must confirm.│
-│ You (alice · approver · dev staging prod) can confirm.                                       │
-│ This apply can trigger: demo-app/prod (when network_name changes)                            │
-│                        [Cancel run]  [Discard]   [Confirm apply ▸]   ◁ ] next decision ▷    │
+│▌(⏸ Unconfirmed · needs you) Waiting for your decision.                       ← RunActionBar  │
+│▌four-eyes: triggered by bob@… · you can confirm · can trigger demo-app/prod if network_name… │
+│▌▸ Details                              [Cancel run] [Discard] [Confirm apply]   ‹ ›          │
 ├──────────────────────────────────────────────────────────────────────────────────────────────┤
-│ ↑ Plan computed on 2af0351. The branch head is now 125304e (ahead).    [Re-plan on head]     │
+│ Plan computed on 2af0351. The branch head is now 125304e (ahead).         [Re-plan on head]  │
 ├────────────┬─────────────────────────────────────────────────────────────────────────────────┤
-│ ● Prepare  │ [Plan +4 ~0 −1] [Checks 2 ok] [Logs] [Inputs] [Discussion 1]                     │
-│   6s       │                                                                                  │
-│ ● Plan     │ +4 ~0 −1            search [ nat_____ ]                                          │
-│   14s      │ − DESTROY  1  ─────────────────────────────────────────── (always expanded)      │
-│ ⏸ Decision │   − terraform_data.nat_gateway                                                   │
-│   20m      │       − input = "nat-eu-west-1" -> null                                          │
-│ ○ Apply    │ + CREATE   4  ▸ terraform_data.network  ▸ …subnet_private  ▸ …subnet_db  ▸ …     │
-└────────────┴──────────────────────────────────────────────────────────────────────────────────┘
+│ ● Prepare  │ [Plan +4 ~0 −1] [Checks 2 passed] [Logs] [Inputs] [Discussion 1 open]           │
+│   6s       │                                                                                 │
+│ ● Plan     │ +4 ~0 −1                    search [ nat_____ ]                                 │
+│   14s      │ − Destroy 1 ─────────────────────────────────────────────── Always expanded     │
+│▐⏸ Decision▌│   − terraform_data.nat_gateway                                                  │
+│            │       − input = "nat-eu-west-1" -> null                                         │
+│ ○ Apply    │ + Create 4   ▸ terraform_data.network  ▸ …subnet_private  ▸ …subnet_db  ▸ …     │
+└────────────┴─────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-**Header** (identity, read-only): `stack / env` (link to the env page) + run short ID; run type
-(a `PR plan` badge for proposed runs, a `− destroy` badge for destroys); commit SHA (copy) + message +
-author; branch; how it was triggered (`triggered by bob@…`, `via webhook`, `via dependency`, `via drift
-check` **[today]**; the upstream env / run of a cascade `[with A5]`); the rollout and level (§5.11);
-age (relative, absolute ISO on hover); duration, labelled (`took 2m 33s` once finished, `elapsed 4m` while live); the command and its arguments for a `command`
-run. The worker is **[not shown yet]**.
+**Header** (identity, read-only):
 
-**`RunActionBar`** — sticky under the top bar on desktop, docked at the bottom on < 768 px:
+- Title: `stack / env` (link to the env page) + run short ID, and a badge for a run that is not
+  `tracked` ("PR plan", "− Destroy", "Command").
+- One meta line: commit SHA (copy), commit message, author, branch; how it was triggered ("triggered by
+  bob@…" or "by you", "via webhook", "via drift check", "via dependency → run X of network/prod", a link
+  to the parent run); the rollout and level (§5.11); age (relative, absolute ISO on hover).
+- The **timeline**, from the run's timestamps and log durations: "queued 2m · planned in 14s · waited
+  2h 30m for a decision · applied in 48s"; live, its last step reads "planning for…", "waiting … for a
+  decision" or "applying for…". A queued run says only how long ago it was queued.
+- The command and its arguments for a `command` run; under the line, chips for the plan options
+  (targeted or replaced addresses, §5.8).
+- The worker is **[not shown yet]**.
 
-1. **State line**: `StateBadge` (with outcome and modifiers), then one sentence that says what the
-   run waits for or how it ended ("Applied 3 changes 2h ago, confirmed by alice", "No changes —
-   nothing was applied", "Failed during apply — infrastructure may be partially changed").
-2. **Four-eyes line**, whenever four-eyes applies to the env (tier `requires_four_eyes` — fail-closed
-   when the tier is missing from the catalog —, `protected`, or `require_second_pair_of_eyes`):
-   who triggered, and the consequence. When the run is finished: "Triggered by bob · confirmed by
-   alice 12:04".
-3. **Your standing** (unconfirmed runs): "You (alice@… · approver · dev staging prod) can confirm" /
-   "cannot confirm" — the reasons are listed under the bar. **[today]** computed from `/auth/me`,
-   labelled "Based on your instance permissions" when the user sees more than one space (per-space
-   memberships the client cannot read); **[with A2]** exact. "Who may still confirm" is stated as a
-   rule (**[today]**) — names come with A3.
-4. **Cascade preview** (unconfirmed runs): downstream envs from `GET /graph` (BFS): `always` → "will
-   plan", `on_output_change` → "if <outputs> change", `never` → omitted. Mock edges are marked in the
-   confirm popover ("◆ mock defined").
-5. **Actions**, right-aligned, in this order: Cancel run / Stop run / Stop apply · Discard ·
-   **Confirm** (amber — the `decision` button variant, also used only by a rollout's Approve and by the
-   typed-name submit that turns a safety switch off, §5.7) · Plan again (terminal runs, desktop) ·
+**`RunActionBar`** — on `bg-base`, sticky under the top bar on desktop, with a 3 px amber left edge when
+the run needs you:
+
+1. **Headline**: `StateBadge` (with outcome) + modifiers, then one sentence that says what the run waits
+   for or how it ended: "Waiting for your decision.", "Waiting for a decision — needs an approver with
+   tier prod other than bob", "Queued — waiting for the environment", "Applied 2h ago — confirmed by
+   alice", "No changes — nothing was applied.", "Discarded by bob — nothing was applied.", "Apply is
+   blocked: this plan used placeholder values."
+2. **One context line**, muted. Pending: four-eyes and who triggered (for a cascade run, the apply it
+   comes from) · "you can confirm" · which envs the apply can trigger, "if its outputs change". Finished:
+   the runs it triggered, as links. On a terminal run, a second line says what **Plan again** would plan.
+3. **Details** (a disclosure): why four-eyes applies (tier `requires_four_eyes` — fail-closed when the
+   tier is missing from the catalog —, `protected`, or `require_second_pair_of_eyes`); your email, role
+   and tiers, with "Based on your instance permissions" when the user sees more than one space (**[today]**
+   computed from `/auth/me`; **[with A2]** exact); each downstream env (BFS over `GET /graph`: `always` →
+   "will plan after this apply", `on_output_change` → "plans if `<outputs>` change", `never` → omitted),
+   and when it already holds an unconfirmed plan, that the new one waits behind it. "Who may still
+   confirm" is a rule, not names, until A3.
+4. **Actions**, right-aligned, in this order: Cancel run / Stop run / Stop apply (ghost) · Discard
+   (ghost) · **Confirm** (amber — the `decision` button variant, also used only by a rollout's Approve and
+   by the typed-name submit that turns a safety switch off, §5.7) · Plan again (terminal runs) ·
    next-decision arrows (desktop).
+5. **Refusals**: the reasons of every disabled action, in plain sight under the bar, with a help link.
+   **Ask for review**, when the viewer cannot confirm but someone else can, opens the Discussion tab with
+   a prefilled comment.
 
 **Action availability and disabled reasons** — an action that does not apply to the run's state is
 **not rendered**; an action that applies but is refused is rendered **disabled with its reason as
@@ -581,14 +613,14 @@ visible text** under the bar (and as `aria-describedby`), never only in a toolti
 | Cancel run | `queued`, `confirmed`, `unconfirmed` — ends the run at once | role reader |
 | Stop run | `preparing`, `planning`, `checking`, `running` (a read-only command) — asks the worker to stop the tool (SPECS §4.1); the run ends when the worker reports; "Stop again" once requested | role reader |
 | Stop apply | `applying`, or a `running` mutating command — **two clicks**: the first turns the label into "Stop the apply? It may be left partly applied — click again" for 6 s | role reader, plus the apply right (role, tier, destroy — not the mock/fallback/four-eyes gates) |
-| Plan again / Re-plan on head | any terminal state ("Plan again", in the bar, desktop); `unconfirmed` with a stale plan ("Re-plan on head", in the stale banner) — `tracked` and `destroy` runs only | role reader |
+| Plan again / Re-plan on head | any terminal state ("Plan again", in the bar; on phones in the page flow); `unconfirmed` with a stale plan ("Re-plan on head", in the stale banner) — `tracked` and `destroy` runs only | role reader |
 
 Whatever the client computed, when the API refuses an action its `detail` is shown verbatim in a
-`failed-tint` banner under the bar.
+`failed-tint` banner under the bar (inside the confirm popover when it is open).
 
 **Friction proportional to risk** (unchanged in substance): an authorized apply on an ordinary env =
 one click (the button shows a spinner, double submission impossible). On a **four-eyes env** (as
-above) or **any `destroy`**, Confirm opens a **popover anchored to the button** (a bottom sheet on
+above), for **any `destroy`**, or when **the plan could not be displayed**, Confirm opens a **popover anchored to the button** (a bottom sheet on
 mobile) containing: the plan summary in big mono; the **list of destroyed and replaced addresses**
 (from PlanDiff — never truncated, scrolls if long); the cascade preview; the stale-plan caveat when
 the plan's commit is behind the branch head; a warning when the plan could not be displayed; and a
@@ -599,69 +631,71 @@ matches exactly. An API refusal is shown inside the popover, not behind it. The 
 permission check (`can_apply` is still evaluated by the API).
 
 **Banners** (between the bar and the tabs, at most one of each, in this order):
+
 - **Stop requested** (neutral): while an executing run has `cancel_requested_at` — "Stop requested — waiting for the worker." and what the worker does (interrupts the tool as a Ctrl-C would; the run ends when the worker reports it).
 - **Failed during apply** (`failed-tint`, red `✕`): "Failed during apply — infrastructure may be partially changed." + the run's error + "Jump to first error". A stop during apply (`error = canceled_during_apply`) reads "Stopped during apply on request — infrastructure may be partially changed." with "Review what was applied before planning again".
-- **Failed** (other phases): "Failed at <segment> — nothing was applied." + the run's `error`, or the failing check's name, stage and output when there is one **[today]**; "Jump to first error".
-- **Stale plan** (neutral, `↑`): when the run is `unconfirmed` and `env.head_sha ≠ run.commit_sha` — "Plan computed on `2af0351`. The branch head is now `125304e` (N commits ahead / ahead)." + **Re-plan on head** (= Discard + new tracked run, two audited calls). Confirming stays possible and still applies the planned commit — said in the same paragraph ("Confirming still applies exactly `2af0351`."), so the banner takes one line on desktop.
-- **Mocked** (`mock-tint`, `◆`): "This plan used mock values — it is not real." The mocked inputs are listed, then "A mocked plan cannot be applied here (allow_mock_apply is off)" or that the env allows it.
-- **Fallback** (`decision` tone, `◈`): "A secret came from a fallback, not the real source." + whether `allow_fallback_apply` lets it through.
-- **Queued** (neutral): the `blocking_reason` from `GET /queue` in words ("Waiting: another run is active on this environment.") + a link to the queue.
+- **Failed** (other phases): the bar already says that nothing was applied, so the banner says only what it adds — "`<check>` failed at `<stage>`" with its output and a link to where the hook is defined, else the run's `error` in words, else "Failed at `<segment>`"; "Jump to first error".
+- **Stale plan** (neutral): when the run is `unconfirmed` and `env.head_sha ≠ run.commit_sha` — "Plan computed on `2af0351`. The branch head is now `125304e` (N commits ahead / ahead)." + **Re-plan on head** (= Discard + new tracked run, two audited calls). Confirming stays possible and still applies the planned commit — said in the same paragraph ("Confirming still applies exactly `2af0351`."), so the banner takes one line on desktop.
+- **Waiting for another run** (neutral; `mock-tint` when that run is an unconfirmed mocked plan): "Waiting for run X (applying) to finish — it holds this environment.", and what frees it: its end, its decision, or, for a mocked plan that cannot be applied, discarding it.
+- **Queued** (neutral), when no such run is known: the `blocking_reason` from `GET /queue` in words ("Waiting: the environment is locked.") + "Open the queue".
+- **A run waits behind this one**: on a mocked plan (`mock-tint`), "A plan with real inputs (run X) is waiting behind this run." + **Discard this run**; otherwise (neutral) "Run X is queued behind this one."
+- **Mocked** (`mock-tint`, `◆`): which input used a placeholder and why ("This plan used a placeholder for `vpc_id` because network/dev had no real value yet."), the state of each upstream env, whether the plan can be applied here, and "How mocks work".
+- **Fallback** (`decision` tone, `◈`): "A secret came from a fallback, not the real source." + whether `allow_fallback_apply` lets it through, and "How secret fallbacks work".
 
 **Tabs** (URL `?tab=`); the default tab depends on the state: Plan for `unconfirmed` and finished
 tracked runs, Logs (following) for live runs, Logs at the first error for failed runs.
 
 - **Plan** — `PlanDiff`:
-  - Summary line in big mono (`+4 ~0 −1`, zeros neutral), then groups in a fixed order: **DESTROY**, **REPLACE**, CREATE, UPDATE, READ, MOVE, OTHER (e.g. "will no longer be managed"), then "**Tag-only updates · n**" and "Changes to outputs" collapsed, the tool's summary line, and the plan legend as printed (collapsed).
-  - **DESTROY and REPLACE groups are always expanded, and cannot be collapsed, filtered out or scrolled away by search** — search highlights in them, filters the others.
+  - Summary line in big mono (`+4 ~0 −1`, zeros neutral), then groups in a fixed order: **Destroy**, **Replace**, Create, Update, Read, Move, Other (e.g. "will no longer be managed"), then "**Tag-only updates · n**" and "Changes to outputs" collapsed, the tool's summary line, and the plan legend as printed (collapsed).
+  - **The Destroy and Replace groups are always expanded, and cannot be collapsed, filtered out or scrolled away by search** — search highlights in them, filters the others.
   - A resource row: action glyph + label, address in mono, a one-line hint (`2 attributes`, `forces replacement: ami`). The address wraps only at its structure (after `.` and `/`, before `[`), never inside a name; below 640 px the hint takes its own line under the address. Expanded: the attribute diff in `bg-sunken`, one line per attribute (`+ − ~` with diff tokens), `(sensitive value)` as tofu prints it, never a reveal.
   - Tag-only = an update whose changed attributes are all `tags` / `tags_all` (or nested under them).
-  - Search (`/`, URL `?plan_q=`) on address and attribute name, with a match counter.
-  - **[today]** parsed from the `section="plan"` log block (`tofu show -no-color`): blocks start at `  # <address> will be created | updated in-place | destroyed | must be replaced | read during apply | has moved to`. Anything the parser does not recognise is shown verbatim in a "Unparsed plan output" block **above** the groups, so no line is ever dropped; if the block is missing (older run, failed plan) the tab says so and links to the logs. **[with A1]** from `resource_changes`.
-  - Resource rows accept a comment anchored to the resource (`anchor.kind="resource"`, SPECS §16.2).
-- **Checks** — one row per check (`results`, SPECS §8.3; older runs fall back to `checks`): status badge, stage (`—` when not recorded), name, output (pre-wrapped mono). A plan-stage `warn` adds "manual confirmation required" in amber; an apply-stage `warn` adds "after confirmation — informational", neutral. Tab label carries counts (`2 ok · 1 warn`).
-- **Logs** — `LogViewer` (§5.3), 70 vh tall.
-- **Inputs** — each input's name with its `ProvenanceBadge`; values that are not the real thing (mock, fallback, override) listed first. Values are not kept on the run, so none is shown; sensitive values are never shown anywhere.
-- **Discussion** — general threads + resource/line-anchored threads (SPECS §16); open-thread count in the tab label, **neutral** (advisory, SPECS §16.4).
+  - Search (`/`, URL `?plan_q=`) on addresses, attribute names, values, notes and outputs, with a match counter; a resource that matches opens.
+  - **[today]** parsed from the `section="plan"` log block (`tofu show -no-color`): blocks start at `  # <address> will be created | updated in-place | destroyed | must be replaced | read during apply | has moved to`. Anything the parser does not recognise is shown verbatim in a "Plan output the parser did not recognise — shown as printed" block **above** the groups, so no line is ever dropped; if the block is missing (older run, failed plan) the tab says so and links to the logs. When the logs cannot be loaded, it says "Plan unavailable — do not confirm blind", with Retry. **[with A1]** from `resource_changes`.
+  - Resource rows accept a comment anchored to the resource (`anchor.kind="resource"`, SPECS §16.2); its threads and the composer sit under the row.
+- **Checks** — one row per check (`results`, SPECS §8.3; older runs fall back to `checks`): status badge, stage (`—` when not recorded), name, output (pre-wrapped mono). A plan-stage `warn` adds "manual confirmation required" in amber; an apply-stage `warn` adds "after confirmation — informational", neutral. The tab label carries the counts in words ("2 passed · 1 warning").
+- **Logs** — `LogViewer` (§5.3), 70 vh tall (60 vh on phones); the tab label carries `✕ n` when error lines were found.
+- **Inputs** — each input's name with its `ProvenanceBadge`; values that are not the real thing (mock, fallback, override) listed first, and `◆ n` mocked inputs in the tab label. Values are not kept on the run, so none is shown; sensitive values are never shown anywhere.
+- **Discussion** — general threads + resource/line-anchored threads (SPECS §16); open-thread count in the tab label ("1 open"), **neutral** (advisory, SPECS §16.4).
 
 **Next decision**: `]` / `[` and the arrows in the bar walk the user's *needs you* list (same source as
-the attention zone), keeping the tab.
+the attention zone) and always open the target's Plan tab.
 
 **Live updates**: the badge, rail, banners and bar update in place on WS events; a polite live region
 announces state changes ("Run is now applying."); focus never moves.
 
-**Desktop bar layout**: the actions stay on the state line, top right; the text lines wrap in their
-own column beside them, never pushing the actions to a row of their own. "Your standing" and the
-cascade preview share one wrapping row.
+**Desktop bar layout**: the actions stay on the headline's row, at the right; the text wraps in its own
+column beside them and never pushes them to a row of their own.
 
-**< 768 px**: the action bar is docked at the bottom with 44 px buttons (Confirm stretches, Discard
-and Cancel/Stop stay visible beside it; Plan again and the next-decision arrows are hidden); the
-bar's text part (state, four-eyes, standing, cascade) stays in the page flow and scrolls away — only
-the docked actions are fixed, so the plan gets the screen. The confirm popover becomes a bottom
-sheet; tabs scroll horizontally, the active one kept in view (a deep link to `?tab=discussion`).
-Below 1024 px the rail is the horizontal strip above the tabs (§2.2). The header condenses to two
-lines: the title, then one line `sha · trigger · age · "message"` (message truncated; branch, author,
-duration, rollout and command are left to the desktop header).
+**< 768 px**: the actions are docked above the bottom bar with 44 px buttons (Confirm stretches, Discard
+and Cancel/Stop stay visible beside it); the dock disappears when no action applies. The bar's text part
+stays in the page flow and scrolls away, so the plan gets the screen; Plan again stays there too, and the
+next-decision arrows are hidden. The confirm popover becomes a bottom sheet; tabs scroll horizontally
+between edge fades, the active one kept in view (a deep link to `?tab=discussion`). Below 1024 px the
+rail is the horizontal strip above the tabs (§2.2). The header condenses to two lines: the title, then
+one line `sha · trigger · age · "message"` (message truncated; branch, author, timeline, rollout and
+command are left to the desktop header).
 
 ### 5.3 Log viewer (`LogViewer`)
 
-- `bg-sunken`, JetBrains Mono 12 px on 24 px rows (§7 target size), virtualized (`react-virtuoso`), ANSI rendered with `anser` mapped onto tokens (red → `state-failed`, green → `state-finished`, yellow → `text-primary` bold — not amber, blue → `state-running`, magenta → `mock`, cyan/white → `text-primary`, black → `text-secondary`).
-- **Order and sections**: chunks are ordered by lifecycle phase (`preparing`, `planning`, `checking`, `applying`, `running` — the phases of one run never interleave), then `seq`. Not by timestamp: line times are `HH:MM:SS` without a date. (The API orders by phase *name*, so `checking` would come first, AUDIT §6.) Sections = consecutive runs of the same `(phase, section)`: `null` → the phase's name ("Prepare", "Init & plan", "Checks", "Apply", "Command"), `plan` → "Plan output", `hook:<name>` → "Hook · <name>". Section header: chevron, name, line count, duration, and `✕ failed` when the section holds an error line or a failing check has that hook name. No per-line prefix.
+- `bg-sunken`, JetBrains Mono 13 px on 24 px rows (§7 target size), virtualized (`react-virtuoso`), ANSI rendered with `anser` mapped onto tokens (red → `state-failed`, green → `state-finished`, yellow → `text-primary` bold — not amber, blue → `state-running`, magenta → `mock`, cyan/white → `text-primary`, black → `text-secondary`).
+- **Order and sections**: chunks are ordered by lifecycle phase (`preparing`, `planning`, `checking`, `applying`, `running` — the phases of one run never interleave), then `seq`. Not by timestamp: line times are `HH:MM:SS` without a date. (The API orders by phase *name*, so `checking` would come first, AUDIT §6.) Sections = consecutive runs of the same `(phase, section)`: `null` → the phase's name ("Prepare", "Init & plan", "Checks", "Apply", "Command"), `plan` → "Plan output", `hook:<name>` → "Hook · <name>". Section header: chevron, name, line count, duration, and `✕ Failed` when the section holds an error line or a failing check has that hook name. No per-line prefix.
 - **Gutter**: line numbers per phase (`planning.87`); click = sets `?line=planning.87` and copies the URL; on arrival the line is highlighted and centred.
 - **Follow tail** on by default while the run is live; any upward scroll suspends it and shows "Resume following (N new lines)".
 - **First error**: lines starting with `Error:` / `│ Error:` (ANSI codes allowed before it); "First error (n)" (`e`) in the toolbar, and a `✕ n` count on the Logs tab. A failed run opens the Logs tab at its first error, else at its failing hook's section.
 - **Search** `⌘F` / `/` when the viewer has focus: highlight, counter, `n` / `N` (Enter / Shift-Enter in the field).
 - **Toggles**: timestamps (`t`), wrap (`w`, on by default), full screen (`f`), "Save" — a client-side text file of the loaded lines **[today]**. The API now serves `GET /runs/{id}/logs/download` (A10) from either storage tier; the viewer does not use it yet.
 - **Streaming**: on a WS signal `{phase, max_seq}` fetch `GET /runs/{id}/logs?phase=&after_seq=<last>` and append (one fetch in flight per phase). The model (`lib/logModel`, `LogModelBuilder`) is incremental: an appended chunk costs its own lines only — no re-sort, no re-scan of earlier lines — and the order is rebuilt only when a chunk arrives before one already shown or the list is replaced. Search strips ANSI once per line; the plan section keeps its identity while apply lines stream, so the run page parses the plan once, after the run leaves `planning`. Logs of a run archived to object storage are served by the same endpoint, transparently. Comment-on-line affordance: a comment button revealed on hover / focus of a line (always visible on coarse pointers).
-- **Mobile** **[not built yet]**: toolbar collapsed into a menu, sections collapsed except the failing one.
+- **Mobile** **[not built yet]**: the toolbar collapsed into a menu, the sections collapsed except the failing one. Today the toolbar wraps and the search takes a full row.
 
 ### 5.4 `/s/:space/graph` and run groups
 
 - react-flow, dagre left→right. **Filter** by env name and tier (URL), applied to the graph and the list alike.
-- **Node** = `EnvCell` content (stack/env, mini rail, outcome, modifiers) inside a 230 px card. Nodes are focusable in topological order with `aria-label` = env name + summary. Click / Enter opens the **node drawer** (non-modal sheet): env summary, last run (link), published outputs (sensitive masked), dependencies in and out, actions (Open env, Plan).
-- **Edge label** = the output names it carries (the first two, then `+n`), from the downstream env's dependency references (fetched lazily per visible edge). Edge style: solid `text-secondary`; **dashed magenta, labelled `◆ mock`, only when the downstream env's primary run consumed a mock for one of the edge's inputs** (`variable_provenance[input] = "mock"`); a reference with a mock *defined* but unused adds a small neutral `◇` to the label. The policy (`on_output_change`) is shown in the list view and the node drawer.
+- **Node** = a 260 px card: `stack / env`, the tier `Pill`, then the `EnvCell` content (badge, age, modifiers). Nodes are focusable in topological order with `aria-label` = env name + summary. Click / Enter opens the **node drawer** (a modal sheet from the right): env summary, Open environment, Open run, Plan (writer+, when no run is active), what it receives and from where, what it feeds, its published outputs (sensitive masked).
+- **Edge label** = the output names it carries (the first two, then `+n`), or "no outputs passed", from the downstream env's dependency references (fetched lazily per visible edge). Edge style: solid `text-secondary`; **dashed magenta, labelled `◆ mock`, only when the downstream env's primary run consumed a mock for one of the edge's inputs** (`variable_provenance[input] = "mock"`); a reference with a mock *defined* but unused adds a small neutral `◇` to the label. The policy (`on_output_change`) is shown in the list view and the node drawer.
 - React Flow's controls, labels and background are re-skinned onto tokens (no library default colour).
-- **List view** (`?view=list`): the full equivalent — an adjacency table `upstream → downstream · outputs · policy · mock used?` with the same filter, sortable, every row expandable to its references.
-- **Run groups**: the API now exposes `run_group_id`, `parent_run_id` and `run_group {id, status}` on `GET /runs/{id}` (SPECS §9.2, AUDIT A5); the front does not use them yet. **[today]** a run page's cascade preview and the graph highlight "runs started via dependency after this apply" (downstream env runs with `triggered_by=dependency` created after the upstream's `finished_at`), labelled as such. **[with A5]** the real group view: same graph, nodes colouring live, a group header with progress.
+- **List view** (`?view=list`, the default on phones): the full equivalent — a table sorted by upstream, with columns Upstream, Downstream, Outputs → inputs, Policy and Mock (consumed / defined), and the same filter. Sortable columns and expandable rows are **[not built yet]**.
+- **Run groups**: the API exposes `run_group_id`, `parent_run_id`, `run_group {id, status}` and `triggered_run_ids` on `GET /runs/{id}` (SPECS §9.2). **[today]** the run page uses them to link a cascade run to its parent and an apply to the runs it triggered. **[not built yet]**: highlighting on the graph the runs an apply started, and the group view (same graph, nodes colouring live, a group header with progress).
 - **Auto-link by name** moves to a secondary "Link stacks…" action (writer+) in a dialog.
 
 ### 5.5 `/queue` — the execution queue
@@ -669,26 +703,26 @@ duration, rollout and command are left to the desktop header).
 The visual answer to "why isn't my run starting?". In the nav, with a count badge when a run has
 waited more than 2 minutes.
 
-- Three groups: **Executing** (`preparing`, `planning`, `checking`, `applying`, `running` — worker name, phase, duration), **Waiting for a worker** (`queued`, `confirmed` — age, blocking reason), and a one-line link "**N runs await a human decision** → Overview" (unconfirmed runs are not in the machine queue).
+- Three groups: **Executing** (`preparing`, `planning`, `checking`, `applying`, `running` — worker name, phase, duration), **Waiting for a worker** (`queued`, `confirmed` — age, blocking reason), and a banner "**N runs await a human decision.**" + Open Overview (unconfirmed runs are not in the machine queue). A run that has waited more than 2 minutes says so next to its age ("over 2 min").
 - No WebSocket channel carries the queue: the page polls `GET /queue` every 3 s (the nav badge every 15 s). For an admin it also follows the pools' `launch_event` signals (`pool:<id>`), so `launching` / `launch_failed` change as soon as a launch does.
 - Every row resolves names: `stack / env`, run short ID, type, worker name. Ages come from each run's `created_at` (**[today]** one `runs.get` per row; the queue rarely exceeds a few dozen).
-- Blocking reasons in words with a link: `another run is active on this environment → run 01a1276c`, `environment locked`, `no worker compatible with labels {…}`, `apply affinity reservation (worker vm, 38 s left)`, and for a run set aside after a transient job-build failure (SPECS §7.2 claim backoff) an hourglass glyph + `backing off after 2 transient failures preparing its job — next try in 38s`. A run only an on-demand pool can take (SPECS §7.6): a rocket glyph + `starting an on-demand worker` (+ `— last wake-up failed: HTTP 403` in red mono when the API reports one), or a ✕-circle glyph + `the on-demand worker launch failed — <error verbatim>`, both `→ workers`.
+- Blocking reasons in words with a link: `another run is active on this environment → run 01a1276c`, `the environment is locked` (§5.8), `no worker matches this run's labels → workers`, `apply affinity reservation (worker vm)` (no countdown), and for a run set aside after a transient job-build failure (SPECS §7.2 claim backoff) an hourglass glyph + `backing off after 2 transient failures preparing its job — next try in 38s`. A run only an on-demand pool can take (SPECS §7.6): a rocket glyph + `starting an on-demand worker` (+ `— last wake-up failed: HTTP 403` in red mono when the API reports one), or a ✕-circle glyph + `the on-demand worker launch failed — <error verbatim>`, both `→ workers`.
 - Filter by stack/env/pool (URL).
-- When the run holding the environment is an unconfirmed plan, the reason says so ("a plan on this environment awaits a human decision → run …"): the wait is on a person, not a machine. A claimable run reads "claimable — waiting for the next worker poll", or "no worker is online → workers" when `/health` reports none (needs API work A11 for the exact reason).
+- When the run holding the environment is an unconfirmed plan, the reason says so ("a plan on this environment awaits a human decision → run …"): the wait is on a person, not a machine. A claimable run reads "claimable — waiting for the next worker poll", or "no worker is online → workers" when `/health` reports none (from the API's `blocking_reason`; the names and ages still need A11).
 - On phones each run is a card with the same labelled fields as the table columns.
 
 ### 5.6 `/audit`
 
 - **Admin only** (SPECS §2.4 residual): hidden from the nav for other roles; a direct visit says "The audit journal is restricted to administrators" (AUDIT A9).
-- Dense chronological table: mono ISO timestamp (local, with relative on hover), actor (email), action as a neutral badge, **target as a link** (`run 01a1276c · demo-network/prod`, resolved from `target_kind`/`target_id`), context summarised (`+4 ~0 −0`, `tier prod`, `commit 2af0351`). A system `run.confirmed` under a rollout's approval reads "auto-confirmed under the rollout approval of alice@…" (SPECS §21.5) — never as alice's confirm. The CSV export carries the context as a JSON column.
+- Dense chronological table: ISO timestamp (local, with its UTC offset, `tabular-nums`; relative on hover), actor (email), action as plain medium-weight text, **target as a link** (`run 01a1276c · demo-network/prod`, resolved from `target_kind`/`target_id`), context summarised (`+4 ~0 −0`, `tier prod`, `commit 2af0351`). A system `run.confirmed` under a rollout's approval reads "auto-confirmed under the rollout approval of alice@…" (SPECS §21.5) — never as alice's confirm. The CSV export carries the context as a JSON column.
 - `run.confirmed`, `run.applied` and destroys have a slightly contrasted row (`bg-raised`).
 - `auth.login` / `auth.refresh` / `auth.logout` hidden by default ("Show sign-ins" toggle) — they are 90 % of the volume. Older events load on demand ("Load older events").
-- Filters (all in the URL, mapped to the API's `actor`, `action`, `target_kind`, `target_id`, `from_`, `to`): actor, action (grouped select by domain), target (picker: stack, env, run), period. CSV export on the right with the same filters.
+- Filters (all in the URL, mapped to the API's `actor`, `action`, `target_kind`, `target_id`, `from_`, `to`): actor, action (grouped select by domain), target (a kind, then a picker for stacks and environments or an ID field for the other kinds; an environment's trail includes its runs' events), period. CSV export on the right with the same filters. On phones each event is a card.
 
 ### 5.7 Forms, configuration and dangerous switches
 
 - One column, max 560 px, labels above (eyebrow), help in `text-secondary` under the field.
-- Every technical name typed (stack, env, variable) is displayed in mono from the first keystroke.
+- Mono fields are for paths, URLs, code, keys and identifiers only (§3.3); a name (stack, env, set, pool) is typed in Sans.
 - **Config list items are uniform** (variables, hooks, notifications, secret sources): a bordered row with metadata badges, **Edit** and **Delete** as text buttons (icon + label). Editing is in place. A sensitive value is never pre-filled (write-only): its edit field stays blank with a "leave blank to keep" hint. Secret sources expose **Rotate token** the same way.
 - **Friction table** (v2) — the strength of the confirmation follows the blast radius:
 
@@ -702,6 +736,7 @@ waited more than 2 minutes.
 | Force-unlock a state (admin only; hidden for others, and offered only while a state lock is held) | type the env name; the dialog shows the lock ID, its holder run (or "no run"), operation, who and since when |
 | Change a user's role, allowed tiers or `can_destroy` | staged edit + "Save" with a summary of the change ("bob: + prod in allowed tiers") |
 | Delete a variable, a hook, a notification target, an attachment | confirmation popover anchored to the Delete button, button labelled "Delete variable region" |
+| Rotate a worker pool's token, revoke an API token, disconnect a GitHub account | confirmation popover that says what stops working, button labelled with the object ("Rotate the token of default") |
 | Approve a rollout (SPECS §21.6) | dialog listing every member env with its tier and the gate ("creates-only plans will be applied without asking again, for 24 h"); type the rollout's environment name |
 | Turning a safety switch **on** (four-eyes on, protected on, repo hooks at apply forbidden) | none (one click; reducing risk has no friction) |
 
@@ -712,39 +747,41 @@ waited more than 2 minutes.
 **Stack page** `/s/:space/stacks/:stack` — tabs **Environments** and **Settings** (sections general,
 variables, hooks, notifications, secret sources; URL `?tab=settings&sub=`).
 
-- Environments = a table, one row per env: the env name (link to the env page), `EnvCell`, tier, branch, deployed commit, protections (badges: `four-eyes`, `protected`, `2nd eyes`, `autodeploy`); branch, deployed commit and protections are hidden below 768 px. Row actions (Plan, Open) are **[not built yet]**. "Add environment" (writer+) opens a dialog.
+- Environments = a table, one row per env: the env name (link to the env page), `EnvCell`, tier, branch, deployed commit, protections (`Pill`s: Four-eyes, Protected, Second pair of eyes, Autodeploy); branch, deployed commit and protections are hidden below 768 px. Row actions (Plan, Open) are **[not built yet]**. "Add environment" (writer+) opens a dialog that suggests the tier from the name and lists the repository's branches.
 
 **Environment page** `/s/:space/stacks/:stack/envs/:env` (new in v2):
 
-- **Header**: `stack / env`, badges (tier, `four-eyes`, `protected`, `second pair of eyes`, `autodeploy`, `managed state`); a summary strip with the env's `EnvCell` (active run or last outcome), branch, deployed commit and head (`↑` when ahead; a Refresh button, writer+), drift (`≈ DRIFT` + "see the drift" → drift run, or "No drift detected · checked 1h ago" for an `in_sync` env / "Drift not checked yet" while `drift_status` is `unknown` — nothing to compare yet, even if the scheduler stamped a check time / "Drift detection off"), a state changed outside Stackd (`⇄ CHANGED OUTSIDE` + "serial 41 expected, 43 found · 2h ago", "seen by this run" → the run that saw it, and *Acknowledge* for a user passing `can_apply`, SPECS §19.7), lock.
-- **Primary actions** (writer+): **Plan** (primary button), and a "More" menu: Plan with downstream (`with_downstream`), Promote from a sibling… (SPECS §9.7), Run a command… (allowlist, SPECS §4.3), New environment from… (this env preselected as the model), Roll out every “<name>” environment… (SPECS §21, DESIGN §5.11) and Plan a destroy… (shown only with `can_destroy`; opens a dialog explaining the run will need typed confirmation at apply).
-- **Tabs** (URL): **Runs** (default) — history table: run short ID, kind (`tracked`, `destroy`, `PR`, `drift`, `command`), outcome badge, mini rail, commit, trigger (who/how), start, duration; filter by kind (`?kind=`); paginated client-side, 50 at a time **[today]**. **Inputs** (Resolved with provenance / Environment overrides / Discover inputs), **Outputs**, **Dependencies**, **State** (the held state lock from `GET …/state/lock` — `⚿ locked` held by run `<link>` · operation · who since `<age>`, or "not held"; refreshed on the env's run events + a 60 s poll; it is the `state_locks` row, not `env.locked` — then versions; force-unlock admin-only per §5.7), **Settings** (name, tier, branch, flags with the §5.7 friction, backend config, variable files (one repo path per line, in `-var-file` order, SPECS §3.4), labels, hooks, notifications, cloud integration (OIDC) — an empty state explaining the static-credentials fallback, with "Configure OIDC" for instance admins; then the default plan/apply roles, region and session duration; a **state backend identity** sub-section, shown only for an unmanaged backend (`managed_state=false`; otherwise one line: managed state needs no AWS identity), editing the profile `init` uses for the state — its name and roles, it is one of the named profiles; then the other named AWS profiles as rows of name + roles + region, SPECS §10.6; errors under their field, mirroring the API's rules, the API's 422 shown as is; the shadowed-static-credentials warning as a banner; Save, Test plan roles and Remove integration (typed env name, §5.7); Test plan roles shows a summary banner then one row per plan role — default, each profile, the state one marked "state backend" — with an `assumed` (✓) or `refused` (✗) badge and the assumed role ARN or the STS error verbatim, then each apply role as "Not testable from the UI (requires an apply-phase token)"; read-only with its reason for anyone but an instance admin; below, for every reader once an integration is saved, a collapsed **AWS setup** section fetched on first open (`GET …/aws-setup`, SPECS §10.3): its warnings as banners, issuer and audience (copyable), the plan/apply subjects, one OIDC provider ARN per account (copyable), one block per role — ARN, phase badges (a role in both phases in the decision tone), "state backend", what uses it — with its trust policy as JSON and a copy button; for a state profile, inputs for bucket, key prefix, KMS key and lock table that only substitute the placeholders in the displayed permission templates (never sent, never stored), each role's policy and its optional statements copyable; the API's notes last), and a **Danger zone** at the bottom of Settings (delete environment, typed name).
-
+- **Header**: `stack / env`, `Pill`s (tier, Four-eyes, Protected, Second pair of eyes, Autodeploy, Managed state); a summary strip with the env's `EnvCell` (active run or last outcome), branch, deployed commit and head (`↑` when ahead; a Refresh button, writer+), drift (`≈ Drift` + "see the drift" → drift run, or "No drift detected · checked 1h ago" for an `in_sync` env / "Drift not checked yet" while `drift_status` is `unknown` — nothing to compare yet, even if the scheduler stamped a check time / "Drift detection off"), a state changed outside Stackd (`⇄ Changed outside` + "serial 41 expected, 43 found · 2h ago", "seen by this run" → the run that saw it, and *Acknowledge* for a user passing `can_apply`, SPECS §19.7), lock.
+- **Primary actions** (writer+): **Plan** (primary button), and a "More" menu: Plan with downstream (`with_downstream`), Plan with options… (target or replace given addresses, SPECS §3.5), Promote from a sibling… (SPECS §9.7), Run a command… (allowlist, SPECS §4.3), New environment from… (this env preselected as the model), Roll out every “<name>” environment… (SPECS §21, DESIGN §5.11) and Plan a destroy… (shown only with `can_destroy`; opens a dialog explaining the run will need typed confirmation at apply, and accepts target addresses).
+- **First steps**: an env that never ran shows what to do next (review the inputs, then Plan) instead of an empty history. After its first successful apply, a "First apply on dev done" banner offers **Promote to staging** (the next env of the stack).
+- **Tabs** (URL): **Runs** (default) — history table: run short ID, kind (`tracked`, `destroy`, `PR`, `drift`, `command`), outcome badge, mini rail (hidden below 768 px), commit, trigger (who/how), start, duration; filter by kind (`?kind=`); paginated client-side, 50 at a time **[today]**. **Inputs** (Resolved with provenance / Environment overrides / Discover inputs), **Outputs**, **Dependencies**, **State** (the held state lock from `GET …/state/lock` — `⚿ locked` held by run `<link>` · operation · who since `<age>`, or "not held"; refreshed on the env's run events + a 60 s poll; it is the `state_locks` row, not `env.locked` — then versions; force-unlock admin-only per §5.7), **Settings** (side nav: General, Protections, State, Variables & labels, Hooks, Notifications, Cloud (OIDC), Danger zone; it holds the name, tier, branch, the "Lock this environment" checkbox, flags with the §5.7 friction, backend config, variable files (one repo path per line, in `-var-file` order, SPECS §3.4), labels, hooks, notifications, cloud integration (OIDC) — an empty state explaining the static-credentials fallback, with "Configure OIDC" for instance admins; then the default plan/apply roles, region and session duration; a **state backend identity** sub-section, shown only for an unmanaged backend (`managed_state=false`; otherwise one line: managed state needs no AWS identity), editing the profile `init` uses for the state — its name and roles, it is one of the named profiles; then the other named AWS profiles as rows of name + roles + region, SPECS §10.6; errors under their field, mirroring the API's rules, the API's 422 shown as is; the shadowed-static-credentials warning as a banner; Save, Test plan roles and Remove integration (typed env name, §5.7); Test plan roles shows a summary banner then one row per plan role — default, each profile, the state one marked "state backend" — with an `assumed` (✓) or `refused` (✗) badge and the assumed role ARN or the STS error verbatim, then each apply role as "Not testable from the UI (requires an apply-phase token)"; read-only with its reason for anyone but an instance admin; below, for every reader once an integration is saved, a collapsed **AWS setup** section fetched on first open (`GET …/aws-setup`, SPECS §10.3): its warnings as banners, issuer and audience (copyable), the plan/apply subjects, one OIDC provider ARN per account (copyable), one block per role — ARN, phase badges (a role in both phases in the decision tone), "state backend", what uses it — with its trust policy as JSON and a copy button; for a state profile, inputs for bucket, key prefix, KMS key and lock table that only substitute the placeholders in the displayed permission templates (never sent, never stored), each role's policy and its optional statements copyable; the API's notes last), and a **Danger zone** as the last section (admin only: delete environment, typed name).
+- **Lock this environment** (a checkbox in Settings → Protections, `Environment.locked`): while it is on, no plan nor apply starts and a job already running goes on; new runs wait with the reason "the environment is locked", and the env carries the `⚿ Locked` modifier everywhere. It is not the state lock of the State tab, which a running job holds and which only a force-unlock clears.
 ### 5.9 `/workers` — workers & pools
 
-- Health strip: API status, database, workers online/total, runs active/queued, recent warnings — values in `text-primary`; only a failing check is red. No green for "ok" (telemetry is neutral, §3.6).
-- Workers grouped by pool (`n/m online`, pool labels): name, status (`● online` neutral, `✕ offline` in red — an error), last heartbeat (relative), labels, runner (`docker` / `local`), agent version, Diagnostics / Logs actions (admin).
-- Pool management (admin): create (token shown **once** in a banner with a copy action, hashed at rest), delete (typed name, §5.7).
-- Launch settings (admin, SPECS §7.6): the create form and a per-pool **Launch settings…** dialog choose the mode with labelled radios (Manual / On demand, each explained); on demand shows the wake-up URL, the wake-up key, max launches and the OpenTofu/Terraform versions (exact releases, comma-separated), checked under each field as the API does — https required when `/health` reports `env: production` —, the API's 422 field errors (`errors[].loc`) shown under their field too, with a one-line alert pointing at them (a banner lists those with no launch field). The key is write-only (§5.7): a stored one reads `● SET` with **Replace key**, never a value; it can be removed only once the pool is manual. Fields of a manual pool are hidden and neither checked nor sent (kept for a switch back). **Test wake-up** probes the *saved* URL and key — disabled with its reason while either has unsaved edits — and shows the outcome inline (✓ status, or a `failed` banner with the error).
-- Recent launches (admin, an on-demand pool's **Launches** toggle; one pool at a time, `?launches=<pool id>`): state badge with glyph + label — `○ PENDING` queued grey, `◐ LAUNCHED` / `◐ REGISTERED` running blue, `■ DONE` neutral (never green: it says nothing of the job's outcome), `✕ FAILED` red — created, step times (relative, absolute on hover), wake-ups, the task id (last ARN segment, full on hover, copyable), the worker (→ its platform logs), the motivating run, the error verbatim (a pending launch: `last wake-up: <its failure>`). The panel subscribes to every pool's `pool:<id>` channel: a `launch_event` invalidates that pool's launches and the queue; the open list keeps a 60 s safety-net poll; closed, it does not poll.
-- A one-shot worker (registered for a launch) carries a `↯ ONE-SHOT` badge next to its name; for an admin it opens its pool's launches.
+- Health strip: API status, database, workers online/total, runs active/queued, "Warnings & errors" among the recent log lines (with "Show them") — values in `text-primary`; only a failing check is red. No green for "ok" (telemetry is neutral, §3.6).
+- Workers grouped by pool (`n/m online`, pool labels): name, status (`● online` neutral, `✕ offline` in red — an error), last heartbeat (relative), labels, runner (`docker` / `local` / `isolated`), agent version, Diagnostics / Logs actions (admin).
+- Pool management (admin): **New pool** creates the pool **in the current space** unless another is picked in its Space field (a pool serves one space, shown on its header, and cannot change it later); its token is shown **once**, with the commands that start an agent, and hashed at rest. Per pool: **Labels…**, **Rotate token…** (confirmation popover; the new token is shown once), delete (typed name, §5.7).
+- Launch settings (admin, SPECS §7.6): the create form and a per-pool **Launch settings…** dialog choose the mode with labelled radios (Manual / On demand, each explained); on demand shows the wake-up URL, the wake-up key, max launches and the OpenTofu/Terraform versions (exact releases, comma-separated), checked under each field as the API does — https required when `/health` reports `env: production` —, the API's 422 field errors (`errors[].loc`) shown under their field too, with a one-line alert pointing at them (a banner lists those with no launch field). The key is write-only (§5.7): a stored one reads `● set` with **Replace key**, never a value; it can be removed only once the pool is manual. Fields of a manual pool are hidden and neither checked nor sent (kept for a switch back). **Test wake-up** probes the *saved* URL and key — disabled with its reason while either has unsaved edits — and shows the outcome inline (✓ status, or a `failed` banner with the error).
+- Recent launches (admin, an on-demand pool's **Launches** toggle; one pool at a time, `?launches=<pool id>`): state badge with glyph + label — `○ pending` queued grey, `◐ launched` / `◐ registered` running blue, `■ done` neutral (never green: it says nothing of the job's outcome), `✕ failed` red — created, step times (relative, absolute on hover), wake-ups, the task id (last ARN segment, full on hover, copyable), the worker (→ its platform logs), the motivating run, the error verbatim (a pending launch: `last wake-up: <its failure>`). The panel subscribes to every pool's `pool:<id>` channel: a `launch_event` invalidates that pool's launches and the queue; the open list keeps a 60 s safety-net poll; closed, it does not poll.
+- A one-shot worker (registered for a launch) carries a `↯ one-shot` badge next to its name; for an admin it opens its pool's launches.
 - Platform logs (admin): HTTP status and level neutral; `ERROR` / `CRITICAL` and 5xx in red; the worker long-poll on `/worker/v1/jobs/claim` is labelled "long-poll" and excluded from the "slow" highlight.
 
 ### 5.10 Variable sets, settings, login, notifications (new section in v2)
 
-- **Variable sets** (`/s/:space/variable-sets`): one row per set with how it reaches envs (`auto-attach · whole space`, `rule: team=payments`, `3 attachments`); the set opens its page (`/s/:space/variable-sets/:set`) with tabs Variables / Attachments / Settings (`?tab=`). Delete per §5.7.
+- **Variable sets** (`/s/:space/variable-sets`): one row per set with how it reaches envs ("Auto-attached to every environment", "Rule team=payments", "3 explicit attachments", "reaches no environment yet"); the set opens its page (`/s/:space/variable-sets/:set`) with tabs Variables / Attachments / Settings (`?tab=`). Delete per §5.7.
 - **Variables editor** (variable sets, stack variables, environment overrides — one component): the two kinds (SPECS §3.3) are named by what they become, never by the bare API value — **Terraform variable** (badge `var.<name>`) and **Shell environment variable** (badge `$NAME`), because "environment" alone reads as a Stackd environment. The list is grouped by kind, each group with a one-line explanation; the add form picks the kind with labelled radios, explains the chosen one and previews the reference (`Used as var.region`). `hcl` is offered for terraform variables only.
 - **Settings** (`/settings`): one section at a time, picked in a side nav (200 px; wraps above the content on a phone) grouped by scope — **You** (Preferences), **Instance** (admin only: Tiers, Users, Service accounts, GitHub), **Space** (Members — instance admin — and Configuration, under **one** space picker shared by both, defaulting to the active space), **About** (Deployment). The section and the space are in the URL (`?section=&space=`, §4); a section the user may not see falls back to Preferences. **Preferences** for everyone (theme: follow the system / dark / light; keyboard: single-key shortcuts on/off — in memory, for the tab only, until A8) and **Deployment** for everyone (environment, version, database status). Admin only: **Tiers** (one row per tier: name, its two safety switches stated in words — `four-eyes` badge or "single confirmer", `repo hooks at apply` badge or "platform hooks only at apply" — and the envs using it; the actions in one **⋯** menu: tighten a switch in one click, weaken it with §5.7 friction, move up / down (display order only), delete per §5.7), **Users** (people only — role, allowed tiers, `can_destroy`, disabled — staged edits, §5.7; service accounts are managed in their own section), **Service accounts** (SPECS §23: list with the instance role — a `reader` / `writer` select saved by an explicit **Save role** —, `disabled`, active token count; "New service account" dialog — name, reader/writer; per account a **Tokens…** dialog listing name, prefix, status badge `active` / `expired` / `revoked`, expiry, last use, with **New token** — name, 1–365 days — whose raw value is shown **once** in a read-only field with a copy action and "you won't see it again", held in the dialog's state only and dropped when it closes; **Revoke…** behind a confirmation popover; **Disable…** behind a popover, Enable in one click; the section says plainly that a service account plans but never confirms an apply), **Members** of the picked space (per-space role and tiers, overriding the instance defaults; the add picker groups People and Service accounts; a service account carries a `service account` badge and no tier or destroy right). For a **space admin** (an instance admin, or anyone whose space membership list answers): **Configuration** of the picked space (SPECS §22) — **Export configuration** (a JSON download through an object URL), **Import configuration…** (dialog: pick a `.json` file, read in memory; **Run a dry run** → report: counts, secrets to fill first in an amber banner, warnings, skipped with the reason in words, changes grouped by op then kind with the changed fields, unchanged collapsed; **Apply import** only after a dry run → the final report, a created worker pool's token shown once like an API token; a 422 lists the fields at fault, never their input).
-- **GitHub** (Settings, admin only; SPECS §18.2): one row per connected account — link to its App, installed or not (glyph + word), whether webhooks arrive, the space that may use it (select), **Check installation**, a link to choose its repositories on GitHub, **Disconnect…** behind a confirmation popover (the API refuses while a stack uses it, and names them) — then the connect form of §5.12.
-- **Login**: brand mark, "Sign in with Google"; in dev, the personas show email and role, and their allowed tiers once the dev endpoint returns them (needs API work A12).
+- **GitHub** (Settings, admin only; SPECS §18.2): one row per connected account — link to its App, installed or not (glyph + word), whether webhooks arrive, the space that may use it (select), **Check installation**, a link to choose its repositories on GitHub, **Replace App…** (a dialog, for an App deleted on GitHub or whose key leaked: GitHub creates a new App for the same account, and the stacks stay connected), **Disconnect…** behind a confirmation popover (the API refuses while a stack uses it, and names them) — then the connect form of §5.12.
+- **Login**: brand mark, "Sign in with Google"; in dev, the personas show email and role (their allowed tiers need A12). A lost session says "Your session expired. Sign in again."; dev login then returns to the same page, Google to `/`. Offline, a banner says so.
 - **First-login walkthrough**: a short dialog tour (overview, stacks and environments, runs, permissions, dependencies…) shown until the user completes it; closing it in any way completes it, persisted server-side (no browser storage).
-- **Notifications** (bell popover, Radix): each item names what and where ("Run failed · demo-dns/dev · 6m"), links to the run (Logs at first error for failures) — a rollout notification (`rollout_paused`, `rollout_succeeded`, `rollout_failed`, `rollout_upstream_changed` "Upstream applied under a rollout", SPECS §21.7) to the rollout page. Opening the popover marks every item read (items that were unread keep a "new" mark while it stays open); "Clear read" removes the read ones. The bell badge counts unread, neutral (not violet, not amber).
+- **Notifications** (bell popover, Radix): each item names what and where ("Run failed · demo-dns/dev · 6m") and links to the run (Logs at the first error for failures, Discussion for mentions and replies) — a rollout notification (`rollout_paused`, `rollout_succeeded`, `rollout_failed`, `rollout_upstream_changed` "Upstream applied under a rollout", SPECS §21.7) to the rollout page. Groups: **Waiting for you**, **New**, **Earlier**; items about the same run fold into one line. Opening the popover marks nothing: an item is read when it is opened, or with "Mark all read"; each can be dismissed, and "Clear read" removes the read ones. A decision someone already took moves to Earlier ("Was awaiting your decision") and is not counted. The bell badge counts unread, up to `9+`, neutral (not violet, not amber).
 
 ### 5.11 Environment clones and rollouts (SPECS §21)
 
 **New environment from…** (overview header action, and the env page "More" menu with that env
 preselected as the model — the same label in both places; writer+): a dialog, one column (§5.7).
-- Fields: reference environment name (select of the names present in the space), new name (mono),
+
+- Fields: reference environment name (select of the names present in the space), new name,
   stacks (checklist, default every stack with the reference — the ones without it listed, disabled,
   with the reason; at least one must stay checked), overrides (tier, branch, labels as `key=value`,
   comma-separated — the value is everything after the first `=`; a malformed pair is shown inline
@@ -775,6 +812,7 @@ On the overview, a banner per rollout awaiting approval, paused or running, link
 
 **Rollout page** `/rollouts/:id` (space-less, like `/runs/:id`; linked from the overview banners, the
 list, the notifications and every member run):
+
 - **Header**: environment name, state badge (`StateBadge` vocabulary: awaiting approval = decision
   amber, running, paused = decision amber, succeeded, failed, canceled), creator, approver and approval expiry
   ("approved by alice · expires in 21 h"), actions: **Approve…** / **Approve again…** — shown when
@@ -808,6 +846,7 @@ approval)" — never a plain "confirmed by alice": she approved the rollout, not
 
 **Import from GitHub** is a header action of the overview (writer+), and the primary action of a space
 with no stack. The page shows one step at a time:
+
 1. **Connect** (admin, no connection yet): organization, the space it is for (this one by default), and
    one primary button, **Connect GitHub**. It leaves for GitHub; `/github/callback` finishes the
    connection, goes straight on to the install page, and `/github/installed` comes back here. A
@@ -830,8 +869,8 @@ with no stack. The page shows one step at a time:
 - **One multiplexed WebSocket per tab** (a shared hub in `api/stream.ts`): components declare the channels they need (`run:<id>`, `environment:<id>`, `user:<id>`, `rollout:<id>`, `pool:<id>` for an admin); the hub subscribes once per channel, unsubscribes when the channel's last listener unmounts (deferred a microtask, so a remount costs nothing) and re-subscribes after a reconnect. The server tags each signal with its subscription and the hub hands it to that channel's listeners only. The token is sent as the first message, never in the URL; reconnects back off exponentially up to 30 s, except after a server resync close (1012) or the subscription cap (1008), which reconnect within ~1.5 s. **Catch-up on reconnect** (not the first connect): signals sent during the gap are lost, so the hub invalidates every query (the active ones refetch) except those marked `meta.streamed`, and hands each listener a `resync` signal — the run page then fetches every phase's log after its last `seq`. TanStack Query remains the source of truth: WS events **invalidate** queries (they never patch the cache), except logs, which are fetched incrementally with `after_seq` on each signal and merged into the log query (§5.3): one request in flight per phase, a signal arriving meanwhile (or while the whole log loads) marks the phase dirty and it is fetched again once that request settles; every phase is fetched once more when the run reaches a terminal state.
 - Slow safety-net polls run alongside the socket (60 s on the overview, stack and env pages and a pool's launches, 15 s on a live run) — no fast permanent polling on socket-backed pages. Pages with no channel poll: the queue (3 s), workers health (5 s, which also carries each worker's pool and launch ids for the one-shot badge).
 - A state change is visible everywhere it appears (rail, badges, matrix, attention zone) without a refresh.
-- **Connection indicator** in the top bar (`● live`); on a disconnect a thin "Reconnecting…" bar under the top bar, catch-up on reconnect, never a blocking modal.
-- No toast for background events (a run that finishes is seen on its rail; the bell receives the notification). Toasts are reserved for feedback on the current user's own actions.
+- **Connection indicator** in the top bar (`● Live`); on a disconnect a thin "Reconnecting…" bar under the top bar, catch-up on reconnect, never a blocking modal. When the browser itself is offline, the indicator reads `✕ Offline` and the bar says that nothing can be saved.
+- No toast for background events (a run that finishes is seen on its rail; the bell receives the notification). Feedback on the user's own actions is inline, next to the control ("Saved.", a banner); there is no toast component, and one would serve only that.
 - **Session upkeep** (`api/client.ts`): the access token (memory only) is renewed through `/auth/refresh` at ~80 % of its lifetime; a request that still gets a 401 triggers one refresh shared by every concurrent caller, then is replayed once. A socket closed with **4401** renews the token the same way and reconnects at once. A refused refresh loses the session: the session query goes to `null` and the login page shows. Queries never retry a 4xx (a 403/404 page shows its error at once); a 5xx or network error gets 2 more tries.
 
 ---
@@ -844,7 +883,7 @@ with no stack. The page shows one step at a time:
 - **Skip link** "Go to content" as the first focusable element.
 - **Live regions, never focus stealing**: one polite region per page for state changes (run state, connection, attention count); action results in a polite region too; focus moves only as a result of the user's own action (opening/closing an overlay returns focus to its trigger).
 - **Overlays** are Radix primitives (focus trap in modal dialogs, `Esc`, focus return, `aria-*`).
-- **Tables and grids**: real `<table>` semantics for lists; the matrix is `role="grid"` with roving tabindex; sortable headers are buttons with `aria-sort`.
+- **Tables and grids**: real `<table>` semantics for lists; the matrix is `role="grid"` with roving tabindex; a sortable header, when one is built, is a button with `aria-sort`.
 - **Target size**: ≥ 24 × 24 px everywhere (WCAG 2.2 AA), **44 × 44 px** on the on-call mobile path (run page, attention zone, confirm/discard).
   - Below 768 px, form fields and `md` buttons are 44 px tall and fields use 16 px text (below that, iOS zooms into a focused field); checkboxes grow to 20 px.
   - A link standing alone in a table cell or list row uses `.cell-link` (24 px hit area), so adjacent rows never share a target.
@@ -862,7 +901,7 @@ with no stack. The page shows one step at a time:
   - Global entries: **Documentation** in the user menu and in ⌘K (Actions); the first-login walkthrough's last step points to it.
 - **Render failures** stay local (`ui/ErrorBoundary`): a component that throws (an unexpected payload shape, a missing tier) is replaced by a `failed` banner — "<What> failed to display." + the error message + **Retry** — instead of blanking the app. One boundary around the routes (the shell stays usable; navigating resets it), and one per panel on the run page (phase rail, plan, checks, logs — reset on another run) and the graph page (canvas or list, node drawer).
 - **Loading**: skeletons faithful to the final shape for tables, the matrix and the run page; spinners only for one-off actions.
-- **Time**: relative under 24 h ("12m ago"), absolute local ISO (`2026-10-10 20:06`) beyond, the other form on hover, always in mono. No locale date formats (`10/10/2026, 8:12 PM`).
+- **Time**: relative under 24 h ("12m ago"), absolute local ISO (`2026-10-10 20:06`) beyond, the other form on hover, in Sans with `tabular-nums`; dense cells use the short age (`4d`). No locale date formats (`10/10/2026, 8:12 PM`).
 - **Responsive**: desktop-first; polished mobile for **the overview's attention zone, reading a run and its logs, and confirming/discarding**. Other screens must not scroll horizontally below 768 px but may simplify.
 
 ---
@@ -870,29 +909,29 @@ with no stack. The page shows one step at a time:
 ## 8. Implementation
 
 - **Stack** (CLAUDE §3): React 19, Vite 7, strict TypeScript, TanStack Query, Tailwind v4 with the tokens of §3 exposed as theme colours, react-router 7.
-- **Dependencies added in the redesign** (agreed): Radix primitives (Dialog, Popover, DropdownMenu, Tooltip, Tabs), wrapped and fully re-skinned in `src/ui/` **the shadcn/ui way** — owned code, Tailwind utilities on the tokens, a small `cn()` helper — but written by hand, not generated by the shadcn CLI (no `components.json`, no `class-variance-authority` / `tailwind-merge`); scrolling stays native (no ScrollArea); `cmdk` (⌘K); `react-virtuoso` (the log viewer); `anser` (ANSI); `@fontsource/ibm-plex-sans`, `@fontsource/jetbrains-mono` (self-hosted fonts). Tooling: `eslint` (flat config) + `typescript-eslint` + `eslint-plugin-react-hooks` + `eslint-plugin-jsx-a11y`, `prettier`. Already present: `@xyflow/react` + `dagre`, `lucide-react`, Ladle.
+- **Dependencies added in the redesign** (agreed): Radix primitives (Dialog, Popover, DropdownMenu, Tooltip, Tabs), wrapped and fully re-skinned in `src/ui/` **the shadcn/ui way** — owned code, Tailwind utilities on the tokens, a small `cn()` helper — but written by hand, not generated by the shadcn CLI (no `components.json`, no `class-variance-authority` / `tailwind-merge`); scrolling stays native (no ScrollArea); `cmdk` (⌘K); `react-virtuoso` (the log viewer); `anser` (ANSI); `@fontsource/ibm-plex-sans`, `@fontsource/jetbrains-mono` (self-hosted fonts, weights in §3.3). Tooling: `eslint` (flat config) + `typescript-eslint` + `eslint-plugin-react-hooks` + `eslint-plugin-jsx-a11y`, `prettier`. Already present: `@xyflow/react` + `dagre`, `lucide-react`, Ladle.
 - **Tokens**: `styles/tokens.css` defines the variables of §3 for `[data-theme="dark"]` and `[data-theme="light"]`; `index.css` maps them into Tailwind under distinct utility names, since `@theme` re-emits its variables and a same-name alias would be a cycle (`bg-base`/`surface`/`raised`/`sunken`, `border-line`, `border-control`, `bg-scrim`, `text-primary`, `text-muted` = text-secondary, `ring`, `logo`, `text-onfill`, `text-st-<state>`, `text-mocked`, `bg-tint-<state>`, `text-df-<action>`…), plus the type scale (`text-eyebrow` … `text-display`) and radii (`rounded-base`, `rounded-badge`). **Components use Tailwind utilities only**: no `style={{…}}` except for computed geometry (virtualized heights, graph positions). Enforced by a lint rule (`no-restricted-syntax` on colour properties inside `style` attributes, plus `no-restricted-globals` / `no-restricted-properties` on `localStorage` / `sessionStorage`) and by `pnpm check:invariants` in CI (`front/scripts/check-invariants.mjs`: no browser storage, no hex / `rgb()` / `hsl()` literal outside `tokens.css`, no `text-base` — a colour here, not a size).
 - **Theme**: follows `prefers-color-scheme`; the user menu toggle, Settings → Preferences or ⌘K overrides it **in memory** (lost on reload) — persistence needs a profile field (AUDIT A8). `<html data-theme>` is set before first paint by an inline script that reads only `matchMedia`.
 - **Folder structure**:
   - `src/ui/` — re-skinned primitives: Button (`primary`, `secondary`, `ghost`, `decision`, `danger`; sizes `sm`, `md`, `touch`), Input, NativeSelect, Checkbox, Field, Tabs, Table (`Th`, `Td`), Badge, Banner (`info`, `decision`, `failed`, `mock`), Kbd, Skeleton, EmptyState, CopyButton, RelativeTime, Sha, and since v2.1 the page structure `PageHeader`, `Section` and the neutral `Pill` (`primitives.tsx`); Dialog, Sheet, Popover, Menu (DropdownMenu), Tooltip (`overlays.tsx`); ConfirmPopover, TypeNameDialog; OneTimeSecret (a credential the API returns once: read-only field, copy, "you won't see it again"), ProblemBanner (an API refusal: detail, and a 422's fields at fault), HelpLink (a link into the user guide, §7 Help), ErrorBoundary / RouteErrorBoundary (§7 render failures); `cn`, `useMediaQuery`. No IconButton or Switch primitive (icon-only tools are `Button`s with an `aria-label`); ⌘K uses `cmdk` directly in `app/CommandPalette.tsx`.
   - `src/identity/` — the identity components, each with a Ladle story (below), plus `TypeToConfirm` and the shared story fixtures.
   - `src/app/` — the shell: routes and nav (`AppShell`, `nav.ts`), space context, ⌘K, keyboard map, theme, live-region announcer, notification bell, login, walkthrough, brand.
-  - `src/features/<domain>/` — `overview`, `runs`, `environments`, `stacks`, `graph`, `queue`, `workers`, `audit`, `variableSets`, `settings`, `rollouts` (rollouts and the clone dialog), `data` (`useSpaceEnvs`, the space-wide env summaries shared by the overview, the graph, the run page and the nav badge): page components, their queries and local components. A page file stays under ~250 lines; data hooks live next to it (`useRunPage`, `useSpaceEnvs`).
+  - `src/features/<domain>/` — `overview`, `runs`, `environments`, `stacks`, `graph`, `queue`, `workers`, `audit`, `variableSets`, `settings`, `rollouts` (rollouts and the clone dialog), `github` (connect, import, the pages GitHub returns to), `data` (`useSpaceEnvs`, the space-wide env summaries shared by the overview, the graph, the run page and the nav badge): page components, their queries and local components. Split a page when a section can live on its own; data hooks live next to it (`useRunPage`, `useSpaceEnvs`).
   - `src/components/` — configuration panels kept from v1 (variables, hooks, notifications, secret sources, cloud, dependencies, promote, command, stack general) and their small `ui.tsx` kit (`DeleteButton`, `ItemTile`, `LabelsEditor`…), restyled onto the tokens.
-  - `src/lib/` — pure, unit-tested logic: `envSummary` (§2.3), `runOutcome` (§3.2), `phases` (§2.2), `permissions` (§5.2 reasons), `planParse` (§5.2), `logModel` (§5.3 ordering/sections/first error), `cascade` (BFS over graph edges), `time`.
+  - `src/lib/` — pure, unit-tested logic: `envSummary` (§2.3), `runOutcome` (§3.2), `phases` (§2.2), `permissions` (§5.2 reasons), `planParse` (§5.2), `logModel` (§5.3 ordering/sections/first error), `cascade` (BFS over graph edges), `runErrors` (a run's `error` in words), `ids` (short IDs), `docs` (help link targets, §7), `time`.
   - `src/api/` — client, resources, types (aligned with the API's `RunOut`: `commit_author`, `claimed_at`, `confirmed_at`, `worker_id`, `command`), `stream.ts` hub.
-- **Identity components** (contract = Ladle story covering every state, both themes — `.ladle/components.tsx` renders every story in the dark and the light theme side by side —, and the mocked modifier):
+- **Identity components** (contract = Ladle story covering every state, both themes — `.ladle/components.tsx` renders every story in the dark and the light theme side by side —, and the mocked modifier). A story the contract asks for and that does not exist is marked **[not built yet]**:
 
 | Component | Props (essential) | Story must show |
 |---|---|---|
-| `PhaseRail` | `segments` (from `phases.buildSegments(run, durations, confirmer)`), `variant: vertical \| horizontal \| mini`, `onSelect?`, `label?` (mini) | every run state, each failed segment, failed during apply, no changes, auto-confirmed, proposed, command, mocked |
+| `PhaseRail` | `segments` (from `phases.buildSegments(run, durations, confirmer)`), `variant: vertical \| horizontal \| mini`, `onSelect?`, `selected?`, `label?` (mini) | every run state, each failed segment, failed during apply, no changes, auto-confirmed, proposed, command, mocked |
 | `StateBadge` | `state`, `outcome?`, `counts?`, `failedAt?`, `decision?: needsYou \| waiting`, `compact?` — `RunStateBadge` derives them from a `run`; modifiers are a separate `ModifierChips` | all states, all outcomes, needs you vs waiting, every modifier, stacked modifiers |
-| `EnvCell` | `summary` (from `envSummary`), `needsYou?`, `selected?`, `downstream?: will_plan \| plans_if_outputs_change`, `title?` | each primary state, each modifier, empty env, PR active, selected, downstream-highlighted, 390 px |
-| `RunActionBar` | `run`, `env`, `rights` (from `permissions.runRights`), `me`, `whoMayConfirm`, `triggerer?`, `confirmer?`, `cascade`, `destroyed`, `replaced`, `pending?`, `apiError?`, handlers, `prevDecision?` / `nextDecision?` | needs you, waiting on someone (each reason), four-eyes self-triggered, destroy without right, mocked, fallback, stale, finished applied, failed during apply, loading, API refusal |
-| `PlanDiff` | `lines` (the plan log section, today) or `changes` (A1), `counts`, `query` + `onQueryChange`, `resourceAction?`, `emptyHint?` | create/update/delete/replace/read/moved, tag-only, long plan (500 resources), unparsed fallback, sensitive values, search |
-| `LogViewer` | `chunks`, `live`, `failedHooks?`, `initialLine?`, `onLineLink?`, `lineAction?`, `renderAfterLine?` | live following, paused with new lines, sections with a failed hook, first error, search, timestamps, ANSI palette, 20 000 lines |
-| `ProvenanceBadge` | `provenance` | every kind, mock, fallback, override |
-| `TypeToConfirm` | `name`, `verb`, `because[]`, `counts`, `destroyed[]`, `replaced[]`, `cascade[]`, `pending?` | four-eyes apply, destroy, long destroy list, mobile sheet |
+| `EnvCell` | `summary` (from `envSummary`), `needsYou?`, `selected?`, `downstream?: will_plan \| plans_if_outputs_change`, `title?`, `unknown?` | each primary state, each modifier (fallback **[not built yet]**), empty env, PR active, selected, downstream-highlighted, 390 px |
+| `RunActionBar` | `run`, `env`, `rights` (from `permissions.runRights`), `me`, `whoMayConfirm`, `triggerer?`, `confirmer?`, `cascade`, `destroyed`, `replaced`, `pending?`, `error?` + `errorAction?`, `stackName?`, `endedBy?`, `origin?`, `triggered?`, `instanceCaveat?`, `queuedFor?`, `planUnavailable?`, `staleNote?`, `replanHint?`, handlers (`onAskReview?` included), `prevDecision?` / `nextDecision?` | needs you, waiting on someone (each reason), four-eyes self-triggered, destroy without right, mocked, fallback, stale **[not built yet]**, finished applied, failed during apply, loading, API refusal |
+| `PlanDiff` | `lines` (the plan log section; `changes` **[with A1]**), `counts`, `query` + `onQueryChange`, `resourceAction?`, `renderAfterResource?`, `searchId?`, `emptyHint?` | create/update/delete/replace/read/moved, tag-only, long plan (500 resources), unparsed fallback, sensitive values, search |
+| `LogViewer` | `chunks`, `live`, `failedHooks?`, `initialLine?`, `onLineLink?`, `lineAction?`, `renderAfterLine?`, `errorLine?`, `revealKey?`, `revealPage?`, `searchId?`, `loading?` | live following, sections with a failed hook, first error, targeted line, ANSI palette, streaming apply, 20 000 lines, empty; paused with new lines, search, timestamps **[not built yet]** |
+| `ProvenanceBadge` | `provenance` | every kind, mock, fallback, override; `shadowed` **[not built yet]** |
+| `TypeToConfirm` | `name`, `verb`, `because[]`, `counts`, `destroyed[]`, `replaced[]`, `cascade[]`, `pending?`, `planUnavailable?`, `staleNote?`, `error?`, `onConfirm`, `onCancel` | four-eyes apply, destroy, long destroy list, stale plan, plan unavailable, refused; mobile sheet **[not built yet]** |
 
 - **Graphs**: react-flow + dagre, loaded only on `/graph` (route-level code splitting and the `graph` chunk are kept from v1). Initial JS budget: ≤ 250 KB gz.
 - **Tests**: vitest for `src/lib/*` (envSummary, runOutcome, phases, permissions, planParse, logModel, cascade, contrast ratios from `tokens.css`) and for identity components; Playwright happy path: today dev login → overview, at desktop width; the extension (attention zone lists a decision → run page → confirm with typed name → applied outcome, at 1440 and 390 px) is **[not built yet]**. `pnpm check:invariants` runs in CI with them. `pnpm lint`, `pnpm typecheck`, `pnpm test` must pass (DEV / CLAUDE §6).
@@ -901,14 +940,14 @@ with no stack. The page shows one step at a time:
 
 ## 9. What we forbid ourselves (reminder)
 
-- Drop shadows, gradients, glassmorphism, decorative illustrations, emojis in the UI.
+- Drop shadows, gradients, glassmorphism, decorative illustrations, emojis in the UI. The one allowed gradient is functional: the fade at the edge of a scrolling strip that says there is more (`ScrollFade`).
 - Summarising an environment by its latest run of any type (§2.3).
 - An enabled action that the client already knows the API will refuse; a disabled action without its reason in visible text.
-- State colours used for anything other than state; violet anywhere but the logo, focus and selection; amber outside "a human decision is pending" (decision, `unconfirmed`, plan-stage `warn`, FALLBACK) — e.g. for drift, diff updates, log severity or telemetry.
+- State colours used for anything other than state; violet anywhere but the logo, focus and selection; amber outside "a human decision is pending" (decision, `unconfirmed`, plan-stage `warn`, Fallback) — e.g. for drift, diff updates, log severity or telemetry.
 - An icon alone on a destructive action; confirmation without typing the name for deletions, for any apply on a four-eyes env or any `destroy` apply, and for turning a safety switch off (§5.7).
 - Hiding, collapsing or filtering out a resource destruction or replacement in a plan.
 - Revealing a sensitive value, anywhere, in any form.
 - A help link instead of an explanation ("Learn more" as the whole refusal), a link into the decision documents, or a help centre inside the SPA.
 - Toasts for background events; unsolicited animations beyond the rail's pulse; moving the user's focus on a real-time event.
 - Inline colour styles, hard-coded colours, browser storage.
-- A machine identifier (ID, SHA, address, key, value, log line) in the UI font — and, since v2.1, a name, email or status in mono.
+- A path, URL, identifier, ID or code (SHA, address, key, log line) in the UI font — or anything else, such as a name, an email, a status or a time, in mono.

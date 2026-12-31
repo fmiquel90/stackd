@@ -31,7 +31,7 @@ The fetched value flows into the run exactly like a stored sensitive variable: i
 
 ## 1. Create a secret source
 
-A secret source is **scoped to a space** and holds the machine credential used to fetch secrets. The credential is AES-256-GCM encrypted at rest and **write-only** — it is never returned by the API. Creating one requires the **admin** role.
+A secret source is **scoped to a space** and holds the machine credential used to fetch secrets. The credential is AES-256-GCM encrypted at rest and **write-only** — it is never returned by the API. Creating one requires the instance **admin** [role](access.md#roles).
 
 ```bash
 SRC=$(curl -s -X POST localhost:8000/api/v1/spaces/$SPACE/secret-sources \
@@ -76,20 +76,15 @@ Each reference has a `secret_fallback_mode` that decides what happens if the pro
 
 ### Static fallback
 
-Store a value of your choice alongside the reference; it is used automatically only when the provider fails:
+Store a value of your choice alongside the reference; it is used automatically only when the provider fails. On the reference created above (`$VAR` is its `id`, listed by `GET /environments/{id}/variables`):
 
 ```bash
-curl -s -X POST localhost:8000/api/v1/environments/$ENV/variables \
+curl -s -X PATCH localhost:8000/api/v1/environments/$ENV/variables/$VAR \
   -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
-  -d '{
-        "kind": "terraform",
-        "name": "db_password",
-        "secret_source_id": "'"$SRC"'",
-        "secret_ref": "pass://infra/prod-db/password",
-        "secret_fallback_mode": "static",
-        "secret_fallback": "last-known-good-value"
-      }'
+  -d '{ "secret_fallback_mode": "static", "secret_fallback": "last-known-good-value" }'
 ```
+
+Both fields can also be sent when the reference is created.
 
 ### Break-glass override
 
@@ -116,7 +111,7 @@ curl -s -X PATCH localhost:8000/api/v1/environments/$ENV \
   -d '{ "allow_fallback_apply": true }'
 ```
 
-This mirrors the mock apply-gate (`allow_mock_apply`). The plan is always allowed; only the apply is gated. In the UI the run carries a **Fallback** badge and the variable shows a `FALLBACK:` / `OVERRIDE:` provenance.
+This mirrors the mock apply-gate (`allow_mock_apply`). The plan is always allowed; only the apply is gated. In the UI the run carries a **Fallback** badge and the variable shows a **Fallback · <source>** or **Override · <source>** provenance.
 
 !!! warning
     Leave `allow_fallback_apply` off on production environments. A fallback is a break-glass affordance for an outage, not a normal path — keeping it off forces a deliberate, audited opt-in before a non-live secret ever reaches prod.

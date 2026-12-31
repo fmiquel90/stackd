@@ -30,7 +30,7 @@ from app.models.rollout import EnvRollout
 from app.models.run import Run
 from app.models.stack import Stack
 from app.models.tier import Tier
-from app.models.worker import Worker
+from app.models.worker import Worker, WorkerPool
 from app.oidc.precedence import split_shadowed
 from app.oidc.profiles import for_phase as profiles_for_phase
 from app.runs.artifacts import SAVED_PLAN_TYPES
@@ -58,13 +58,16 @@ _BACKOFF_BASE_SECONDS = 10
 _BACKOFF_MAX_SECONDS = 300
 
 # The claim's eligibility filters (SPECS §7.2) over a run `r`, its environment `e` and stack `s`,
-# for a worker of effective labels `:labels`, tools `:tools` and id `:wid`. Shared with the
-# on-demand launch demand (§7.6, `app/workers/launch_scheduler.py`), which evaluates them for a
-# pool's future worker (`:wid` NULL), so the two can never disagree on what a worker could take.
+# for a worker of a pool of the space `:space`, of effective labels `:labels`, tools `:tools` and id
+# `:wid`. Shared with the on-demand launch demand (§7.6, `app/workers/launch_scheduler.py`), which
+# evaluates them for a pool's future worker (`:wid` NULL), so the two can never disagree on what a
+# worker could take.
 CLAIMABLE_WHERE = f"""
       r.state IN ('queued', 'confirmed')
       AND (r.claimable_after IS NULL OR r.claimable_after <= now())
       AND e.locked = false
+      -- A pool serves its own space only (§3.7, §13).
+      AND s.space_id = :space
       -- NULLIF guards against JSONB 'null' (SQLAlchemy writes Python None as JSON null by default).
       AND COALESCE(NULLIF(e.labels, 'null'::jsonb), '{{}}'::jsonb) <@ CAST(:labels AS jsonb)
       -- Only a run whose stack's tool version this worker can run (§7.4).
@@ -106,9 +109,13 @@ _SELECT_CANDIDATE = text(
 
 async def claim_one(session: AsyncSession, worker: Worker, affinity_seconds: int) -> Run | None:
     """Atomically claim the next eligible run for this worker, or return None."""
+    space_id = await session.scalar(
+        select(WorkerPool.space_id).where(WorkerPool.id == worker.pool_id)
+    )
     row = (
         await session.execute(
             _SELECT_CANDIDATE.bindparams(
+                space=space_id,
                 wid=worker.id,
                 labels=json.dumps(worker.labels or {}),
                 tools=json.dumps(worker.tools) if worker.tools is not None else None,

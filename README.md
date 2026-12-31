@@ -84,7 +84,7 @@ Space                  a team or project boundary: who can see and do what
 
 | Concept | In one sentence |
 |---|---|
-| **Space** | A boundary for a team or project. Members get a role and the tiers they may deploy to; nothing crosses from one space to another. |
+| **Space** | A boundary for a team or project. Members get a role and the tiers they may deploy to; nothing crosses from one space to another, except a dependency created by someone who is writer in both. |
 | **Stack** | The code: a Git repository, a folder in it, and the tool (OpenTofu or Terraform). A stack never runs on its own. |
 | **Environment** | One real deployment of a stack (`dev`, `prod`…), with its own branch, state, variables and protections. |
 | **Run** | One attempt to change an environment: plan, review, apply. Started by a push, a pull request (plan only), a click, or a change upstream. |
@@ -143,7 +143,8 @@ images and a reference Docker Compose deployment (`deploy/production/`).
 api/      FastAPI (Python 3.13) — REST + worker API, auth, audit, OIDC issuer, state backend
 worker/   Pull-model agent (Python)
 front/    React 19 + Vite 7 + TypeScript
-deploy/   Dev stack (docker compose), production deployment (deploy/production), runner images (deploy/images)
+deploy/   Dev stack (docker compose), production deployment (deploy/production), runner images (deploy/images),
+          Terraform modules for workers on AWS (deploy/terraform)
 docs/     User guide and reference docs (published with MkDocs)
 scripts/  Bootstrap and fixture scripts run by the Taskfile
 ```

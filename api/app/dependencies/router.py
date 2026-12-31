@@ -83,7 +83,7 @@ async def _create_edge(
 async def create_dependency(
     env_id: uuid.UUID, body: DependencyCreate, user: CurrentUser, session: DbSession
 ) -> dict:
-    # Both ends must be in spaces the user can write — prevents wiring a cross-space dependency.
+    # An edge may cross spaces (§3.8), when its creator can write in both.
     await guard_env_id(session, user, env_id, min_role=Role.writer)
     await guard_env_id(session, user, body.upstream_env_id, min_role=Role.writer)
     dep = await _create_edge(

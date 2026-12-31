@@ -1,14 +1,45 @@
 from __future__ import annotations
 
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
+import os
+
+# Several API processes in one container (WEB_CONCURRENCY) each count on their own: with this
+# directory set (the API image does), prometheus_client keeps the values in files there, and any
+# process answers a scrape for all of them. It reads the variable when a metric is created.
+_MULTIPROC_DIR = os.environ.get("PROMETHEUS_MULTIPROC_DIR")
+if _MULTIPROC_DIR:
+    os.makedirs(_MULTIPROC_DIR, exist_ok=True)
+
+from prometheus_client import (  # noqa: E402
+    CONTENT_TYPE_LATEST,
+    CollectorRegistry,
+    Counter,
+    Gauge,
+    Histogram,
+    generate_latest,
+    multiprocess,
+)
 
 # Prometheus metrics (SPECS §H). Cardinality is bounded — labels are state/phase/result only, never
 # a run id. Gauges are refreshed from the DB at scrape time (see render_metrics); counters and
 # histograms are incremented at the relevant code points.
 
-runs_total = Gauge("stackd_runs_total", "Runs by state (snapshot at scrape)", ["state"])
-queue_depth = Gauge("stackd_queue_depth", "Runs waiting to be claimed (queued + confirmed)")
-workers_online = Gauge("stackd_workers_online", "Workers seen within the offline window")
+# `mostrecent`: every process reads the same database, so the last scrape's value is the value.
+runs_total = Gauge(
+    "stackd_runs_total",
+    "Runs by state (snapshot at scrape)",
+    ["state"],
+    multiprocess_mode="mostrecent",
+)
+queue_depth = Gauge(
+    "stackd_queue_depth",
+    "Runs waiting to be claimed (queued + confirmed)",
+    multiprocess_mode="mostrecent",
+)
+workers_online = Gauge(
+    "stackd_workers_online",
+    "Workers seen within the offline window",
+    multiprocess_mode="mostrecent",
+)
 
 claim_latency = Histogram(
     "stackd_claim_latency_seconds",
@@ -46,5 +77,10 @@ outbox_dead_letters = Counter(
 
 
 def render() -> tuple[bytes, str]:
-    """Serialize the current registry for the /metrics endpoint."""
+    """Serialize the current registry for the /metrics endpoint, over every process of the
+    container when they share a directory."""
+    if _MULTIPROC_DIR:
+        registry = CollectorRegistry()
+        multiprocess.MultiProcessCollector(registry)  # type: ignore[no-untyped-call]
+        return generate_latest(registry), CONTENT_TYPE_LATEST
     return generate_latest(), CONTENT_TYPE_LATEST

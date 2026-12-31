@@ -842,3 +842,29 @@ async def test_deregistration_counts_the_launch_done_once(client: httpx.AsyncCli
     (done,) = await _launches(pool)
     assert done.state == LaunchState.done
     assert _sample("stackd_worker_launches_total", pool=pool.name, outcome="done") == before + 1
+
+
+async def test_demand_ignores_the_runs_of_other_spaces(client: httpx.AsyncClient) -> None:
+    lane = _lane()
+    pool, _ = await _pool(client, lane)  # the default space's
+    admin = await login(client, "admin")
+    space = await client.post("/api/v1/spaces", headers=admin, json={"name": f"sp-{lane}"})
+    stack = await client.post(
+        "/api/v1/stacks",
+        headers=admin,
+        json={
+            "name": f"s-{lane}",
+            "repo_url": "file:///repos/x",
+            "tool_version": "1.12.0",
+            "space_id": space.json()["id"],
+        },
+    )
+    env = await client.post(
+        f"/api/v1/stacks/{stack.json()['id']}/environments",
+        headers=admin,
+        json={"name": "dev", "tier": "dev", "branch": "main", "labels": {"lane": lane}},
+    )
+    run_id = await _run(client, env.json()["id"])
+    await _pass()
+    assert await _launches(pool) == []
+    assert (await _queue(client, run_id))["blocking_reason"] == "no_compatible_worker"

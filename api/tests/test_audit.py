@@ -28,6 +28,18 @@ async def test_audit_export_admin_only(client: httpx.AsyncClient) -> None:
     assert resp.status_code == 403
 
 
+async def test_a_changed_webhook_secret_is_named_never_shown(client: httpx.AsyncClient) -> None:
+    admin = await login(client, "admin")
+    stack = await make_stack(client, admin, "audit-hook-secret")
+    body = {"description": "d", "webhook_secret": "s3cret-value"}
+    r = await client.patch(f"/api/v1/stacks/{stack}", headers=admin, json=body)
+    assert r.status_code == 200, r.text
+    audit = await client.get("/api/v1/audit", headers=admin)
+    updated = next(a for a in audit.json() if a["action"] == "stack.updated")
+    assert updated["context"] == {"fields": ["description", "webhook_secret"]}
+    assert "s3cret-value" not in audit.text
+
+
 async def test_audit_labels_env_filter_and_changed_fields(client: httpx.AsyncClient) -> None:
     """§6.4: readable targets and actors; an environment's trail includes its runs' events;
     `environment.updated` lists only what changed, with before/after; the CSV labels system

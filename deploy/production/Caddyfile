@@ -36,8 +36,9 @@
 	#   /oidc/*, /.well-known/openid-configuration
 	#               the workload OIDC issuer: cloud providers (AWS STS) fetch the discovery
 	#               document and the JWKS over public https
+	#   /openapi.json  the API's description (docs/api.md)
 	#   /healthz    liveness, for an external load balancer or uptime check
-	@api path /api/* /worker/* /state/* /oidc/* /.well-known/openid-configuration /healthz
+	@api path /api/* /worker/* /state/* /oidc/* /.well-known/openid-configuration /openapi.json /healthz
 	handle @api {
 		reverse_proxy api:8000
 	}

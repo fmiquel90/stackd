@@ -288,6 +288,7 @@ async def pool_demand(session: AsyncSession, pool: WorkerPool) -> list[uuid.UUID
     """The runs a worker of `pool` could claim now, one per environment, in claim order (§7.6)."""
     rows = await session.execute(
         _DEMAND.bindparams(
+            space=pool.space_id,
             labels=json.dumps(pool.labels or {}),
             tools=json.dumps(pool.tools) if pool.tools is not None else None,
             wid=None,
@@ -513,6 +514,7 @@ async def send_wakeups(wakeups: list[Wakeup]) -> None:
 
 @dataclass(frozen=True)
 class OnDemandPool:
+    space_id: uuid.UUID
     labels: dict[str, str]
     tools: dict[str, list[str]] | None
     active: bool  # a launch is pending, launched or registered
@@ -552,6 +554,7 @@ async def on_demand_pools(session: AsyncSession, now: datetime) -> list[OnDemand
         current = active.get(pool.id)
         out.append(
             OnDemandPool(
+                space_id=pool.space_id,
                 labels=pool.labels or {},
                 tools=pool.tools,
                 active=current is not None,
@@ -578,7 +581,8 @@ def launch_reason(
     matching = [
         p
         for p in pools
-        if all(p.labels.get(k) == v for k, v in wanted.items())
+        if p.space_id == stack.space_id
+        and all(p.labels.get(k) == v for k, v in wanted.items())
         and can_run(p.tools, stack.tool.value, stack.tool_version)
     ]
     if not matching:

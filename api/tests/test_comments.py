@@ -169,3 +169,39 @@ async def test_every_comment_mutation_is_audited(client: httpx.AsyncClient) -> N
     # A refused mutation writes nothing.
     assert (await client.delete(f"{base}/{root['id']}", headers=alice)).status_code == 403
     assert len(await _events(root["id"])) == 4
+
+
+async def test_moderation_follows_the_role_in_the_space(client: httpx.AsyncClient) -> None:
+    """§2.4: a membership replaces the instance role, both ways."""
+    admin = await login(client, "admin")
+    alice = await login(client, "alice")  # approver of the instance
+    bob = await login(client, "bob")  # writer of the instance
+    space = (await client.post("/api/v1/spaces", headers=admin, json={"name": "cmt-sp"})).json()
+    users = {u["email"]: u["id"] for u in (await client.get("/api/v1/users", headers=admin)).json()}
+    for email, role in (("alice@dev.local", "reader"), ("bob@dev.local", "admin")):
+        r = await client.put(
+            f"/api/v1/spaces/{space['id']}/members",
+            headers=admin,
+            json={"user_id": users[email], "role": role, "allowed_tiers": [], "can_destroy": False},
+        )
+        assert r.status_code == 200, r.text
+    stack = await client.post(
+        "/api/v1/stacks",
+        headers=admin,
+        json={
+            "name": "cmt-sp-stack",
+            "repo_url": "file:///repos/x",
+            "tool_version": "1.12.0",
+            "space_id": space["id"],
+        },
+    )
+    env_id = await make_env(client, admin, stack.json()["id"], "dev", "dev")
+    run = await client.post(f"/api/v1/environments/{env_id}/runs", headers=admin, json={})
+    base = f"/api/v1/runs/{run.json()['id']}/comments"
+    cid = (await client.post(base, headers=admin, json={"body": "why?"})).json()["id"]
+
+    url = f"{base}/{cid}"
+    assert (await client.patch(url, headers=alice, json={"resolved": True})).status_code == 403
+    assert (await client.patch(url, headers=bob, json={"resolved": True})).status_code == 200
+    assert (await client.delete(url, headers=alice)).status_code == 403
+    assert (await client.delete(url, headers=bob)).status_code == 204

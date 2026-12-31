@@ -311,6 +311,21 @@ class Workspace:
             raise RuntimeError(f"git rev-parse HEAD failed: {result.stderr.strip()}")
         return result.stdout.strip()
 
+    def head_info(self) -> dict[str, str]:
+        """The checked-out commit's subject and author name, shown on the run (§7.3). Only a label:
+        {} when git can't tell."""
+        result = subprocess.run(
+            ["git", "log", "-1", "--format=%s%x00%an"],
+            cwd=self.path / "repo",
+            capture_output=True,
+            text=True,
+            errors="replace",
+        )
+        subject, sep, author = result.stdout.strip().partition("\0")
+        if result.returncode != 0 or not sep:
+            return {}
+        return {"commit_message": subject[:200], "commit_author": author[:100]}
+
     def write_tfvars(self, cwd: Path, tfvars: dict) -> None:
         # JSON tfvars are always valid HCL2 inputs; auto-loaded by terraform/tofu.
         _write_new(cwd / TFVARS_JSON, json.dumps(tfvars).encode(), self.owner)

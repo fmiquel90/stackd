@@ -45,10 +45,10 @@ async def test_approval_audience_follows_space_membership(client: httpx.AsyncCli
     admin = await login(client, "admin")
     alice = await login(client, "alice")  # instance approver {dev, staging, prod}
     bob = await login(client, "bob")  # instance writer
-    wh = await register_worker(client, admin, "pool-inbox-6")
     space = await client.post("/api/v1/spaces", headers=admin, json={"name": "inbox-space"})
     assert space.status_code == 201, space.text
     space_id = space.json()["id"]
+    wh = await register_worker(client, admin, "pool-inbox-6", space_id=space_id)
     users = (await client.get("/api/v1/users", headers=admin)).json()
     ids = {u["email"]: u["id"] for u in users}
     # Pin memberships regardless of provisioning order: alice none, bob approver for prod.
@@ -183,6 +183,8 @@ async def test_feed_is_per_user_and_mark_read(client: httpx.AsyncClient) -> None
 
     before = await _bell(client, alice)
     assert any(not n["read"] for n in before)
+    await client.post("/api/v1/notifications/read", headers=alice, json={"ids": []})
+    assert await _bell(client, alice) == before  # none named, none marked
     await client.post("/api/v1/notifications/read", headers=alice, json={})
     assert all(n["read"] for n in await _bell(client, alice))
 

@@ -829,3 +829,42 @@ async def test_on_output_change_compares_with_the_last_apply(client: httpx.Async
     await apply_up("V2")
     latest = (await _env_runs(client, admin, envs["down"]))[0]
     assert latest["triggered_by"] == "dependency" and latest["state"] == "queued"
+
+
+async def test_outputs_that_no_longer_exist_are_dropped(client: httpx.AsyncClient) -> None:
+    """§9.1: a destroyed env, or an output removed from the code, feeds nobody any more — but a
+    report that could not read the outputs removes none."""
+    from sqlalchemy import select
+
+    from app.db import SessionLocal
+    from app.models.dependency import EnvOutput
+
+    admin = await login(client, "admin")
+    wh = await register_worker(client, admin, "pool-out-gone")
+    env_id = (await _envs(client, admin, "out-gone", ("root",)))["root"]
+
+    async def names() -> set[str]:
+        async with SessionLocal() as s:
+            rows = select(EnvOutput.name).where(EnvOutput.environment_id == uuid.UUID(env_id))
+            return set((await s.execute(rows)).scalars())
+
+    async def apply(result: dict) -> None:
+        await client.post(f"/api/v1/environments/{env_id}/runs", headers=admin, json={})
+        job = await _claim(client, wh)
+        await _plan(client, wh, admin, job)
+        await client.post(f"/api/v1/runs/{job['job_id']}/confirm", headers=admin)
+        assert (await _claim(client, wh))["phase"] == "apply"
+        r = await event(client, wh, job["job_id"], "phase_finished", result=result)
+        assert r.status_code == 200, r.text
+
+    out = {"value": "x", "sensitive": False}
+    await apply({"outputs": {"a": out, "b": out}, "outputs_complete": True})
+    assert await names() == {"a", "b"}
+    await apply({"outputs": {}, "outputs_complete": False})
+    assert await names() == {"a", "b"}
+    await apply({"outputs": {}})  # an agent that predates the flag
+    assert await names() == {"a", "b"}
+    await apply({"outputs": {"b": out}, "outputs_complete": True})
+    assert await names() == {"b"}
+    await apply({"outputs": {}, "outputs_complete": True})
+    assert await names() == set()

@@ -35,6 +35,8 @@ who may confirm.
 ## Start here
 
 - 🚀 **[Getting started](guide/getting-started.md)** — bring the stack up and drive your first run.
+- 📦 **[Installing in production](guide/installing.md)** — images, Docker Compose, workers, upgrades.
+- 👥 **[Roles, tiers & spaces](guide/access.md)** — who can see, plan, approve and apply.
 - 🧱 **[Stacks & environments](guide/stacks-and-environments.md)** — the template/instance model.
 - 🛡️ **[Runs & approvals](guide/runs-and-approvals.md)** — tiers, four-eyes, the apply gate.
 - 🪝 **[Hooks & `.stackd.yml`](guide/hooks.md)** — platform and repo hooks.

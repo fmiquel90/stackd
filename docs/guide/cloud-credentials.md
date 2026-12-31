@@ -131,8 +131,8 @@ GET|PUT|DELETE /api/v1/environments/{id}/cloud-integration
 curl -s -X PUT localhost:8000/api/v1/environments/$PROD/cloud-integration -H "$AUTH" \
   -H 'content-type: application/json' -d '{
   "provider": "aws",
-  "plan_role_arn":  "arn:aws:iam::123:role/stackd-prod-plan",
-  "apply_role_arn": "arn:aws:iam::123:role/stackd-prod-apply",
+  "plan_role_arn":  "arn:aws:iam::123456789012:role/stackd-prod-plan",
+  "apply_role_arn": "arn:aws:iam::123456789012:role/stackd-prod-apply",
   "region": "eu-west-1",
   "session_duration": 3600
 }'
@@ -355,7 +355,7 @@ static AWS credential resolved for the environment (`AWS_ACCESS_KEY_ID`, `AWS_SE
 starts — the AWS SDK would otherwise use them before the OIDC token — and the worker drops its own;
 the only AWS config a job reads is the generated one. The environment's
 cloud panel warns about each one it drops (by name), and the run's inputs show it as
-`NOT PASSED (OIDC)`. Settings such as `AWS_REGION` are kept.
+**Not passed (OIDC)**. Settings such as `AWS_REGION` are kept.
 
 ## See also
 

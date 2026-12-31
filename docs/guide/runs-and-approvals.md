@@ -1,7 +1,9 @@
 # Runs & approvals
 
-A **run** is one execution against one environment. It always pauses for a human between `plan` and
-`apply` — that approval gate, and who's allowed through it, is the heart of Stackd.
+A **run** is one execution against one environment. By default it pauses for a human between `plan` and
+`apply` — that approval gate, and who's allowed through it, is the heart of Stackd. Three cases do
+not pause: a clean plan on an [autodeploy](#autodeploy-checks) environment, a create-only plan covered
+by an approved [rollout](#rollouts), and a plan with no change, which has nothing to apply.
 
 ## The lifecycle
 
@@ -35,6 +37,9 @@ reports: the run ends through [worker loss](workers-and-scaling.md#worker-loss).
     State only ever changes through one function (`transition()`), which records a `run_event` and
     — for human/terminal actions — an `audit_event` in the **same transaction**. Nothing changes a
     run's state out of band.
+
+The run page shows the commit the run is on, with its message and author. To discuss a plan before
+confirming it, use the run's **Discussion** tab ([Comments](collaborating.md#run-comments)).
 
 ## What gets applied is what was reviewed
 
@@ -72,7 +77,9 @@ A `destroy` run additionally requires the `can_destroy` permission — to trigge
 flagged `requires_four_eyes` (e.g. `prod`) also forces the triggerer ≠ the confirmer.
 
 These are your **effective** permissions in the environment's space: a space membership can set a
-different role, tier set or destroy right than your instance defaults.
+different role, tier set or destroy right than your instance defaults. See
+[Roles, tiers & spaces](access.md) for how to grant them. A
+[service account](access.md#service-accounts) can trigger plans but never confirm, whatever its role.
 
 | Persona | Can trigger a plan | Can approve dev/staging | Can approve prod |
 |---|---|---|---|
@@ -144,9 +151,24 @@ curl -s -X POST localhost:8000/api/v1/environments/$ENV_ID/runs -H "$AUTH" \
     - A run with plan options **never auto-confirms**, even on an autodeploy environment or in a
       rollout: a human always confirms it.
     - A **targeted** apply is **partial**: it does **not** clear the environment's
-      drift status (`drift_status`, see [Environments](stacks-and-environments.md)), and it is **not** used as the commit to
+      drift status (`drift_status`, see [Drift detection](drift.md)), and it is **not** used as the commit to
       [promote](#promotion-trunk-based) — the promotion takes the last full apply. A replace-only
       apply plans the whole configuration and counts as a full apply.
+
+## Plan with downstream
+
+On the environment page, **More → Plan with downstream** plans this environment and, once its apply
+finishes, the environments that depend on it, level by level. Over the API, add
+`with_downstream: true`:
+
+```bash
+curl -s -X POST localhost:8000/api/v1/environments/$ENV_ID/runs -H "$AUTH" \
+  -H 'content-type: application/json' -d '{"with_downstream": true}'
+```
+
+The downstream runs form one group, and each one stops for its own confirmation as usual. An edge's
+trigger policy still decides whether its downstream runs: see
+[Cascade](dependencies-and-mocks.md#cascade).
 
 ## Mock block
 
@@ -174,8 +196,8 @@ confirm. This is the same-stack counterpart to the cross-stack [cascade](depende
 A **rollout** plans and applies a set of environments of one space — typically the ones a
 [clone](stacks-and-environments.md#cloning-an-environment-across-stacks) just created — in
 dependency order, under **one approval**. Start one from an environment's **More → Roll out every
-“name” environment…** (every environment of that name in the space), from the clone dialog once it
-is done, or:
+“name” environment** (every environment of that name in the space; it creates the rollout at once and
+opens its page), from the clone dialog once it is done, or:
 
 ```bash
 curl -s -X POST localhost:8000/api/v1/rollouts -H "$AUTH" -H 'content-type: application/json' \
@@ -186,8 +208,9 @@ curl -s -X POST localhost:8000/api/v1/rollouts -H "$AUTH" -H 'content-type: appl
   approves it — the **Rollouts** page → **Approve…**, typing its name, or
   `POST /api/v1/rollouts/{id}/approve`. Approving requires `can_apply` on **every** member and, when
   any member requires four-eyes, someone other than the rollout's creator.
-- Each member is then planned — an ordinary tracked run — once its upstream members are done. All the
-  member runs of a stack plan the same commit: the one its first plan fixed.
+- Each member is then planned — an ordinary tracked run — once its upstream members are done. The
+  member runs of one stack that track the same branch plan the same commit: the one the first of them
+  fixed.
 - **The rollout gate.** While the approval lasts (`STACKD_ROLLOUT_APPROVAL_TTL_SECONDS`, 24 h by
   default), a member's plan is confirmed without asking again — the approver recorded as the
   confirmer — only if it **only creates** resources, in an environment never applied before (managed
@@ -238,7 +261,7 @@ request picks the module sources: keep that credential read-only, see
     OIDC plan role) for pull requests to plan. The pull request's code can still read the state
     (secrets a resource keeps there included) and use the plan role: keep that role read-only and
     away from secret stores. There is no opt-in giving proposed runs the secrets: they are always
-    withheld. A drift check is a proposed run too, of the last applied commit: it keeps the secrets.
+    withheld. A [drift check](drift.md) is a proposed run too, of the last applied commit: it keeps the secrets.
 
 ## Triggering over the API
 
@@ -259,5 +282,6 @@ a tag) pins the plan to that commit, `with_downstream: true` starts a
 
 ## See also
 
+- [Roles, tiers & spaces](access.md) · [Comments, audit & shortcuts](collaborating.md) · [Drift detection](drift.md)
 - [Variables & secrets](variables.md) · [Hooks & `.stackd.yml`](hooks.md) · [Notifications](notifications.md)
 - [Concepts](../CONCEPTS.md) · [SPECS](../SPECS.md)

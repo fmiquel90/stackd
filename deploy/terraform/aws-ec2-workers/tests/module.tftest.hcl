@@ -103,8 +103,17 @@ run "defaults" {
       ReportDrained = "arn:aws:autoscaling:eu-west-3:123456789012:autoScalingGroup:*:autoScalingGroupName/stackd-workers"
       PullImages    = ["arn:aws:ecr:eu-west-3:123456789012:repository/stackd/terraform"]
       LogInToEcr    = ["*"]
+      OpenSessions  = "*"
     }
-    error_message = "The host's role must be limited to its token, images, logs and group."
+    error_message = "The host's role must be limited to its token, images, logs, group and sessions."
+  }
+
+  assert {
+    condition = [
+      for s in jsondecode(aws_iam_role_policy.host.policy).Statement : s.Sid
+      if length([for action in flatten([s.Action]) : action if startswith(action, "ssm:Get")]) > 0
+    ] == ["ReadPoolToken"]
+    error_message = "The host may read the pool token, and no other parameter."
   }
 }
 

@@ -22,12 +22,6 @@ resource "aws_iam_instance_profile" "host" {
   tags = var.tags
 }
 
-# A shell on the host without SSH nor an open port: `aws ssm start-session`.
-resource "aws_iam_role_policy_attachment" "session_manager" {
-  role       = aws_iam_role.host.name
-  policy_arn = "arn:${local.partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
-}
-
 resource "aws_iam_role_policy" "host" {
   name = "run-workers"
   role = aws_iam_role.host.id
@@ -53,6 +47,20 @@ resource "aws_iam_role_policy" "host" {
           Effect   = "Allow"
           Action   = "autoscaling:CompleteLifecycleAction"
           Resource = "arn:${local.partition}:autoscaling:${local.region}:${local.account_id}:autoScalingGroup:*:autoScalingGroupName/${var.name}"
+        },
+        {
+          # A shell without SSH nor an open port: `aws ssm start-session`. Not the managed policy
+          # AmazonSSMManagedInstanceCore, which also reads every parameter of the account.
+          Sid    = "OpenSessions"
+          Effect = "Allow"
+          Action = [
+            "ssm:UpdateInstanceInformation",
+            "ssmmessages:CreateControlChannel",
+            "ssmmessages:CreateDataChannel",
+            "ssmmessages:OpenControlChannel",
+            "ssmmessages:OpenDataChannel",
+          ]
+          Resource = "*"
         },
       ],
       [for key in compact([var.pool_token_kms_key_arn]) : {

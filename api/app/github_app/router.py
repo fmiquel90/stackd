@@ -106,6 +106,15 @@ async def list_apps(user: CurrentUser, session: DbSession) -> list[GithubAppOut]
 @router.post("/registration", response_model=RegistrationOut)
 async def start(body: RegistrationStart, user: Admin, session: DbSession) -> RegistrationOut:
     """What the browser posts to GitHub to register the App (the manifest flow)."""
+    if body.replace_app_id is not None:
+        replaced = await _load(session, body.replace_app_id)
+        if body.organization and body.organization.lower() != replaced.owner_login.lower():
+            raise ProblemException(
+                422,
+                "Wrong GitHub account",
+                f"This connection serves '{replaced.owner_login}': its new App must be there.",
+            )
+        return start_registration(user, body.organization, None, replaces=replaced.id)
     if body.space_id is not None and await session.get(Space, body.space_id) is None:
         raise ProblemException(404, "Space not found", None)
     if body.organization is not None:
