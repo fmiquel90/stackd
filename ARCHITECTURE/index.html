@@ -395,6 +395,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/connecting-github/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Connecting GitHub
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/stacks-and-environments/" class="md-nav__link">
         
   
@@ -703,6 +731,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/choosing-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choosing how workers run
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/workers-and-scaling/" class="md-nav__link">
         
   
@@ -731,6 +787,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/ec2-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Permanent workers (EC2)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/on-demand-workers/" class="md-nav__link">
         
   
@@ -738,7 +822,7 @@
   <span class="md-ellipsis">
     
   
-    On-demand workers (AWS Fargate)
+    On-demand workers (AWS)
   
 
     
@@ -1497,7 +1581,9 @@ The worker uses it for the clone and for <code>init</code>, which downloads the 
 next to the repo included: the deploy key as a <code>0600</code> file outside the checkout named by
 <code>GIT_SSH_COMMAND</code>, present only while git or <code>init</code> runs; the token as <code>url.&lt;authed&gt;.insteadOf</code> git
 config in <code>init</code>'s environment, scoped to the repo's host and written nowhere. No hook, platform or
-repo, gets either (SPECS §8.3).</p>
+repo, gets either (SPECS §8.3). A stack that uses the <strong>GitHub App</strong> of its account stores nothing: the
+API mints a read-only token for the job, limited to the stack's repositories and dead within the hour,
+and hands it as a token (SPECS §18.2).</p>
 <p><strong>State observed on unmanaged backends.</strong> On a <code>managed_state: false</code> environment, a job of
 reviewed code (tracked/destroy/drift plan, apply, mutating command) is handed <code>observe_state</code>: after
 <code>init</code> the worker runs <code>state pull</code> into memory and reports the state's <code>serial</code> and <code>lineage</code> only

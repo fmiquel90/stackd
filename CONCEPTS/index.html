@@ -395,6 +395,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/connecting-github/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Connecting GitHub
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/stacks-and-environments/" class="md-nav__link">
         
   
@@ -703,6 +731,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/choosing-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choosing how workers run
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/workers-and-scaling/" class="md-nav__link">
         
   
@@ -731,6 +787,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/ec2-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Permanent workers (EC2)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/on-demand-workers/" class="md-nav__link">
         
   
@@ -738,7 +822,7 @@
   <span class="md-ellipsis">
     
   
-    On-demand workers (AWS Fargate)
+    On-demand workers (AWS)
   
 
     
@@ -2195,12 +2279,13 @@ locale, proxies…), the run's non-sensitive environment variables, no cloud cre
 <code>plan.json</code> with every sensitive value masked. While a repo hook runs, neither the saved plan, the
 run's tfvars, the cloud token file nor the repo credential is on disk. Platform hooks are trusted: they
 get the run's secrets, the cloud credentials and the raw <code>plan.json</code> — but not the repo credential
-(token or deploy key), which only the clone and <code>init</code> (module downloads) get. Neither tofu nor any hook sees
+(token, deploy key, or the GitHub App's one-hour token), which only the clone and <code>init</code> (module downloads) get. Neither tofu nor any hook sees
 the agent's own <code>STACKD_*</code> settings. See <a href="../guide/hooks/#what-hooks-can-see">Hooks</a>.</p>
 <hr />
 <h2 id="7-workers-the-pull-model">7. Workers — the pull model<a class="headerlink" href="#7-workers-the-pull-model" title="Permanent link">&para;</a></h2>
 <p>Workers are <strong>self-hosted, stateless and disposable</strong>. They <strong>pull</strong> work; the API never connects
-out to them.</p>
+out to them. They are permanent hosts, or started for one job at a time on Fargate or Lambda
+MicroVMs: <a href="../guide/choosing-workers/">Choosing how workers run</a> shows both with diagrams.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>register (pool token) → heartbeat (every ~20s) → claim (long-poll)
 <a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>   → clone → hooks → init → plan/apply → stream logs → report → repeat
 </code></pre></div>

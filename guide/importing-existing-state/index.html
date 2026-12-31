@@ -397,6 +397,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../connecting-github/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Connecting GitHub
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../stacks-and-environments/" class="md-nav__link">
         
   
@@ -813,6 +841,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../choosing-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choosing how workers run
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../workers-and-scaling/" class="md-nav__link">
         
   
@@ -841,6 +897,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../ec2-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Permanent workers (EC2)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../on-demand-workers/" class="md-nav__link">
         
   
@@ -848,7 +932,7 @@
   <span class="md-ellipsis">
     
   
-    On-demand workers (AWS Fargate)
+    On-demand workers (AWS)
   
 
     
@@ -1315,6 +1399,10 @@
 <h1 id="importing-an-existing-stack">Importing an existing stack<a class="headerlink" href="#importing-an-existing-stack" title="Permanent link">&para;</a></h1>
 <p>Already running Terraform with remote state? You can onboard it into Stackd two ways, depending on
 whether you want to keep your own backend or hand state over to Stackd.</p>
+<div class="admonition tip">
+<p class="admonition-title">Tip</p>
+<p>With the code on GitHub, <a href="../connecting-github/">Import from GitHub</a> does path 1 for you, for every stack you tick.</p>
+</div>
 <h2 id="path-1-keep-your-backend-managed_state-false">Path 1 — keep your backend (<code>managed_state: false</code>)<a class="headerlink" href="#path-1-keep-your-backend-managed_state-false" title="Permanent link">&para;</a></h2>
 <p>The zero-migration path. Set <code>managed_state: false</code> on the environment: Stackd injects nothing, your
 repo keeps its existing <code>backend "s3"</code> (or other) block, and Terraform keeps using your remote state

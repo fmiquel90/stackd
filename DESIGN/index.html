@@ -395,6 +395,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/connecting-github/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Connecting GitHub
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/stacks-and-environments/" class="md-nav__link">
         
   
@@ -703,6 +731,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/choosing-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choosing how workers run
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/workers-and-scaling/" class="md-nav__link">
         
   
@@ -731,6 +787,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/ec2-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Permanent workers (EC2)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/on-demand-workers/" class="md-nav__link">
         
   
@@ -738,7 +822,7 @@
   <span class="md-ellipsis">
     
   
-    On-demand workers (AWS Fargate)
+    On-demand workers (AWS)
   
 
     
@@ -1432,6 +1516,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#512-connect-github-and-import-specs-182-187" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.12 Connect GitHub and import (SPECS §18.2, §18.7)
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1933,6 +2028,17 @@
     <span class="md-ellipsis">
       
         5.11 Environment clones and rollouts (SPECS §21)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#512-connect-github-and-import-specs-182-187" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.12 Connect GitHub and import (SPECS §18.2, §18.7)
       
     </span>
   </a>
@@ -3080,6 +3186,14 @@ is reserved to the decision. Zero counts are rendered in <code>text-secondary</c
 <td>Variable sets list and one set (§5.10)</td>
 </tr>
 <tr>
+<td><code>/s/:space/import</code></td>
+<td>Import from GitHub (§5.12)</td>
+</tr>
+<tr>
+<td><code>/github/callback</code>, <code>/github/installed</code></td>
+<td>where GitHub returns the browser (§5.12)</td>
+</tr>
+<tr>
 <td><code>/queue</code>, <code>/workers</code>, <code>/audit</code>, <code>/settings</code></td>
 <td>instance pages</td>
 </tr>
@@ -3510,7 +3624,8 @@ variables, hooks, notifications, secret sources; URL <code>?tab=settings&amp;sub
 <ul>
 <li><strong>Variable sets</strong> (<code>/s/:space/variable-sets</code>): one row per set with how it reaches envs (<code>auto-attach · whole space</code>, <code>rule: team=payments</code>, <code>3 attachments</code>); the set opens its page (<code>/s/:space/variable-sets/:set</code>) with tabs Variables / Attachments / Settings (<code>?tab=</code>). Delete per §5.7.</li>
 <li><strong>Variables editor</strong> (variable sets, stack variables, environment overrides — one component): the two kinds (SPECS §3.3) are named by what they become, never by the bare API value — <strong>Terraform variable</strong> (badge <code>var.&lt;name&gt;</code>) and <strong>Shell environment variable</strong> (badge <code>$NAME</code>), because "environment" alone reads as a Stackd environment. The list is grouped by kind, each group with a one-line explanation; the add form picks the kind with labelled radios, explains the chosen one and previews the reference (<code>Used as var.region</code>). <code>hcl</code> is offered for terraform variables only.</li>
-<li><strong>Settings</strong> (<code>/settings</code>): one section at a time, picked in a side nav (200 px; wraps above the content on a phone) grouped by scope — <strong>You</strong> (Preferences), <strong>Instance</strong> (admin only: Tiers, Users, Service accounts), <strong>Space</strong> (Members — instance admin — and Configuration, under <strong>one</strong> space picker shared by both, defaulting to the active space), <strong>About</strong> (Deployment). The section and the space are in the URL (<code>?section=&amp;space=</code>, §4); a section the user may not see falls back to Preferences. <strong>Preferences</strong> for everyone (theme: follow the system / dark / light; keyboard: single-key shortcuts on/off — in memory, for the tab only, until A8) and <strong>Deployment</strong> for everyone (environment, version, database status). Admin only: <strong>Tiers</strong> (one row per tier: name, its two safety switches stated in words — <code>four-eyes</code> badge or "single confirmer", <code>repo hooks at apply</code> badge or "platform hooks only at apply" — and the envs using it; the actions in one <strong>⋯</strong> menu: tighten a switch in one click, weaken it with §5.7 friction, move up / down (display order only), delete per §5.7), <strong>Users</strong> (people only — role, allowed tiers, <code>can_destroy</code>, disabled — staged edits, §5.7; service accounts are managed in their own section), <strong>Service accounts</strong> (SPECS §23: list with the instance role — a <code>reader</code> / <code>writer</code> select saved by an explicit <strong>Save role</strong> —, <code>disabled</code>, active token count; "New service account" dialog — name, reader/writer; per account a <strong>Tokens…</strong> dialog listing name, prefix, status badge <code>active</code> / <code>expired</code> / <code>revoked</code>, expiry, last use, with <strong>New token</strong> — name, 1–365 days — whose raw value is shown <strong>once</strong> in a read-only field with a copy action and "you won't see it again", held in the dialog's state only and dropped when it closes; <strong>Revoke…</strong> behind a confirmation popover; <strong>Disable…</strong> behind a popover, Enable in one click; the section says plainly that a service account plans but never confirms an apply), <strong>Members</strong> of the picked space (per-space role and tiers, overriding the instance defaults; the add picker groups People and Service accounts; a service account carries a <code>service account</code> badge and no tier or destroy right). For a <strong>space admin</strong> (an instance admin, or anyone whose space membership list answers): <strong>Configuration</strong> of the picked space (SPECS §22) — <strong>Export configuration</strong> (a JSON download through an object URL), <strong>Import configuration…</strong> (dialog: pick a <code>.json</code> file, read in memory; <strong>Run a dry run</strong> → report: counts, secrets to fill first in an amber banner, warnings, skipped with the reason in words, changes grouped by op then kind with the changed fields, unchanged collapsed; <strong>Apply import</strong> only after a dry run → the final report, a created worker pool's token shown once like an API token; a 422 lists the fields at fault, never their input).</li>
+<li><strong>Settings</strong> (<code>/settings</code>): one section at a time, picked in a side nav (200 px; wraps above the content on a phone) grouped by scope — <strong>You</strong> (Preferences), <strong>Instance</strong> (admin only: Tiers, Users, Service accounts, GitHub), <strong>Space</strong> (Members — instance admin — and Configuration, under <strong>one</strong> space picker shared by both, defaulting to the active space), <strong>About</strong> (Deployment). The section and the space are in the URL (<code>?section=&amp;space=</code>, §4); a section the user may not see falls back to Preferences. <strong>Preferences</strong> for everyone (theme: follow the system / dark / light; keyboard: single-key shortcuts on/off — in memory, for the tab only, until A8) and <strong>Deployment</strong> for everyone (environment, version, database status). Admin only: <strong>Tiers</strong> (one row per tier: name, its two safety switches stated in words — <code>four-eyes</code> badge or "single confirmer", <code>repo hooks at apply</code> badge or "platform hooks only at apply" — and the envs using it; the actions in one <strong>⋯</strong> menu: tighten a switch in one click, weaken it with §5.7 friction, move up / down (display order only), delete per §5.7), <strong>Users</strong> (people only — role, allowed tiers, <code>can_destroy</code>, disabled — staged edits, §5.7; service accounts are managed in their own section), <strong>Service accounts</strong> (SPECS §23: list with the instance role — a <code>reader</code> / <code>writer</code> select saved by an explicit <strong>Save role</strong> —, <code>disabled</code>, active token count; "New service account" dialog — name, reader/writer; per account a <strong>Tokens…</strong> dialog listing name, prefix, status badge <code>active</code> / <code>expired</code> / <code>revoked</code>, expiry, last use, with <strong>New token</strong> — name, 1–365 days — whose raw value is shown <strong>once</strong> in a read-only field with a copy action and "you won't see it again", held in the dialog's state only and dropped when it closes; <strong>Revoke…</strong> behind a confirmation popover; <strong>Disable…</strong> behind a popover, Enable in one click; the section says plainly that a service account plans but never confirms an apply), <strong>Members</strong> of the picked space (per-space role and tiers, overriding the instance defaults; the add picker groups People and Service accounts; a service account carries a <code>service account</code> badge and no tier or destroy right). For a <strong>space admin</strong> (an instance admin, or anyone whose space membership list answers): <strong>Configuration</strong> of the picked space (SPECS §22) — <strong>Export configuration</strong> (a JSON download through an object URL), <strong>Import configuration…</strong> (dialog: pick a <code>.json</code> file, read in memory; <strong>Run a dry run</strong> → report: counts, secrets to fill first in an amber banner, warnings, skipped with the reason in words, changes grouped by op then kind with the changed fields, unchanged collapsed; <strong>Apply import</strong> only after a dry run → the final report, a created worker pool's token shown once like an API token; a 422 lists the fields at fault, never their input).</li>
+<li><strong>GitHub</strong> (Settings, admin only; SPECS §18.2): one row per connected account — link to its App, installed or not (glyph + word), whether webhooks arrive, the space that may use it (select), <strong>Check installation</strong>, a link to choose its repositories on GitHub, <strong>Disconnect…</strong> behind a confirmation popover (the API refuses while a stack uses it, and names them) — then the connect form of §5.12.</li>
 <li><strong>Login</strong>: brand mark, "Sign in with Google"; in dev, the personas show email and role, and their allowed tiers once the dev endpoint returns them (needs API work A12).</li>
 <li><strong>First-login walkthrough</strong>: a short dialog tour (overview, stacks and environments, runs, permissions, dependencies…) shown until the user completes it; closing it in any way completes it, persisted server-side (no browser storage).</li>
 <li><strong>Notifications</strong> (bell popover, Radix): each item names what and where ("Run failed · demo-dns/dev · 6m"), links to the run (Logs at first error for failures) — a rollout notification (<code>rollout_paused</code>, <code>rollout_succeeded</code>, <code>rollout_failed</code>, <code>rollout_upstream_changed</code> "Upstream applied under a rollout", SPECS §21.7) to the rollout page. Opening the popover marks every item read (items that were unread keep a "new" mark while it stays open); "Clear read" removes the read ones. The bell badge counts unread, neutral (not violet, not amber).</li>
@@ -3574,6 +3689,23 @@ list, the notifications and every member run):
 link), and, when auto-confirmed (<code>confirmed_via: rollout</code> on the run, SPECS §21.5 — also for an
 earlier run of a retried member), the action bar's who/when reads "confirmed by alice@… (rollout
 approval)" — never a plain "confirmed by alice": she approved the rollout, not this plan.</p>
+<h3 id="512-connect-github-and-import-specs-182-187">5.12 Connect GitHub and import (SPECS §18.2, §18.7)<a class="headerlink" href="#512-connect-github-and-import-specs-182-187" title="Permanent link">&para;</a></h3>
+<p><strong>Import from GitHub</strong> is a header action of the overview (writer+), and the primary action of a space
+with no stack. The page shows one step at a time:
+1. <strong>Connect</strong> (admin, no connection yet): organization, the space it is for (this one by default), and
+   one primary button, <strong>Connect GitHub</strong>. It leaves for GitHub; <code>/github/callback</code> finishes the
+   connection, goes straight on to the install page, and <code>/github/installed</code> comes back here. A
+   non-admin reads whom to ask.
+2. <strong>Repository and branch</strong> (the default branch filled in), <strong>Find its stacks</strong>. An App not installed
+   shows a decision banner with the link to install it. A link always leads to the repositories granted.
+3. <strong>Review</strong>: one row per stack found — name, folder, tool, environments. <strong>Nothing is ticked</strong>: a
+   repository can hold a hundred stacks and a pilot starts with a few. The filter narrows the rows and
+   "Select all" acts on the rows shown. A ticked row opens: its name (editable, checked as typed), the
+   warnings, and per environment its files and a <strong>tier select</strong> whose empty choice reads "Do not
+   import". A folder that already has its stack is disabled and names it.
+4. The sticky footer's button counts what it will create ("Create 2 stacks, 4 environments") and says
+   how many environments are left out for want of a tier. Afterwards: what was created, that no run
+   was started, and the next step.</p>
 <hr />
 <h2 id="6-real-time-patterns">6. Real-time patterns<a class="headerlink" href="#6-real-time-patterns" title="Permanent link">&para;</a></h2>
 <ul>

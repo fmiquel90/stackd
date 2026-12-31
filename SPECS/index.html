@@ -395,6 +395,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/connecting-github/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Connecting GitHub
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/stacks-and-environments/" class="md-nav__link">
         
   
@@ -703,6 +731,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/choosing-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choosing how workers run
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/workers-and-scaling/" class="md-nav__link">
         
   
@@ -731,6 +787,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/ec2-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Permanent workers (EC2)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/on-demand-workers/" class="md-nav__link">
         
   
@@ -738,7 +822,7 @@
   <span class="md-ellipsis">
     
   
-    On-demand workers (AWS Fargate)
+    On-demand workers (AWS)
   
 
     
@@ -2103,10 +2187,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#182-auth-pat" class="md-nav__link">
+  <a href="#182-auth-github-app-or-a-token" class="md-nav__link">
     <span class="md-ellipsis">
       
-        18.2 Auth — PAT
+        18.2 Auth — GitHub App, or a token
       
     </span>
   </a>
@@ -2151,6 +2235,17 @@
     <span class="md-ellipsis">
       
         18.6 Invariants preserved
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#187-importing-a-repositorys-stacks-stacksdetectionpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        18.7 Importing a repository's stacks (stacks/detection.py)
       
     </span>
   </a>
@@ -3757,10 +3852,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#182-auth-pat" class="md-nav__link">
+  <a href="#182-auth-github-app-or-a-token" class="md-nav__link">
     <span class="md-ellipsis">
       
-        18.2 Auth — PAT
+        18.2 Auth — GitHub App, or a token
       
     </span>
   </a>
@@ -3805,6 +3900,17 @@
     <span class="md-ellipsis">
       
         18.6 Invariants preserved
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#187-importing-a-repositorys-stacks-stacksdetectionpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        18.7 Importing a repository's stacks (stacks/detection.py)
       
     </span>
   </a>
@@ -4339,22 +4445,24 @@ migration). The WS <code>run:</code>/<code>environment:</code> subscriptions are
 </code></pre></div>
 <h3 id="31-stacks-the-template-repo-code">3.1 <code>stacks</code> — the template (repo + code)<a class="headerlink" href="#31-stacks-the-template-repo-code" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>id uuid PK, space_id FK, name text unique(space), description,
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>repo_url, repo_auth_kind enum(none|token|deploy_key), repo_secret_encrypted,
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>webhook_secret_encrypted bytea nullable,   -- §5/§9.6: HMAC secret of the incoming webhook
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>project_root text default &#39;.&#39;,
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>trigger_paths text[] not null default &#39;{}&#39;, -- §9.6: extra repo paths that concern the stack (globs)
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>tool enum(opentofu|terraform) default opentofu, tool_version text,
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>labels jsonb nullable,                     -- org/selection tags, matched by a variable set&#39;s selector (§3.4)
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>created_at, updated_at
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>repo_url, repo_auth_kind enum(none|token|deploy_key|github_app), repo_secret_encrypted,
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>module_repos text[] not null default &#39;{}&#39;, -- §18.2: github_app only, other repos of the account `init` reads
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>webhook_secret_encrypted bytea nullable,   -- §5/§9.6: HMAC secret of the incoming webhook
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>project_root text default &#39;.&#39;,
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>trigger_paths text[] not null default &#39;{}&#39;, -- §9.6: extra repo paths that concern the stack (globs)
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>tool enum(opentofu|terraform) default opentofu, tool_version text,
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>labels jsonb nullable,                     -- org/selection tags, matched by a variable set&#39;s selector (§3.4)
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>created_at, updated_at
 </code></pre></div>
 <blockquote>
 <p>Neither branch, nor state, nor autodeploy: everything goes down into the environment.</p>
 <p><strong>Repository credential</strong> (<code>repo_secret</code> in the API — write-only, AES-256-GCM in <code>repo_secret_encrypted</code>, never returned: the stack only says <code>has_repo_secret</code>, and the configuration export never carries it, §22):
 - <code>token</code> — an HTTPS access token (read-only is enough to run; §18.2 for post-back). A value that is an SSH private key is refused (422: use <code>deploy_key</code>).
 - <code>deploy_key</code> — an SSH <strong>private</strong> key, its public half registered as a read-only deploy key on the Git host. Accepted: OpenSSH format (what <code>ssh-keygen</code> writes), PEM RSA/EC, unencrypted PKCS#8; <strong>no passphrase</strong> (the agent never prompts) — an encrypted key, a public key or anything else is refused with 422, whose detail never quotes the value. Stored normalized (LF line endings, one trailing newline, which ssh requires). Only for an SSH <code>repo_url</code> (<code>ssh://…</code> or scp-like <code>user@host:path</code>): 422 otherwise, on create, on update (a URL moved to https while the key stays) and on import (§22).
+- <code>github_app</code> — no secret on the stack: the GitHub App connected for the account in <code>repo_url</code> (§18.2) mints a short-lived token for each use. Only for an <code>https://</code> URL on the configured GitHub host whose account has a connection serving the stack's space (422 otherwise). Switching a stack to it drops the stored <code>repo_secret</code>; supplying one with it is refused.
 - Switching a stack between <code>token</code> and <code>deploy_key</code> needs the new credential in the same request (422 otherwise: the stored one cannot serve the other kind); an import that switches it drops the stored one and reports it missing (§22). Rotation = writing a new value (<code>stack.updated</code>, the field name only in its context, §6.3).
 - Who uses it: the API's own git calls (<code>check-repo</code>, staleness <code>ls-remote</code> §9.6, input discovery clone §3.4 — a key goes to a <code>0600</code> file in a private temp dir for the duration of the git command, <code>GIT_SSH_COMMAND="ssh -i &lt;file&gt; -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new"</code>), and the job: the clone and <code>init</code>'s module downloads (§7.2, §7.4, §8.3) — never a hook. A deploy key is never sent to the VCS API (§18.2).</p>
-<p><strong>Incoming webhook &amp; shared repo</strong>: one repo can serve several stacks (distinct <code>project_root</code>). Since the GitHub/GitLab webhook is configured <strong>per repo</strong> with a unique secret, <code>webhook_secret_encrypted</code> is shared across these stacks (same value). On receipt (<code>POST /api/v1/webhooks/github</code>, §12), the API resolves the stacks whose <code>repo_url</code> matches the payload, verifies the HMAC against their common secret, then filters environments by branch and by the paths that concern the stack (below, §9.6).</p>
+<p><strong>Incoming webhook &amp; shared repo</strong>: one repo can serve several stacks (distinct <code>project_root</code>). Since the GitHub/GitLab webhook is configured <strong>per repo</strong> with a unique secret, <code>webhook_secret_encrypted</code> is shared across these stacks (same value). On receipt (<code>POST /api/v1/webhooks/github</code>, §12), the API resolves the stacks whose <code>repo_url</code> matches the payload, verifies the HMAC against their common secret (a <code>github_app</code> stack: against its App's secret and that one only, §18.2), then filters environments by branch and by the paths that concern the stack (below, §9.6).</p>
 <p><strong>Paths that concern a stack</strong> (<code>project_root</code> + <code>trigger_paths</code>): in a monorepo a stack also depends on code outside its folder — local modules (<code>../../modules/x</code>), shared configuration. <code>trigger_paths</code> lists extra <strong>glob patterns, relative to the repository root</strong>, that concern the stack in addition to <code>project_root</code>. A changed file concerns the stack when its path is under <code>project_root</code> (always true for <code>.</code>) <strong>or</strong> matches one of <code>trigger_paths</code>. That single predicate (<code>app/stacks/paths.py::touches_stack</code>) is the only answer to "does this change touch the stack": the push webhook's run filter and the staleness level 2 (<code>affects_project_root</code>, §9.6) both go through it.
 - <strong>Paths</strong>: repo-root-relative POSIX paths, as the VCS reports them; matching is case-sensitive. A <strong>rename</strong> contributes both its old and its new path (a file moved out of the stack still concerns it); a deletion contributes its path.
 - <strong>Glob syntax</strong> (Python's <code>glob.translate</code>, <code>recursive</code>, hidden files included, <code>/</code> separator): <code>*</code> matches any run of characters within one path segment, <code>?</code> one character, <code>[abc]</code> / <code>[!abc]</code> a character class (an unclosed <code>[</code> is literal); <code>**</code> as a <strong>whole segment</strong> matches zero or more segments (<code>modules/**</code>, <code>**/*.tf</code>, <code>a/**/b.hcl</code> also matches <code>a/b.hcl</code>), anywhere else it is a plain <code>*</code>. Dotfiles are ordinary names (<code>*</code> matches <code>.terraform.lock.hcl</code>).
@@ -4826,7 +4934,7 @@ context kid, backend, ARN, previous kid, <code>reactivated</code>, and for a rea
 <a id="__codelineno-24-24" name="__codelineno-24-24" href="#__codelineno-24-24"></a>         │     │confirmed │ (the plan&#39;s worker is preferred for 60 s, then any worker)
 <a id="__codelineno-24-25" name="__codelineno-24-25" href="#__codelineno-24-25"></a>         │     └────┬─────┘
 <a id="__codelineno-24-26" name="__codelineno-24-26" href="#__codelineno-24-26"></a>         │     ┌────▼─────┐
-<a id="__codelineno-24-27" name="__codelineno-24-27" href="#__codelineno-24-27"></a>         │     │ applying │ clone pinned commit, init, download saved plan, hooks before_apply,
+<a id="__codelineno-24-27" name="__codelineno-24-27" href="#__codelineno-24-27"></a>         │     │ applying │ clone pinned commit, download saved plan, init, hooks before_apply,
 <a id="__codelineno-24-28" name="__codelineno-24-28" href="#__codelineno-24-28"></a>         │     └────┬─────┘ apply plan.tfplan, output -json, hooks after_apply
 <a id="__codelineno-24-29" name="__codelineno-24-29" href="#__codelineno-24-29"></a>         ▼          ▼
 <a id="__codelineno-24-30" name="__codelineno-24-30" href="#__codelineno-24-30"></a>      ┌──────────────────┐
@@ -5037,89 +5145,95 @@ application code. A chunk ingested after its run was archived is not re-archived
 <a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>space.created / space.member_set / space.member_removed            # Phase F memberships (§2.4);
 <a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a>                                  #   member_set context: user_id, role, allowed_tiers, can_destroy
 <a id="__codelineno-27-4" name="__codelineno-27-4" href="#__codelineno-27-4"></a>stack.created / stack.updated / stack.deleted
-<a id="__codelineno-27-5" name="__codelineno-27-5" href="#__codelineno-27-5"></a>environment.created / environment.updated / environment.deleted   # created: also by a clone
-<a id="__codelineno-27-6" name="__codelineno-27-6" href="#__codelineno-27-6"></a>                                  #   (context cloned_from, autodeploy, autodeploy_off_reason, §21.2)
-<a id="__codelineno-27-7" name="__codelineno-27-7" href="#__codelineno-27-7"></a>                                  # updated: written only when a field actually changed (a no-op
-<a id="__codelineno-27-8" name="__codelineno-27-8" href="#__codelineno-27-8"></a>                                  #   PATCH writes nothing); context fields = the changed field names,
-<a id="__codelineno-27-9" name="__codelineno-27-9" href="#__codelineno-27-9"></a>                                  #   changes = {field: {before, after}} for those fields only
-<a id="__codelineno-27-10" name="__codelineno-27-10" href="#__codelineno-27-10"></a>                                  #   (backend_config as &quot;set&quot;/null, never its content), name, tier
-<a id="__codelineno-27-11" name="__codelineno-27-11" href="#__codelineno-27-11"></a>audit.purged                      # retention purge of old audit events (§6.1) — actor system
-<a id="__codelineno-27-12" name="__codelineno-27-12" href="#__codelineno-27-12"></a>environment.head_refreshed        # manual head refresh (§9.6) — context: branch, old_sha, new_sha
-<a id="__codelineno-27-13" name="__codelineno-27-13" href="#__codelineno-27-13"></a>environment.inputs_discovered     # discover-inputs created placeholder env variables (§20.3)
-<a id="__codelineno-27-14" name="__codelineno-27-14" href="#__codelineno-27-14"></a>environment.drift_detected / environment.drift_cleared               # §19.4
-<a id="__codelineno-27-15" name="__codelineno-27-15" href="#__codelineno-27-15"></a>environment.out_of_band_change_detected   # §19.7 — actor system; context run_id, expected_serial,
-<a id="__codelineno-27-16" name="__codelineno-27-16" href="#__codelineno-27-16"></a>                                          #   observed_serial, lineage_changed
-<a id="__codelineno-27-17" name="__codelineno-27-17" href="#__codelineno-27-17"></a>environment.out_of_band_change_cleared    # §19.7 — reason applied (actor system, run_id) |
-<a id="__codelineno-27-18" name="__codelineno-27-18" href="#__codelineno-27-18"></a>                                          #   acknowledged (the user; expected/observed serials)
-<a id="__codelineno-27-19" name="__codelineno-27-19" href="#__codelineno-27-19"></a>variable.created / variable.updated / variable.deleted   # stack, env and set variables — context:
-<a id="__codelineno-27-20" name="__codelineno-27-20" href="#__codelineno-27-20"></a>                                                          #   name, sensitive — NEVER the value
-<a id="__codelineno-27-21" name="__codelineno-27-21" href="#__codelineno-27-21"></a>variable_set.created / variable_set.updated / variable_set.deleted
-<a id="__codelineno-27-22" name="__codelineno-27-22" href="#__codelineno-27-22"></a>variable_set.attached / variable_set.detached   # detached: manual, or with its target — context
-<a id="__codelineno-27-23" name="__codelineno-27-23" href="#__codelineno-27-23"></a>                                                #   reason = stack_deleted | environment_deleted
-<a id="__codelineno-27-24" name="__codelineno-27-24" href="#__codelineno-27-24"></a>                                                #   | tier_deleted (§3.2, §3.4)
-<a id="__codelineno-27-25" name="__codelineno-27-25" href="#__codelineno-27-25"></a>hook.created / hook.updated / hook.deleted      # deleted: manual, or with its stack/env (reason, §3.2)
-<a id="__codelineno-27-26" name="__codelineno-27-26" href="#__codelineno-27-26"></a>notification_target.created / notification_target.updated / notification_target.deleted
-<a id="__codelineno-27-27" name="__codelineno-27-27" href="#__codelineno-27-27"></a>                                                # deleted: manual, or with its stack/env (reason, §3.2)
-<a id="__codelineno-27-28" name="__codelineno-27-28" href="#__codelineno-27-28"></a>run.triggered / run.destroy_triggered / run.command_triggered / run.promoted   # §4.3, §9.7
-<a id="__codelineno-27-29" name="__codelineno-27-29" href="#__codelineno-27-29"></a>                                  # triggered / destroy_triggered: context environment_id, type,
-<a id="__codelineno-27-30" name="__codelineno-27-30" href="#__codelineno-27-30"></a>                                  #   tier, + plan_options for a targeted / replace plan (§3.5)
-<a id="__codelineno-27-31" name="__codelineno-27-31" href="#__codelineno-27-31"></a>                                  # run.triggered by the system: context via = cascade (§9.2) |
-<a id="__codelineno-27-32" name="__codelineno-27-32" href="#__codelineno-27-32"></a>                                  #   rollout (§21.4: rollout_id, environment_id, commit)
-<a id="__codelineno-27-33" name="__codelineno-27-33" href="#__codelineno-27-33"></a>run.confirmed ⭐                  # a human confirm, or the system: on autodeploy (context
-<a id="__codelineno-27-34" name="__codelineno-27-34" href="#__codelineno-27-34"></a>                                  #   autodeploy), or under a rollout&#39;s approval (context via =
-<a id="__codelineno-27-35" name="__codelineno-27-35" href="#__codelineno-27-35"></a>                                  #   rollout, rollout_id, approved_by, approved_by_email, §21.5)
-<a id="__codelineno-27-36" name="__codelineno-27-36" href="#__codelineno-27-36"></a>run.cancel_requested              # a user asked the worker to stop an executing run (§4.1) — once per run;
-<a id="__codelineno-27-37" name="__codelineno-27-37" href="#__codelineno-27-37"></a>                                  #   or the system, for a closed PR&#39;s proposed run (reason pr_closed, §18.3)
-<a id="__codelineno-27-38" name="__codelineno-27-38" href="#__codelineno-27-38"></a>run.discarded / run.canceled      # canceled: also the worker, on `job_canceled` (context reason cancel_requested); a user, or the system when a PR closes (reason pr_closed);
-<a id="__codelineno-27-39" name="__codelineno-27-39" href="#__codelineno-27-39"></a>                                  #   a rollout&#39;s cancel: the canceller, context via = rollout (§21.8)
-<a id="__codelineno-27-40" name="__codelineno-27-40" href="#__codelineno-27-40"></a>run.plan_finished                 # plan-only terminal: empty diff, or a proposed/drift run
-<a id="__codelineno-27-41" name="__codelineno-27-41" href="#__codelineno-27-41"></a>run.applied ⭐ / run.command_executed
-<a id="__codelineno-27-42" name="__codelineno-27-42" href="#__codelineno-27-42"></a>run.apply_failed                  # any failed run, whatever its phase, unless a check failed it —
-<a id="__codelineno-27-43" name="__codelineno-27-43" href="#__codelineno-27-43"></a>                                  #   context phase, or reason: cancel_requested (a stopped apply, §4.1) |
-<a id="__codelineno-27-44" name="__codelineno-27-44" href="#__codelineno-27-44"></a>                                  #   worker_lost | job_not_running | commit_mismatch | dependency |
-<a id="__codelineno-27-45" name="__codelineno-27-45" href="#__codelineno-27-45"></a>                                  #   secret | oidc | internal (an unexpected error building the job at claim)
-<a id="__codelineno-27-46" name="__codelineno-27-46" href="#__codelineno-27-46"></a>                                  #   (§7.2/§7.3, §3.11)
-<a id="__codelineno-27-47" name="__codelineno-27-47" href="#__codelineno-27-47"></a>run.errored_state_saved           # an apply / mutating command could not persist the state and
-<a id="__codelineno-27-48" name="__codelineno-27-48" href="#__codelineno-27-48"></a>                                  #   its worker uploaded tofu&#39;s errored.tfstate (§7.3) — actor
-<a id="__codelineno-27-49" name="__codelineno-27-49" href="#__codelineno-27-49"></a>                                  #   worker; context environment_id, key, size_bytes — never the state
-<a id="__codelineno-27-50" name="__codelineno-27-50" href="#__codelineno-27-50"></a>run.check_failed                  # a hook check with on_failure=fail failed the run, at any stage
-<a id="__codelineno-27-51" name="__codelineno-27-51" href="#__codelineno-27-51"></a>                                  #   (§8.3) — context phase = the failing stage
-<a id="__codelineno-27-52" name="__codelineno-27-52" href="#__codelineno-27-52"></a>run.check_warned                  # a job (plan or apply) ended — finished, failed or stopped — with warn
-<a id="__codelineno-27-53" name="__codelineno-27-53" href="#__codelineno-27-53"></a>                                  #   checks; context: checks (their names), stages (where they ran)
-<a id="__codelineno-27-54" name="__codelineno-27-54" href="#__codelineno-27-54"></a>state.force_unlocked / state.import_session_created   # §11.2, §11.4
-<a id="__codelineno-27-55" name="__codelineno-27-55" href="#__codelineno-27-55"></a>state.lock_released               # system: the run holding the managed-state lock ended, so transition()
-<a id="__codelineno-27-56" name="__codelineno-27-56" href="#__codelineno-27-56"></a>                                  #   released it (§11.2) — context reason = run_ended, run_id, run_state, lock_id
-<a id="__codelineno-27-57" name="__codelineno-27-57" href="#__codelineno-27-57"></a>dependency.created / dependency.deleted / dependency.mock_consumed   # created: also via link-by-name,
-<a id="__codelineno-27-58" name="__codelineno-27-58" href="#__codelineno-27-58"></a>                                  #   or a clone (via = clone, upstream_kind, §21.2)
-<a id="__codelineno-27-59" name="__codelineno-27-59" href="#__codelineno-27-59"></a>dependency.updated                # policy / output references changed by a config import (§22.3)
-<a id="__codelineno-27-60" name="__codelineno-27-60" href="#__codelineno-27-60"></a>variable_set.attachment_updated   # an attachment&#39;s priority changed by a config import (§22.3)
-<a id="__codelineno-27-61" name="__codelineno-27-61" href="#__codelineno-27-61"></a>service_account.created / api_token.created / api_token.revoked   # §23 — never the token
-<a id="__codelineno-27-62" name="__codelineno-27-62" href="#__codelineno-27-62"></a>space.config_exported / space.config_imported   # §22 — every item an import writes is also
-<a id="__codelineno-27-63" name="__codelineno-27-63" href="#__codelineno-27-63"></a>                                  #   audited under its own action, context via = import
-<a id="__codelineno-27-64" name="__codelineno-27-64" href="#__codelineno-27-64"></a>cloud_integration.created / cloud_integration.updated / cloud_integration.deleted
-<a id="__codelineno-27-65" name="__codelineno-27-65" href="#__codelineno-27-65"></a>                                  # created/updated: context profiles (their names, §10.6)
-<a id="__codelineno-27-66" name="__codelineno-27-66" href="#__codelineno-27-66"></a>oidc_key.rotated / oidc_key.retired            # issuer signing key (§3.11)
-<a id="__codelineno-27-67" name="__codelineno-27-67" href="#__codelineno-27-67"></a>worker_pool.created / worker_pool.deleted
-<a id="__codelineno-27-68" name="__codelineno-27-68" href="#__codelineno-27-68"></a>worker_pool.updated                            # launch config (§7.6): context fields + new values;
-<a id="__codelineno-27-69" name="__codelineno-27-69" href="#__codelineno-27-69"></a>                                               #   the key only as &quot;changed&quot;/&quot;cleared&quot;, never its value;
-<a id="__codelineno-27-70" name="__codelineno-27-70" href="#__codelineno-27-70"></a>                                               #   labels (§3.7): labels {before, after}
-<a id="__codelineno-27-71" name="__codelineno-27-71" href="#__codelineno-27-71"></a>worker_pool.token_rotated                      # pool token rotated (§3.7) — context name; never the token
-<a id="__codelineno-27-72" name="__codelineno-27-72" href="#__codelineno-27-72"></a>worker.rejected                                # a non-docker runner refused in production (§7.4)
-<a id="__codelineno-27-73" name="__codelineno-27-73" href="#__codelineno-27-73"></a>worker.launch_failed                           # an on-demand launch failed (§7.6) — target the pool;
-<a id="__codelineno-27-74" name="__codelineno-27-74" href="#__codelineno-27-74"></a>                                               #   context launch_id, error, external_id. Actor worker
-<a id="__codelineno-27-75" name="__codelineno-27-75" href="#__codelineno-27-75"></a>                                               #   when the launcher reports it (pool token), system
-<a id="__codelineno-27-76" name="__codelineno-27-76" href="#__codelineno-27-76"></a>                                               #   when the scheduler times it out
-<a id="__codelineno-27-77" name="__codelineno-27-77" href="#__codelineno-27-77"></a>worker.diagnostics_requested                   # read-only debug bundle (cf. §observability)
-<a id="__codelineno-27-78" name="__codelineno-27-78" href="#__codelineno-27-78"></a>user.role_changed / user.apply_tier_changed / user.destroy_permission_changed / user.disabled
-<a id="__codelineno-27-79" name="__codelineno-27-79" href="#__codelineno-27-79"></a>tier.created / tier.updated / tier.deleted     # configurable tier catalog (§2.4)
-<a id="__codelineno-27-80" name="__codelineno-27-80" href="#__codelineno-27-80"></a>secret_source.created / secret_source.updated / secret_source.token_rotated / secret_source.deleted
-<a id="__codelineno-27-81" name="__codelineno-27-81" href="#__codelineno-27-81"></a>secret.fallback_used / secret.fallback_overridden                    # §15
-<a id="__codelineno-27-82" name="__codelineno-27-82" href="#__codelineno-27-82"></a>environment.cloned                                                   # §21.2
-<a id="__codelineno-27-83" name="__codelineno-27-83" href="#__codelineno-27-83"></a>rollout.created / rollout.approved / rollout.paused / rollout.resumed    # §21.8
-<a id="__codelineno-27-84" name="__codelineno-27-84" href="#__codelineno-27-84"></a>rollout.retried / rollout.canceled / rollout.succeeded / rollout.failed  # §21.8
-<a id="__codelineno-27-85" name="__codelineno-27-85" href="#__codelineno-27-85"></a>comment.created / comment.updated / comment.resolved / comment.reopened / comment.deleted
-<a id="__codelineno-27-86" name="__codelineno-27-86" href="#__codelineno-27-86"></a>                                  # plan-review comments (§16.3) — target the comment; context
-<a id="__codelineno-27-87" name="__codelineno-27-87" href="#__codelineno-27-87"></a>                                  #   run_id (+ parent_id, anchor_kind) — NEVER the body
+<a id="__codelineno-27-5" name="__codelineno-27-5" href="#__codelineno-27-5"></a>                                  # stack/environment.created context: via=github_import when
+<a id="__codelineno-27-6" name="__codelineno-27-6" href="#__codelineno-27-6"></a>                                  #   created by an import (§18.7)
+<a id="__codelineno-27-7" name="__codelineno-27-7" href="#__codelineno-27-7"></a>github_app.connected / github_app.installed / github_app.uninstalled /
+<a id="__codelineno-27-8" name="__codelineno-27-8" href="#__codelineno-27-8"></a>github_app.updated / github_app.disconnected     # §18.2 — context: owner, app_id or installation_id,
+<a id="__codelineno-27-9" name="__codelineno-27-9" href="#__codelineno-27-9"></a>                                  #   space_id; installed/uninstalled: system actor when GitHub&#39;s
+<a id="__codelineno-27-10" name="__codelineno-27-10" href="#__codelineno-27-10"></a>                                  #   event reported it. Never a key, a secret or a token
+<a id="__codelineno-27-11" name="__codelineno-27-11" href="#__codelineno-27-11"></a>environment.created / environment.updated / environment.deleted   # created: also by a clone
+<a id="__codelineno-27-12" name="__codelineno-27-12" href="#__codelineno-27-12"></a>                                  #   (context cloned_from, autodeploy, autodeploy_off_reason, §21.2)
+<a id="__codelineno-27-13" name="__codelineno-27-13" href="#__codelineno-27-13"></a>                                  # updated: written only when a field actually changed (a no-op
+<a id="__codelineno-27-14" name="__codelineno-27-14" href="#__codelineno-27-14"></a>                                  #   PATCH writes nothing); context fields = the changed field names,
+<a id="__codelineno-27-15" name="__codelineno-27-15" href="#__codelineno-27-15"></a>                                  #   changes = {field: {before, after}} for those fields only
+<a id="__codelineno-27-16" name="__codelineno-27-16" href="#__codelineno-27-16"></a>                                  #   (backend_config as &quot;set&quot;/null, never its content), name, tier
+<a id="__codelineno-27-17" name="__codelineno-27-17" href="#__codelineno-27-17"></a>audit.purged                      # retention purge of old audit events (§6.1) — actor system
+<a id="__codelineno-27-18" name="__codelineno-27-18" href="#__codelineno-27-18"></a>environment.head_refreshed        # manual head refresh (§9.6) — context: branch, old_sha, new_sha
+<a id="__codelineno-27-19" name="__codelineno-27-19" href="#__codelineno-27-19"></a>environment.inputs_discovered     # discover-inputs created placeholder env variables (§20.3)
+<a id="__codelineno-27-20" name="__codelineno-27-20" href="#__codelineno-27-20"></a>environment.drift_detected / environment.drift_cleared               # §19.4
+<a id="__codelineno-27-21" name="__codelineno-27-21" href="#__codelineno-27-21"></a>environment.out_of_band_change_detected   # §19.7 — actor system; context run_id, expected_serial,
+<a id="__codelineno-27-22" name="__codelineno-27-22" href="#__codelineno-27-22"></a>                                          #   observed_serial, lineage_changed
+<a id="__codelineno-27-23" name="__codelineno-27-23" href="#__codelineno-27-23"></a>environment.out_of_band_change_cleared    # §19.7 — reason applied (actor system, run_id) |
+<a id="__codelineno-27-24" name="__codelineno-27-24" href="#__codelineno-27-24"></a>                                          #   acknowledged (the user; expected/observed serials)
+<a id="__codelineno-27-25" name="__codelineno-27-25" href="#__codelineno-27-25"></a>variable.created / variable.updated / variable.deleted   # stack, env and set variables — context:
+<a id="__codelineno-27-26" name="__codelineno-27-26" href="#__codelineno-27-26"></a>                                                          #   name, sensitive — NEVER the value
+<a id="__codelineno-27-27" name="__codelineno-27-27" href="#__codelineno-27-27"></a>variable_set.created / variable_set.updated / variable_set.deleted
+<a id="__codelineno-27-28" name="__codelineno-27-28" href="#__codelineno-27-28"></a>variable_set.attached / variable_set.detached   # detached: manual, or with its target — context
+<a id="__codelineno-27-29" name="__codelineno-27-29" href="#__codelineno-27-29"></a>                                                #   reason = stack_deleted | environment_deleted
+<a id="__codelineno-27-30" name="__codelineno-27-30" href="#__codelineno-27-30"></a>                                                #   | tier_deleted (§3.2, §3.4)
+<a id="__codelineno-27-31" name="__codelineno-27-31" href="#__codelineno-27-31"></a>hook.created / hook.updated / hook.deleted      # deleted: manual, or with its stack/env (reason, §3.2)
+<a id="__codelineno-27-32" name="__codelineno-27-32" href="#__codelineno-27-32"></a>notification_target.created / notification_target.updated / notification_target.deleted
+<a id="__codelineno-27-33" name="__codelineno-27-33" href="#__codelineno-27-33"></a>                                                # deleted: manual, or with its stack/env (reason, §3.2)
+<a id="__codelineno-27-34" name="__codelineno-27-34" href="#__codelineno-27-34"></a>run.triggered / run.destroy_triggered / run.command_triggered / run.promoted   # §4.3, §9.7
+<a id="__codelineno-27-35" name="__codelineno-27-35" href="#__codelineno-27-35"></a>                                  # triggered / destroy_triggered: context environment_id, type,
+<a id="__codelineno-27-36" name="__codelineno-27-36" href="#__codelineno-27-36"></a>                                  #   tier, + plan_options for a targeted / replace plan (§3.5)
+<a id="__codelineno-27-37" name="__codelineno-27-37" href="#__codelineno-27-37"></a>                                  # run.triggered by the system: context via = cascade (§9.2) |
+<a id="__codelineno-27-38" name="__codelineno-27-38" href="#__codelineno-27-38"></a>                                  #   rollout (§21.4: rollout_id, environment_id, commit)
+<a id="__codelineno-27-39" name="__codelineno-27-39" href="#__codelineno-27-39"></a>run.confirmed ⭐                  # a human confirm, or the system: on autodeploy (context
+<a id="__codelineno-27-40" name="__codelineno-27-40" href="#__codelineno-27-40"></a>                                  #   autodeploy), or under a rollout&#39;s approval (context via =
+<a id="__codelineno-27-41" name="__codelineno-27-41" href="#__codelineno-27-41"></a>                                  #   rollout, rollout_id, approved_by, approved_by_email, §21.5)
+<a id="__codelineno-27-42" name="__codelineno-27-42" href="#__codelineno-27-42"></a>run.cancel_requested              # a user asked the worker to stop an executing run (§4.1) — once per run;
+<a id="__codelineno-27-43" name="__codelineno-27-43" href="#__codelineno-27-43"></a>                                  #   or the system, for a closed PR&#39;s proposed run (reason pr_closed, §18.3)
+<a id="__codelineno-27-44" name="__codelineno-27-44" href="#__codelineno-27-44"></a>run.discarded / run.canceled      # canceled: also the worker, on `job_canceled` (context reason cancel_requested); a user, or the system when a PR closes (reason pr_closed);
+<a id="__codelineno-27-45" name="__codelineno-27-45" href="#__codelineno-27-45"></a>                                  #   a rollout&#39;s cancel: the canceller, context via = rollout (§21.8)
+<a id="__codelineno-27-46" name="__codelineno-27-46" href="#__codelineno-27-46"></a>run.plan_finished                 # plan-only terminal: empty diff, or a proposed/drift run
+<a id="__codelineno-27-47" name="__codelineno-27-47" href="#__codelineno-27-47"></a>run.applied ⭐ / run.command_executed
+<a id="__codelineno-27-48" name="__codelineno-27-48" href="#__codelineno-27-48"></a>run.apply_failed                  # any failed run, whatever its phase, unless a check failed it —
+<a id="__codelineno-27-49" name="__codelineno-27-49" href="#__codelineno-27-49"></a>                                  #   context phase, or reason: cancel_requested (a stopped apply, §4.1) |
+<a id="__codelineno-27-50" name="__codelineno-27-50" href="#__codelineno-27-50"></a>                                  #   worker_lost | job_not_running | commit_mismatch | dependency |
+<a id="__codelineno-27-51" name="__codelineno-27-51" href="#__codelineno-27-51"></a>                                  #   secret | oidc | internal (an unexpected error building the job at claim)
+<a id="__codelineno-27-52" name="__codelineno-27-52" href="#__codelineno-27-52"></a>                                  #   (§7.2/§7.3, §3.11)
+<a id="__codelineno-27-53" name="__codelineno-27-53" href="#__codelineno-27-53"></a>run.errored_state_saved           # an apply / mutating command could not persist the state and
+<a id="__codelineno-27-54" name="__codelineno-27-54" href="#__codelineno-27-54"></a>                                  #   its worker uploaded tofu&#39;s errored.tfstate (§7.3) — actor
+<a id="__codelineno-27-55" name="__codelineno-27-55" href="#__codelineno-27-55"></a>                                  #   worker; context environment_id, key, size_bytes — never the state
+<a id="__codelineno-27-56" name="__codelineno-27-56" href="#__codelineno-27-56"></a>run.check_failed                  # a hook check with on_failure=fail failed the run, at any stage
+<a id="__codelineno-27-57" name="__codelineno-27-57" href="#__codelineno-27-57"></a>                                  #   (§8.3) — context phase = the failing stage
+<a id="__codelineno-27-58" name="__codelineno-27-58" href="#__codelineno-27-58"></a>run.check_warned                  # a job (plan or apply) ended — finished, failed or stopped — with warn
+<a id="__codelineno-27-59" name="__codelineno-27-59" href="#__codelineno-27-59"></a>                                  #   checks; context: checks (their names), stages (where they ran)
+<a id="__codelineno-27-60" name="__codelineno-27-60" href="#__codelineno-27-60"></a>state.force_unlocked / state.import_session_created   # §11.2, §11.4
+<a id="__codelineno-27-61" name="__codelineno-27-61" href="#__codelineno-27-61"></a>state.lock_released               # system: the run holding the managed-state lock ended, so transition()
+<a id="__codelineno-27-62" name="__codelineno-27-62" href="#__codelineno-27-62"></a>                                  #   released it (§11.2) — context reason = run_ended, run_id, run_state, lock_id
+<a id="__codelineno-27-63" name="__codelineno-27-63" href="#__codelineno-27-63"></a>dependency.created / dependency.deleted / dependency.mock_consumed   # created: also via link-by-name,
+<a id="__codelineno-27-64" name="__codelineno-27-64" href="#__codelineno-27-64"></a>                                  #   or a clone (via = clone, upstream_kind, §21.2)
+<a id="__codelineno-27-65" name="__codelineno-27-65" href="#__codelineno-27-65"></a>dependency.updated                # policy / output references changed by a config import (§22.3)
+<a id="__codelineno-27-66" name="__codelineno-27-66" href="#__codelineno-27-66"></a>variable_set.attachment_updated   # an attachment&#39;s priority changed by a config import (§22.3)
+<a id="__codelineno-27-67" name="__codelineno-27-67" href="#__codelineno-27-67"></a>service_account.created / api_token.created / api_token.revoked   # §23 — never the token
+<a id="__codelineno-27-68" name="__codelineno-27-68" href="#__codelineno-27-68"></a>space.config_exported / space.config_imported   # §22 — every item an import writes is also
+<a id="__codelineno-27-69" name="__codelineno-27-69" href="#__codelineno-27-69"></a>                                  #   audited under its own action, context via = import
+<a id="__codelineno-27-70" name="__codelineno-27-70" href="#__codelineno-27-70"></a>cloud_integration.created / cloud_integration.updated / cloud_integration.deleted
+<a id="__codelineno-27-71" name="__codelineno-27-71" href="#__codelineno-27-71"></a>                                  # created/updated: context profiles (their names, §10.6)
+<a id="__codelineno-27-72" name="__codelineno-27-72" href="#__codelineno-27-72"></a>oidc_key.rotated / oidc_key.retired            # issuer signing key (§3.11)
+<a id="__codelineno-27-73" name="__codelineno-27-73" href="#__codelineno-27-73"></a>worker_pool.created / worker_pool.deleted
+<a id="__codelineno-27-74" name="__codelineno-27-74" href="#__codelineno-27-74"></a>worker_pool.updated                            # launch config (§7.6): context fields + new values;
+<a id="__codelineno-27-75" name="__codelineno-27-75" href="#__codelineno-27-75"></a>                                               #   the key only as &quot;changed&quot;/&quot;cleared&quot;, never its value;
+<a id="__codelineno-27-76" name="__codelineno-27-76" href="#__codelineno-27-76"></a>                                               #   labels (§3.7): labels {before, after}
+<a id="__codelineno-27-77" name="__codelineno-27-77" href="#__codelineno-27-77"></a>worker_pool.token_rotated                      # pool token rotated (§3.7) — context name; never the token
+<a id="__codelineno-27-78" name="__codelineno-27-78" href="#__codelineno-27-78"></a>worker.rejected                                # a non-docker runner refused in production (§7.4)
+<a id="__codelineno-27-79" name="__codelineno-27-79" href="#__codelineno-27-79"></a>worker.launch_failed                           # an on-demand launch failed (§7.6) — target the pool;
+<a id="__codelineno-27-80" name="__codelineno-27-80" href="#__codelineno-27-80"></a>                                               #   context launch_id, error, external_id. Actor worker
+<a id="__codelineno-27-81" name="__codelineno-27-81" href="#__codelineno-27-81"></a>                                               #   when the launcher reports it (pool token), system
+<a id="__codelineno-27-82" name="__codelineno-27-82" href="#__codelineno-27-82"></a>                                               #   when the scheduler times it out
+<a id="__codelineno-27-83" name="__codelineno-27-83" href="#__codelineno-27-83"></a>worker.diagnostics_requested                   # read-only debug bundle (cf. §observability)
+<a id="__codelineno-27-84" name="__codelineno-27-84" href="#__codelineno-27-84"></a>user.role_changed / user.apply_tier_changed / user.destroy_permission_changed / user.disabled
+<a id="__codelineno-27-85" name="__codelineno-27-85" href="#__codelineno-27-85"></a>tier.created / tier.updated / tier.deleted     # configurable tier catalog (§2.4)
+<a id="__codelineno-27-86" name="__codelineno-27-86" href="#__codelineno-27-86"></a>secret_source.created / secret_source.updated / secret_source.token_rotated / secret_source.deleted
+<a id="__codelineno-27-87" name="__codelineno-27-87" href="#__codelineno-27-87"></a>secret.fallback_used / secret.fallback_overridden                    # §15
+<a id="__codelineno-27-88" name="__codelineno-27-88" href="#__codelineno-27-88"></a>environment.cloned                                                   # §21.2
+<a id="__codelineno-27-89" name="__codelineno-27-89" href="#__codelineno-27-89"></a>rollout.created / rollout.approved / rollout.paused / rollout.resumed    # §21.8
+<a id="__codelineno-27-90" name="__codelineno-27-90" href="#__codelineno-27-90"></a>rollout.retried / rollout.canceled / rollout.succeeded / rollout.failed  # §21.8
+<a id="__codelineno-27-91" name="__codelineno-27-91" href="#__codelineno-27-91"></a>comment.created / comment.updated / comment.resolved / comment.reopened / comment.deleted
+<a id="__codelineno-27-92" name="__codelineno-27-92" href="#__codelineno-27-92"></a>                                  # plan-review comments (§16.3) — target the comment; context
+<a id="__codelineno-27-93" name="__codelineno-27-93" href="#__codelineno-27-93"></a>                                  #   run_id (+ parent_id, anchor_kind) — NEVER the body
 </code></pre></div>
 <p>Not audited by a dedicated action: a run failed because an external secret could not resolve is
 <code>run.apply_failed</code> with <code>reason: secret</code> (§15.6); a pool token is not rotatable through the API
@@ -5326,7 +5440,8 @@ the worker's heartbeat and worker-lost detection (§7.5) take. A failed build is
   (no <code>transition()</code>, no audit; logged <code>worker.claim_deferred</code>);</li>
 <li><strong>anything else</strong> fails the run closed (<code>→ failed</code>, <code>run.apply_failed</code>), the worker getting <strong>204</strong>:
   an unresolvable dependency (§9.3, <code>reason: dependency</code>), external secret (§15.2, <code>secret</code>) or
-  workload token (§3.11, <code>oidc</code>), or an <strong>unexpected error</strong> — e.g. a stored secret that no longer
+  workload token (§3.11, <code>oidc</code>), a repository the GitHub App cannot read (§18.2, <code>repository</code>,
+  <code>run.error = github_app:&lt;code&gt;: &lt;detail&gt;</code>), or an <strong>unexpected error</strong> — e.g. a stored secret that no longer
   decrypts, a bug — <code>reason: internal</code>, <code>run.error = job_build_failed:&lt;exception type&gt;</code> (the type
   only: a message may carry a value; the stack goes to the server log, <code>worker.claim_build_failed</code>).
   A run whose job cannot be built never stays at the head of the queue failing every poll.</li>
@@ -5375,7 +5490,7 @@ the worker's heartbeat and worker-lost detection (§7.5) take. A failed build is
 <ul>
 <li><strong>Upload</strong> (<code>PUT …/plan.tfplan</code>, worker-authenticated, the run's worker only): accepted only for a <code>tracked</code>/<code>destroy</code> run (<code>409</code> for a proposed or command run) and only during its plan job (<code>preparing</code>/<code>planning</code>/<code>checking</code>, checked under the run's row lock — <code>409</code> afterwards: once planned, the reviewed plan is frozen, for every worker). Capped at 64 MiB (<code>413</code>, also while streaming), empty → <code>400</code>. The API encrypts it (AES-256-GCM, app key, AAD bound to its S3 key — a plan file holds the run's variable values in clear, sensitive ones included), stores it under a key of its own, <code>artifacts/{run_id}/plan-&lt;uuid7&gt;.tfplan</code> (§11.3), and records the key on the run (<code>runs.plan_artifact_key</code>). The upload to S3 happens <strong>before</strong> the run's row lock is taken — no DB connection or row lock is held while up to 64 MiB is encrypted and stored — and the phase check is repeated under that lock: an upload refused there is deleted, and since every upload has its own key, a late one never overwrites the reviewed plan's object. A retried upload during the plan job replaces the run's pointer; the object it replaces is deleted once that transaction commits. The agent makes the plan file outside the checkout, reads it right after <code>plan</code>/<code>show</code>, deletes it and uploads those bytes <strong>before any <code>after_plan</code> hook</strong> (a repo hook can neither swap what gets applied nor read it, §8.3).</li>
 <li><strong>Download</strong> (<code>GET …/plan.tfplan</code>): only by the worker holding the run, only while the run is <code>applying</code> (<code>409</code> otherwise — not even the worker that planned it before the apply claim). No saved plan / object missing (S3 answers <code>NoSuchKey</code>) → <code>404</code>; S3 not answering (throttled, 5xx, access denied, timeout) → <code>503</code> problem+json <code>Object storage unavailable</code> — a transient error is never reported as a missing plan; integrity failure (wrong key, tampered or moved blob) → <code>500</code>. Never anything else in its place.</li>
-<li><strong>Apply job</strong>: clone the pinned commit, <code>init</code>, download the saved plan — on any refusal or error the job <strong>fails closed</strong> (<code>saved plan unavailable, not applied: …</code>), before the <code>before_apply</code> hooks — then <code>before_apply</code> hooks (a failing <code>fail</code> check fails the job here: nothing is applied, §8.3), write the plan (<code>0600</code>, replacing whatever the checkout has at that path, never through a symlink), <code>apply -input=false -json plan.tfplan</code> with the run's tfvars present for that command only, delete the file (the <code>after_apply</code> repo hooks never see it). tofu itself refuses a saved plan whose state moved since (<code>Saved plan is stale</code>) or whose inputs changed (<code>Mismatch between input and plan variable value</code>): the run fails with tofu's detail and "trigger a new plan".</li>
+<li><strong>Apply job</strong>: clone the pinned commit, download the saved plan — on any refusal or error the job <strong>fails closed</strong> (<code>saved plan unavailable, not applied: …</code>), before <code>init</code> and the <code>before_apply</code> hooks —, put the plan's own dependency lock file (<code>.terraform.lock.hcl</code>, which the plan file carries) in place of the checkout's, <code>init</code> — which so installs the provider versions the plan was made with, even when the repository commits no lock file and a newer version came out since —, then <code>before_apply</code> hooks (a failing <code>fail</code> check fails the job here: nothing is applied, §8.3), write the plan (<code>0600</code>, replacing whatever the checkout has at that path, never through a symlink), <code>apply -input=false -json plan.tfplan</code> with the run's tfvars present for that command only, delete the file (the <code>after_apply</code> repo hooks never see it). tofu itself refuses a saved plan whose state moved since (<code>Saved plan is stale</code>) or whose inputs changed (<code>Mismatch between input and plan variable value</code>): the run fails with tofu's detail and "trigger a new plan".</li>
 <li><strong>Retention</strong>: deleted once the run is terminal (§11.3).</li>
 </ul>
 <p><strong>Commit pinning.</strong> The plan job reports the full SHA it checked out on <code>phase_started(planning)</code>. A run triggered without a commit (manual, cascade) is pinned to it; a run whose <code>commit_sha</code> is a ref (branch/tag) is re-pinned to the SHA it resolved to; a run already pinned to a full SHA must have checked out exactly that commit — otherwise the API fails it (<code>commit_mismatch</code>, audited <code>run.apply_failed</code>) and answers <code>409</code>. A malformed SHA gets <code>400</code>. The apply job is handed the pinned SHA and clones exactly it (shallow <code>fetch</code> of that SHA from the authed URL — <code>origin</code> itself points at the token-free URL, §8.3 — checkout of <code>FETCH_HEAD</code>, verified against <code>HEAD</code>), so the apply, its hooks and <code>output -json</code> run on the reviewed commit and staleness (§9.6) knows what was applied.</p>
@@ -5487,51 +5602,52 @@ the worker's heartbeat and worker-lost detection (§7.5) take. A failed build is
 <a id="__codelineno-33-105" name="__codelineno-33-105" href="#__codelineno-33-105"></a><span class="k">elif</span> <span class="n">job</span><span class="o">.</span><span class="n">phase</span> <span class="o">==</span> <span class="s2">&quot;apply&quot;</span><span class="p">:</span>                   <span class="c1"># a fresh clone of the pinned commit (§7.3)</span>
 <a id="__codelineno-33-106" name="__codelineno-33-106" href="#__codelineno-33-106"></a>    <span class="n">write_backend_override</span><span class="p">(</span><span class="n">ws</span><span class="p">)</span>
 <a id="__codelineno-33-107" name="__codelineno-33-107" href="#__codelineno-33-107"></a>    <span class="n">hooks</span> <span class="o">=</span> <span class="n">skip_repo_apply_hooks</span><span class="p">(</span><span class="n">hooks</span><span class="p">)</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">job</span><span class="o">.</span><span class="n">repo_hooks_at_apply</span> <span class="k">else</span> <span class="n">hooks</span>   <span class="c1"># warn, §8.3</span>
-<a id="__codelineno-33-108" name="__codelineno-33-108" href="#__codelineno-33-108"></a>    <span class="k">with</span> <span class="n">with_files</span><span class="p">(),</span> <span class="n">init_creds</span><span class="p">()</span> <span class="k">as</span> <span class="n">git_env</span><span class="p">:</span>
-<a id="__codelineno-33-109" name="__codelineno-33-109" href="#__codelineno-33-109"></a>        <span class="n">run</span><span class="p">(</span><span class="n">tf</span><span class="p">,</span> <span class="s2">&quot;init&quot;</span><span class="p">,</span> <span class="s2">&quot;-input=false&quot;</span><span class="p">,</span> <span class="n">env</span><span class="o">=</span><span class="p">{</span><span class="o">**</span><span class="n">tofu_env</span><span class="p">,</span> <span class="o">**</span><span class="n">git_env</span><span class="p">})</span>   <span class="c1"># module downloads</span>
-<a id="__codelineno-33-110" name="__codelineno-33-110" href="#__codelineno-33-110"></a>    <span class="n">observe</span><span class="p">(</span><span class="n">baseline</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>                  <span class="c1"># a write since the plan job is caught here</span>
-<a id="__codelineno-33-111" name="__codelineno-33-111" href="#__codelineno-33-111"></a>    <span class="n">plan</span> <span class="o">=</span> <span class="n">download_artifact</span><span class="p">(</span><span class="s2">&quot;plan.tfplan&quot;</span><span class="p">)</span>  <span class="c1"># missing/unreadable → fail closed, NEVER re-plan</span>
-<a id="__codelineno-33-112" name="__codelineno-33-112" href="#__codelineno-33-112"></a>    <span class="n">stage</span><span class="p">(</span><span class="s2">&quot;before_apply&quot;</span><span class="p">)</span>                    <span class="c1"># a failing check → nothing applied</span>
-<a id="__codelineno-33-113" name="__codelineno-33-113" href="#__codelineno-33-113"></a>    <span class="k">if</span> <span class="n">deadline</span><span class="o">.</span><span class="n">left</span><span class="p">()</span> <span class="o">&lt;</span> <span class="nb">min</span><span class="p">(</span><span class="n">job</span><span class="o">.</span><span class="n">apply_timeout_seconds</span><span class="p">,</span> <span class="mi">300</span><span class="p">):</span>   <span class="c1"># credential deadline, below</span>
-<a id="__codelineno-33-114" name="__codelineno-33-114" href="#__codelineno-33-114"></a>        <span class="n">job_failed</span><span class="p">(</span><span class="s2">&quot;apply not started: the job&#39;s credentials expire in …&quot;</span><span class="p">)</span>   <span class="c1"># nothing applied</span>
-<a id="__codelineno-33-115" name="__codelineno-33-115" href="#__codelineno-33-115"></a>    <span class="n">write_plan</span><span class="p">(</span><span class="n">plan</span><span class="p">)</span>                         <span class="c1"># 0600; removed right after the apply</span>
-<a id="__codelineno-33-116" name="__codelineno-33-116" href="#__codelineno-33-116"></a>    <span class="k">try</span><span class="p">:</span>
-<a id="__codelineno-33-117" name="__codelineno-33-117" href="#__codelineno-33-117"></a>        <span class="k">with</span> <span class="n">with_files</span><span class="p">():</span>                   <span class="c1"># the tfvars too: tofu refuses changed inputs (§7.3)</span>
-<a id="__codelineno-33-118" name="__codelineno-33-118" href="#__codelineno-33-118"></a>            <span class="n">run</span><span class="p">(</span><span class="n">tf</span><span class="p">,</span> <span class="s2">&quot;apply&quot;</span><span class="p">,</span> <span class="s2">&quot;-input=false&quot;</span><span class="p">,</span> <span class="s2">&quot;-json&quot;</span><span class="p">,</span> <span class="s2">&quot;plan.tfplan&quot;</span><span class="p">,</span>   <span class="c1"># stale → tofu refuses → failed</span>
-<a id="__codelineno-33-119" name="__codelineno-33-119" href="#__codelineno-33-119"></a>                <span class="n">timeout</span><span class="o">=</span><span class="n">deadline</span><span class="o">.</span><span class="n">cut</span><span class="p">(</span><span class="n">job</span><span class="o">.</span><span class="n">apply_timeout_seconds</span><span class="p">))</span>   <span class="c1"># a cut budget is logged</span>
-<a id="__codelineno-33-120" name="__codelineno-33-120" href="#__codelineno-33-120"></a>    <span class="k">finally</span><span class="p">:</span>
-<a id="__codelineno-33-121" name="__codelineno-33-121" href="#__codelineno-33-121"></a>        <span class="n">preserve_errored_state</span><span class="p">()</span>             <span class="c1"># errored.tfstate → PUT artifact, else kept (§7.3)</span>
-<a id="__codelineno-33-122" name="__codelineno-33-122" href="#__codelineno-33-122"></a>        <span class="n">observe</span><span class="p">(</span><span class="n">baseline</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>               <span class="c1"># whatever the exit (a partial apply writes state)</span>
-<a id="__codelineno-33-123" name="__codelineno-33-123" href="#__codelineno-33-123"></a>    <span class="n">cancel_token</span><span class="o">.</span><span class="n">disarm</span><span class="p">()</span>                    <span class="c1"># applied: a stop request no longer interrupts (§4.1)</span>
-<a id="__codelineno-33-124" name="__codelineno-33-124" href="#__codelineno-33-124"></a>    <span class="k">with</span> <span class="n">with_files</span><span class="p">(</span><span class="n">tfvars</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span> <span class="n">outputs</span> <span class="o">=</span> <span class="n">run</span><span class="p">(</span><span class="n">tf</span><span class="p">,</span> <span class="s2">&quot;output&quot;</span><span class="p">,</span> <span class="s2">&quot;-json&quot;</span><span class="p">)</span>
-<a id="__codelineno-33-125" name="__codelineno-33-125" href="#__codelineno-33-125"></a>    <span class="n">upload_artifacts</span><span class="p">(</span><span class="n">outputs</span><span class="p">,</span> <span class="s2">&quot;outputs.json&quot;</span><span class="p">)</span>
-<a id="__codelineno-33-126" name="__codelineno-33-126" href="#__codelineno-33-126"></a>    <span class="n">stage</span><span class="p">(</span><span class="s2">&quot;after_apply&quot;</span><span class="p">)</span>                     <span class="c1"># a failing check → job_failed(after_apply) carrying</span>
-<a id="__codelineno-33-127" name="__codelineno-33-127" href="#__codelineno-33-127"></a>                                             <span class="c1"># `outputs`: recorded, drift cleared, no</span>
-<a id="__codelineno-33-128" name="__codelineno-33-128" href="#__codelineno-33-128"></a>                                             <span class="c1"># cascade (§8.3)</span>
-<a id="__codelineno-33-129" name="__codelineno-33-129" href="#__codelineno-33-129"></a>    <span class="n">report</span><span class="p">(</span><span class="n">phase_finished</span><span class="p">,</span> <span class="n">outputs</span><span class="o">=</span><span class="n">outputs</span><span class="p">,</span> <span class="n">checks</span><span class="o">=</span><span class="n">checks</span><span class="p">)</span>
-<a id="__codelineno-33-130" name="__codelineno-33-130" href="#__codelineno-33-130"></a>
-<a id="__codelineno-33-131" name="__codelineno-33-131" href="#__codelineno-33-131"></a><span class="k">else</span><span class="p">:</span>                                        <span class="c1"># command job (§4.3): no hooks, no plan/apply phases</span>
-<a id="__codelineno-33-132" name="__codelineno-33-132" href="#__codelineno-33-132"></a>    <span class="n">write_backend_override</span><span class="p">(</span><span class="n">ws</span><span class="p">)</span>
-<a id="__codelineno-33-133" name="__codelineno-33-133" href="#__codelineno-33-133"></a>    <span class="n">report</span><span class="p">(</span><span class="n">phase_started</span><span class="p">,</span> <span class="n">phase</span><span class="o">=</span><span class="s2">&quot;running&quot;</span><span class="p">)</span>
-<a id="__codelineno-33-134" name="__codelineno-33-134" href="#__codelineno-33-134"></a>    <span class="k">with</span> <span class="n">with_files</span><span class="p">(),</span> <span class="n">init_creds</span><span class="p">()</span> <span class="k">as</span> <span class="n">git_env</span><span class="p">:</span>
-<a id="__codelineno-33-135" name="__codelineno-33-135" href="#__codelineno-33-135"></a>        <span class="n">run</span><span class="p">(</span><span class="n">tf</span><span class="p">,</span> <span class="s2">&quot;init&quot;</span><span class="p">,</span> <span class="s2">&quot;-input=false&quot;</span><span class="p">,</span> <span class="n">env</span><span class="o">=</span><span class="p">{</span><span class="o">**</span><span class="n">tofu_env</span><span class="p">,</span> <span class="o">**</span><span class="n">git_env</span><span class="p">})</span>   <span class="c1"># module downloads</span>
-<a id="__codelineno-33-136" name="__codelineno-33-136" href="#__codelineno-33-136"></a>    <span class="n">observe</span><span class="p">(</span><span class="n">baseline</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>                  <span class="c1"># observe_state: mutating commands only</span>
-<a id="__codelineno-33-137" name="__codelineno-33-137" href="#__codelineno-33-137"></a>    <span class="n">budget</span> <span class="o">=</span> <span class="n">default_cap</span> <span class="k">if</span> <span class="n">job</span><span class="o">.</span><span class="n">cred_phase</span> <span class="o">==</span> <span class="s2">&quot;plan&quot;</span> <span class="k">else</span> <span class="n">job</span><span class="o">.</span><span class="n">apply_timeout_seconds</span>
-<a id="__codelineno-33-138" name="__codelineno-33-138" href="#__codelineno-33-138"></a>    <span class="c1"># a mutating command, like an apply, is not started with too little left before the deadline</span>
-<a id="__codelineno-33-139" name="__codelineno-33-139" href="#__codelineno-33-139"></a>    <span class="k">try</span><span class="p">:</span>
-<a id="__codelineno-33-140" name="__codelineno-33-140" href="#__codelineno-33-140"></a>        <span class="k">with</span> <span class="n">with_files</span><span class="p">():</span>
-<a id="__codelineno-33-141" name="__codelineno-33-141" href="#__codelineno-33-141"></a>            <span class="n">run</span><span class="p">(</span><span class="n">tf</span><span class="p">,</span> <span class="o">*</span><span class="n">job</span><span class="o">.</span><span class="n">command</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">split</span><span class="p">(),</span>
-<a id="__codelineno-33-142" name="__codelineno-33-142" href="#__codelineno-33-142"></a>                <span class="o">*</span><span class="p">([</span><span class="s2">&quot;-force&quot;</span><span class="p">]</span> <span class="k">if</span> <span class="n">job</span><span class="o">.</span><span class="n">command</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">&quot;force-unlock&quot;</span> <span class="k">else</span> <span class="p">[]),</span>  <span class="c1"># never prompts</span>
-<a id="__codelineno-33-143" name="__codelineno-33-143" href="#__codelineno-33-143"></a>                <span class="o">*</span><span class="n">job</span><span class="o">.</span><span class="n">command</span><span class="o">.</span><span class="n">args</span><span class="p">,</span>                   <span class="c1"># verbatim: the API validated and ordered them</span>
-<a id="__codelineno-33-144" name="__codelineno-33-144" href="#__codelineno-33-144"></a>                <span class="n">timeout</span><span class="o">=</span><span class="n">deadline</span><span class="o">.</span><span class="n">cut</span><span class="p">(</span><span class="n">budget</span><span class="p">))</span>
-<a id="__codelineno-33-145" name="__codelineno-33-145" href="#__codelineno-33-145"></a>    <span class="k">finally</span><span class="p">:</span>
-<a id="__codelineno-33-146" name="__codelineno-33-146" href="#__codelineno-33-146"></a>        <span class="n">preserve_errored_state</span><span class="p">()</span>             <span class="c1"># a mutating command only (§7.3)</span>
-<a id="__codelineno-33-147" name="__codelineno-33-147" href="#__codelineno-33-147"></a>        <span class="n">observe</span><span class="p">(</span><span class="n">baseline</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<a id="__codelineno-33-148" name="__codelineno-33-148" href="#__codelineno-33-148"></a>    <span class="n">report</span><span class="p">(</span><span class="n">phase_finished</span><span class="p">,</span> <span class="n">command</span><span class="o">=</span><span class="n">job</span><span class="o">.</span><span class="n">command</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
-<a id="__codelineno-33-149" name="__codelineno-33-149" href="#__codelineno-33-149"></a>
-<a id="__codelineno-33-150" name="__codelineno-33-150" href="#__codelineno-33-150"></a><span class="n">ws</span><span class="o">.</span><span class="n">cleanup</span><span class="p">()</span>                                 <span class="c1"># in a `finally`, whatever ended the job</span>
-<a id="__codelineno-33-151" name="__codelineno-33-151" href="#__codelineno-33-151"></a><span class="c1"># A stop request (§7.1) interrupts the running subprocess (or the next one, before it starts):</span>
-<a id="__codelineno-33-152" name="__codelineno-33-152" href="#__codelineno-33-152"></a><span class="c1"># the job ends with report(job_canceled, checks=checks) instead of job_failed.</span>
+<a id="__codelineno-33-108" name="__codelineno-33-108" href="#__codelineno-33-108"></a>    <span class="n">plan</span> <span class="o">=</span> <span class="n">download_artifact</span><span class="p">(</span><span class="s2">&quot;plan.tfplan&quot;</span><span class="p">)</span>  <span class="c1"># missing/unreadable → fail closed, NEVER re-plan</span>
+<a id="__codelineno-33-109" name="__codelineno-33-109" href="#__codelineno-33-109"></a>    <span class="n">write_lock_file</span><span class="p">(</span><span class="n">plan</span><span class="p">)</span>                    <span class="c1"># the plan&#39;s own .terraform.lock.hcl (§7.3)</span>
+<a id="__codelineno-33-110" name="__codelineno-33-110" href="#__codelineno-33-110"></a>    <span class="k">with</span> <span class="n">with_files</span><span class="p">(),</span> <span class="n">init_creds</span><span class="p">()</span> <span class="k">as</span> <span class="n">git_env</span><span class="p">:</span>
+<a id="__codelineno-33-111" name="__codelineno-33-111" href="#__codelineno-33-111"></a>        <span class="n">run</span><span class="p">(</span><span class="n">tf</span><span class="p">,</span> <span class="s2">&quot;init&quot;</span><span class="p">,</span> <span class="s2">&quot;-input=false&quot;</span><span class="p">,</span> <span class="n">env</span><span class="o">=</span><span class="p">{</span><span class="o">**</span><span class="n">tofu_env</span><span class="p">,</span> <span class="o">**</span><span class="n">git_env</span><span class="p">})</span>   <span class="c1"># module downloads</span>
+<a id="__codelineno-33-112" name="__codelineno-33-112" href="#__codelineno-33-112"></a>    <span class="n">observe</span><span class="p">(</span><span class="n">baseline</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>                  <span class="c1"># a write since the plan job is caught here</span>
+<a id="__codelineno-33-113" name="__codelineno-33-113" href="#__codelineno-33-113"></a>    <span class="n">stage</span><span class="p">(</span><span class="s2">&quot;before_apply&quot;</span><span class="p">)</span>                    <span class="c1"># a failing check → nothing applied</span>
+<a id="__codelineno-33-114" name="__codelineno-33-114" href="#__codelineno-33-114"></a>    <span class="k">if</span> <span class="n">deadline</span><span class="o">.</span><span class="n">left</span><span class="p">()</span> <span class="o">&lt;</span> <span class="nb">min</span><span class="p">(</span><span class="n">job</span><span class="o">.</span><span class="n">apply_timeout_seconds</span><span class="p">,</span> <span class="mi">300</span><span class="p">):</span>   <span class="c1"># credential deadline, below</span>
+<a id="__codelineno-33-115" name="__codelineno-33-115" href="#__codelineno-33-115"></a>        <span class="n">job_failed</span><span class="p">(</span><span class="s2">&quot;apply not started: the job&#39;s credentials expire in …&quot;</span><span class="p">)</span>   <span class="c1"># nothing applied</span>
+<a id="__codelineno-33-116" name="__codelineno-33-116" href="#__codelineno-33-116"></a>    <span class="n">write_plan</span><span class="p">(</span><span class="n">plan</span><span class="p">)</span>                         <span class="c1"># 0600; removed right after the apply</span>
+<a id="__codelineno-33-117" name="__codelineno-33-117" href="#__codelineno-33-117"></a>    <span class="k">try</span><span class="p">:</span>
+<a id="__codelineno-33-118" name="__codelineno-33-118" href="#__codelineno-33-118"></a>        <span class="k">with</span> <span class="n">with_files</span><span class="p">():</span>                   <span class="c1"># the tfvars too: tofu refuses changed inputs (§7.3)</span>
+<a id="__codelineno-33-119" name="__codelineno-33-119" href="#__codelineno-33-119"></a>            <span class="n">run</span><span class="p">(</span><span class="n">tf</span><span class="p">,</span> <span class="s2">&quot;apply&quot;</span><span class="p">,</span> <span class="s2">&quot;-input=false&quot;</span><span class="p">,</span> <span class="s2">&quot;-json&quot;</span><span class="p">,</span> <span class="s2">&quot;plan.tfplan&quot;</span><span class="p">,</span>   <span class="c1"># stale → tofu refuses → failed</span>
+<a id="__codelineno-33-120" name="__codelineno-33-120" href="#__codelineno-33-120"></a>                <span class="n">timeout</span><span class="o">=</span><span class="n">deadline</span><span class="o">.</span><span class="n">cut</span><span class="p">(</span><span class="n">job</span><span class="o">.</span><span class="n">apply_timeout_seconds</span><span class="p">))</span>   <span class="c1"># a cut budget is logged</span>
+<a id="__codelineno-33-121" name="__codelineno-33-121" href="#__codelineno-33-121"></a>    <span class="k">finally</span><span class="p">:</span>
+<a id="__codelineno-33-122" name="__codelineno-33-122" href="#__codelineno-33-122"></a>        <span class="n">preserve_errored_state</span><span class="p">()</span>             <span class="c1"># errored.tfstate → PUT artifact, else kept (§7.3)</span>
+<a id="__codelineno-33-123" name="__codelineno-33-123" href="#__codelineno-33-123"></a>        <span class="n">observe</span><span class="p">(</span><span class="n">baseline</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>               <span class="c1"># whatever the exit (a partial apply writes state)</span>
+<a id="__codelineno-33-124" name="__codelineno-33-124" href="#__codelineno-33-124"></a>    <span class="n">cancel_token</span><span class="o">.</span><span class="n">disarm</span><span class="p">()</span>                    <span class="c1"># applied: a stop request no longer interrupts (§4.1)</span>
+<a id="__codelineno-33-125" name="__codelineno-33-125" href="#__codelineno-33-125"></a>    <span class="k">with</span> <span class="n">with_files</span><span class="p">(</span><span class="n">tfvars</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span> <span class="n">outputs</span> <span class="o">=</span> <span class="n">run</span><span class="p">(</span><span class="n">tf</span><span class="p">,</span> <span class="s2">&quot;output&quot;</span><span class="p">,</span> <span class="s2">&quot;-json&quot;</span><span class="p">)</span>
+<a id="__codelineno-33-126" name="__codelineno-33-126" href="#__codelineno-33-126"></a>    <span class="n">upload_artifacts</span><span class="p">(</span><span class="n">outputs</span><span class="p">,</span> <span class="s2">&quot;outputs.json&quot;</span><span class="p">)</span>
+<a id="__codelineno-33-127" name="__codelineno-33-127" href="#__codelineno-33-127"></a>    <span class="n">stage</span><span class="p">(</span><span class="s2">&quot;after_apply&quot;</span><span class="p">)</span>                     <span class="c1"># a failing check → job_failed(after_apply) carrying</span>
+<a id="__codelineno-33-128" name="__codelineno-33-128" href="#__codelineno-33-128"></a>                                             <span class="c1"># `outputs`: recorded, drift cleared, no</span>
+<a id="__codelineno-33-129" name="__codelineno-33-129" href="#__codelineno-33-129"></a>                                             <span class="c1"># cascade (§8.3)</span>
+<a id="__codelineno-33-130" name="__codelineno-33-130" href="#__codelineno-33-130"></a>    <span class="n">report</span><span class="p">(</span><span class="n">phase_finished</span><span class="p">,</span> <span class="n">outputs</span><span class="o">=</span><span class="n">outputs</span><span class="p">,</span> <span class="n">checks</span><span class="o">=</span><span class="n">checks</span><span class="p">)</span>
+<a id="__codelineno-33-131" name="__codelineno-33-131" href="#__codelineno-33-131"></a>
+<a id="__codelineno-33-132" name="__codelineno-33-132" href="#__codelineno-33-132"></a><span class="k">else</span><span class="p">:</span>                                        <span class="c1"># command job (§4.3): no hooks, no plan/apply phases</span>
+<a id="__codelineno-33-133" name="__codelineno-33-133" href="#__codelineno-33-133"></a>    <span class="n">write_backend_override</span><span class="p">(</span><span class="n">ws</span><span class="p">)</span>
+<a id="__codelineno-33-134" name="__codelineno-33-134" href="#__codelineno-33-134"></a>    <span class="n">report</span><span class="p">(</span><span class="n">phase_started</span><span class="p">,</span> <span class="n">phase</span><span class="o">=</span><span class="s2">&quot;running&quot;</span><span class="p">)</span>
+<a id="__codelineno-33-135" name="__codelineno-33-135" href="#__codelineno-33-135"></a>    <span class="k">with</span> <span class="n">with_files</span><span class="p">(),</span> <span class="n">init_creds</span><span class="p">()</span> <span class="k">as</span> <span class="n">git_env</span><span class="p">:</span>
+<a id="__codelineno-33-136" name="__codelineno-33-136" href="#__codelineno-33-136"></a>        <span class="n">run</span><span class="p">(</span><span class="n">tf</span><span class="p">,</span> <span class="s2">&quot;init&quot;</span><span class="p">,</span> <span class="s2">&quot;-input=false&quot;</span><span class="p">,</span> <span class="n">env</span><span class="o">=</span><span class="p">{</span><span class="o">**</span><span class="n">tofu_env</span><span class="p">,</span> <span class="o">**</span><span class="n">git_env</span><span class="p">})</span>   <span class="c1"># module downloads</span>
+<a id="__codelineno-33-137" name="__codelineno-33-137" href="#__codelineno-33-137"></a>    <span class="n">observe</span><span class="p">(</span><span class="n">baseline</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>                  <span class="c1"># observe_state: mutating commands only</span>
+<a id="__codelineno-33-138" name="__codelineno-33-138" href="#__codelineno-33-138"></a>    <span class="n">budget</span> <span class="o">=</span> <span class="n">default_cap</span> <span class="k">if</span> <span class="n">job</span><span class="o">.</span><span class="n">cred_phase</span> <span class="o">==</span> <span class="s2">&quot;plan&quot;</span> <span class="k">else</span> <span class="n">job</span><span class="o">.</span><span class="n">apply_timeout_seconds</span>
+<a id="__codelineno-33-139" name="__codelineno-33-139" href="#__codelineno-33-139"></a>    <span class="c1"># a mutating command, like an apply, is not started with too little left before the deadline</span>
+<a id="__codelineno-33-140" name="__codelineno-33-140" href="#__codelineno-33-140"></a>    <span class="k">try</span><span class="p">:</span>
+<a id="__codelineno-33-141" name="__codelineno-33-141" href="#__codelineno-33-141"></a>        <span class="k">with</span> <span class="n">with_files</span><span class="p">():</span>
+<a id="__codelineno-33-142" name="__codelineno-33-142" href="#__codelineno-33-142"></a>            <span class="n">run</span><span class="p">(</span><span class="n">tf</span><span class="p">,</span> <span class="o">*</span><span class="n">job</span><span class="o">.</span><span class="n">command</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">split</span><span class="p">(),</span>
+<a id="__codelineno-33-143" name="__codelineno-33-143" href="#__codelineno-33-143"></a>                <span class="o">*</span><span class="p">([</span><span class="s2">&quot;-force&quot;</span><span class="p">]</span> <span class="k">if</span> <span class="n">job</span><span class="o">.</span><span class="n">command</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">&quot;force-unlock&quot;</span> <span class="k">else</span> <span class="p">[]),</span>  <span class="c1"># never prompts</span>
+<a id="__codelineno-33-144" name="__codelineno-33-144" href="#__codelineno-33-144"></a>                <span class="o">*</span><span class="n">job</span><span class="o">.</span><span class="n">command</span><span class="o">.</span><span class="n">args</span><span class="p">,</span>                   <span class="c1"># verbatim: the API validated and ordered them</span>
+<a id="__codelineno-33-145" name="__codelineno-33-145" href="#__codelineno-33-145"></a>                <span class="n">timeout</span><span class="o">=</span><span class="n">deadline</span><span class="o">.</span><span class="n">cut</span><span class="p">(</span><span class="n">budget</span><span class="p">))</span>
+<a id="__codelineno-33-146" name="__codelineno-33-146" href="#__codelineno-33-146"></a>    <span class="k">finally</span><span class="p">:</span>
+<a id="__codelineno-33-147" name="__codelineno-33-147" href="#__codelineno-33-147"></a>        <span class="n">preserve_errored_state</span><span class="p">()</span>             <span class="c1"># a mutating command only (§7.3)</span>
+<a id="__codelineno-33-148" name="__codelineno-33-148" href="#__codelineno-33-148"></a>        <span class="n">observe</span><span class="p">(</span><span class="n">baseline</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-33-149" name="__codelineno-33-149" href="#__codelineno-33-149"></a>    <span class="n">report</span><span class="p">(</span><span class="n">phase_finished</span><span class="p">,</span> <span class="n">command</span><span class="o">=</span><span class="n">job</span><span class="o">.</span><span class="n">command</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+<a id="__codelineno-33-150" name="__codelineno-33-150" href="#__codelineno-33-150"></a>
+<a id="__codelineno-33-151" name="__codelineno-33-151" href="#__codelineno-33-151"></a><span class="n">ws</span><span class="o">.</span><span class="n">cleanup</span><span class="p">()</span>                                 <span class="c1"># in a `finally`, whatever ended the job</span>
+<a id="__codelineno-33-152" name="__codelineno-33-152" href="#__codelineno-33-152"></a><span class="c1"># A stop request (§7.1) interrupts the running subprocess (or the next one, before it starts):</span>
+<a id="__codelineno-33-153" name="__codelineno-33-153" href="#__codelineno-33-153"></a><span class="c1"># the job ends with report(job_canceled, checks=checks) instead of job_failed.</span>
 </code></pre></div>
 <p>Every tofu subcommand gets <code>tofu_env</code> — those that reach the state (<code>init</code>, <code>plan</code>, <code>apply</code>,
 <code>output</code>, a command) need it, and the two <code>show</code> of the local plan file run with it too, so none
@@ -5586,7 +5702,7 @@ is left alone. Best effort: a failure is logged, the agent starts anyway (event
 <li><strong>Timeouts</strong> as on the <code>local</code> runner (watchdog → the container is killed → exit 124). stdout and stderr are two streams: each keeps its order, not their interleaving.</li>
 <li>A worker refuses to start on <code>STACKD_RUNNER=docker</code> without <code>STACKD_RUNNER_IMAGES</code>.</li>
 </ul>
-<p><strong><code>isolated</code> runner (no Docker daemon: ECS Fargate).</strong> Each command of a job — every tofu subcommand <strong>and every hook</strong> — runs as a <strong>fresh unprivileged uid</strong>; everything else is the <code>local</code> runner's code path: its own process group, the watchdog (exit 124), a stop request (SIGINT to the group, SIGKILL after the grace), the streamed and masked output, the tools declared (the binaries on its PATH) and the env (tofu and platform hooks: the worker's minus <code>STACKD_*</code>; repo hooks: the allowlist, §8.3). The git clone stays in the agent, as on <code>docker</code>.</p>
+<p><strong><code>isolated</code> runner (no Docker daemon: ECS Fargate, Lambda MicroVMs).</strong> Each command of a job — every tofu subcommand <strong>and every hook</strong> — runs as a <strong>fresh unprivileged uid</strong>; everything else is the <code>local</code> runner's code path: its own process group, the watchdog (exit 124), a stop request (SIGINT to the group, SIGKILL after the grace), the streamed and masked output, the tools declared (the binaries on its PATH) and the env (tofu and platform hooks: the worker's minus <code>STACKD_*</code>; repo hooks: the allowlist, §8.3). The git clone stays in the agent, as on <code>docker</code>.</p>
 <ul>
 <li><strong>One uid per command.</strong> Leased from <code>STACKD_ISOLATED_UID_RANGE</code> (<code>first-last</code>, default <code>20000-29999</code>; first ≥ 1000, never <code>nobody</code>, at least <code>STACKD_MAX_CONCURRENT_JOBS</code> uids), round-robin, never to two commands at once; the gid is the same number, no supplementary group, umask <code>022</code>. No <code>/etc/passwd</code> entry is needed (the Fargate worker image lists the default range anyway, home- and shell-less: ssh refuses a uid it cannot look up, so a deploy key needs it): <code>HOME</code> and <code>TMPDIR</code> are per-command directories (<code>&lt;workspace&gt;/.cmd-&lt;uid&gt;/home</code> and <code>tmp</code>, <code>0700</code>, that uid's), removed after. Each agent of a host needs its own range: a lease's sweep kills whatever runs as its uid.</li>
 <li><strong>Nothing outlives the command.</strong> Before it starts and once it exits, every process of its uid is killed — one atomic <code>kill(-1, SIGKILL)</code> from a process running as that uid, then whatever <code>/proc</code> still lists — so a <code>setsid</code> daemon dies with the rest, and one holding the output pipe can't stall the read. The agent sets <code>no_new_privs</code> at start (inherited by every command): no setuid binary lets a command change uid and escape the sweep. What the uid owns in <code>/tmp</code>, <code>/var/tmp</code> and <code>/dev/shm</code> is removed (only its own directories and world-writable ones are searched). A uid whose sweep fails is never leased again by that agent.</li>
@@ -5594,6 +5710,7 @@ is left alone. Best effort: a failure is logged, the agent starts anyway (event
 <li><strong>Privileges.</strong> The agent runs on Linux as root — or with <code>CAP_CHOWN</code>, <code>CAP_DAC_OVERRIDE</code>, <code>CAP_FOWNER</code>, <code>CAP_KILL</code>, <code>CAP_SETGID</code> and <code>CAP_SETUID</code> — its own uid outside the range; otherwise it refuses to start (<code>STACKD_RUNNER=isolated: …</code>). Run it under an init (<code>docker run --init</code>, ECS <code>initProcessEnabled</code>) so the processes it kills are reaped. The workspace root is made traversable by others (<code>o+x</code>).</li>
 <li><strong>What a command still shares.</strong> The kernel, the network namespace (the task's metadata endpoint included — the task role holds no right, §10) and the <code>/proc</code> listing (other processes' command lines, not their environment nor memory). The agent's environment and memory belong to another uid and are out of reach. No per-command memory, CPU or pids limit: the task's own apply. ssh refuses a uid without a passwd entry: a deploy key works for the clone (the agent's) but not for <code>init</code>'s ssh module downloads, unless the image lists the range in <code>/etc/passwd</code>.</li>
 </ul>
+<p><strong>Reference host (AWS).</strong> <code>deploy/terraform/aws-ec2-workers</code> is an example of a dedicated host for this runner: EC2 instances in an Auto Scaling group, several agents each, IMDSv2 limited to one hop (a job container cannot read the host's role), and a termination lifecycle hook that holds a leaving host until its agents have drained (§7.1).</p>
 <p><strong>Runner trust contract (Phase C).</strong> The <code>docker</code> runner (prod) is the trust boundary: one <strong>ephemeral</strong> container per command (above); the image carries <strong>no long-lived cloud creds</strong>; an optional egress allowlist is enforced via the containers' network. Without a Docker daemon, the <code>isolated</code> runner's boundary is one <strong>fresh unprivileged uid</strong> per command (above): nothing a command starts survives it, the secret files are that uid's alone while it runs, the agent's environment and memory are out of reach — but the kernel and the network namespace are shared. What holds on every runner: the OIDC token is written to a <code>0600</code> file outside the checkout (<code>Workspace.secret_file</code>) only for the duration of each tofu command and each platform hook — never while a repo hook runs (§8.3) — exposed to them via <code>AWS_WEB_IDENTITY_TOKEN_FILE</code>; the deploy key likewise (<code>0600</code>, <code>&lt;workspace&gt;/repo_ssh_key</code>) only while the clone and each <code>init</code> run — never while any hook does (§8.3); and the whole workspace is removed in the <code>finally</code> <code>ws.cleanup()</code>. Repo code also runs inside tofu (<code>data "external"</code>, provisioners), and feeds the check tools platform hooks run (their config files in the checkout): on the <code>local</code> runner, tofu and platform hooks get the worker's environment <strong>minus the agent's own settings</strong> — the whole <code>STACKD_*</code> namespace (the pool token, the API URL, …, and any platform setting a worker host carries) — then the run's <code>env</code> and <code>sensitive_env</code> and the OIDC workload env (§10.4); tofu also gets, for managed state, <code>TF_HTTP_*</code> (§11.2). Everything else a provider may need stays: <code>PATH</code> and locale, proxies and CA bundle, <code>TF_*</code> (plugin cache, …), provider settings. Repo hooks run untrusted: <code>sh -c &lt;repo command&gt;</code> with an allowlisted <code>repo_env</code> (§8.3). In production the <code>isolated</code> runner is accepted on one-shot workers only (see below): the uid boundary is backed by a task that runs one job and is thrown away, so the kernel and network it shares carry nothing from one job to the next. The <code>local</code> runner (dev) with a mounted <code>~/.aws</code> is <strong>trusted-dev only</strong> — never prod (<code>STACKD_ENV=production</code> requires the <code>docker</code> runner, or <code>isolated</code> on a one-shot worker, enforced by the API, see below).</p>
 <p><strong>Production runner gate.</strong> The agent declares its runner (<code>local</code> | <code>docker</code> | <code>isolated</code>) in <code>POST /worker/v1/register</code>, on every (re-)registration; an unknown <code>STACKD_RUNNER</code> value stops the agent at startup instead of falling back to <code>local</code>. A production API (<code>STACKD_ENV=production</code>) accepts <code>docker</code> from any worker, and <code>isolated</code> <strong>only from a one-shot worker</strong> — a registration authenticated with a launch token (§7.6), whose task is disposable per job: nothing left in the task outlives that job. It answers <strong>403</strong> <code>code=runner_not_allowed</code> to any other registration — <code>local</code> always, <code>isolated</code> with a pool token, and an absent runner (an agent predating the field) — and audits it (<code>worker.rejected</code>, target the pool, context <code>{name, runner, reason}</code> — once per pool, worker
 name and hour: the agent keeps retrying, slowly — every 5 min — after a 403, logging the refusal); a <code>/jobs/claim</code> from a worker whose recorded runner is not allowed by the same rule (<code>isolated</code> iff the worker has a <code>launch_id</code>) — registered before the API switched to production — gets the same 403. A refused registration with a launch token does not consume it (§7.6); the one-shot agent exits non-zero on the 403 (§7.1). The runner is shown on the Workers page. It is <em>declared</em>: it guards against a misconfigured worker, not against a compromised one holding a pool token — the pool token's custody stays the boundary. A production API also refuses to <strong>start</strong> on dev-grade settings: a master key that does not decode to 32 bytes, a <code>STACKD_JWT_SECRET</code> under 32 characters, a non-https <code>STACKD_PUBLIC_URL</code>, a <code>local</code> OIDC signer without <code>STACKD_ALLOW_LOCAL_SIGNER=true</code> (§3.11) (next to the existing <code>STACKD_DEV_AUTH</code> guard).</p>
@@ -5665,7 +5782,7 @@ name and hour: the agent keeps retrying, slowly — every 5 min — after a 403,
 <p><strong>Single-execution guarantee</strong>: each task takes a dedicated <strong>PG advisory lock</strong> (<code>pg_try_advisory_lock(&lt;task_key&gt;)</code>) before running; a replica that does not obtain the lock skips its tick. The lock is session-level, so it is taken and released on a <strong>dedicated connection</strong> held for the task's whole run, separate from the task's own DB session — the tasks commit mid-way, which returns the session's connection to the pool, and an unlock through it could land on another connection and leak the lock. No permanently elected leader (no external dependency), no double execution. The tasks are <strong>idempotent</strong> anyway (re-running a staleness computation or an archive breaks nothing) — the advisory lock mainly avoids redundant work and races on the <code>worker_lost</code> transitions.</p>
 <p><strong>Advisory-lock keys</strong> (one per lock, never shared — two holders of the same key would skip each other's work): 74001 <code>worker_lost</code>, 74002 notification outbox, 74003 VCS outbox, 74004 drift, 74005 head poll, 74006 OIDC key retirement, 74007 OIDC key management (the issuer's rotation lock, §3.11), 74008 rollout approval expiry, 74009 log archiving, 74010 retention purge, 74011 on-demand launches. A new lock takes the next free key and is added here.</p>
 <h3 id="76-on-demand-workers">7.6 On-demand workers<a class="headerlink" href="#76-on-demand-workers" title="Permanent link">&para;</a></h3>
-<p>An <code>on_demand</code> pool (§3.7) gets <strong>one disposable worker per job</strong>, started in the customer's AWS account when a run needs it — ECS Fargate first, Lambda MicroVMs as a second compute later. Event-driven, and <strong>Stackd holds no AWS right</strong>.</p>
+<p>An <code>on_demand</code> pool (§3.7) gets <strong>one disposable worker per job</strong>, started in the customer's AWS account when a run needs it — ECS Fargate by default, or an AWS Lambda MicroVM. Event-driven, and <strong>Stackd holds no AWS right</strong>.</p>
 <p><strong>Flow</strong></p>
 <ol>
 <li>A claimable run matches an <code>on_demand</code> pool and no idle worker of that pool can take it → the scheduler creates a <code>worker_launches</code> row (<code>pending</code>) and sends a wake-up <code>POST {wakeup_url}/launches/{launch_id}</code> (header <code>x-api-key</code>; nothing secret in it).</li>
@@ -5675,8 +5792,9 @@ name and hour: the agent keeps retrying, slowly — every 5 min — after a 403,
 <li>The Fargate task: the agent with <code>STACKD_ONE_SHOT=true</code> (§7.1) registers with the launch token (consumed), claims one job, runs it, deregisters (the launch is <code>done</code>), exits.</li>
 <li>The job's cloud credentials come from OIDC as for any job (§10). The task role is empty.</li>
 </ol>
+<p><strong>On Lambda MicroVMs</strong>, steps 4–5 differ: the workflow calls <code>lambda:RunMicrovm</code> (client token = the launch id, no ingress, no idle policy — it would suspend a worker mid-job — maximum duration 8 h) and reports the MicroVM's id as <code>external_id</code>. The settings, launch token included, travel in <code>runHookPayload</code>: <code>{"region", "environment": {"STACKD_…": "…"}}</code>. The image is a memory snapshot in which <code>python -m agent.microvm</code> answers Lambda's hooks: <code>/ready</code> and <code>/validate</code> fail the image build when no tool is on PATH or a capability of the <code>isolated</code> runner is missing; <code>/run</code>, taken once, starts the one-shot agent as a new process (nothing per-launch, nor any random state, comes from the snapshot). When the agent exits, whatever its code, that supervisor calls <code>TerminateMicrovm</code>. The MicroVM's execution role — readable by the job's commands on the metadata endpoint — holds only the log group's writes and <code>TerminateMicrovm</code> on its own image.</p>
 <p>Stackd re-emits the wake-up while a launch is <code>pending</code> and fails it after a timeout — there is no reconcile component in the customer's account.</p>
-<p><strong>Reference launcher (AWS).</strong> <code>deploy/terraform/aws-ondemand-workers</code> implements the customer side above (<code>compute = "fargate"</code>; Lambda MicroVMs later): REST API Gateway with an API key and usage plan (<code>POST /launches/{launch_id}</code> → <code>states:StartExecution</code> direct integration — a finished execution's <code>ExecutionAlreadyExists</code> answered 200, already handled; <code>GET /probe</code> → a MOCK 200), a Standard state machine whose HTTP tasks authenticate through an EventBridge connection holding the pool token, and an ECS cluster with a Fargate task definition (<code>initProcessEnabled</code>, no task role, on-demand Fargate only — never Spot). The worker image is <code>deploy/images/worker-fargate.Dockerfile</code> (the agent + one verified OpenTofu version, <code>isolated</code> runner, one-shot by default). The registration token is visible in the execution history and the task's overrides for its short, single-use life. Guide: <code>docs/guide/on-demand-workers.md</code>.</p>
+<p><strong>Reference launcher (AWS).</strong> <code>deploy/terraform/aws-ondemand-workers</code> implements the customer side above (<code>compute = "fargate"</code>, or <code>"lambda_microvm"</code> with an image built by <code>deploy/terraform/aws-microvm-worker-image</code>): REST API Gateway with an API key and usage plan (<code>POST /launches/{launch_id}</code> → <code>states:StartExecution</code> direct integration — a finished execution's <code>ExecutionAlreadyExists</code> answered 200, already handled; <code>GET /probe</code> → a MOCK 200), a Standard state machine whose HTTP tasks authenticate through an EventBridge connection holding the pool token, and, on Fargate, an ECS cluster with a task definition (<code>initProcessEnabled</code>, no task role, on-demand Fargate only — never Spot). The worker image is <code>deploy/images/worker-fargate.Dockerfile</code> (targets <code>fargate</code> and <code>microvm</code>; the agent + one verified OpenTofu or Terraform version, <code>isolated</code> runner, one-shot by default). The registration token is visible in the execution history and the task's overrides for its short, single-use life. Guide: <code>docs/guide/on-demand-workers.md</code>.</p>
 <p><strong>Launch lifecycle</strong>: <code>pending</code> (row created, wake-up sent and re-sent) → <code>launched</code> (the launcher reported its task) → <code>registered</code> (a worker registered with the launch token) → <code>done</code> (that worker went offline: it deregistered — <code>POST /worker/v1/deregister</code> ends the launch in its transaction — or stopped heartbeating). <code>failed</code> from <code>pending</code> or <code>launched</code>, with a reason: <code>wakeup_unanswered</code> (still <code>pending</code> past the wake-up timeout), <code>worker_never_registered</code> (<code>launched</code> but no registration past the register timeout), or the error the launcher reported.</p>
 <p><strong>What Stackd holds</strong>: the launcher's URL and <strong>wake-up key</strong> (encrypted, write-only, §3.7) — the key only lets a caller start a launch for one of the pool's launch ids, nothing else. No AWS credential, no role to assume. The <strong>pool token stays in the customer's account</strong> (the EventBridge connection): the launcher, not Stackd, exchanges it for a launch's registration token. The wake-up request goes out under the notification targets' egress rules in production (https, public host, the vetted address pinned, no redirect followed). <code>POST /api/v1/worker-pools/{id}/wakeup-probe</code> (admin) checks the launcher: <code>GET {wakeup_url}/probe</code> with the key, 5 s, no redirect followed → <code>{ok, status, error}</code> (never the response body nor the key); the launcher's probe validates the key and starts nothing.</p>
 <p><strong>Launcher protocol</strong> (<code>/worker/v1</code>, additive, §7.1 — the launcher authenticates with the <strong>pool token</strong> of the launch's pool; a launch of another pool, or an unknown id, is a <strong>404</strong>):</p>
@@ -6325,150 +6443,162 @@ second backend block fails <code>init</code>. For stacks that should keep their 
 <a id="__codelineno-48-29" name="__codelineno-48-29" href="#__codelineno-48-29"></a>POST /api/v1/stacks/{id}/check-repo                                    #   a run or rollout is active (§3.2)
 <a id="__codelineno-48-30" name="__codelineno-48-30" href="#__codelineno-48-30"></a>GET|POST /api/v1/stacks/{id}/environments ; GET|PATCH|DELETE /api/v1/environments/{id}
 <a id="__codelineno-48-31" name="__codelineno-48-31" href="#__codelineno-48-31"></a>POST /api/v1/environments/{id}/refresh-head        # Git staleness, §9.6
-<a id="__codelineno-48-32" name="__codelineno-48-32" href="#__codelineno-48-32"></a>POST /api/v1/environments/{id}/out-of-band-change/acknowledge   # can_apply; clears the flag (§19.7)
-<a id="__codelineno-48-33" name="__codelineno-48-33" href="#__codelineno-48-33"></a>POST /api/v1/environments/{id}/discover-inputs     # shallow clone + HCL parse → placeholder
-<a id="__codelineno-48-34" name="__codelineno-48-34" href="#__codelineno-48-34"></a>                                                   #   env variables for required inputs (§20.3)
-<a id="__codelineno-48-35" name="__codelineno-48-35" href="#__codelineno-48-35"></a>GET|POST /api/v1/stacks/{id}/variables ; PATCH|DELETE /api/v1/stacks/{id}/variables/{vid}
-<a id="__codelineno-48-36" name="__codelineno-48-36" href="#__codelineno-48-36"></a>GET|POST /api/v1/environments/{id}/variables ; PATCH|DELETE /api/v1/environments/{id}/variables/{vid}
-<a id="__codelineno-48-37" name="__codelineno-48-37" href="#__codelineno-48-37"></a>
-<a id="__codelineno-48-38" name="__codelineno-48-38" href="#__codelineno-48-38"></a># Variable sets
-<a id="__codelineno-48-39" name="__codelineno-48-39" href="#__codelineno-48-39"></a>GET|POST /api/v1/variable-sets ; GET|PATCH|DELETE /api/v1/variable-sets/{id}
-<a id="__codelineno-48-40" name="__codelineno-48-40" href="#__codelineno-48-40"></a>GET|POST /api/v1/variable-sets/{id}/variables ; PATCH|DELETE /api/v1/variable-sets/{id}/variables/{vid}
-<a id="__codelineno-48-41" name="__codelineno-48-41" href="#__codelineno-48-41"></a>GET|POST /api/v1/variable-sets/{id}/attachments ; DELETE /api/v1/variable-sets/{id}/attachments/{aid}
-<a id="__codelineno-48-42" name="__codelineno-48-42" href="#__codelineno-48-42"></a>GET /api/v1/environments/{id}/resolved-variables    # what the next run injects (§3.4): layered
-<a id="__codelineno-48-43" name="__codelineno-48-43" href="#__codelineno-48-43"></a>                                                    #   entries + dependency entries, shadowed flags
-<a id="__codelineno-48-44" name="__codelineno-48-44" href="#__codelineno-48-44"></a>
-<a id="__codelineno-48-45" name="__codelineno-48-45" href="#__codelineno-48-45"></a># Hooks (platform)
-<a id="__codelineno-48-46" name="__codelineno-48-46" href="#__codelineno-48-46"></a>GET|POST /api/v1/stacks/{id}/hooks ; PATCH|DELETE /api/v1/stacks/{id}/hooks/{hid}
-<a id="__codelineno-48-47" name="__codelineno-48-47" href="#__codelineno-48-47"></a>GET|POST /api/v1/environments/{id}/hooks ; PATCH|DELETE /api/v1/environments/{id}/hooks/{hid}
-<a id="__codelineno-48-48" name="__codelineno-48-48" href="#__codelineno-48-48"></a>
-<a id="__codelineno-48-49" name="__codelineno-48-49" href="#__codelineno-48-49"></a># Notification targets (outbound Slack/webhook)
-<a id="__codelineno-48-50" name="__codelineno-48-50" href="#__codelineno-48-50"></a>GET|POST /api/v1/stacks/{id}/notifications ; PATCH|DELETE /api/v1/stacks/{id}/notifications/{tid}
-<a id="__codelineno-48-51" name="__codelineno-48-51" href="#__codelineno-48-51"></a>POST /api/v1/stacks/{id}/notifications/{tid}/test
-<a id="__codelineno-48-52" name="__codelineno-48-52" href="#__codelineno-48-52"></a>GET|POST /api/v1/environments/{id}/notifications ; PATCH|DELETE /api/v1/environments/{id}/notifications/{tid}
-<a id="__codelineno-48-53" name="__codelineno-48-53" href="#__codelineno-48-53"></a>POST /api/v1/environments/{id}/notifications/{tid}/test
-<a id="__codelineno-48-54" name="__codelineno-48-54" href="#__codelineno-48-54"></a>
-<a id="__codelineno-48-55" name="__codelineno-48-55" href="#__codelineno-48-55"></a># In-app notifications (§17) — the caller&#39;s own feed
-<a id="__codelineno-48-56" name="__codelineno-48-56" href="#__codelineno-48-56"></a>GET /api/v1/notifications ; POST /api/v1/notifications/read { ids? }
-<a id="__codelineno-48-57" name="__codelineno-48-57" href="#__codelineno-48-57"></a>GET /api/v1/notifications/unread-count               # {unread}: unread and not resolved (§17.3)
-<a id="__codelineno-48-58" name="__codelineno-48-58" href="#__codelineno-48-58"></a>DELETE /api/v1/notifications/{nid} ; DELETE /api/v1/notifications     # the latter: clear read ones
-<a id="__codelineno-48-59" name="__codelineno-48-59" href="#__codelineno-48-59"></a>
-<a id="__codelineno-48-60" name="__codelineno-48-60" href="#__codelineno-48-60"></a># Cloud integrations (OIDC)
-<a id="__codelineno-48-61" name="__codelineno-48-61" href="#__codelineno-48-61"></a>GET|PUT|DELETE /api/v1/environments/{id}/cloud-integration   # PUT/DELETE: admin
-<a id="__codelineno-48-62" name="__codelineno-48-62" href="#__codelineno-48-62"></a>POST /api/v1/environments/{id}/cloud-integration/test    # admin; AssumeRole of every plan role
-<a id="__codelineno-48-63" name="__codelineno-48-63" href="#__codelineno-48-63"></a>                                                         #   (default + profiles), 200 {ok, results[]}
-<a id="__codelineno-48-64" name="__codelineno-48-64" href="#__codelineno-48-64"></a>GET  /api/v1/environments/{id}/cloud-integration/aws-setup  # IAM documents (§10.3): providers,
-<a id="__codelineno-48-65" name="__codelineno-48-65" href="#__codelineno-48-65"></a>                                                         #   trust policies, state role templates
+<a id="__codelineno-48-32" name="__codelineno-48-32" href="#__codelineno-48-32"></a>
+<a id="__codelineno-48-33" name="__codelineno-48-33" href="#__codelineno-48-33"></a># GitHub connections (§18.2) — admin, except the list (any user, their spaces&#39; connections)
+<a id="__codelineno-48-34" name="__codelineno-48-34" href="#__codelineno-48-34"></a>GET  /api/v1/github/apps
+<a id="__codelineno-48-35" name="__codelineno-48-35" href="#__codelineno-48-35"></a>POST /api/v1/github/apps/registration { organization?, space_id? } → { action_url, manifest }
+<a id="__codelineno-48-36" name="__codelineno-48-36" href="#__codelineno-48-36"></a>POST /api/v1/github/apps { code, state }           # exchange GitHub&#39;s one-time code; 409 if the
+<a id="__codelineno-48-37" name="__codelineno-48-37" href="#__codelineno-48-37"></a>                                                   #   account is already connected
+<a id="__codelineno-48-38" name="__codelineno-48-38" href="#__codelineno-48-38"></a>POST /api/v1/github/apps/{id}/sync                 # ask GitHub where the App is installed
+<a id="__codelineno-48-39" name="__codelineno-48-39" href="#__codelineno-48-39"></a>PATCH|DELETE /api/v1/github/apps/{id}              # { space_id }; 409 while stacks use it
+<a id="__codelineno-48-40" name="__codelineno-48-40" href="#__codelineno-48-40"></a># Import (§18.7) — writer in the space
+<a id="__codelineno-48-41" name="__codelineno-48-41" href="#__codelineno-48-41"></a>GET  /api/v1/github/apps/{id}/repositories ?space_id=
+<a id="__codelineno-48-42" name="__codelineno-48-42" href="#__codelineno-48-42"></a>POST /api/v1/github/apps/{id}/detect { space_id, repository, branch }        # creates nothing
+<a id="__codelineno-48-43" name="__codelineno-48-43" href="#__codelineno-48-43"></a>POST /api/v1/github/apps/{id}/import { space_id, repository, stacks: [...] } # all or nothing
+<a id="__codelineno-48-44" name="__codelineno-48-44" href="#__codelineno-48-44"></a>POST /api/v1/environments/{id}/out-of-band-change/acknowledge   # can_apply; clears the flag (§19.7)
+<a id="__codelineno-48-45" name="__codelineno-48-45" href="#__codelineno-48-45"></a>POST /api/v1/environments/{id}/discover-inputs     # shallow clone + HCL parse → placeholder
+<a id="__codelineno-48-46" name="__codelineno-48-46" href="#__codelineno-48-46"></a>                                                   #   env variables for required inputs (§20.3)
+<a id="__codelineno-48-47" name="__codelineno-48-47" href="#__codelineno-48-47"></a>GET|POST /api/v1/stacks/{id}/variables ; PATCH|DELETE /api/v1/stacks/{id}/variables/{vid}
+<a id="__codelineno-48-48" name="__codelineno-48-48" href="#__codelineno-48-48"></a>GET|POST /api/v1/environments/{id}/variables ; PATCH|DELETE /api/v1/environments/{id}/variables/{vid}
+<a id="__codelineno-48-49" name="__codelineno-48-49" href="#__codelineno-48-49"></a>
+<a id="__codelineno-48-50" name="__codelineno-48-50" href="#__codelineno-48-50"></a># Variable sets
+<a id="__codelineno-48-51" name="__codelineno-48-51" href="#__codelineno-48-51"></a>GET|POST /api/v1/variable-sets ; GET|PATCH|DELETE /api/v1/variable-sets/{id}
+<a id="__codelineno-48-52" name="__codelineno-48-52" href="#__codelineno-48-52"></a>GET|POST /api/v1/variable-sets/{id}/variables ; PATCH|DELETE /api/v1/variable-sets/{id}/variables/{vid}
+<a id="__codelineno-48-53" name="__codelineno-48-53" href="#__codelineno-48-53"></a>GET|POST /api/v1/variable-sets/{id}/attachments ; DELETE /api/v1/variable-sets/{id}/attachments/{aid}
+<a id="__codelineno-48-54" name="__codelineno-48-54" href="#__codelineno-48-54"></a>GET /api/v1/environments/{id}/resolved-variables    # what the next run injects (§3.4): layered
+<a id="__codelineno-48-55" name="__codelineno-48-55" href="#__codelineno-48-55"></a>                                                    #   entries + dependency entries, shadowed flags
+<a id="__codelineno-48-56" name="__codelineno-48-56" href="#__codelineno-48-56"></a>
+<a id="__codelineno-48-57" name="__codelineno-48-57" href="#__codelineno-48-57"></a># Hooks (platform)
+<a id="__codelineno-48-58" name="__codelineno-48-58" href="#__codelineno-48-58"></a>GET|POST /api/v1/stacks/{id}/hooks ; PATCH|DELETE /api/v1/stacks/{id}/hooks/{hid}
+<a id="__codelineno-48-59" name="__codelineno-48-59" href="#__codelineno-48-59"></a>GET|POST /api/v1/environments/{id}/hooks ; PATCH|DELETE /api/v1/environments/{id}/hooks/{hid}
+<a id="__codelineno-48-60" name="__codelineno-48-60" href="#__codelineno-48-60"></a>
+<a id="__codelineno-48-61" name="__codelineno-48-61" href="#__codelineno-48-61"></a># Notification targets (outbound Slack/webhook)
+<a id="__codelineno-48-62" name="__codelineno-48-62" href="#__codelineno-48-62"></a>GET|POST /api/v1/stacks/{id}/notifications ; PATCH|DELETE /api/v1/stacks/{id}/notifications/{tid}
+<a id="__codelineno-48-63" name="__codelineno-48-63" href="#__codelineno-48-63"></a>POST /api/v1/stacks/{id}/notifications/{tid}/test
+<a id="__codelineno-48-64" name="__codelineno-48-64" href="#__codelineno-48-64"></a>GET|POST /api/v1/environments/{id}/notifications ; PATCH|DELETE /api/v1/environments/{id}/notifications/{tid}
+<a id="__codelineno-48-65" name="__codelineno-48-65" href="#__codelineno-48-65"></a>POST /api/v1/environments/{id}/notifications/{tid}/test
 <a id="__codelineno-48-66" name="__codelineno-48-66" href="#__codelineno-48-66"></a>
-<a id="__codelineno-48-67" name="__codelineno-48-67" href="#__codelineno-48-67"></a># Runs
-<a id="__codelineno-48-68" name="__codelineno-48-68" href="#__codelineno-48-68"></a>POST /api/v1/environments/{id}/runs      { type?, with_downstream?, commit_sha?, secret_overrides?,
-<a id="__codelineno-48-69" name="__codelineno-48-69" href="#__codelineno-48-69"></a>                                           targets?, replace? }
-<a id="__codelineno-48-70" name="__codelineno-48-70" href="#__codelineno-48-70"></a>                                         # type: tracked (default) | destroy — 422 otherwise;
-<a id="__codelineno-48-71" name="__codelineno-48-71" href="#__codelineno-48-71"></a>                                         # targets/replace: resource addresses (§3.5), replace
-<a id="__codelineno-48-72" name="__codelineno-48-72" href="#__codelineno-48-72"></a>                                         # tracked only — 422 on an invalid list
-<a id="__codelineno-48-73" name="__codelineno-48-73" href="#__codelineno-48-73"></a>POST /api/v1/environments/{id}/commands  { command, args, commit_sha? }     # §4.3 — 400 outside
-<a id="__codelineno-48-74" name="__codelineno-48-74" href="#__codelineno-48-74"></a>                                         # the allowlists; force-unlock: admin, 409 on managed state
-<a id="__codelineno-48-75" name="__codelineno-48-75" href="#__codelineno-48-75"></a>POST /api/v1/environments/{id}/promote   { from_environment_id }           # §9.7
-<a id="__codelineno-48-76" name="__codelineno-48-76" href="#__codelineno-48-76"></a>GET  /api/v1/environments/{id}/runs ?limit=&amp;before=&amp;view=full|summary
-<a id="__codelineno-48-77" name="__codelineno-48-77" href="#__codelineno-48-77"></a>                                    # newest first (created_at, id); limit 1–500, default 200; a
-<a id="__codelineno-48-78" name="__codelineno-48-78" href="#__codelineno-48-78"></a>                                    # further page: header X-Next-Cursor = the page&#39;s last run id,
-<a id="__codelineno-48-79" name="__codelineno-48-79" href="#__codelineno-48-79"></a>                                    # passed back as before (400 if no run of this env);
-<a id="__codelineno-48-80" name="__codelineno-48-80" href="#__codelineno-48-80"></a>                                    # view=summary omits check_results and variable_provenance;
-<a id="__codelineno-48-81" name="__codelineno-48-81" href="#__codelineno-48-81"></a>                                    # both views carry the run relations (§3.5)
-<a id="__codelineno-48-82" name="__codelineno-48-82" href="#__codelineno-48-82"></a>GET  /api/v1/runs/{id}              # adds run_group (§9.2) and confirmed_via: user | autodeploy |
-<a id="__codelineno-48-83" name="__codelineno-48-83" href="#__codelineno-48-83"></a>                                    # rollout (§21.5); both carry plan_options (§3.5) and the run
-<a id="__codelineno-48-84" name="__codelineno-48-84" href="#__codelineno-48-84"></a>                                    # relations ended_by_user_id, triggered_run_ids,
-<a id="__codelineno-48-85" name="__codelineno-48-85" href="#__codelineno-48-85"></a>                                    # blocked_by_run_id, waiting_run_ids (§3.5)
-<a id="__codelineno-48-86" name="__codelineno-48-86" href="#__codelineno-48-86"></a>POST /api/v1/runs/{id}/confirm | /discard | /cancel   # cancel of an executing run = a stop
-<a id="__codelineno-48-87" name="__codelineno-48-87" href="#__codelineno-48-87"></a>                                    # request to its worker (§4.1); can_apply if it holds apply creds
-<a id="__codelineno-48-88" name="__codelineno-48-88" href="#__codelineno-48-88"></a>POST /api/v1/runs/{id}/vcs/resync                                          # §18.5
-<a id="__codelineno-48-89" name="__codelineno-48-89" href="#__codelineno-48-89"></a>GET  /api/v1/runs/{id}/logs ?phase=&amp;after_seq=&amp;limit=  # hot or archived tier (§5.2); limit:
-<a id="__codelineno-48-90" name="__codelineno-48-90" href="#__codelineno-48-90"></a>                                                        # at most that many chunks, by (phase, seq)
-<a id="__codelineno-48-91" name="__codelineno-48-91" href="#__codelineno-48-91"></a>GET  /api/v1/runs/{id}/logs/download ?phase=all|&lt;phase&gt; # plain text attachment, streamed (§5.2)
-<a id="__codelineno-48-92" name="__codelineno-48-92" href="#__codelineno-48-92"></a>GET  /api/v1/runs/{id}/plan ; GET /api/v1/runs/{id}/checks
-<a id="__codelineno-48-93" name="__codelineno-48-93" href="#__codelineno-48-93"></a>WS   /api/v1/ws                     sub: run:{id}, environment:{id}, user:{own id}, rollout:{id},
-<a id="__codelineno-48-94" name="__codelineno-48-94" href="#__codelineno-48-94"></a>                                         pool:{id} (instance admin: launch_event, §7.6)
-<a id="__codelineno-48-95" name="__codelineno-48-95" href="#__codelineno-48-95"></a>
-<a id="__codelineno-48-96" name="__codelineno-48-96" href="#__codelineno-48-96"></a># Dependencies
-<a id="__codelineno-48-97" name="__codelineno-48-97" href="#__codelineno-48-97"></a>GET|POST /api/v1/environments/{id}/dependencies          # references with mock_value
-<a id="__codelineno-48-98" name="__codelineno-48-98" href="#__codelineno-48-98"></a>POST /api/v1/stacks/{id}/dependencies/link-by-name       { upstream_stack_id, trigger_policy? }
-<a id="__codelineno-48-99" name="__codelineno-48-99" href="#__codelineno-48-99"></a>DELETE /api/v1/dependencies/{id}
-<a id="__codelineno-48-100" name="__codelineno-48-100" href="#__codelineno-48-100"></a>GET /api/v1/environments/{id}/outputs ; GET /api/v1/graph
-<a id="__codelineno-48-101" name="__codelineno-48-101" href="#__codelineno-48-101"></a>
-<a id="__codelineno-48-102" name="__codelineno-48-102" href="#__codelineno-48-102"></a># Environment clones &amp; rollouts (§21)
-<a id="__codelineno-48-103" name="__codelineno-48-103" href="#__codelineno-48-103"></a>POST /api/v1/spaces/{space_id}/environment-clones
-<a id="__codelineno-48-104" name="__codelineno-48-104" href="#__codelineno-48-104"></a>POST /api/v1/rollouts ; GET /api/v1/rollouts ; GET /api/v1/rollouts/{id}
-<a id="__codelineno-48-105" name="__codelineno-48-105" href="#__codelineno-48-105"></a>POST /api/v1/rollouts/{id}/approve | /retry | /cancel
-<a id="__codelineno-48-106" name="__codelineno-48-106" href="#__codelineno-48-106"></a>
-<a id="__codelineno-48-107" name="__codelineno-48-107" href="#__codelineno-48-107"></a># Plan-review comments (§16)
-<a id="__codelineno-48-108" name="__codelineno-48-108" href="#__codelineno-48-108"></a>GET|POST /api/v1/runs/{id}/comments ; PATCH|DELETE /api/v1/runs/{id}/comments/{cid}
-<a id="__codelineno-48-109" name="__codelineno-48-109" href="#__codelineno-48-109"></a>
-<a id="__codelineno-48-110" name="__codelineno-48-110" href="#__codelineno-48-110"></a># Audit (admin)
-<a id="__codelineno-48-111" name="__codelineno-48-111" href="#__codelineno-48-111"></a>GET /api/v1/audit ; GET /api/v1/audit/export     # actor_label/target_label, env filter incl. its runs (§6.4)
-<a id="__codelineno-48-112" name="__codelineno-48-112" href="#__codelineno-48-112"></a>
-<a id="__codelineno-48-113" name="__codelineno-48-113" href="#__codelineno-48-113"></a># Users &amp; permissions
-<a id="__codelineno-48-114" name="__codelineno-48-114" href="#__codelineno-48-114"></a>GET   /api/v1/users              # admin
-<a id="__codelineno-48-115" name="__codelineno-48-115" href="#__codelineno-48-115"></a>PATCH /api/v1/users/{id}         # admin: role, allowed_tiers, can_destroy, disabled (audited)
-<a id="__codelineno-48-116" name="__codelineno-48-116" href="#__codelineno-48-116"></a>GET   /api/v1/users/mentionable  # minimal directory (id/email/display_name) for @mention, any auth
-<a id="__codelineno-48-117" name="__codelineno-48-117" href="#__codelineno-48-117"></a>
-<a id="__codelineno-48-118" name="__codelineno-48-118" href="#__codelineno-48-118"></a># Tiers (catalog, §2.4) — listing open; create/update/delete admin
-<a id="__codelineno-48-119" name="__codelineno-48-119" href="#__codelineno-48-119"></a>GET /api/v1/tiers ; POST /api/v1/tiers ; PATCH|DELETE /api/v1/tiers/{id}
-<a id="__codelineno-48-120" name="__codelineno-48-120" href="#__codelineno-48-120"></a>
-<a id="__codelineno-48-121" name="__codelineno-48-121" href="#__codelineno-48-121"></a># Workers &amp; execution queue
-<a id="__codelineno-48-122" name="__codelineno-48-122" href="#__codelineno-48-122"></a>GET|POST /api/v1/worker-pools ; DELETE /api/v1/worker-pools/{id}       # admin
-<a id="__codelineno-48-123" name="__codelineno-48-123" href="#__codelineno-48-123"></a>PATCH /api/v1/worker-pools/{id}    # admin: launch config (§3.7, §7.6) — key write-only; an
-<a id="__codelineno-48-124" name="__codelineno-48-124" href="#__codelineno-48-124"></a>                                   #   incomplete on_demand config → 422, errors[].loc per field;
-<a id="__codelineno-48-125" name="__codelineno-48-125" href="#__codelineno-48-125"></a>                                   #   labels (§3.7) — the pool&#39;s workers relabelled at once
-<a id="__codelineno-48-126" name="__codelineno-48-126" href="#__codelineno-48-126"></a>POST /api/v1/worker-pools/{id}/token  # admin: rotate the pool token → pool + token (shown once)
-<a id="__codelineno-48-127" name="__codelineno-48-127" href="#__codelineno-48-127"></a>POST /api/v1/worker-pools/{id}/wakeup-probe  # admin: GET {wakeup_url}/probe → {ok, status, error}
-<a id="__codelineno-48-128" name="__codelineno-48-128" href="#__codelineno-48-128"></a>GET /api/v1/worker-pools/{id}/launches?limit=  # admin: recent on-demand launches (§7.6); live
-<a id="__codelineno-48-129" name="__codelineno-48-129" href="#__codelineno-48-129"></a>                                               #   through the `pool:&lt;id&gt;` WS channel (§5.3)
-<a id="__codelineno-48-130" name="__codelineno-48-130" href="#__codelineno-48-130"></a>GET /api/v1/workers
-<a id="__codelineno-48-131" name="__codelineno-48-131" href="#__codelineno-48-131"></a>GET /api/v1/queue          # runs in progress + waiting, with computed blocking reason
-<a id="__codelineno-48-132" name="__codelineno-48-132" href="#__codelineno-48-132"></a>                           # (env_locked|active_run|claim_backoff|apply_affinity_hold|
-<a id="__codelineno-48-133" name="__codelineno-48-133" href="#__codelineno-48-133"></a>                           #  no_compatible_worker|launching|launch_failed) + the run&#39;s
-<a id="__codelineno-48-134" name="__codelineno-48-134" href="#__codelineno-48-134"></a>                           #  claimable_after / claim_attempts (§7.2 claim backoff: `claim_backoff`
-<a id="__codelineno-48-135" name="__codelineno-48-135" href="#__codelineno-48-135"></a>                           #  while claimable_after is ahead) + launch_error (§7.6: `launch_failed`
-<a id="__codelineno-48-136" name="__codelineno-48-136" href="#__codelineno-48-136"></a>                           #  — every on-demand pool that could take it backing off after failed
-<a id="__codelineno-48-137" name="__codelineno-48-137" href="#__codelineno-48-137"></a>                           #  launches — → the latest failed launch&#39;s error; `launching` → its
-<a id="__codelineno-48-138" name="__codelineno-48-138" href="#__codelineno-48-138"></a>                           #  last wake-up failure)
-<a id="__codelineno-48-139" name="__codelineno-48-139" href="#__codelineno-48-139"></a>POST|GET /api/v1/workers/{id}/diagnostics   # admin: read-only debug bundle (via heartbeat)
-<a id="__codelineno-48-140" name="__codelineno-48-140" href="#__codelineno-48-140"></a>
-<a id="__codelineno-48-141" name="__codelineno-48-141" href="#__codelineno-48-141"></a># Observability
-<a id="__codelineno-48-142" name="__codelineno-48-142" href="#__codelineno-48-142"></a>GET /healthz               # unauthenticated liveness probe
-<a id="__codelineno-48-143" name="__codelineno-48-143" href="#__codelineno-48-143"></a>GET /metrics               # unauthenticated Prometheus scrape (§20.1)
-<a id="__codelineno-48-144" name="__codelineno-48-144" href="#__codelineno-48-144"></a>GET /api/v1/health         # any auth: status, env (STACKD_ENV), version, DB, workers (online +
-<a id="__codelineno-48-145" name="__codelineno-48-145" href="#__codelineno-48-145"></a>                           #   heartbeat; per worker: id, name, pool_id, pool, pool_labels, labels,
-<a id="__codelineno-48-146" name="__codelineno-48-146" href="#__codelineno-48-146"></a>                           #   status, online, last_heartbeat_at, seconds_since_heartbeat, runner,
-<a id="__codelineno-48-147" name="__codelineno-48-147" href="#__codelineno-48-147"></a>                           #   version, launch_id — set on a one-shot worker, §7.6), active/queued
-<a id="__codelineno-48-148" name="__codelineno-48-148" href="#__codelineno-48-148"></a>                           #   runs, recent errors
-<a id="__codelineno-48-149" name="__codelineno-48-149" href="#__codelineno-48-149"></a>GET /api/v1/logs           # admin: structured JSON buffer, filters level/logger/event/worker_id/
-<a id="__codelineno-48-150" name="__codelineno-48-150" href="#__codelineno-48-150"></a>                           #   run_id/request_id/q, limit
-<a id="__codelineno-48-151" name="__codelineno-48-151" href="#__codelineno-48-151"></a>
-<a id="__codelineno-48-152" name="__codelineno-48-152" href="#__codelineno-48-152"></a># State
-<a id="__codelineno-48-153" name="__codelineno-48-153" href="#__codelineno-48-153"></a>GET /api/v1/environments/{id}/state/versions
-<a id="__codelineno-48-154" name="__codelineno-48-154" href="#__codelineno-48-154"></a>GET /api/v1/environments/{id}/state/lock                 # the held state lock or null (§11.2):
-<a id="__codelineno-48-155" name="__codelineno-48-155" href="#__codelineno-48-155"></a>                                                         #   lock_id, run_id (holder run), locked_at,
-<a id="__codelineno-48-156" name="__codelineno-48-156" href="#__codelineno-48-156"></a>                                                         #   operation/who/version/created/info from
-<a id="__codelineno-48-157" name="__codelineno-48-157" href="#__codelineno-48-157"></a>                                                         #   tofu&#39;s lock info; membership-gated read
-<a id="__codelineno-48-158" name="__codelineno-48-158" href="#__codelineno-48-158"></a>POST /api/v1/environments/{id}/state/import-session      # admin, audited (§11.4)
-<a id="__codelineno-48-159" name="__codelineno-48-159" href="#__codelineno-48-159"></a>DELETE /api/v1/environments/{id}/state/lock              # force-unlock (admin, audited)
-<a id="__codelineno-48-160" name="__codelineno-48-160" href="#__codelineno-48-160"></a>
-<a id="__codelineno-48-161" name="__codelineno-48-161" href="#__codelineno-48-161"></a># Webhooks
-<a id="__codelineno-48-162" name="__codelineno-48-162" href="#__codelineno-48-162"></a>POST /api/v1/webhooks/github                             # HMAC + X-GitHub-Delivery anti-replay (§13)
+<a id="__codelineno-48-67" name="__codelineno-48-67" href="#__codelineno-48-67"></a># In-app notifications (§17) — the caller&#39;s own feed
+<a id="__codelineno-48-68" name="__codelineno-48-68" href="#__codelineno-48-68"></a>GET /api/v1/notifications ; POST /api/v1/notifications/read { ids? }
+<a id="__codelineno-48-69" name="__codelineno-48-69" href="#__codelineno-48-69"></a>GET /api/v1/notifications/unread-count               # {unread}: unread and not resolved (§17.3)
+<a id="__codelineno-48-70" name="__codelineno-48-70" href="#__codelineno-48-70"></a>DELETE /api/v1/notifications/{nid} ; DELETE /api/v1/notifications     # the latter: clear read ones
+<a id="__codelineno-48-71" name="__codelineno-48-71" href="#__codelineno-48-71"></a>
+<a id="__codelineno-48-72" name="__codelineno-48-72" href="#__codelineno-48-72"></a># Cloud integrations (OIDC)
+<a id="__codelineno-48-73" name="__codelineno-48-73" href="#__codelineno-48-73"></a>GET|PUT|DELETE /api/v1/environments/{id}/cloud-integration   # PUT/DELETE: admin
+<a id="__codelineno-48-74" name="__codelineno-48-74" href="#__codelineno-48-74"></a>POST /api/v1/environments/{id}/cloud-integration/test    # admin; AssumeRole of every plan role
+<a id="__codelineno-48-75" name="__codelineno-48-75" href="#__codelineno-48-75"></a>                                                         #   (default + profiles), 200 {ok, results[]}
+<a id="__codelineno-48-76" name="__codelineno-48-76" href="#__codelineno-48-76"></a>GET  /api/v1/environments/{id}/cloud-integration/aws-setup  # IAM documents (§10.3): providers,
+<a id="__codelineno-48-77" name="__codelineno-48-77" href="#__codelineno-48-77"></a>                                                         #   trust policies, state role templates
+<a id="__codelineno-48-78" name="__codelineno-48-78" href="#__codelineno-48-78"></a>
+<a id="__codelineno-48-79" name="__codelineno-48-79" href="#__codelineno-48-79"></a># Runs
+<a id="__codelineno-48-80" name="__codelineno-48-80" href="#__codelineno-48-80"></a>POST /api/v1/environments/{id}/runs      { type?, with_downstream?, commit_sha?, secret_overrides?,
+<a id="__codelineno-48-81" name="__codelineno-48-81" href="#__codelineno-48-81"></a>                                           targets?, replace? }
+<a id="__codelineno-48-82" name="__codelineno-48-82" href="#__codelineno-48-82"></a>                                         # type: tracked (default) | destroy — 422 otherwise;
+<a id="__codelineno-48-83" name="__codelineno-48-83" href="#__codelineno-48-83"></a>                                         # targets/replace: resource addresses (§3.5), replace
+<a id="__codelineno-48-84" name="__codelineno-48-84" href="#__codelineno-48-84"></a>                                         # tracked only — 422 on an invalid list
+<a id="__codelineno-48-85" name="__codelineno-48-85" href="#__codelineno-48-85"></a>POST /api/v1/environments/{id}/commands  { command, args, commit_sha? }     # §4.3 — 400 outside
+<a id="__codelineno-48-86" name="__codelineno-48-86" href="#__codelineno-48-86"></a>                                         # the allowlists; force-unlock: admin, 409 on managed state
+<a id="__codelineno-48-87" name="__codelineno-48-87" href="#__codelineno-48-87"></a>POST /api/v1/environments/{id}/promote   { from_environment_id }           # §9.7
+<a id="__codelineno-48-88" name="__codelineno-48-88" href="#__codelineno-48-88"></a>GET  /api/v1/environments/{id}/runs ?limit=&amp;before=&amp;view=full|summary
+<a id="__codelineno-48-89" name="__codelineno-48-89" href="#__codelineno-48-89"></a>                                    # newest first (created_at, id); limit 1–500, default 200; a
+<a id="__codelineno-48-90" name="__codelineno-48-90" href="#__codelineno-48-90"></a>                                    # further page: header X-Next-Cursor = the page&#39;s last run id,
+<a id="__codelineno-48-91" name="__codelineno-48-91" href="#__codelineno-48-91"></a>                                    # passed back as before (400 if no run of this env);
+<a id="__codelineno-48-92" name="__codelineno-48-92" href="#__codelineno-48-92"></a>                                    # view=summary omits check_results and variable_provenance;
+<a id="__codelineno-48-93" name="__codelineno-48-93" href="#__codelineno-48-93"></a>                                    # both views carry the run relations (§3.5)
+<a id="__codelineno-48-94" name="__codelineno-48-94" href="#__codelineno-48-94"></a>GET  /api/v1/runs/{id}              # adds run_group (§9.2) and confirmed_via: user | autodeploy |
+<a id="__codelineno-48-95" name="__codelineno-48-95" href="#__codelineno-48-95"></a>                                    # rollout (§21.5); both carry plan_options (§3.5) and the run
+<a id="__codelineno-48-96" name="__codelineno-48-96" href="#__codelineno-48-96"></a>                                    # relations ended_by_user_id, triggered_run_ids,
+<a id="__codelineno-48-97" name="__codelineno-48-97" href="#__codelineno-48-97"></a>                                    # blocked_by_run_id, waiting_run_ids (§3.5)
+<a id="__codelineno-48-98" name="__codelineno-48-98" href="#__codelineno-48-98"></a>POST /api/v1/runs/{id}/confirm | /discard | /cancel   # cancel of an executing run = a stop
+<a id="__codelineno-48-99" name="__codelineno-48-99" href="#__codelineno-48-99"></a>                                    # request to its worker (§4.1); can_apply if it holds apply creds
+<a id="__codelineno-48-100" name="__codelineno-48-100" href="#__codelineno-48-100"></a>POST /api/v1/runs/{id}/vcs/resync                                          # §18.5
+<a id="__codelineno-48-101" name="__codelineno-48-101" href="#__codelineno-48-101"></a>GET  /api/v1/runs/{id}/logs ?phase=&amp;after_seq=&amp;limit=  # hot or archived tier (§5.2); limit:
+<a id="__codelineno-48-102" name="__codelineno-48-102" href="#__codelineno-48-102"></a>                                                        # at most that many chunks, by (phase, seq)
+<a id="__codelineno-48-103" name="__codelineno-48-103" href="#__codelineno-48-103"></a>GET  /api/v1/runs/{id}/logs/download ?phase=all|&lt;phase&gt; # plain text attachment, streamed (§5.2)
+<a id="__codelineno-48-104" name="__codelineno-48-104" href="#__codelineno-48-104"></a>GET  /api/v1/runs/{id}/plan ; GET /api/v1/runs/{id}/checks
+<a id="__codelineno-48-105" name="__codelineno-48-105" href="#__codelineno-48-105"></a>WS   /api/v1/ws                     sub: run:{id}, environment:{id}, user:{own id}, rollout:{id},
+<a id="__codelineno-48-106" name="__codelineno-48-106" href="#__codelineno-48-106"></a>                                         pool:{id} (instance admin: launch_event, §7.6)
+<a id="__codelineno-48-107" name="__codelineno-48-107" href="#__codelineno-48-107"></a>
+<a id="__codelineno-48-108" name="__codelineno-48-108" href="#__codelineno-48-108"></a># Dependencies
+<a id="__codelineno-48-109" name="__codelineno-48-109" href="#__codelineno-48-109"></a>GET|POST /api/v1/environments/{id}/dependencies          # references with mock_value
+<a id="__codelineno-48-110" name="__codelineno-48-110" href="#__codelineno-48-110"></a>POST /api/v1/stacks/{id}/dependencies/link-by-name       { upstream_stack_id, trigger_policy? }
+<a id="__codelineno-48-111" name="__codelineno-48-111" href="#__codelineno-48-111"></a>DELETE /api/v1/dependencies/{id}
+<a id="__codelineno-48-112" name="__codelineno-48-112" href="#__codelineno-48-112"></a>GET /api/v1/environments/{id}/outputs ; GET /api/v1/graph
+<a id="__codelineno-48-113" name="__codelineno-48-113" href="#__codelineno-48-113"></a>
+<a id="__codelineno-48-114" name="__codelineno-48-114" href="#__codelineno-48-114"></a># Environment clones &amp; rollouts (§21)
+<a id="__codelineno-48-115" name="__codelineno-48-115" href="#__codelineno-48-115"></a>POST /api/v1/spaces/{space_id}/environment-clones
+<a id="__codelineno-48-116" name="__codelineno-48-116" href="#__codelineno-48-116"></a>POST /api/v1/rollouts ; GET /api/v1/rollouts ; GET /api/v1/rollouts/{id}
+<a id="__codelineno-48-117" name="__codelineno-48-117" href="#__codelineno-48-117"></a>POST /api/v1/rollouts/{id}/approve | /retry | /cancel
+<a id="__codelineno-48-118" name="__codelineno-48-118" href="#__codelineno-48-118"></a>
+<a id="__codelineno-48-119" name="__codelineno-48-119" href="#__codelineno-48-119"></a># Plan-review comments (§16)
+<a id="__codelineno-48-120" name="__codelineno-48-120" href="#__codelineno-48-120"></a>GET|POST /api/v1/runs/{id}/comments ; PATCH|DELETE /api/v1/runs/{id}/comments/{cid}
+<a id="__codelineno-48-121" name="__codelineno-48-121" href="#__codelineno-48-121"></a>
+<a id="__codelineno-48-122" name="__codelineno-48-122" href="#__codelineno-48-122"></a># Audit (admin)
+<a id="__codelineno-48-123" name="__codelineno-48-123" href="#__codelineno-48-123"></a>GET /api/v1/audit ; GET /api/v1/audit/export     # actor_label/target_label, env filter incl. its runs (§6.4)
+<a id="__codelineno-48-124" name="__codelineno-48-124" href="#__codelineno-48-124"></a>
+<a id="__codelineno-48-125" name="__codelineno-48-125" href="#__codelineno-48-125"></a># Users &amp; permissions
+<a id="__codelineno-48-126" name="__codelineno-48-126" href="#__codelineno-48-126"></a>GET   /api/v1/users              # admin
+<a id="__codelineno-48-127" name="__codelineno-48-127" href="#__codelineno-48-127"></a>PATCH /api/v1/users/{id}         # admin: role, allowed_tiers, can_destroy, disabled (audited)
+<a id="__codelineno-48-128" name="__codelineno-48-128" href="#__codelineno-48-128"></a>GET   /api/v1/users/mentionable  # minimal directory (id/email/display_name) for @mention, any auth
+<a id="__codelineno-48-129" name="__codelineno-48-129" href="#__codelineno-48-129"></a>
+<a id="__codelineno-48-130" name="__codelineno-48-130" href="#__codelineno-48-130"></a># Tiers (catalog, §2.4) — listing open; create/update/delete admin
+<a id="__codelineno-48-131" name="__codelineno-48-131" href="#__codelineno-48-131"></a>GET /api/v1/tiers ; POST /api/v1/tiers ; PATCH|DELETE /api/v1/tiers/{id}
+<a id="__codelineno-48-132" name="__codelineno-48-132" href="#__codelineno-48-132"></a>
+<a id="__codelineno-48-133" name="__codelineno-48-133" href="#__codelineno-48-133"></a># Workers &amp; execution queue
+<a id="__codelineno-48-134" name="__codelineno-48-134" href="#__codelineno-48-134"></a>GET|POST /api/v1/worker-pools ; DELETE /api/v1/worker-pools/{id}       # admin
+<a id="__codelineno-48-135" name="__codelineno-48-135" href="#__codelineno-48-135"></a>PATCH /api/v1/worker-pools/{id}    # admin: launch config (§3.7, §7.6) — key write-only; an
+<a id="__codelineno-48-136" name="__codelineno-48-136" href="#__codelineno-48-136"></a>                                   #   incomplete on_demand config → 422, errors[].loc per field;
+<a id="__codelineno-48-137" name="__codelineno-48-137" href="#__codelineno-48-137"></a>                                   #   labels (§3.7) — the pool&#39;s workers relabelled at once
+<a id="__codelineno-48-138" name="__codelineno-48-138" href="#__codelineno-48-138"></a>POST /api/v1/worker-pools/{id}/token  # admin: rotate the pool token → pool + token (shown once)
+<a id="__codelineno-48-139" name="__codelineno-48-139" href="#__codelineno-48-139"></a>POST /api/v1/worker-pools/{id}/wakeup-probe  # admin: GET {wakeup_url}/probe → {ok, status, error}
+<a id="__codelineno-48-140" name="__codelineno-48-140" href="#__codelineno-48-140"></a>GET /api/v1/worker-pools/{id}/launches?limit=  # admin: recent on-demand launches (§7.6); live
+<a id="__codelineno-48-141" name="__codelineno-48-141" href="#__codelineno-48-141"></a>                                               #   through the `pool:&lt;id&gt;` WS channel (§5.3)
+<a id="__codelineno-48-142" name="__codelineno-48-142" href="#__codelineno-48-142"></a>GET /api/v1/workers
+<a id="__codelineno-48-143" name="__codelineno-48-143" href="#__codelineno-48-143"></a>GET /api/v1/queue          # runs in progress + waiting, with computed blocking reason
+<a id="__codelineno-48-144" name="__codelineno-48-144" href="#__codelineno-48-144"></a>                           # (env_locked|active_run|claim_backoff|apply_affinity_hold|
+<a id="__codelineno-48-145" name="__codelineno-48-145" href="#__codelineno-48-145"></a>                           #  no_compatible_worker|launching|launch_failed) + the run&#39;s
+<a id="__codelineno-48-146" name="__codelineno-48-146" href="#__codelineno-48-146"></a>                           #  claimable_after / claim_attempts (§7.2 claim backoff: `claim_backoff`
+<a id="__codelineno-48-147" name="__codelineno-48-147" href="#__codelineno-48-147"></a>                           #  while claimable_after is ahead) + launch_error (§7.6: `launch_failed`
+<a id="__codelineno-48-148" name="__codelineno-48-148" href="#__codelineno-48-148"></a>                           #  — every on-demand pool that could take it backing off after failed
+<a id="__codelineno-48-149" name="__codelineno-48-149" href="#__codelineno-48-149"></a>                           #  launches — → the latest failed launch&#39;s error; `launching` → its
+<a id="__codelineno-48-150" name="__codelineno-48-150" href="#__codelineno-48-150"></a>                           #  last wake-up failure)
+<a id="__codelineno-48-151" name="__codelineno-48-151" href="#__codelineno-48-151"></a>POST|GET /api/v1/workers/{id}/diagnostics   # admin: read-only debug bundle (via heartbeat)
+<a id="__codelineno-48-152" name="__codelineno-48-152" href="#__codelineno-48-152"></a>
+<a id="__codelineno-48-153" name="__codelineno-48-153" href="#__codelineno-48-153"></a># Observability
+<a id="__codelineno-48-154" name="__codelineno-48-154" href="#__codelineno-48-154"></a>GET /healthz               # unauthenticated liveness probe
+<a id="__codelineno-48-155" name="__codelineno-48-155" href="#__codelineno-48-155"></a>GET /metrics               # unauthenticated Prometheus scrape (§20.1)
+<a id="__codelineno-48-156" name="__codelineno-48-156" href="#__codelineno-48-156"></a>GET /api/v1/health         # any auth: status, env (STACKD_ENV), version, DB, workers (online +
+<a id="__codelineno-48-157" name="__codelineno-48-157" href="#__codelineno-48-157"></a>                           #   heartbeat; per worker: id, name, pool_id, pool, pool_labels, labels,
+<a id="__codelineno-48-158" name="__codelineno-48-158" href="#__codelineno-48-158"></a>                           #   status, online, last_heartbeat_at, seconds_since_heartbeat, runner,
+<a id="__codelineno-48-159" name="__codelineno-48-159" href="#__codelineno-48-159"></a>                           #   version, launch_id — set on a one-shot worker, §7.6), active/queued
+<a id="__codelineno-48-160" name="__codelineno-48-160" href="#__codelineno-48-160"></a>                           #   runs, recent errors
+<a id="__codelineno-48-161" name="__codelineno-48-161" href="#__codelineno-48-161"></a>GET /api/v1/logs           # admin: structured JSON buffer, filters level/logger/event/worker_id/
+<a id="__codelineno-48-162" name="__codelineno-48-162" href="#__codelineno-48-162"></a>                           #   run_id/request_id/q, limit
 <a id="__codelineno-48-163" name="__codelineno-48-163" href="#__codelineno-48-163"></a>
-<a id="__codelineno-48-164" name="__codelineno-48-164" href="#__codelineno-48-164"></a># Worker API (agents — detail §7)
-<a id="__codelineno-48-165" name="__codelineno-48-165" href="#__codelineno-48-165"></a>POST /worker/v1/register | /heartbeat | /jobs/claim
-<a id="__codelineno-48-166" name="__codelineno-48-166" href="#__codelineno-48-166"></a>POST /worker/v1/jobs/{id}/events | /jobs/{id}/logs
-<a id="__codelineno-48-167" name="__codelineno-48-167" href="#__codelineno-48-167"></a>PUT  /worker/v1/jobs/{id}/artifacts/{name}               # plan.tfplan (saved plan) | plan.json | outputs.json
-<a id="__codelineno-48-168" name="__codelineno-48-168" href="#__codelineno-48-168"></a>GET  /worker/v1/jobs/{id}/artifacts/plan.tfplan          # the apply job&#39;s saved plan (§7.3)
-<a id="__codelineno-48-169" name="__codelineno-48-169" href="#__codelineno-48-169"></a>POST /worker/v1/commands/{id}/result        # result of a downstream command (diagnostics…)
-<a id="__codelineno-48-170" name="__codelineno-48-170" href="#__codelineno-48-170"></a>POST /worker/v1/launches/{id}/token         # launcher, pool token: a single-use stkl_ registration
-<a id="__codelineno-48-171" name="__codelineno-48-171" href="#__codelineno-48-171"></a>                                            #   token for an on-demand launch (§7.6)
-<a id="__codelineno-48-172" name="__codelineno-48-172" href="#__codelineno-48-172"></a>POST /worker/v1/launches/{id}/status        # launcher, pool token: launched | failed (§7.6)
-<a id="__codelineno-48-173" name="__codelineno-48-173" href="#__codelineno-48-173"></a>
-<a id="__codelineno-48-174" name="__codelineno-48-174" href="#__codelineno-48-174"></a># State backend HTTP (Terraform — detail §11)
-<a id="__codelineno-48-175" name="__codelineno-48-175" href="#__codelineno-48-175"></a>GET|POST /state/v1/{env_id} ; LOCK|UNLOCK /state/v1/{env_id}/lock
+<a id="__codelineno-48-164" name="__codelineno-48-164" href="#__codelineno-48-164"></a># State
+<a id="__codelineno-48-165" name="__codelineno-48-165" href="#__codelineno-48-165"></a>GET /api/v1/environments/{id}/state/versions
+<a id="__codelineno-48-166" name="__codelineno-48-166" href="#__codelineno-48-166"></a>GET /api/v1/environments/{id}/state/lock                 # the held state lock or null (§11.2):
+<a id="__codelineno-48-167" name="__codelineno-48-167" href="#__codelineno-48-167"></a>                                                         #   lock_id, run_id (holder run), locked_at,
+<a id="__codelineno-48-168" name="__codelineno-48-168" href="#__codelineno-48-168"></a>                                                         #   operation/who/version/created/info from
+<a id="__codelineno-48-169" name="__codelineno-48-169" href="#__codelineno-48-169"></a>                                                         #   tofu&#39;s lock info; membership-gated read
+<a id="__codelineno-48-170" name="__codelineno-48-170" href="#__codelineno-48-170"></a>POST /api/v1/environments/{id}/state/import-session      # admin, audited (§11.4)
+<a id="__codelineno-48-171" name="__codelineno-48-171" href="#__codelineno-48-171"></a>DELETE /api/v1/environments/{id}/state/lock              # force-unlock (admin, audited)
+<a id="__codelineno-48-172" name="__codelineno-48-172" href="#__codelineno-48-172"></a>
+<a id="__codelineno-48-173" name="__codelineno-48-173" href="#__codelineno-48-173"></a># Webhooks
+<a id="__codelineno-48-174" name="__codelineno-48-174" href="#__codelineno-48-174"></a>POST /api/v1/webhooks/github                             # HMAC + X-GitHub-Delivery anti-replay (§13)
+<a id="__codelineno-48-175" name="__codelineno-48-175" href="#__codelineno-48-175"></a>
+<a id="__codelineno-48-176" name="__codelineno-48-176" href="#__codelineno-48-176"></a># Worker API (agents — detail §7)
+<a id="__codelineno-48-177" name="__codelineno-48-177" href="#__codelineno-48-177"></a>POST /worker/v1/register | /heartbeat | /jobs/claim
+<a id="__codelineno-48-178" name="__codelineno-48-178" href="#__codelineno-48-178"></a>POST /worker/v1/jobs/{id}/events | /jobs/{id}/logs
+<a id="__codelineno-48-179" name="__codelineno-48-179" href="#__codelineno-48-179"></a>PUT  /worker/v1/jobs/{id}/artifacts/{name}               # plan.tfplan (saved plan) | plan.json | outputs.json
+<a id="__codelineno-48-180" name="__codelineno-48-180" href="#__codelineno-48-180"></a>GET  /worker/v1/jobs/{id}/artifacts/plan.tfplan          # the apply job&#39;s saved plan (§7.3)
+<a id="__codelineno-48-181" name="__codelineno-48-181" href="#__codelineno-48-181"></a>POST /worker/v1/commands/{id}/result        # result of a downstream command (diagnostics…)
+<a id="__codelineno-48-182" name="__codelineno-48-182" href="#__codelineno-48-182"></a>POST /worker/v1/launches/{id}/token         # launcher, pool token: a single-use stkl_ registration
+<a id="__codelineno-48-183" name="__codelineno-48-183" href="#__codelineno-48-183"></a>                                            #   token for an on-demand launch (§7.6)
+<a id="__codelineno-48-184" name="__codelineno-48-184" href="#__codelineno-48-184"></a>POST /worker/v1/launches/{id}/status        # launcher, pool token: launched | failed (§7.6)
+<a id="__codelineno-48-185" name="__codelineno-48-185" href="#__codelineno-48-185"></a>
+<a id="__codelineno-48-186" name="__codelineno-48-186" href="#__codelineno-48-186"></a># State backend HTTP (Terraform — detail §11)
+<a id="__codelineno-48-187" name="__codelineno-48-187" href="#__codelineno-48-187"></a>GET|POST /state/v1/{env_id} ; LOCK|UNLOCK /state/v1/{env_id}/lock
 </code></pre></div>
 <p>Specified but <strong>not served yet</strong>: <code>GET /api/v1/run-groups/{id}</code> (§9.4).</p>
 <hr />
@@ -6542,8 +6672,12 @@ second backend block fails <code>init</code>. For stacks that should keep their 
 <td>plan-only, state RO, mocks allowed; <strong>secrets not injected</strong>: repo code runs inside tofu (§7.4), and a pull request's has not been reviewed. The claim drops every sensitive variable, of either kind, and every external secret reference (§15, not even fetched) — so nothing of them is in <code>sensitive_env</code>, the tfvars, <code>mask_values</code> or the run's <code>variable_provenance</code>. One the plan needs gets no value, never a stand-in: tofu uses the variable's default in the repo, or fails with <code>No value for required variable</code>. Kept, as a plan needs them: the <strong>plan role</strong>'s OIDC credentials (read-only by design, §10.3 — scope it so), the <code>ro</code> state token (the state itself is readable: it can hold secrets of its own), the repo credential, for the clone and <code>init</code>'s module downloads (no hook gets it, §8.3) — the pull request chooses the module sources <code>init</code> fetches, so it can read whatever that credential can: keep it read-only and scoped to the repositories the stack needs (a deploy key is per repository). A drift run (§19), a proposed run of the env's last applied commit, keeps the secrets. <strong>Decided: no opt-in.</strong> A per-environment opt-in giving proposed runs the secrets was specified and is rejected: it would hand them to unreviewed code</td>
 </tr>
 <tr>
+<td>GitHub App</td>
+<td>private key and webhook secret AES-256-GCM, never returned, logged nor exported; tokens minted per use, down-scoped to the repositories and permissions it needs, ≤ 1 h, sent to the configured GitHub host only, masked in the job logs; registration bound to the admin who started it by a signed <code>state</code> (≤ 1 h); the <code>installation_id</code> GitHub puts in the browser's URL is never read (§18.2)</td>
+</tr>
+<tr>
 <td>Webhooks</td>
-<td>HMAC SHA-256 (secret per stack, <code>stacks.webhook_secret_encrypted</code> §3.1 — the stacks fed by one repo webhook share its value); anti-replay 5 min on the <code>X-GitHub-Delivery</code> id (below)</td>
+<td>HMAC SHA-256 (secret per stack, <code>stacks.webhook_secret_encrypted</code> §3.1 — the stacks fed by one repo webhook share its value; the App's own for a <code>github_app</code> stack, §18.2); anti-replay 5 min on the <code>X-GitHub-Delivery</code> id (below)</td>
 </tr>
 <tr>
 <td>Sessions</td>
@@ -6555,7 +6689,7 @@ second backend block fails <code>init</code>. For stacks that should keep their 
 </tr>
 <tr>
 <td>Rate limiting</td>
-<td>Google callback + <code>/auth/refresh</code>, <code>/webhooks/github</code>, <code>discover-inputs</code>: per-IP token buckets, per replica (§20.3). Worker register/claim are not throttled yet; hardening Phase 7</td>
+<td>Google callback + <code>/auth/refresh</code>, <code>/webhooks/github</code>, <code>discover-inputs</code> and the GitHub <code>detect</code> (one shared bucket): per-IP token buckets, per replica (§20.3). Worker register/claim are not throttled yet; hardening Phase 7</td>
 </tr>
 <tr>
 <td>Audit</td>
@@ -6904,9 +7038,9 @@ clears the caller's already-read ones (unread ones are kept).</p>
 <h2 id="18-vcs-feedback-loop-pr-comment-commit-status-post-mvp">18. VCS feedback loop — PR comment + commit status (post-MVP)<a class="headerlink" href="#18-vcs-feedback-loop-pr-comment-commit-status-post-mvp" title="Permanent link">&para;</a></h2>
 <blockquote>
 <p>Status: <strong>shipped</strong> (Phase A). Closes the review loop: a PR shows the plan result <em>in GitHub</em> — a
-commit <strong>status</strong> + one PR comment edited in place. <strong>Auth: PAT</strong> (the stack's <code>repo_secret</code>), not
-a GitHub App. A VCS post-back is a side-effect of <code>transition()</code>, never a source of truth: a VCS
-outage leaves the run correct. GitHub App (bot identity + Checks API) is deferred to Phase I.</p>
+commit <strong>status</strong> + one PR comment edited in place. <strong>Auth: a GitHub App</strong> connected in a few clicks
+(§18.2), or the stack's own token. A VCS post-back is a side-effect of <code>transition()</code>, never a source of truth: a VCS
+outage leaves the run correct. The Checks API is deferred to Phase I.</p>
 </blockquote>
 <h3 id="181-model">18.1 Model<a class="headerlink" href="#181-model" title="Permanent link">&para;</a></h3>
 <p><code>runs</code> (add): <code>pr_number int?</code> (the PR that spawned a <code>proposed</code> run), <code>vcs_provider text?</code>
@@ -6916,10 +7050,75 @@ comment, for idempotent edit), <code>vcs_head_sha text?</code> (PR head commit t
 <code>to_state</code>, <code>attempts</code>, <code>next_attempt_at</code> (retry schedule, §7.5), <code>created_at</code>, <code>sent_at?</code>, partial
 index on <code>(next_attempt_at, created_at) WHERE sent_at IS NULL</code>. (<code>notification_outbox</code> has the same
 columns plus <code>delivered_target_ids uuid[]</code>.)</p>
-<h3 id="182-auth-pat">18.2 Auth — PAT<a class="headerlink" href="#182-auth-pat" title="Permanent link">&para;</a></h3>
-<p>Reuse the stack's <code>repo_secret</code> (already used to clone) — unless it is a deploy key (<code>repo_auth_kind=deploy_key</code>, §3.1): a key is never sent to the VCS API, and such a stack gets no post-back. For post-back it must additionally carry
+<h3 id="182-auth-github-app-or-a-token">18.2 Auth — GitHub App, or a token<a class="headerlink" href="#182-auth-github-app-or-a-token" title="Permanent link">&para;</a></h3>
+<p><strong>GitHub App</strong> (<code>repo_auth_kind=github_app</code>) — the recommended way. Nobody creates, copies or rotates
+a token: an instance admin clicks <strong>Connect GitHub</strong>, and Stackd registers a <strong>private</strong> App in their
+GitHub account through GitHub's <em>manifest flow</em>.</p>
+<p><code>github_apps</code>: <code>id</code>, <code>space_id?</code> (the space whose stacks may use it; null = every space), <code>app_id</code>
+(unique), <code>slug</code>, <code>owner_login</code> (unique, case-insensitive), <code>html_url</code>, <code>private_key_encrypted</code>,
+<code>webhook_secret_encrypted?</code>, <code>installation_id?</code>, <code>created_at</code>, <code>updated_at</code> (migration 0055). A private
+App can only be installed on the account that owns it: one App per account, one installation per App.
+A stack names no App: the account in its <code>repo_url</code> does.</p>
+<ol>
+<li><code>POST /github/apps/registration</code> returns GitHub's URL and the manifest; the browser posts it there as
+   a form. The admin confirms on GitHub, which sends the browser back to <code>&lt;app url&gt;/github/callback</code>
+   with a one-time <code>code</code>. The landing page is the <strong>SPA</strong>, not the API: the session cookies are
+   <code>SameSite=Strict</code> (§2.5) and the access token lives in its memory.</li>
+<li>The SPA sends <code>code</code> and <code>state</code> to <code>POST /github/apps</code>; the API exchanges the code for the App's key
+   and webhook secret. <code>state</code> is a signed JWT (≤ 1 h) bound to the admin who started and carrying the
+   chosen space: an answer to anyone else's request is refused.</li>
+<li>The SPA opens the App's install page, where the admin <strong>chooses the repositories</strong>. GitHub then
+   returns to <code>&lt;app url&gt;/github/installed</code>. Its <code>installation_id</code> parameter is forgeable, so it is
+   ignored: <code>POST /github/apps/{id}/sync</code> asks GitHub, as the App, where it is installed. GitHub's
+   signed <code>installation</code> event has the same effect, and also only triggers that question — a replayed
+   event cannot bring back an old installation.</li>
+</ol>
+<p><strong>Permissions</strong>: <code>metadata:read</code>, <code>contents:read</code>, <code>statuses:write</code>, <code>pull_requests:write</code>; events <code>push</code>
+and <code>pull_request</code>. An instance GitHub cannot reach (public URL not <code>https</code>, or localhost) registers
+no webhook: the branch-head poll (§9.6) finds the new commits, and pull requests trigger nothing.</p>
+<p><strong>Tokens</strong> are minted per use, never stored, never wider than the use:</p>
+<table>
+<thead>
+<tr>
+<th>Use</th>
+<th>Permissions</th>
+<th>Repositories</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a job's clone and <code>init</code> (always a new token)</td>
+<td><code>contents:read</code></td>
+<td>the stack's, plus its <code>module_repos</code></td>
+</tr>
+<tr>
+<td>the API's own git calls (§3.1), detection (§18.7)</td>
+<td><code>contents:read</code></td>
+<td>the stack's</td>
+</tr>
+<tr>
+<td>post-back (§18.4)</td>
+<td><code>statuses:write</code>, <code>pull_requests:write</code></td>
+<td>the stack's</td>
+</tr>
+</tbody>
+</table>
+<p>The claim hands the job's token as <code>kind: token</code> (§7.2): an agent needs no change. GitHub ends it
+after one hour, which covers the clone and <code>init</code>, its only uses. <code>module_repos</code> names the other
+repositories of the <strong>same account</strong> that hold the stack's private modules (at most 20). A writer of a
+space the connection serves can point a stack at any repository the App was granted: grant it, and
+scope the connection to a space, accordingly.</p>
+<p><strong>Failures.</strong> GitHub unreachable, rate-limited or in error → <code>github_unavailable</code>: the claim is
+deferred like any transient failure (§7.2), an approved apply keeps its approval. A refusal that needs
+someone — <code>app_refused</code> (deleted App or key), <code>app_not_installed</code>, <code>repository_not_granted</code>,
+<code>app_missing</code> (no connection for the account) — fails the run with that code in <code>run.error</code>.</p>
+<p><strong>Webhooks.</strong> The App's secret authenticates the deliveries for its stacks, and is the only one that
+does: a repository webhook left from before the App is refused for them, so a push never triggers
+twice. It opens no stack that uses another credential.</p>
+<p><strong>Token fallback</strong> (<code>repo_auth_kind=token</code>) — other Git hosts, or no right to create an App.
+Reuse the stack's <code>repo_secret</code> (already used to clone) — unless it is a deploy key (<code>repo_auth_kind=deploy_key</code>, §3.1): a key is never sent to the VCS API, and such a stack gets no post-back. For post-back it must additionally carry
 <strong><code>pull_requests:write</code> + commit <code>statuses:write</code></strong> (classic <code>repo</code>, or a fine-grained PAT with
-those + <code>contents:read</code>). No GitHub App, no extra instance config — posts appear as the token's
+those + <code>contents:read</code>). Posts appear as the token's
 user. A <code>repo_secret</code> without write scope → post-back fails soft (run unaffected, logged).</p>
 <h3 id="183-webhook-ingestion-webhooksrouterpy">18.3 Webhook ingestion (<code>webhooks/router.py</code>)<a class="headerlink" href="#183-webhook-ingestion-webhooksrouterpy" title="Permanent link">&para;</a></h3>
 <p>On <code>pull_request</code> (<code>opened</code>/<code>synchronize</code>/<code>reopened</code>): create the <code>proposed</code> run as today <strong>and</strong>
@@ -6938,7 +7137,7 @@ the commit status back (a <code>pending</code> landing after the <code>success</
 <strong>plan-only and terminal at <code>finished</code></strong> (never <code>unconfirmed</code>). Enqueued on <code>planning</code>, <code>finished</code>,
 <code>failed</code>, <code>canceled</code>, <code>discarded</code> (intermediate states elided to avoid status churn).</p>
 <ul>
-<li><strong>Commit status</strong> (Status API — PAT-compatible) on <code>vcs_head_sha</code>: <code>planning → pending</code>;
+<li><strong>Commit status</strong> (Status API — works with both credentials) on <code>vcs_head_sha</code>: <code>planning → pending</code>;
   <code>finished → success</code>; <code>failed → failure</code>; <code>canceled|discarded → error</code>.
   <code>POST /repos/{o}/{r}/statuses/{sha}</code> with <code>{state, target_url=&lt;ui&gt;/runs/{id}, context="stackd/plan",
   description="+a ~c -d"}</code>. (The richer <strong>Checks API</strong> is App-only → deferred.)</li>
@@ -6951,7 +7150,8 @@ the commit status back (a <code>pending</code> landing after the <code>success</
 </ul>
 <h3 id="185-api">18.5 API<a class="headerlink" href="#185-api" title="Permanent link">&para;</a></h3>
 <ul>
-<li><code>POST /api/v1/webhooks/github</code> — unchanged contract, now also persists PR metadata.</li>
+<li><code>POST /api/v1/webhooks/github</code> — unchanged contract, now also persists PR metadata; also takes the
+  App's <code>installation</code> event (§18.2).</li>
 <li><code>POST /api/v1/runs/{id}/vcs/resync</code> (writer) — re-enqueue the post-back for the run's current
   state (manual recovery).</li>
 </ul>
@@ -6962,6 +7162,34 @@ the commit status back (a <code>pending</code> landing after the <code>success</
 <li>Same-txn enqueue (invariant §6.3 spirit): a rolled-back transition enqueues nothing.</li>
 <li>Sensitive plan values stay masked in the comment (reuse the artifact masking, §13).</li>
 </ol>
+<h3 id="187-importing-a-repositorys-stacks-stacksdetectionpy">18.7 Importing a repository's stacks (<code>stacks/detection.py</code>)<a class="headerlink" href="#187-importing-a-repositorys-stacks-stacksdetectionpy" title="Permanent link">&para;</a></h3>
+<p><code>POST /github/apps/{id}/detect</code> reads one branch (shallow clone, nothing executed, removed at once,
+bounded like input discovery §20.3 plus <code>STACKD_DETECTION_MAX_TF_FILES</code>, default 10 000) and
+<strong>proposes</strong>. A person reviews; <code>POST …/import</code> then creates what they kept, in <strong>one transaction</strong>,
+through the same code and permissions as the ordinary endpoints. No run starts.</p>
+<ul>
+<li><strong>Stack</strong>: a folder whose <code>.tf</code> files declare a <code>backend</code> block. Name: its path, without leading
+  folders such as <code>src/</code> or <code>infra/</code>; made unique in the space. A folder a stack of the space already
+  covers is reported as <code>existing_stack</code>.</li>
+<li><strong>Environments</strong>: one per backend file (<code>*.config</code>, <code>*.tfbackend</code>) under the folder, paired with the
+  tfvars files whose path says the same thing once the words that only say what a file is are dropped:
+  <code>prod.ew1.config</code> + <code>prod.ew1.tfvars</code>, <code>backend/prod.config</code> + <code>vars/prod.tfvars</code>,
+  <code>environments/prod/backend.config</code> + <code>…/vars.tfvars</code>. Example files are ignored, and so are the files
+  the tool loads by itself.</li>
+<li><strong>No backend file</strong>: a complete backend block is one state, hence one environment. A partial block,
+  or one state for several tfvars files, proposes none and says why: two environments on one state
+  would destroy each other's resources.</li>
+<li><strong>Tier</strong>: suggested when the name points to exactly one tier of the catalog, else left empty. An
+  environment without a tier is never created: the tier decides who may apply.</li>
+<li><strong>Tool and version</strong>: the nearest <code>.opentofu-version</code>, <code>.terraform-version</code> or <code>.tool-versions</code>, then
+  the lock file's registry, then <code>required_version</code>; otherwise OpenTofu, with a warning.</li>
+<li><strong><code>trigger_paths</code></strong>: the local modules outside the folder, followed through each other.
+  <strong><code>module_repos</code></strong>: the modules hosted in the same account; one the App was not granted is left out
+  and named in a warning.</li>
+</ul>
+<p>Imported environments keep their backend (<code>managed_state=false</code>, §11.3) with <code>autodeploy</code> off. The
+repository URL and <code>github_app</code> are set by the server, never read from the item. At most 100 stacks
+per request.</p>
 <h2 id="19-drift-detection-post-mvp">19. Drift detection (post-MVP)<a class="headerlink" href="#19-drift-detection-post-mvp" title="Permanent link">&para;</a></h2>
 <blockquote>
 <p>Status: <strong>shipped</strong> (Phase B). Detects when real infrastructure diverged from the last applied
@@ -7621,7 +7849,7 @@ another instance; re-create a space after a mistake; seed a new instance from a 
 <tr>
 <td><code>stacks</code></td>
 <td>name</td>
-<td>repo, <code>repo_auth_kind</code>, <code>project_root</code>, <code>trigger_paths</code>, tool, <code>labels</code>, <code>variables</code>, platform <code>hooks</code>, <code>notification_targets</code>, <code>environments</code>; <code>has_repo_secret</code> / <code>has_webhook_secret</code> flags</td>
+<td>repo, <code>repo_auth_kind</code>, <code>module_repos</code>, <code>project_root</code>, <code>trigger_paths</code>, tool, <code>labels</code>, <code>variables</code>, platform <code>hooks</code>, <code>notification_targets</code>, <code>environments</code>; <code>has_repo_secret</code> / <code>has_webhook_secret</code> flags</td>
 <td>the repo token / deploy key, the webhook secret</td>
 </tr>
 <tr>
@@ -7650,6 +7878,9 @@ another instance; re-create a space after a mistake; seed a new instance from a 
 <li>A variable referencing <strong>another space's</strong> secret source (a row predating the §15.1 check; the
   claim fails it closed) is left out, listed as <code>secret_reference_out_of_space</code> without naming that
   source.</li>
+<li><strong>GitHub connections</strong> (§18.2) belong to an instance and are not exported. Importing a <code>github_app</code>
+  stack whose account is not connected on the target reports the item <code>github_app</code> in
+  <code>missing_secrets</code>: its runs fail until an admin connects it.</li>
 <li><code>missing_secrets</code> lists what the export left out (for the reader); the import ignores it and
   computes its own against the target.</li>
 <li>The document is strict (<code>extra="forbid"</code>): an unknown field — a typo in a hand-edited file — is a

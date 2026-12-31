@@ -395,6 +395,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/connecting-github/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Connecting GitHub
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/stacks-and-environments/" class="md-nav__link">
         
   
@@ -703,6 +731,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/choosing-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choosing how workers run
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/workers-and-scaling/" class="md-nav__link">
         
   
@@ -731,6 +787,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/ec2-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Permanent workers (EC2)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/on-demand-workers/" class="md-nav__link">
         
   
@@ -738,7 +822,7 @@
   <span class="md-ellipsis">
     
   
-    On-demand workers (AWS Fargate)
+    On-demand workers (AWS)
   
 
     
@@ -1296,7 +1380,8 @@ an <code>errors</code> list; <code>detail</code> is always a string. Stack, envi
 (<code>^[a-z0-9][a-z0-9-]*$</code>, ≤ 63 characters) and variable names Terraform identifiers
 (<code>^[A-Za-z_][A-Za-z0-9_-]*$</code>) — checked on create and on a rename, not on existing rows. A few sensitive routes are rate-limited per client IP (in-process, per replica) and
 answer <strong>429</strong> when the bucket is empty: the Google login callback and <code>/auth/refresh</code> (30/min),
-<code>POST /webhooks/github</code> (120/min) and <code>POST /environments/{id}/discover-inputs</code> (10/min). Every
+<code>POST /webhooks/github</code> (120/min), and <code>POST /environments/{id}/discover-inputs</code> with
+<code>POST /github/apps/{id}/detect</code> (10/min together). Every
 response carries an <code>X-Request-ID</code> header (echoed from the request when it sends one).</p>
 <h2 id="authentication">Authentication<a class="headerlink" href="#authentication" title="Permanent link">&para;</a></h2>
 <p>Human endpoints take a Bearer <strong>access token</strong> (a 15-minute JWT). In dev, get one via dev login:</p>
@@ -1405,6 +1490,10 @@ exhaustive list):</p>
 <tr>
 <td>Webhooks</td>
 <td><code>POST /webhooks/github</code></td>
+</tr>
+<tr>
+<td>GitHub</td>
+<td>connections: <code>GET/POST /github/apps</code>, <code>POST /github/apps/registration</code>, <code>POST /github/apps/{id}/sync</code>, <code>PATCH/DELETE /github/apps/{id}</code> (admin, except the list); import: <code>GET /github/apps/{id}/repositories</code>, <code>POST /github/apps/{id}/detect</code>, <code>POST /github/apps/{id}/import</code> (writer) — SPECS §18.2, §18.7</td>
 </tr>
 <tr>
 <td>OIDC issuer</td>

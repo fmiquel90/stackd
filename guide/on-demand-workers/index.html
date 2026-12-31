@@ -11,7 +11,7 @@
       
       
       
-        <link rel="prev" href="../workers-and-scaling/">
+        <link rel="prev" href="../ec2-workers/">
       
       
         <link rel="next" href="../notifications/">
@@ -25,7 +25,7 @@
     
     
       
-        <title>On-demand workers (AWS Fargate) - StackD</title>
+        <title>On-demand workers (AWS) - StackD</title>
       
     
     
@@ -78,7 +78,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#on-demand-workers-aws-fargate" class="md-skip">
+        <a href="#on-demand-workers-aws-fargate-lambda-microvms" class="md-skip">
           Skip to content
         </a>
       
@@ -113,7 +113,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              On-demand workers (AWS Fargate)
+              On-demand workers (AWS)
             
           </span>
         </div>
@@ -377,6 +377,34 @@
     
   
     Installing in production
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../connecting-github/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Connecting GitHub
   
 
     
@@ -705,6 +733,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../choosing-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choosing how workers run
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../workers-and-scaling/" class="md-nav__link">
         
   
@@ -713,6 +769,34 @@
     
   
     Workers & scaling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ec2-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Permanent workers (EC2)
   
 
     
@@ -749,7 +833,7 @@
   <span class="md-ellipsis">
     
   
-    On-demand workers (AWS Fargate)
+    On-demand workers (AWS)
   
 
     
@@ -767,7 +851,7 @@
   <span class="md-ellipsis">
     
   
-    On-demand workers (AWS Fargate)
+    On-demand workers (AWS)
   
 
     
@@ -894,6 +978,17 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#lambda-microvms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lambda MicroVMs
+      
+    </span>
+  </a>
   
 </li>
       
@@ -1425,6 +1520,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#lambda-microvms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lambda MicroVMs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#troubleshooting" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1488,16 +1594,19 @@
   
 
 
-<h1 id="on-demand-workers-aws-fargate">On-demand workers (AWS Fargate)<a class="headerlink" href="#on-demand-workers-aws-fargate" title="Permanent link">&para;</a></h1>
+<h1 id="on-demand-workers-aws-fargate-lambda-microvms">On-demand workers (AWS Fargate, Lambda MicroVMs)<a class="headerlink" href="#on-demand-workers-aws-fargate-lambda-microvms" title="Permanent link">&para;</a></h1>
 <p>An <strong>on-demand pool</strong> has no long-lived workers: when a run needs one, Stackd wakes up a launcher
-in <strong>your</strong> AWS account, which starts <strong>one disposable worker per job</strong> on ECS Fargate. The worker
-registers, runs that one job, deregisters and exits; the task is thrown away. Nothing runs (and
+in <strong>your</strong> AWS account, which starts <strong>one disposable worker per job</strong> on ECS Fargate or as an
+<a href="#lambda-microvms">AWS Lambda MicroVM</a>. The worker registers, runs that one job, deregisters and
+exits; the task is thrown away. Nothing runs (and
 nothing is billed for compute) while no run waits.</p>
 <p>Stackd holds <strong>no AWS right</strong>: it only knows the launcher's URL and a wake-up key, which can do
 nothing but start a launch. The pool token stays in your account. The jobs' cloud credentials come
 from Stackd's OIDC issuer, as for any worker (<a href="../cloud-credentials/">Cloud credentials</a>).</p>
 <p>The launcher is the OpenTofu/Terraform module <code>deploy/terraform/aws-ondemand-workers</code>, and the
-worker the image <code>deploy/images/worker-fargate.Dockerfile</code>.</p>
+worker the image <code>deploy/images/worker-fargate.Dockerfile</code>. This page describes Fargate, the default;
+<a href="#lambda-microvms">Lambda MicroVMs</a> lists what differs. <a href="../choosing-workers/">Choosing how workers
+run</a> compares both with permanent workers.</p>
 <h2 id="how-a-launch-works">How a launch works<a class="headerlink" href="#how-a-launch-works" title="Permanent link">&para;</a></h2>
 <pre class="mermaid"><code>sequenceDiagram
     participant S as Stackd
@@ -1547,8 +1656,9 @@ and key before it can be <code>on_demand</code>.</p>
 </code></pre></div>
 <p>The token is shown once. Keep the pool's <code>id</code>.</p>
 <h3 id="2-build-and-push-the-worker-image">2. Build and push the worker image<a class="headerlink" href="#2-build-and-push-the-worker-image" title="Permanent link">&para;</a></h3>
-<p>The image carries the agent and <strong>one OpenTofu version</strong>, verified at build time (signature, then
-checksum). Build it for the CPU architecture you will run, push it to a registry the task can pull
+<p>The image carries the agent and <strong>one tool version</strong>, verified at build time (signature, then
+checksum): OpenTofu by default, or Terraform with <code>--build-arg TOOL=terraform --build-arg
+TERRAFORM_VERSION=1.14.9</code> (BUSL-licensed: your choice to make). Build it for the CPU architecture you will run, push it to a registry the task can pull
 from (ECR in the same account needs nothing more), and note its <strong>digest</strong>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>docker<span class="w"> </span>buildx<span class="w"> </span>build<span class="w"> </span>-f<span class="w"> </span>deploy/images/worker-fargate.Dockerfile<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span>--build-arg<span class="w"> </span><span class="nv">OPENTOFU_VERSION</span><span class="o">=</span><span class="m">1</span>.12.2<span class="w"> </span><span class="se">\</span>
@@ -1587,7 +1697,8 @@ from (ECR in the same account needs nothing more), and note its <strong>digest</
 <a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="s2">       \&quot;tools\&quot;: {\&quot;opentofu\&quot;: [\&quot;1.12.2\&quot;]}}&quot;</span>
 </code></pre></div>
 <ul>
-<li><code>tools</code> must be <strong>exactly</strong> the OpenTofu version baked into the image: the launch is decided
+<li><code>tools</code> must be <strong>exactly</strong> the tool and version baked into the image (<code>{"terraform":
+  ["1.14.9"]}</code> for a Terraform one): the launch is decided
   before the worker registers, from this declaration alone. A stack whose <code>tool_version</code> the image
   does not have would get a worker that cannot run it.</li>
 <li><code>max_launches</code> caps the workers of the pool starting or running at once.</li>
@@ -1611,6 +1722,111 @@ worker up.</p>
 the task's network, and could otherwise read the task's credentials from the metadata endpoint.
 Give your environments a cloud integration whose roles trust Stackd's OIDC issuer, exactly as for
 any other worker: <a href="../cloud-credentials/">Cloud credentials</a>.</p>
+<h2 id="lambda-microvms">Lambda MicroVMs<a class="headerlink" href="#lambda-microvms" title="Permanent link">&para;</a></h2>
+<div class="admonition warning">
+<p class="admonition-title">Not yet run on a real AWS account</p>
+<p>The modules are tested with mocked providers, and the images against a local stand-in for the
+MicroVM hooks. Try it on a test pool first.</p>
+</div>
+<p>A MicroVM is a small virtual machine restored from a snapshot in which the worker is already running.
+The launch flow is the same, with <code>lambda:RunMicrovm</code> in place of <code>ecs:RunTask</code>.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Fargate</th>
+<th>Lambda MicroVMs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Start</td>
+<td>pulls the image: tens of seconds to a minute or two</td>
+<td>restores a snapshot: seconds, according to AWS</td>
+</tr>
+<tr>
+<td>Isolation between jobs</td>
+<td>one task per job</td>
+<td>one virtual machine per job</td>
+</tr>
+<tr>
+<td>Size</td>
+<td>0.25–16 vCPU, fixed</td>
+<td>0.25–4 vCPU baseline (0.5–8 GiB), bursting to 4 times</td>
+</tr>
+<tr>
+<td>Longest job</td>
+<td>none</td>
+<td><strong>8 hours</strong>, set by AWS</td>
+</tr>
+<tr>
+<td>Network</td>
+<td>your subnets, or a public IP</td>
+<td>managed internet egress, or a VPC network connector; no inbound</td>
+</tr>
+<tr>
+<td>Upkeep</td>
+<td>none</td>
+<td>rebuild the image when AWS retires its base image (about every 90 days at worst)</td>
+</tr>
+<tr>
+<td>Role readable by the jobs</td>
+<td>none</td>
+<td>logs, and terminating a MicroVM of the same image</td>
+</tr>
+<tr>
+<td>Price per vCPU-hour</td>
+<td>lower</td>
+<td>higher: compare on AWS's pricing pages for your region</td>
+</tr>
+</tbody>
+</table>
+<p>Choose MicroVMs when the wait before short plans matters; keep Fargate for long applies, large jobs or
+the lowest cost per hour. Both can serve one Stackd: one pool, and one launcher, each.</p>
+<p>To set it up, follow the steps above with these differences:</p>
+<ol>
+<li>
+<p><strong>Step 2 — the image</strong> is built with <code>--target microvm</code>, for <code>linux/arm64</code> by default, and pushed to
+   ECR in the same account and region:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="c1"># OpenTofu</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>docker<span class="w"> </span>buildx<span class="w"> </span>build<span class="w"> </span>-f<span class="w"> </span>deploy/images/worker-fargate.Dockerfile<span class="w"> </span>--target<span class="w"> </span>microvm<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span>--build-arg<span class="w"> </span><span class="nv">OPENTOFU_VERSION</span><span class="o">=</span><span class="m">1</span>.12.2<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">  </span>--platform<span class="w"> </span>linux/arm64<span class="w"> </span>-t<span class="w"> </span><span class="nv">$ECR</span>/stackd/worker-microvm:opentofu-1.12.2<span class="w"> </span>--push<span class="w"> </span>.
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="c1"># Terraform 1.14 (BUSL-licensed)</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>docker<span class="w"> </span>buildx<span class="w"> </span>build<span class="w"> </span>-f<span class="w"> </span>deploy/images/worker-fargate.Dockerfile<span class="w"> </span>--target<span class="w"> </span>microvm<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">  </span>--build-arg<span class="w"> </span><span class="nv">TOOL</span><span class="o">=</span>terraform<span class="w"> </span>--build-arg<span class="w"> </span><span class="nv">TERRAFORM_VERSION</span><span class="o">=</span><span class="m">1</span>.14.9<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">  </span>--platform<span class="w"> </span>linux/arm64<span class="w"> </span>-t<span class="w"> </span><span class="nv">$ECR</span>/stackd/worker-microvm:terraform-1.14.9<span class="w"> </span>--push<span class="w"> </span>.
+</code></pre></div>
+</li>
+<li>
+<p><strong>Step 3 — two modules</strong>: one builds the MicroVM image from it, the other is the launcher. The first
+   needs the <code>hashicorp/awscc</code> provider besides <code>hashicorp/aws</code>, both configured for the same region.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kr">module</span><span class="w"> </span><span class="nv">&quot;worker_terraform&quot;</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="na">source</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;git::https://github.com/fmiquel90/stackd.git//deploy/terraform/aws-microvm-worker-image?ref=&lt;tag&gt;&quot;</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">  </span><span class="na">name</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;stackd-worker-terraform&quot;</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">  </span><span class="na">image</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;123456789012.dkr.ecr.eu-west-3.amazonaws.com/stackd/worker-microvm@sha256:&lt;digest&gt;&quot;</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="p">}</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="kr">module</span><span class="w"> </span><span class="nv">&quot;stackd_workers_terraform&quot;</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="w">  </span><span class="na">source</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;git::https://github.com/fmiquel90/stackd.git//deploy/terraform/aws-ondemand-workers?ref=&lt;tag&gt;&quot;</span>
+<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>
+<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="w">  </span><span class="na">name</span><span class="w">           </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;stackd-terraform&quot;</span>
+<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="w">  </span><span class="na">compute</span><span class="w">        </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;lambda_microvm&quot;</span>
+<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="w">  </span><span class="na">microvm</span><span class="w">        </span><span class="o">=</span><span class="w"> </span><span class="nv">module.worker_terraform.microvm</span>
+<a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a><span class="w">  </span><span class="na">stackd_api_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;https://stackd.example.com&quot;</span>
+<a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a><span class="w">  </span><span class="na">pool_token</span><span class="w">     </span><span class="o">=</span><span class="w"> </span><span class="nv">var.stackd_terraform_pool_token</span>
+<a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a><span class="p">}</span>
+</code></pre></div>
+</li>
+<li>
+<p><strong>Step 4 — the pool's <code>tools</code></strong> name that image's tool: <code>{"terraform": ["1.14.9"]}</code>. For OpenTofu
+   <strong>and</strong> Terraform, set up two pools, each with its image and its launcher.</p>
+</li>
+</ol>
+<p>A MicroVM that could not terminate itself logs <code>microvm.terminate_error</code> in the worker log group and
+is billed until its 8 hours are up: alert on it.</p>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <p><strong>The queue shows <code>launch_failed</code>.</strong> The pool's launches are failing and the pool is <strong>backing
 off</strong>: after a failed launch, Stackd starts no new one for 1 minute, then doubles the wait with each
@@ -1639,7 +1855,7 @@ resets it too.</p>
 <li><strong>Cold start.</strong> A job starts once its task has pulled the image and the agent registered:
   typically tens of seconds to a minute or two on Fargate, more for a large image. Use long-lived
   workers where that matters.</li>
-<li><strong>No Fargate Spot.</strong> Workers run on on-demand Fargate only: a Spot reclaim gives two minutes'
+<li><strong>No Fargate Spot.</strong> Fargate workers run on on-demand Fargate only: a Spot reclaim gives two minutes'
   notice, an apply needs its whole window.</li>
 <li><strong>120 s to stop.</strong> Fargate kills a task 120 s after a <code>StopTask</code> (its maximum <code>stopTimeout</code>), far
   less than the agent's drain allows an apply. Nothing in this design stops a task during its job;
@@ -1650,7 +1866,7 @@ resets it too.</p>
   revoked. Restrict who may read the execution history and describe the tasks in that account.</li>
 <li><strong>One job per task.</strong> A task never takes a second job, even with the same stack queued again: each
   job pays a cold start.</li>
-<li><strong>One OpenTofu version per image</strong> (and per pool's <code>tools</code>). For several versions, run one image
+<li><strong>One tool version per image</strong> (and per pool's <code>tools</code>). For several versions, run one image
   — one module instance and one pool — per version.</li>
 </ul>
 <h2 id="cost">Cost<a class="headerlink" href="#cost" title="Permanent link">&para;</a></h2>
@@ -1662,6 +1878,7 @@ the only standing cost is the secret holding the pool token and the stored logs.
 pricing pages of these services for your region.</p>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
+<li><a href="../choosing-workers/">Choosing how workers run</a> — the models compared, and how to mix them.</li>
 <li><a href="../workers-and-scaling/">Workers &amp; scaling</a> — one-shot workers, the <code>isolated</code> runner, labels.</li>
 <li><a href="../cloud-credentials/">Cloud credentials</a> — the OIDC roles the jobs use.</li>
 <li>SPECS §7.6 — the launcher protocol.</li>

@@ -395,6 +395,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/connecting-github/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Connecting GitHub
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/stacks-and-environments/" class="md-nav__link">
         
   
@@ -703,6 +731,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/choosing-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choosing how workers run
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/workers-and-scaling/" class="md-nav__link">
         
   
@@ -731,6 +787,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/ec2-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Permanent workers (EC2)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/on-demand-workers/" class="md-nav__link">
         
   
@@ -738,7 +822,7 @@
   <span class="md-ellipsis">
     
   
-    On-demand workers (AWS Fargate)
+    On-demand workers (AWS)
   
 
     
@@ -2099,7 +2183,7 @@ Goal: a self-hostable Terraform orchestration platform with multi-environment st
 <li>final resolution: <strong>variable sets (by priority) &lt; stack &lt; environment</strong></li>
 <li>UI: provenance badge on each resolved variable ("inherited from <code>common-aws</code>", "overridden here")</li>
 <li>[x] Stack variables + env overrides (existing model, integrated into the resolution)</li>
-<li>[x] Git integration via token/deploy key (encrypted), check-repo endpoint</li>
+<li>[x] Git integration via token/deploy key (encrypted), check-repo endpoint; post-MVP: a GitHub App connected in a few clicks, and the import of the stacks a repository holds (SPECS §18.2, §18.7)</li>
 <li>[x] AES-256-GCM encryption of sensitive values (write-only)</li>
 <li>[x] Front: list of stacks × envs, creation wizard, stack page, <strong>Variable Sets page</strong> (CRUD + list of attachments + "where is this set used")</li>
 <li>[x] Audit: CRUD stacks/envs/variables/variable sets + attachments</li>
@@ -2230,7 +2314,7 @@ Goal: a self-hostable Terraform orchestration platform with multi-environment st
 <li>[x] <strong>#82 one-shot agent + production gate</strong> (on #80) — <code>STACKD_ONE_SHOT</code>: register with the launch token, run one job, deregister, exit; production accepts <code>isolated</code> only from a one-shot worker</li>
 <li>[x] <strong>#83 front</strong> (on #81) — on-demand pool settings (key write-only, probe), recent launches, the new queue reasons</li>
 <li>[x] <strong>#84 Fargate image + Terraform module + guide</strong> (on #82) — the Fargate worker image, <code>deploy/terraform/aws-ondemand-workers</code> (outputs <code>wakeup_url</code>, <code>wakeup_api_key</code>), the user guide</li>
-<li>[ ] <strong>#85 spike: Lambda MicroVMs</strong> — a second <code>compute</code> for the module; needs an AWS test account</li>
+<li>[ ] <strong>#85 Lambda MicroVMs</strong> — a second <code>compute</code> for the module. Written: the <code>microvm</code> image target (OpenTofu or Terraform), its hooks supervisor (<code>worker/agent/microvm.py</code>), <code>deploy/terraform/aws-microvm-worker-image</code>, <code>compute = "lambda_microvm"</code>. Left: a real run on an AWS test account (image build, start time, <code>TerminateMicrovm</code>, cost)</li>
 </ul>
 <p><strong>Deliverable: a run on an on-demand pool starts a Fargate task in the customer's account, which registers, runs that one job and exits — no long-running worker, no AWS credential in Stackd.</strong></p>
 <hr />

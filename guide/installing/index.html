@@ -14,7 +14,7 @@
         <link rel="prev" href="../getting-started/">
       
       
-        <link rel="next" href="../stacks-and-environments/">
+        <link rel="next" href="../connecting-github/">
       
       
         
@@ -659,6 +659,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../connecting-github/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Connecting GitHub
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../stacks-and-environments/" class="md-nav__link">
         
   
@@ -967,6 +995,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../choosing-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choosing how workers run
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../workers-and-scaling/" class="md-nav__link">
         
   
@@ -995,6 +1051,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../ec2-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Permanent workers (EC2)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../on-demand-workers/" class="md-nav__link">
         
   
@@ -1002,7 +1086,7 @@
   <span class="md-ellipsis">
     
   
-    On-demand workers (AWS Fargate)
+    On-demand workers (AWS)
   
 
     
@@ -1953,6 +2037,8 @@ the internal <code>agents</code> network (<code>STACKD_API_URL=http://api:8000</
 <p>Run as many as you need: they are stateless and only make outbound connections. The worker
 appears on the <strong>Workers</strong> page; <code>STACKD_WORKER_NAME</code> gives it a readable name (default: the
 container's hostname).</p>
+<p>On AWS, the module of <a href="../ec2-workers/">Permanent workers on EC2</a> sets such hosts up. For workers
+started only when a run needs one, see <a href="../choosing-workers/">Choosing how workers run</a>.</p>
 <h3 id="what-the-docker-runner-needs">What the docker runner needs<a class="headerlink" href="#what-the-docker-runner-needs" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>The Docker socket</strong> (<code>/var/run/docker.sock</code>), mounted into the agent, which runs as root: it
