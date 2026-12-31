@@ -16,12 +16,20 @@ const mocks = vi.hoisted(() => ({
   rotateToken: vi.fn(),
 }));
 vi.mock("@/api/resources", () => ({ pools: mocks }));
+const SPACES = [
+  { id: "sp1", name: "default" },
+  { id: "sp2", name: "payments" },
+];
+vi.mock("@/app/SpaceContext", () => ({
+  useSpaces: () => ({ list: SPACES, current: SPACES[1] }),
+}));
 
 // Imported after the mock.
 const { PoolsPanel } = await import("./PoolsPanel");
 
 const MANUAL: WorkerPool = {
   id: "p0",
+  space_id: "sp1",
   name: "default",
   labels: null,
   launch_mode: "manual",
@@ -80,6 +88,7 @@ describe("pool creation", () => {
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith({
         name: "vm",
+        space_id: "sp2",
         launch_mode: "manual",
       }),
     );
@@ -88,6 +97,20 @@ describe("pool creation", () => {
     expect(screen.getByLabelText("worker.env")).toHaveTextContent("STACKD_POOL_TOKEN=tok");
     expect(screen.getByLabelText("worker.env")).toHaveTextContent("STACKD_API_URL=http://localhost:8000");
     expect(screen.getByLabelText("Start the agent")).toHaveTextContent("--env-file worker.env");
+  });
+
+  it("creates the pool in the space picked, and shows each pool's", async () => {
+    mocks.create.mockResolvedValue({ ...MANUAL, id: "p2", name: "vm", token: "tok" });
+    renderPanel([MANUAL]);
+    expect(screen.getByText("Space default")).toBeInTheDocument();
+    const space = screen.getByLabelText("Space");
+    expect(space).toHaveValue("sp2"); // the current one
+    fireEvent.change(space, { target: { value: "sp1" } });
+    fireEvent.change(screen.getByLabelText("Pool name"), { target: { value: "vm" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create pool" }));
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledWith({ name: "vm", space_id: "sp1", launch_mode: "manual" }),
+    );
   });
 
   it("sends the labels typed at creation", async () => {
@@ -105,6 +128,7 @@ describe("pool creation", () => {
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith({
         name: "prod",
+        space_id: "sp2",
         labels: { tier: "prod" },
         launch_mode: "manual",
       }),
@@ -135,6 +159,7 @@ describe("pool creation", () => {
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith({
         name: "lab",
+        space_id: "sp2",
         launch_mode: "on_demand",
         wakeup_url: "https://launcher.example.com/prod",
         wakeup_api_key: "k-123",

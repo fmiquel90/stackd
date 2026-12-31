@@ -14,6 +14,7 @@ import { launchErrorText, shortExternalId } from "./PoolLaunches";
 
 const ON_DEMAND: WorkerPool = {
   id: "p1",
+  space_id: "sp1",
   name: "aws",
   labels: null,
   launch_mode: "on_demand",

@@ -4,11 +4,12 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { pools } from "@/api/resources";
 import type { PoolCreated, WorkerPool } from "@/api/types";
+import { useSpaces } from "@/app/SpaceContext";
 import { Button } from "@/ui/Button";
 import { ConfirmPopover } from "@/ui/ConfirmPopover";
 import { Dialog, DialogContent } from "@/ui/overlays";
 import { fieldError, ProblemBanner, QueryError } from "@/ui/ProblemBanner";
-import { Field, Input, Pill, Section } from "@/ui/primitives";
+import { Field, Input, NativeSelect, Pill, Section } from "@/ui/primitives";
 import { TypeNameDialog } from "@/ui/TypeNameDialog";
 import { usePoolLaunchSignals } from "./launchSignals";
 import { LaunchFields, PoolLaunchEditor, SaveError, withServerErrors } from "./PoolLaunch";
@@ -50,6 +51,7 @@ export function PoolsPanel({
   production: boolean;
 }) {
   const qc = useQueryClient();
+  const { list: spaces } = useSpaces();
   const { data, isError, error, refetch } = useQuery({ queryKey: ["worker-pools"], queryFn: pools.list });
   usePoolLaunchSignals((data ?? []).map((p) => p.id));
   const [editing, setEditing] = useState<string | null>(null);
@@ -66,7 +68,7 @@ export function PoolsPanel({
     <>
       <Section
         title="Worker pools"
-        description="A pool groups agents that share a token, labels and a way to start. A run goes only to a worker whose labels include all of its environment's labels: to dedicate a pool to production, label it and the prod environments tier=prod, and the other pools another tier."
+        description="A pool groups agents that share a token, labels and a way to start. It serves the stacks of its space only. There, a run goes only to a worker whose labels include all of its environment's labels: to dedicate a pool to production, label it and the prod environments tier=prod, and the other pools another tier."
       >
         {isError && (
           <QueryError
@@ -104,6 +106,9 @@ export function PoolsPanel({
                 <div className="flex flex-wrap items-center justify-between gap-3 px-1 py-2.5">
                   <span className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="font-medium">{p.name}</span>
+                    <span className="text-[13px] text-muted">
+                      Space {spaces.find((s) => s.id === p.space_id)?.name ?? "unknown"}
+                    </span>
                     <Pill>
                       {onDemand && <span aria-hidden>↯</span>}
                       {onDemand ? "On demand" : "Manual"}
@@ -227,6 +232,9 @@ export function PoolsPanel({
 
 function NewPool({ production }: { production: boolean }) {
   const qc = useQueryClient();
+  const { list: spaces, current } = useSpaces();
+  const [chosenSpace, setChosenSpace] = useState<string | null>(null);
+  const spaceId = chosenSpace ?? current?.id;
   const [name, setName] = useState("");
   const [form, setForm] = useState<LaunchForm>(() => launchFormFrom(null));
   const [touched, setTouched] = useState<Set<string>>(() => new Set());
@@ -239,6 +247,7 @@ function NewPool({ production }: { production: boolean }) {
     mutationFn: () =>
       pools.create({
         name,
+        ...(spaceId ? { space_id: spaceId } : {}),
         ...(Object.keys(parsedLabels.labels).length ? { labels: parsedLabels.labels } : {}),
         ...createPayload(form),
       }),
@@ -275,6 +284,25 @@ function NewPool({ production }: { production: boolean }) {
             placeholder="e.g. eu-workers"
             required
           />
+        </Field>
+        <Field
+          label="Space"
+          error={fieldError(create.error, "space_id")}
+          help="Its workers run the stacks of this space only. It can't be changed later."
+        >
+          <NativeSelect
+            value={spaceId ?? ""}
+            onChange={(e) => {
+              setChosenSpace(e.target.value);
+              create.reset();
+            }}
+          >
+            {spaces.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </NativeSelect>
         </Field>
         <Field
           label="Labels (optional)"

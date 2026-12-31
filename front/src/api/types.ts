@@ -402,6 +402,8 @@ export type PoolTools = Partial<Record<Tool, string[]>>;
 
 export interface WorkerPool {
   id: string;
+  /** The only space whose runs its workers take (SPECS §3.7). */
+  space_id: string;
   name: string;
   labels: Record<string, unknown> | null;
   /** SPECS §7.6: an `on_demand` pool gets one disposable worker per job, started through `wakeup_url`. */
@@ -457,6 +459,8 @@ export interface WorkerLaunch {
 export interface Worker {
   id: string;
   pool_id: string;
+  /** Its pool's space: the only one whose runs it takes (SPECS §3.7). */
+  space_id: string;
   name: string;
   status: string;
   labels: Record<string, unknown> | null;

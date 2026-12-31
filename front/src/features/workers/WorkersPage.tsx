@@ -370,7 +370,10 @@ function Diagnostics({ workerId }: { workerId: string }) {
   }, [workerId]);
 
   const r = (data?.result ?? {}) as Record<string, unknown>;
-  const tools = (r.tools ?? {}) as Record<string, string>;
+  const tools = (r.tools ?? {}) as Record<string, unknown>;
+  // On the docker runner, tofu and terraform live in the pinned images, not on the worker.
+  const images = tools.images ? Object.keys(tools.images as object).map((k) => k.replace(":", " ")) : null;
+  const jobs = Array.isArray(r.job_containers) ? (r.job_containers as string[]) : null;
   const disk = (r.disk ?? {}) as Record<string, number>;
   const logs = (r.recent_logs ?? []) as string[];
   const envNames = (r.env_var_names ?? []) as string[];
@@ -394,12 +397,20 @@ function Diagnostics({ workerId }: { workerId: string }) {
   return (
     <div className="flex flex-col gap-2 font-data text-[13px]">
       <div>
-        platform {String(r.platform)} · python {String(r.python)} · runner {String(r.runner)}
+        {r.agent_version != null && <>agent {String(r.agent_version)} · </>}platform {String(r.platform)} ·
+        python {String(r.python)} · runner {String(r.runner)}
       </div>
       <div>
-        tofu {toolVersion(tools.tofu)} · terraform {toolVersion(tools.terraform)} · git{" "}
-        {toolVersion(tools.git)}
+        {images ? (
+          <>images {images.join(", ") || "none"}</>
+        ) : (
+          <>
+            tofu {toolVersion(tools.tofu)} · terraform {toolVersion(tools.terraform)}
+          </>
+        )}{" "}
+        · git {toolVersion(tools.git)}
       </div>
+      {jobs && <div>job containers: {jobs.length ? jobs.join(" · ") : "none"}</div>}
       <div>
         disk {disk.free_gb} GB free of {disk.total_gb} GB ({disk.used_pct}% used)
       </div>

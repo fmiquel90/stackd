@@ -7,6 +7,7 @@ import {
   environments,
   hooksApi,
   runs,
+  stacks,
   stateApi,
   tiers,
   users,
@@ -159,13 +160,15 @@ export function widenedApprovers(people: User[], current: string, target: string
     .map((u) => u.email);
 }
 
-/** True when an online worker carries every label of the env (the claim's rule, SPECS §7.2). */
-export function workerCarries(labels: Record<string, string>, list: Worker[]): boolean {
+/** True when an online worker of the env's space carries every label of the env (the claim's rule,
+ *  SPECS §7.2). */
+export function workerCarries(labels: Record<string, string>, list: Worker[], spaceId?: string): boolean {
   const want = Object.entries(labels);
   if (!want.length) return true;
   return list.some(
     (w) =>
       w.status !== "offline" &&
+      (!spaceId || w.space_id === spaceId) &&
       want.every(([k, v]) => w.labels != null && k in w.labels && String(w.labels[k]) === v),
   );
 }
@@ -204,6 +207,7 @@ export function EnvSettings({
     allow_mock_apply: env.allow_mock_apply,
     allow_fallback_apply: env.allow_fallback_apply,
     drift_check_enabled: env.drift_check_enabled,
+    locked: env.locked,
     backend_config_file: env.backend_config_file ?? "",
     backend_config: toStrings(env.backend_config),
     labels: toStrings(env.labels),
@@ -408,6 +412,15 @@ export function EnvSettings({
                       <Opt name="Drift detection">a scheduled plan reports changes made outside Stackd</Opt>
                     }
                   />
+                  <Checkbox
+                    checked={!!form.locked}
+                    onChange={(v) => set({ locked: v })}
+                    label={
+                      <Opt name="Lock this environment">
+                        no plan nor apply starts until it is unlocked; a job already running goes on
+                      </Opt>
+                    }
+                  />
                 </fieldset>
               </Section>
             )}
@@ -510,7 +523,7 @@ export function EnvSettings({
                   >
                     <LabelsEditor value={form.labels} onChange={(labels) => set({ labels })} />
                   </Field>
-                  <WorkerRouting labels={form.labels} />
+                  <WorkerRouting stackId={env.stack_id} labels={form.labels} />
                 </fieldset>
               </Section>
             )}
@@ -624,15 +637,17 @@ function EffectiveFourEyes({
 }
 
 /** Labels route runs too: warn when no online worker could take this environment's jobs. */
-function WorkerRouting({ labels }: { labels: Record<string, string> }) {
+function WorkerRouting({ labels, stackId }: { labels: Record<string, string>; stackId: string }) {
   const list = useQuery({ queryKey: ["workers"], queryFn: workers.list, staleTime: 30_000 });
+  const stackList = useQuery({ queryKey: ["stacks"], queryFn: stacks.list });
+  const spaceId = stackList.data?.find((s) => s.id === stackId)?.space_id;
   if (!Object.keys(labels).length || !list.data) return null;
-  if (workerCarries(labels, list.data)) return null;
+  if (workerCarries(labels, list.data, spaceId)) return null;
   const wanted = Object.entries(labels)
     .map(([k, v]) => `${k}=${v}`)
     .join(", ");
   return (
-    <Banner tone="decision" role="status" title="No online worker carries these labels">
+    <Banner tone="decision" role="status" title="No online worker of this space carries these labels">
       Runs of this environment will wait in the queue until a worker labelled{" "}
       <span className="font-data">{wanted}</span> is online (a worker pool's labels, or the worker's own).
       Remove a label, or{" "}
