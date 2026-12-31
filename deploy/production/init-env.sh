@@ -48,6 +48,9 @@ if [[ ",$(get .env COMPOSE_PROFILES)," == *",bundled-postgres,"* ]]; then
   set_if_empty .env POSTGRES_PASSWORD "$(openssl rand -hex 24)"
   set_if_empty stackd.env DATABASE_URL \
     "postgresql+asyncpg://stackd:$(get .env POSTGRES_PASSWORD)@postgres:5432/stackd"
+elif [[ -z "$(get stackd.env DATABASE_URL)" ]]; then
+  echo "DATABASE_URL is empty (stackd.env): set it for an external server, or set" \
+    "COMPOSE_PROFILES=bundled-postgres in .env and run this script again."
 fi
 
 chmod 600 .env stackd.env worker.env

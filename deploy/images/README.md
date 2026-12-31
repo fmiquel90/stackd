@@ -19,23 +19,31 @@ for the `local` runner.
   default `CMD` only prints the tool version.
 - **Non-root** — runs as `runner` (uid 10001) in `/workspace`.
 - **Multi-arch** — `TARGETARCH` (set by `docker buildx`) selects the `linux_amd64` / `linux_arm64`
-  asset, so one command builds both.
+  asset, so one command builds both (see the prerequisites below).
 
 ## Build
 
+**For the host's architecture**: `task build-runner-images` builds both images and loads them as
+`stackd/opentofu:1.12.2` and `stackd/terraform:1.14.9`. Tag them for your registry, then push them.
+
+**For both architectures**, from the repository root. Docker's default builder usually can't do it:
+create one, once. The host also needs emulation of the other architecture (Docker Desktop has it; on
+Linux, see [Docker's guide](https://docs.docker.com/build/building/multi-platform/)). The result goes
+straight to a registry (`--push`).
+
 ```bash
+docker buildx create --name stackd --driver docker-container --use    # once
+
 # OpenTofu (default)
 docker buildx build -f deploy/images/opentofu.Dockerfile \
-  --build-arg OPENTOFU_VERSION=1.12.2 \
-  --platform linux/amd64,linux/arm64 -t stackd/opentofu:1.12.2 .
+  --build-arg OPENTOFU_VERSION=1.12.2 --platform linux/amd64,linux/arm64 \
+  -t registry.example.com/stackd/opentofu:1.12.2 --push .
 
 # Terraform (BUSL ≥1.6 — opt-in; see PLAN §5)
 docker buildx build -f deploy/images/terraform.Dockerfile \
-  --build-arg TERRAFORM_VERSION=1.14.9 \
-  --platform linux/amd64,linux/arm64 -t stackd/terraform:1.14.9 .
+  --build-arg TERRAFORM_VERSION=1.14.9 --platform linux/amd64,linux/arm64 \
+  -t registry.example.com/stackd/terraform:1.14.9 --push .
 ```
-
-Or via the Taskfile: `task build-runner-images` (builds both for the host arch and loads them).
 
 ## Use them from a worker
 

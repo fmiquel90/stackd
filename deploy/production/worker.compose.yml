@@ -1,7 +1,8 @@
-# Stackd worker — for a dedicated worker host (docs/guide/installing.md). Copy this file,
-# worker.env.example (as worker.env) and the "worker host" part of .env.example (as .env) to the
-# host, then `docker compose -f worker.compose.yml up -d`. compose.yml reuses this service for a
-# worker on the main host (profile `worker`).
+# Stackd worker — for a dedicated worker host (docs/guide/installing.md). Copy this file and
+# worker.env.example (as worker.env) to the host, write a .env holding STACKD_WORKER_IMAGE (and the
+# other "worker host" settings of .env.example you change), then
+# `docker compose -f worker.compose.yml up -d`. compose.yml reuses this service for a worker on the
+# main host (profile `worker`).
 #
 # The agent drives the host's Docker Engine (STACKD_RUNNER=docker, SPECS §7.4): each tofu command
 # and hook runs in a fresh container of a runner image (deploy/images/). The Docker socket is
@@ -11,7 +12,9 @@ name: stackd-worker
 
 services:
   worker:
-    image: ${STACKD_WORKER_IMAGE:-stackd/worker:latest}
+    # Unset, the pull fails on this name, which says what to do. Not `:?`: compose.yml interpolates
+    # this file even without the `worker` profile, and would refuse to start the API.
+    image: ${STACKD_WORKER_IMAGE:-unset.invalid/set-stackd_worker_image-in-dotenv}
     # Only worker.env: no database, S3, master key, JWT or Google secret ever reaches the worker
     # (tofu and platform hooks inherit its environment, minus STACKD_*).
     env_file: worker.env

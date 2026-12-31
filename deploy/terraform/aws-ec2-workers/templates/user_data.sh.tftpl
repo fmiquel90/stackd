@@ -2,7 +2,12 @@
 # First boot of a Stackd worker host: Docker, then ${workers_per_host} agent(s) under systemd.
 set -euo pipefail
 
-dnf install -y docker
+# The network, or a mirror, may not answer yet on a first boot.
+for attempt in 1 2 3 4 5; do
+  dnf install -y docker && break
+  [ "$attempt" -lt 5 ] || exit 1
+  sleep 10
+done
 
 install -d -m 0755 /etc/stackd
 install -d -m 0711 ${workspace_root} ${plugin_cache_dir}

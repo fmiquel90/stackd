@@ -123,7 +123,7 @@ variable "stackd_api_url" {
 }
 
 variable "stop_grace_seconds" {
-  description = "How long a stopped worker gets to finish its job before it is killed. At least max(drain timeout, apply budget + 300) + cancel grace + 30: 1380 with Stackd's defaults."
+  description = "How long a stopped worker gets to finish its job before it is killed. At least max(drain timeout, apply budget + 300) + cancel grace + 30: 1350 with Stackd's defaults, rounded up."
   type        = number
   default     = 1380
 
