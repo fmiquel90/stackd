@@ -33,6 +33,7 @@ from app.enums import (
     WorkerStatus,
 )
 from app.errors import ProblemException
+from app.github_app.client import GithubAppError, GithubUnavailable
 from app.logging import get_logger
 from app.models.audit import AuditEvent
 from app.models.environment import Environment
@@ -514,12 +515,18 @@ async def _hand_out(session: AsyncSession, worker: Worker, run: Run) -> dict[str
         async with session.begin_nested():
             payload = await build_job_payload(session, run)
     except Exception as exc:
-        if isinstance(exc, WorkloadSigningUnavailable) or is_transient_db_error(exc):
-            # Transient (KMS throttled/unreachable, the database, §3.11): undo the claim — the run
-            # stays queued/confirmed, an approved apply keeps its approval —, keep the run out of
-            # the claim for its backoff so the runs behind it are claimed meanwhile, and tell the
-            # worker to come back.
-            code = exc.code if isinstance(exc, WorkloadSigningUnavailable) else "db_unavailable"
+        if isinstance(
+            exc, (WorkloadSigningUnavailable, GithubUnavailable)
+        ) or is_transient_db_error(exc):
+            # Transient (KMS or GitHub throttled/unreachable, the database, §3.11): undo the claim
+            # — the run stays queued/confirmed, an approved apply keeps its approval —, keep the run
+            # out of the claim for its backoff so the runs behind it are claimed meanwhile, and tell
+            # the worker to come back.
+            code = (
+                exc.code
+                if isinstance(exc, (WorkloadSigningUnavailable, GithubUnavailable))
+                else "db_unavailable"
+            )
             await session.rollback()
             try:
                 await defer_claim(session, run_id)
@@ -562,6 +569,8 @@ async def _hand_out(session: AsyncSession, worker: Worker, run: Run) -> dict[str
                 if isinstance(exc, WorkloadSigningError)
                 else "dependency"
             )
+        elif isinstance(exc, GithubAppError):  # the repository can't be read (§18.2)
+            error, reason = f"github_app:{exc.code}: {exc.detail}", "repository"
         else:
             # The exception's type only, on the run and in the audit: its message may carry a
             # value. The stack goes to the server log.

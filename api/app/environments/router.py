@@ -10,13 +10,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import ColumnElement, and_, delete, literal, or_, select, update
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import record_audit
 from app.auth.deps import CurrentUser
 from app.config import get_settings
-from app.crypto import decrypt
 from app.db import get_session
 from app.drift.out_of_band import BACKEND_FIELDS, acknowledge, reset_baseline
 from app.enums import (
@@ -29,6 +27,7 @@ from app.enums import (
     VariableKind,
 )
 from app.environments.schemas import EnvironmentCreate, EnvironmentOut, EnvironmentUpdate
+from app.environments.service import add_environment, env_audit_ctx, require_tier
 from app.environments.var_files import require_inside_checkout
 from app.errors import ProblemException
 from app.models.environment import Environment
@@ -45,6 +44,7 @@ from app.oidc.profiles import backend_profile_conflict
 from app.permissions import can_apply
 from app.ratelimit import rate_limit
 from app.spaces import get_membership, guard_env_id, guard_stack_id
+from app.stacks.access import load_credential
 from app.stacks.git import clone_shallow, enforce_clone_budget, ls_remote_sha
 from app.variables.crud import create_variable, get_variable, update_variable, variables_for
 from app.variables.discovery import DiscoveredInput, parse_inputs, placeholder, tf_files
@@ -59,10 +59,6 @@ from app.variables.schemas import (
 
 router = APIRouter(prefix="/api/v1", tags=["environments"])
 DbSession = Annotated[AsyncSession, Depends(get_session)]
-
-
-def _env_audit_ctx(env: Environment) -> dict:
-    return {"name": env.name, "tier": env.tier}
 
 
 # Settings whose values the audit does not copy: the unmanaged backend's inline settings may hold
@@ -130,12 +126,6 @@ async def _envs_out(session: AsyncSession, envs: Sequence[Environment]) -> list[
 
 async def _env_out(session: AsyncSession, env: Environment) -> EnvironmentOut:
     return (await _envs_out(session, [env]))[0]
-
-
-async def _require_tier(session: AsyncSession, name: str) -> None:
-    exists = (await session.execute(select(Tier).where(Tier.name == name))).scalar_one_or_none()
-    if exists is None:
-        raise ProblemException(422, "Unknown tier", f"No tier named '{name}'. Define it first.")
 
 
 async def lock_envs_for_deletion(
@@ -333,28 +323,7 @@ async def create_environment(
     stack_id: uuid.UUID, body: EnvironmentCreate, user: CurrentUser, session: DbSession
 ) -> EnvironmentOut:
     stack = await guard_stack_id(session, user, stack_id, min_role=Role.writer)
-    await _require_tier(session, body.tier)
-    require_inside_checkout(stack.project_root, body.var_files)
-    env = Environment(stack_id=stack_id, **body.model_dump())
-    if env.protected:
-        env.autodeploy = False  # protected forces manual confirmation (§3.2)
-    session.add(env)
-    try:
-        await session.flush()
-    except IntegrityError as exc:
-        raise ProblemException(
-            409, "Environment already exists", f"'{body.name}' exists on this stack."
-        ) from exc
-    await record_audit(
-        session,
-        action="environment.created",
-        actor_kind=AuditActorKind.user,
-        actor_id=user.id,
-        actor_email=user.email,
-        target_kind="environment",
-        target_id=env.id,
-        context=_env_audit_ctx(env),
-    )
+    env = await add_environment(session, user, stack, body)
     await session.commit()
     await session.refresh(env)
     return await _env_out(session, env)
@@ -375,7 +344,7 @@ async def update_environment(
     changes = body.model_dump(exclude_unset=True)
     check_rename("name", changes.get("name"), env.name)
     if "tier" in changes:
-        await _require_tier(session, changes["tier"])
+        await require_tier(session, changes["tier"])
     if "var_files" in changes:
         stack = await session.get(Stack, env.stack_id)
         assert stack is not None
@@ -421,7 +390,7 @@ async def update_environment(
             context={
                 "fields": changed,
                 "changes": {f: _audit_change(f, before[f], getattr(env, f)) for f in changed},
-                **_env_audit_ctx(env),
+                **env_audit_ctx(env),
                 # What reaches terraform changes with it: the new list, never a secret (§3.4).
                 **({"var_files": env.var_files} if "var_files" in changed else {}),
             },
@@ -436,7 +405,7 @@ async def delete_environment(env_id: uuid.UUID, user: CurrentUser, session: DbSe
     env = await guard_env_id(session, user, env_id, min_role=Role.writer)
     await lock_envs_for_deletion(session, Environment.id == env.id)
     await drop_target_references(session, user, env_ids=[env.id])
-    ctx = _env_audit_ctx(env)
+    ctx = env_audit_ctx(env)
     await session.delete(env)
     await record_audit(
         session,
@@ -456,12 +425,12 @@ async def refresh_head(env_id: uuid.UUID, user: CurrentUser, session: DbSession)
     env = await guard_env_id(session, user, env_id, min_role=Role.writer)
     stack = await session.get(Stack, env.stack_id)
     assert stack is not None
-    secret = decrypt(stack.repo_secret_encrypted) if stack.repo_secret_encrypted else None
+    credential = await load_credential(session, stack)
     branch = env.branch
     # No DB transaction is held across the git call (§9.6): end the read one first (the session
     # doesn't expire on commit, so env and stack stay loaded).
     await session.commit()
-    sha = await ls_remote_sha(stack.repo_url, stack.repo_auth_kind, secret, branch)
+    sha = await ls_remote_sha(stack.repo_url, *await credential.git(), branch)
     if sha is None:
         raise ProblemException(422, "Head refresh failed", "Could not read the branch head.")
     # Only while the env still tracks that branch: one re-pointed meanwhile isn't tracking it.
@@ -488,7 +457,7 @@ async def refresh_head(env_id: uuid.UUID, user: CurrentUser, session: DbSession)
             target_kind="environment",
             target_id=env.id,
             context={
-                **_env_audit_ctx(env),
+                **env_audit_ctx(env),
                 "branch": branch,
                 "old_sha": current.head_sha,
                 "new_sha": sha,
@@ -643,8 +612,8 @@ async def discover_inputs(env_id: uuid.UUID, user: CurrentUser, session: DbSessi
     stack = await session.get(Stack, env.stack_id)
     assert stack is not None
     settings = get_settings()
-    secret = decrypt(stack.repo_secret_encrypted) if stack.repo_secret_encrypted else None
-    dest = await clone_shallow(stack.repo_url, stack.repo_auth_kind, secret, env.branch)
+    credential = await load_credential(session, stack)
+    dest = await clone_shallow(stack.repo_url, *await credential.git(), env.branch)
     try:
         # The full-clone walk + HCL parse are synchronous filesystem work — off the event loop.
         required = await asyncio.to_thread(

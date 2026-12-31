@@ -2,6 +2,7 @@ from app.models.api_token import ApiToken
 from app.models.audit import AuditEvent
 from app.models.dependency import EnvDependency, EnvOutput, OutputReference
 from app.models.environment import Environment
+from app.models.github_app import GithubApp
 from app.models.hook import Hook
 from app.models.notification import NotificationOutbox, NotificationTarget
 from app.models.oidc import CloudIntegration, OidcSigningKey
@@ -32,6 +33,7 @@ __all__ = [
     "EnvRollout",
     "EnvRolloutMember",
     "Environment",
+    "GithubApp",
     "Hook",
     "NotificationOutbox",
     "NotificationTarget",

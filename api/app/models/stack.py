@@ -37,6 +37,11 @@ class Stack(Base):
     trigger_paths: Mapped[list[str]] = mapped_column(
         ARRAY(String), default=list, server_default="{}"
     )
+    # Other repositories of the same GitHub account whose modules `init` downloads: with
+    # `github_app`, what the job's token may read besides the stack's own repository (§18.2).
+    module_repos: Mapped[list[str]] = mapped_column(
+        ARRAY(String), default=list, server_default="{}"
+    )
     tool: Mapped[Tool] = mapped_column(Enum(Tool, name="tool"), default=Tool.opentofu)
     tool_version: Mapped[str] = mapped_column(String)
 

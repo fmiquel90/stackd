@@ -11,8 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import outbox
 from app.config import get_settings
-from app.crypto import decrypt
-from app.enums import RepoAuthKind
 from app.logging import get_logger
 from app.models.environment import Environment
 from app.models.run import Run
@@ -20,6 +18,7 @@ from app.models.stack import Stack
 from app.models.vcs import VcsOutbox
 from app.notifications.dispatcher import run_url
 from app.observability.metrics import outbox_dead_letters
+from app.stacks.access import credential_of, load_apps
 from app.vcs import github
 
 _log = get_logger("stackd.vcs")
@@ -132,6 +131,7 @@ async def dispatch_vcs(session: AsyncSession, now: datetime, *, limit: int = 20)
         )
     ).all()
     by_run = {run.id: (run, env, stack) for run, env, stack in triples}
+    apps = await load_apps(session, [stack for _, _, stack in triples])
     # End the read txn before any HTTP so no pooled connection idles in transaction across the
     # batch. Commit, not rollback (which would expire the rows): with expire_on_commit=False the
     # loaded rows stay usable — plain columns only, no relationship to lazy-load.
@@ -154,13 +154,7 @@ async def dispatch_vcs(session: AsyncSession, now: datetime, *, limit: int = 20)
                 # Inside the try: one stack's undecryptable secret (key rotation, corrupt blob)
                 # fails that row only — retried / dead-lettered — never the rest of the batch.
                 owner_repo = github.parse_owner_repo(stack.repo_url)
-                # A deploy key (§3.1) is no PAT: it is never sent to the VCS API.
-                token = (
-                    decrypt(stack.repo_secret_encrypted)
-                    if stack.repo_secret_encrypted
-                    and stack.repo_auth_kind != RepoAuthKind.deploy_key
-                    else None
-                )
+                token = await credential_of(stack, apps).post_back_token() if owner_repo else None
                 if owner_repo is None or token is None:
                     row.done = True  # not postable (no creds / not github) — drop
                     return

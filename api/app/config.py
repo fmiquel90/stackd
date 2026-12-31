@@ -60,6 +60,8 @@ class Settings(BaseSettings):
     stackd_app_url: str | None = None
     # GitHub API base for VCS post-back (§18); override for GitHub Enterprise.
     stackd_github_api_url: str = "https://api.github.com"
+    # GitHub's web host: where an admin registers the App, the only host its tokens go to (§18.2).
+    stackd_github_url: str = "https://github.com"
 
     # Workload OIDC issuer signing key (§3.11, §10): `local` (an RSA key AES-GCM encrypted in the
     # DB, signing in process) or `kms` (an AWS KMS RSA key: the private key never leaves KMS).
@@ -141,6 +143,7 @@ class Settings(BaseSettings):
     stackd_otlp_endpoint: str | None = None  # set → enable OpenTelemetry OTLP export (no-op unset)
     stackd_discovery_max_repo_mb: int = 200  # reject input-discovery clones larger than this
     stackd_discovery_max_tf_files: int = 500  # cap the .tf files parsed during discovery
+    stackd_detection_max_tf_files: int = 10_000  # cap the .tf files stack detection reads (§18.3)
 
     @field_validator("stackd_dev_auth")
     @classmethod

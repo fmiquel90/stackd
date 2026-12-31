@@ -10,6 +10,7 @@ from urllib.parse import quote
 
 from app.enums import RepoAuthKind
 from app.errors import ProblemException
+from app.github_app.connections import github_repo
 
 _PEM = re.compile(
     r"-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY-----\n(.+?)\n-----END \1PRIVATE KEY-----", re.S
@@ -74,17 +75,46 @@ def prepare_repo_secret(kind: RepoAuthKind, secret: str) -> str:
     """The credential to encrypt for a stack of `kind` (§3.1), or 422."""
     if kind == RepoAuthKind.deploy_key:
         return normalize_deploy_key(secret)
+    if kind == RepoAuthKind.github_app:
+        raise _problem("The GitHub App needs no credential on the stack: remove repo_secret.")
     if kind == RepoAuthKind.token and "PRIVATE KEY-----" in secret:
         raise _problem("This is an SSH private key: set the repository auth to deploy_key.")
     return secret
 
 
 def check_repo_auth(kind: RepoAuthKind, repo_url: str) -> None:
-    """A deploy key authenticates over SSH only: refuse it on any other repository URL."""
+    """A deploy key authenticates over SSH only, the GitHub App on its GitHub host only: refuse
+    either on any other repository URL."""
     if kind == RepoAuthKind.deploy_key and not is_ssh_url(repo_url):
         raise _problem(
             "A deploy key authenticates over SSH: use an ssh:// or git@host:path repository URL."
         )
+    if kind == RepoAuthKind.github_app and github_repo(repo_url) is None:
+        raise _problem(
+            "The GitHub App serves the https URLs of its GitHub host only: "
+            "https://<host>/<owner>/<repository>."
+        )
+
+
+MAX_MODULE_REPOS = 20
+_REPO_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
+
+
+def normalize_module_repos(names: list[str] | None) -> list[str]:
+    """A stack's `module_repos` (§18.2): repository names in the GitHub account of the stack's own
+    repository, duplicates removed. Raises ValueError."""
+    out: list[str] = []
+    for raw in names or []:
+        name = raw.strip().removesuffix(".git")
+        if not _REPO_NAME.match(name) or name in (".", ".."):
+            raise ValueError(
+                f"'{raw}': give the repository's name alone, in the same GitHub account"
+            )
+        if name not in out:
+            out.append(name)
+    if len(out) > MAX_MODULE_REPOS:
+        raise ValueError(f"at most {MAX_MODULE_REPOS} module repositories")
+    return out
 
 
 def credential_mask_values(kind: RepoAuthKind, secret: str) -> list[str]:
