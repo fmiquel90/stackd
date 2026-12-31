@@ -10,6 +10,8 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/guide/external-secrets/">
+      
       
         <link rel="prev" href="../variables/">
       
@@ -689,6 +691,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../commands/" class="md-nav__link">
         
   
@@ -781,6 +839,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -1510,7 +1596,7 @@ built with its release binary and checksum:
 (<code>task build-images -- --build-arg …</code>). Without it, every Proton Pass reference fails closed.</p>
 </div>
 <h2 id="1-create-a-secret-source">1. Create a secret source<a class="headerlink" href="#1-create-a-secret-source" title="Permanent link">&para;</a></h2>
-<p>A secret source is <strong>scoped to a space</strong> and holds the machine credential used to fetch secrets. The credential is AES-256-GCM encrypted at rest and <strong>write-only</strong> — it is never returned by the API. Creating one requires the <strong>admin</strong> role.</p>
+<p>A secret source is <strong>scoped to a space</strong> and holds the machine credential used to fetch secrets. The credential is AES-256-GCM encrypted at rest and <strong>write-only</strong> — it is never returned by the API. Creating one requires the instance <strong>admin</strong> <a href="../access/#roles">role</a>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nv">SRC</span><span class="o">=</span><span class="k">$(</span>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/spaces/<span class="nv">$SPACE</span>/secret-sources<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{</span>
@@ -1559,18 +1645,12 @@ built with its release binary and checksum:
 </tbody>
 </table>
 <h3 id="static-fallback">Static fallback<a class="headerlink" href="#static-fallback" title="Permanent link">&para;</a></h3>
-<p>Store a value of your choice alongside the reference; it is used automatically only when the provider fails:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$ENV</span>/variables<span class="w"> </span><span class="se">\</span>
+<p>Store a value of your choice alongside the reference; it is used automatically only when the provider fails. On the reference created above (<code>$VAR</code> is its <code>id</code>, listed by <code>GET /environments/{id}/variables</code>):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>PATCH<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$ENV</span>/variables/<span class="nv">$VAR</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="s1">        &quot;kind&quot;: &quot;terraform&quot;,</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="s1">        &quot;name&quot;: &quot;db_password&quot;,</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="s1">        &quot;secret_source_id&quot;: &quot;&#39;</span><span class="s2">&quot;</span><span class="nv">$SRC</span><span class="s2">&quot;</span><span class="s1">&#39;&quot;,</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="s1">        &quot;secret_ref&quot;: &quot;pass://infra/prod-db/password&quot;,</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="s1">        &quot;secret_fallback_mode&quot;: &quot;static&quot;,</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="s1">        &quot;secret_fallback&quot;: &quot;last-known-good-value&quot;</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="s1">      }&#39;</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{ &quot;secret_fallback_mode&quot;: &quot;static&quot;, &quot;secret_fallback&quot;: &quot;last-known-good-value&quot; }&#39;</span>
 </code></pre></div>
+<p>Both fields can also be sent when the reference is created.</p>
 <h3 id="break-glass-override">Break-glass override<a class="headerlink" href="#break-glass-override" title="Permanent link">&para;</a></h3>
 <p>For a <code>break_glass</code> reference, an operator supplies the value <strong>inline at trigger time</strong>. It is used only for that run, sealed AES-GCM, and never stored as a variable. Because it bypasses the real secret, it requires <strong>apply permission</strong>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$ENV</span>/runs<span class="w"> </span><span class="se">\</span>
@@ -1587,7 +1667,7 @@ gets a <strong>422</strong> and no run is created. The sealed values are wiped f
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{ &quot;allow_fallback_apply&quot;: true }&#39;</span>
 </code></pre></div>
-<p>This mirrors the mock apply-gate (<code>allow_mock_apply</code>). The plan is always allowed; only the apply is gated. In the UI the run carries a <strong>Fallback</strong> badge and the variable shows a <code>FALLBACK:</code> / <code>OVERRIDE:</code> provenance.</p>
+<p>This mirrors the mock apply-gate (<code>allow_mock_apply</code>). The plan is always allowed; only the apply is gated. In the UI the run carries a <strong>Fallback</strong> badge and the variable shows a <strong>Fallback · <source></strong> or <strong>Override · <source></strong> provenance.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>Leave <code>allow_fallback_apply</code> off on production environments. A fallback is a break-glass affordance for an outage, not a normal path — keeping it off forces a deliberate, audited opt-in before a non-live secret ever reaches prod.</p>

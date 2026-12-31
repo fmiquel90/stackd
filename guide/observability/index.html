@@ -10,6 +10,8 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/guide/observability/">
+      
       
         <link rel="prev" href="../notifications/">
       
@@ -537,6 +539,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../commands/" class="md-nav__link">
         
   
@@ -629,6 +687,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -1489,17 +1575,22 @@ your current screen.</p>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">    </span><span class="nt">&quot;total&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">    </span><span class="nt">&quot;online&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">    </span><span class="nt">&quot;items&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="w">      </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;0190e…&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;worker-1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;pool&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;local&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;pool_labels&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="w">        </span><span class="nt">&quot;labels&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;status&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;idle&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;online&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="w">      </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;0190e…&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;worker-1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;pool_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;0190d…&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;pool&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;local&quot;</span><span class="p">,</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="w">        </span><span class="nt">&quot;pool_labels&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;labels&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;launch_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;status&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;idle&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;online&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
 <a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="w">        </span><span class="nt">&quot;last_heartbeat_at&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;2026-10-10T09:31:02+00:00&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;seconds_since_heartbeat&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">3.2</span><span class="p">,</span>
-<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="w">        </span><span class="nt">&quot;runner&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;local&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;version&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="w">        </span><span class="nt">&quot;runner&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;local&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;version&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;0.1.0&quot;</span><span class="w"> </span><span class="p">}</span>
 <a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="w">    </span><span class="p">]</span>
 <a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="w">  </span><span class="p">},</span>
 <a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="w">  </span><span class="nt">&quot;runs&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;active&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;queued&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="w"> </span><span class="p">},</span>
 <a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="w">  </span><span class="nt">&quot;log_buffer&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;size&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">812</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;recent_warn_error&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="p">}</span>
 <a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a><span class="p">}</span>
 </code></pre></div>
-<p><code>status</code> turns <code>degraded</code> when the database check fails. A worker whose heartbeat
+<p>The top-level <code>version</code> is the API's, each worker's is its agent's. <code>launch_id</code> is set on a worker
+started by an <a href="../on-demand-workers/">on-demand pool</a>.</p>
+<p>When the database can't be reached, the endpoint still answers <code>200</code> to a valid access token, with
+<code>status: "degraded"</code>, <code>checks.database: "error"</code>, no worker and zero counts: these zeros mean
+"unknown". A service account's API token can't be checked then, and gets a <code>503</code>.</p>
+<p>A worker whose heartbeat
 is older than 60 s shows as offline; see
 <a href="../workers-and-scaling/#worker-loss">Workers &amp; scaling</a> for the worker-lost
 lifecycle (only runs <em>executing</em> on a lost worker are failed).</p>
@@ -1544,7 +1635,7 @@ the network layer.</p>
 <tr>
 <td><code>stackd_webhook_total{result}</code></td>
 <td>counter</td>
-<td>VCS webhooks received: <code>accepted</code>, <code>rejected</code>, <code>no_match</code></td>
+<td>VCS webhooks received: <code>accepted</code>, <code>rejected</code>, <code>no_match</code>, <code>duplicate</code> (a delivery already received)</td>
 </tr>
 <tr>
 <td><code>stackd_scheduler_task_failures_total{task}</code></td>
@@ -1568,14 +1659,19 @@ the network layer.</p>
 </tr>
 </tbody>
 </table>
-<p>The gauges are database-wide; the histograms and the counters are kept per API
-process, so sum them across replicas. Setting <code>STACKD_OTLP_ENDPOINT</code> also exports
+<p>The gauges are database-wide: every replica reports the same values, so don't sum them. The
+histograms and the counters cover all the processes of one API container
+(<code>STACKD_API_PROCESSES</code>), whichever answers the scrape: sum them across replicas. They restart
+from zero with the container.</p>
+<p>Setting <code>STACKD_OTLP_ENDPOINT</code> also exports
 OpenTelemetry traces (HTTP requests and SQL queries, service <code>stackd-api</code>) over
 OTLP/HTTP; unset, tracing is off.</p>
 <h2 id="querying-logs">Querying logs<a class="headerlink" href="#querying-logs" title="Permanent link">&para;</a></h2>
 <p><code>GET /api/v1/logs</code> (admin only) serves the structured JSON ring buffer: the
-last 5,000 records of the API process that answers, in memory (each replica has
-its own). Filter by <code>level</code> (that level and above), <code>logger</code>, <code>event</code>,
+last 5,000 records of the API process that answers, in memory. Each process has its own, and
+production runs two per container (<code>STACKD_API_PROCESSES</code>): the same query can answer differently
+from one call to the next, and the <code>log_buffer</code> of <code>/health</code> counts one process only. For the
+complete logs, read the container's output (<code>docker compose logs api</code>). Filter by <code>level</code> (that level and above), <code>logger</code>, <code>event</code>,
 <code>worker_id</code>, <code>run_id</code>, <code>request_id</code>, or free-text <code>q</code>; <code>limit</code> (default 200, at
 most 1,000) caps the newest-first answer. The <strong>Workers &amp; health</strong> page has the
 same view, filtered by level, worker or text.
@@ -1605,14 +1701,17 @@ chasing something low-level. <code>STACKD_LOG_FORMAT=json</code> (the default) w
 JSON object per line on stderr; <code>pretty</code> is for reading locally.</p>
 <p>The rate-limited routes answer <code>429</code> (problem+json) past their budget, counted
 per client IP and per API replica: the Google sign-in callback and session refresh
-(30/min), the GitHub webhook (120/min) and input discovery (10/min). Behind a reverse proxy, the client IP is
-the one the API sees.</p>
+(30/min, together), the GitHub webhook (120/min), input discovery and the GitHub import's stack
+detection (10/min, together), and an on-demand pool's wake-up probe (10/min). Behind a load balancer,
+the API must <a href="../installing/#behind-a-load-balancer">trust its addresses</a>, or all users count as one
+client.</p>
 <h2 id="worker-diagnostics">Worker diagnostics<a class="headerlink" href="#worker-diagnostics" title="Permanent link">&para;</a></h2>
 <p>From the <strong>Workers &amp; health</strong> page, an admin's <strong>Diagnostics</strong> button (on an
-online worker) queues a read-only debug bundle: platform, runner and API URL,
-<code>tofu</code> / <code>terraform</code> / <code>git</code> versions on the agent's host, disk usage, running
-containers (<code>docker</code> runner), environment variable <em>names</em>, and the last 50 agent
-log lines. The request is audited (<code>worker.diagnostics_requested</code>). There is no
+online worker) queues a read-only debug bundle: agent version, platform, runner and API URL, the
+tools (the pinned runner images with the <code>docker</code> runner, else the <code>tofu</code> and <code>terraform</code> versions
+installed next to the agent), the <code>git</code> version, disk usage, the job containers running on the host
+(<code>docker</code> runner, read through the Docker Engine API), environment variable <em>names</em>, and the last 50
+agent log lines. The request is audited (<code>worker.diagnostics_requested</code>). There is no
 inbound connection to a worker — the request is delivered over
 the <strong>heartbeat command channel</strong> (the worker pulls it on its next 20 s beat) and
 the result comes back via <code>POST /worker/v1/commands/{id}/result</code>.</p>

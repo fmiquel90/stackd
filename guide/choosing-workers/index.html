@@ -10,6 +10,8 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/guide/choosing-workers/">
+      
       
         <link rel="prev" href="../cloud-credentials/">
       
@@ -537,6 +539,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../commands/" class="md-nav__link">
         
   
@@ -629,6 +687,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -1576,7 +1662,8 @@ that socket.</p>
 <p>Fargate can't start containers from a task, and a MicroVM runs a single job anyway: there, each
 command runs under <a href="../workers-and-scaling/#runners">its own throwaway user</a> instead.</p>
 <h2 id="how-a-worker-stops">How a worker stops<a class="headerlink" href="#how-a-worker-stops" title="Permanent link">&para;</a></h2>
-<p>A worker never drops a job it has started. What ends it depends on the model:</p>
+<p>A worker that is stopped lets its running job finish, within a time limit. What ends it depends on the
+model:</p>
 <pre class="mermaid"><code>flowchart TB
     subgraph one["On demand"]
         direction TB
@@ -1591,11 +1678,15 @@ command runs under <a href="../workers-and-scaling/#runners">its own throwaway u
         P2 --&gt;|"done"| P1
         P1 --&gt;|"host stops it"| P4["Exit"]
         P2 --&gt;|"host stops it"| P3["Draining: no new job,&lt;br/&gt;the running one finishes"]
-        P3 --&gt; P4
+        P3 --&gt;|"done"| P4
+        P3 --&gt;|"time limit reached"| P5["Job stopped,&lt;br/&gt;its run fails"]
+        P5 --&gt; P4
     end</code></pre>
 <ul>
 <li><strong>A permanent worker has no end of its own.</strong> Stop it (<code>docker stop</code>, a host going away) and it
-  <em>drains</em>: up to 20 minutes by default, and never less than what a running apply is allowed.
+  <em>drains</em>: up to 20 minutes by default, and never less than what a running apply is allowed. A job
+  still running after that, such as a very long plan, is stopped and its run fails with
+  <code>worker_shutdown</code>.
   Whatever stops it must wait that long, <strong>23 minutes</strong> with the defaults:
   <a href="../workers-and-scaling/#stopping-a-worker">Stopping a worker</a>.</li>
 <li><strong>An on-demand worker ends with its job.</strong> On a MicroVM, the worker also asks AWS to terminate the
@@ -1621,7 +1712,7 @@ workers with <strong>the same pool's token</strong>. Two things to get right:</p
   A worker with a free slot still counts as busy as soon as it runs one job, so Stackd would launch
   another one for nothing.</li>
 </ul>
-<p>To keep the two apart instead, use two pools and route with
+<p>To keep the two apart instead, use two pools of the same space and route with
 <a href="../workers-and-scaling/#dedicate-a-pool-with-labels">labels</a>, e.g. production on its own hosts.</p>
 <h2 id="where-to-configure-what">Where to configure what<a class="headerlink" href="#where-to-configure-what" title="Permanent link">&para;</a></h2>
 <table>
@@ -1659,7 +1750,12 @@ workers with <strong>the same pool's token</strong>. Two things to get right:</p
 <td><a href="../workers-and-scaling/#time-budgets">Time budgets</a></td>
 </tr>
 <tr>
-<td>reserve workers for production</td>
+<td>reserve workers for a team</td>
+<td>a pool in the team's space: its workers take that space's runs only</td>
+<td><a href="../workers-and-scaling/#one-pool-per-space">One pool per space</a></td>
+</tr>
+<tr>
+<td>reserve workers for production, within a space</td>
 <td>pool labels, <code>STACKD_WORKER_LABELS</code></td>
 <td><a href="../workers-and-scaling/#dedicate-a-pool-with-labels">Labels</a></td>
 </tr>

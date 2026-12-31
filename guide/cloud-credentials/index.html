@@ -10,6 +10,8 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/guide/cloud-credentials/">
+      
       
         <link rel="prev" href="../backup-restore/">
       
@@ -537,6 +539,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../commands/" class="md-nav__link">
         
   
@@ -629,6 +687,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -1652,8 +1738,8 @@ different role or even a different AWS account). The resource is CRUD over:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$PROD</span>/cloud-integration<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{</span>
 <a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="s1">  &quot;provider&quot;: &quot;aws&quot;,</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="s1">  &quot;plan_role_arn&quot;:  &quot;arn:aws:iam::123:role/stackd-prod-plan&quot;,</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="s1">  &quot;apply_role_arn&quot;: &quot;arn:aws:iam::123:role/stackd-prod-apply&quot;,</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="s1">  &quot;plan_role_arn&quot;:  &quot;arn:aws:iam::123456789012:role/stackd-prod-plan&quot;,</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="s1">  &quot;apply_role_arn&quot;: &quot;arn:aws:iam::123456789012:role/stackd-prod-apply&quot;,</span>
 <a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="s1">  &quot;region&quot;: &quot;eu-west-1&quot;,</span>
 <a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="s1">  &quot;session_duration&quot;: 3600</span>
 <a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="s1">}&#39;</span>
@@ -1842,7 +1928,7 @@ static AWS credential resolved for the environment (<code>AWS_ACCESS_KEY_ID</cod
 starts — the AWS SDK would otherwise use them before the OIDC token — and the worker drops its own;
 the only AWS config a job reads is the generated one. The environment's
 cloud panel warns about each one it drops (by name), and the run's inputs show it as
-<code>NOT PASSED (OIDC)</code>. Settings such as <code>AWS_REGION</code> are kept.</p>
+<strong>Not passed (OIDC)</strong>. Settings such as <code>AWS_REGION</code> are kept.</p>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../runs-and-approvals/">Runs &amp; approvals</a></li>

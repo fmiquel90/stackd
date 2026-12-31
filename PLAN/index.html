@@ -10,6 +10,8 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/PLAN/">
+      
       
         <link rel="prev" href="../SPECS/">
       
@@ -535,6 +537,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/commands/" class="md-nav__link">
         
   
@@ -627,6 +685,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -2277,7 +2363,7 @@ Goal: a self-hostable Terraform orchestration platform with multi-environment st
 <li>[x] <strong>OIDC issuer</strong>: <code>/.well-known/openid-configuration</code>, JWKS (RS256 keys, rotation), signing of workload tokens at claim time</li>
 <li>[x] <code>CloudIntegration</code> model per environment: provider <code>aws</code>, <code>plan_role_arn</code>, <code>apply_role_arn</code> (see SPECS §10)</li>
 <li>[x] Agent: token writing, export of <code>AWS_WEB_IDENTITY_TOKEN_FILE</code>/<code>AWS_ROLE_ARN</code> (or explicit AssumeRoleWithWebIdentity + export of the 3 variables if compatibility is needed)</li>
-<li>[ ] Documentation + provided Terraform module: create the AWS Identity Provider + example roles with trust policies filtered on the claims — <em>status: documentation done (docs/guide/cloud-credentials.md); no Terraform module for the OIDC provider and roles yet (<code>deploy/terraform/</code> only ships <code>aws-ondemand-workers</code>, Phase 8)</em></li>
+<li>[ ] Documentation + provided Terraform module: create the AWS Identity Provider + example roles with trust policies filtered on the claims — <em>status: documentation done (docs/guide/cloud-credentials.md); no Terraform module for the OIDC provider and roles yet (<code>deploy/terraform/</code> only ships worker modules: <code>aws-ec2-workers</code>, <code>aws-ondemand-workers</code>, <code>aws-microvm-worker-image</code>)</em></li>
 <li>[x] UI: integration config per env, "dynamic credentials" vs "static variables" indicator, AssumeRole test</li>
 <li>[x] Audit: <code>cloud_integration.created/updated</code>, assumed role traced in the run context</li>
 </ul>

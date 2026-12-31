@@ -10,6 +10,8 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/guide/ec2-workers/">
+      
       
         <link rel="prev" href="../workers-and-scaling/">
       
@@ -537,6 +539,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../commands/" class="md-nav__link">
         
   
@@ -629,6 +687,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -1602,7 +1688,8 @@ test account first.</p>
     W --&gt;|"agent logs"| L</code></pre>
 <p>The job containers reach Stackd too: <code>tofu</code> reads and writes its state through the API.</p>
 <ul>
-<li><strong>The Auto Scaling group doesn't scale.</strong> It replaces a dead host, and holds a leaving one until
+<li><strong>The Auto Scaling group doesn't scale.</strong> It replaces a dead host
+  (<a href="#replacing-a-host-without-cutting-a-job">with a possible delay</a>), and holds a leaving one until
   its workers are done.</li>
 <li><strong>Each worker</strong> is the published agent image under systemd, with the
   <a href="../workers-and-scaling/#runners"><code>docker</code> runner</a>. It runs one job at a time.</li>
@@ -1610,8 +1697,10 @@ test account first.</p>
 </ul>
 <h2 id="set-it-up">Set it up<a class="headerlink" href="#set-it-up" title="Permanent link">&para;</a></h2>
 <h3 id="1-create-the-pool-and-store-its-token">1. Create the pool and store its token<a class="headerlink" href="#1-create-the-pool-and-store-its-token" title="Permanent link">&para;</a></h3>
-<p>Create a pool (<a href="../installing/#create-a-pool">UI</a> or <a href="../workers-and-scaling/#create-a-pool">API</a>), then
-put its token in an SSM parameter yourself, so that it is in no Terraform state:</p>
+<p>Create a pool (<a href="../installing/#create-a-pool">UI</a> or <a href="../workers-and-scaling/#create-a-pool">API</a>) in the
+space whose runs these hosts will take: they take
+<a href="../workers-and-scaling/#one-pool-per-space">no others</a>. Then put its token in an SSM parameter
+yourself, so that it is in no Terraform state:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nb">read</span><span class="w"> </span>-rs<span class="w"> </span>POOL_TOKEN<span class="w">   </span><span class="c1"># paste the token: it stays out of the shell&#39;s history</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>aws<span class="w"> </span>ssm<span class="w"> </span>put-parameter<span class="w"> </span>--name<span class="w"> </span>/stackd/pool-token<span class="w"> </span>--type<span class="w"> </span>SecureString<span class="w"> </span>--value<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$POOL_TOKEN</span><span class="s2">&quot;</span>
 </code></pre></div>
@@ -1697,9 +1786,11 @@ only when its workers are done:</p>
   the EC2 console.</li>
 <li>A host gets <code>stop_grace_seconds</code> (1380) to drain. Raise it with the API's apply budget:
   <a href="../workers-and-scaling/#stopping-a-worker">Stopping a worker</a> has the formula.</li>
-<li><code>tofu destroy</code> drains the hosts too, so it can take that long.</li>
+<li><code>tofu destroy</code> drains the hosts too, network included until they are done, so it can take that long.</li>
 <li>A host that AWS loses or that crashes can't drain: its runs fail as
-  <a href="../workers-and-scaling/#worker-loss"><code>worker_lost</code></a>.</li>
+  <a href="../workers-and-scaling/#worker-loss"><code>worker_lost</code></a>. It can't answer that it drained either, so AWS
+  may hold its termination for up to 2 hours. Whether its replacement waits too is to be observed on a
+  first real test.</li>
 </ul>
 <h2 id="adapt-it">Adapt it<a class="headerlink" href="#adapt-it" title="Permanent link">&para;</a></h2>
 <table>
@@ -1720,6 +1811,11 @@ only when its workers are done:</p>
 <td>survive the loss of a zone</td>
 <td><code>host_count = 2</code>, subnets in two zones</td>
 <td>—</td>
+</tr>
+<tr>
+<td>serve several spaces</td>
+<td>one module per space, each with its own <code>name</code> and <code>pool_token_parameter_name</code></td>
+<td><a href="../workers-and-scaling/#one-pool-per-space">One pool per space</a></td>
 </tr>
 <tr>
 <td>add a tool version</td>

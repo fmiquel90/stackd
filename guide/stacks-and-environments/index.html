@@ -10,6 +10,8 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/guide/stacks-and-environments/">
+      
       
         <link rel="prev" href="../connecting-github/">
       
@@ -717,6 +719,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../commands/" class="md-nav__link">
         
   
@@ -809,6 +867,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -1586,7 +1672,7 @@
 <p>A single repo can host many stacks by giving each a distinct <code>project_root</code> (e.g. <code>network</code>, <code>db</code>, <code>app</code>). One GitHub webhook per repo (<code>POST /api/v1/webhooks/github</code>) serves them all, but each stack holds <strong>its own</strong> HMAC secret (<code>webhook_secret</code>, write-only, set with <code>PATCH /api/v1/stacks/{id}</code> or in the stack's <strong>Settings → General</strong>): a delivery acts only on the stacks of that repo whose secret verifies its signature, so give the stacks fed by one webhook the same secret. On a push, the API then picks the environments tracking the pushed branch and triggers a run only when the push touches the stack's <code>project_root</code> or one of its <code>trigger_paths</code> (below). See <a href="../../SPECS/">SPECS §3.1</a>.</p>
 </div>
 <h3 id="trigger-paths-code-shared-outside-the-project-root">Trigger paths: code shared outside the project root<a class="headerlink" href="#trigger-paths-code-shared-outside-the-project-root" title="Permanent link">&para;</a></h3>
-<p>In a monorepo a stack usually depends on code outside its folder — local modules reached through <code>../../modules/x</code>, shared configuration files. List them in <code>trigger_paths</code> (stack <strong>Settings → General</strong>, one per line, or the API): glob patterns relative to the <strong>repository root</strong>. A push that touches one of them concerns the stack exactly like a change under its <code>project_root</code>: it triggers the stack's autodeploy runs, and it counts for staleness.</p>
+<p>In a monorepo a stack usually depends on code outside its folder — local modules reached through <code>../../modules/x</code>, shared configuration files. List them in <code>trigger_paths</code> (stack <strong>Settings → General</strong>, one per line, or the API): glob patterns relative to the <strong>repository root</strong>. A push that touches one of them concerns the stack exactly like a change under its <code>project_root</code>: it triggers a run on every environment of the stack that tracks the branch, and it counts for staleness. (<code>autodeploy</code> does not decide whether a run starts, only whether a clean plan is applied without a human.)</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>PATCH<span class="w"> </span>localhost:8000/api/v1/stacks/<span class="nv">$STACK</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;trigger_paths&quot;:[&quot;modules/vpc&quot;,&quot;modules/shared/**&quot;,&quot;config/*.hcl&quot;]}&#39;</span>
@@ -1685,7 +1771,7 @@
 </code></pre></div>
 <h3 id="fields-that-matter">Fields that matter<a class="headerlink" href="#fields-that-matter" title="Permanent link">&para;</a></h3>
 <ul>
-<li><strong><code>tier</code></strong> (a configurable catalog, e.g. <code>dev</code>/<code>staging</code>/<code>prod</code>/<code>qa</code>, listed by <code>GET /api/v1/tiers</code>) — carries apply/destroy permissions: <code>can_apply</code> requires <code>env.tier ∈ user.allowed_tiers</code>. The tier must exist in the catalog (<code>422 Unknown tier</code> otherwise). See <a href="../runs-and-approvals/">Runs &amp; approvals</a>.</li>
+<li><strong><code>tier</code></strong> (a configurable catalog, e.g. <code>dev</code>/<code>staging</code>/<code>prod</code>/<code>qa</code>, listed by <code>GET /api/v1/tiers</code>) — carries apply/destroy permissions: <code>can_apply</code> requires <code>env.tier ∈ user.allowed_tiers</code>. The tier must exist in the catalog (<code>422 Unknown tier</code> otherwise). See <a href="../access/#tiers">Roles, tiers &amp; spaces</a>.</li>
 <li><strong><code>branch</code></strong> — the branch this environment tracks for staleness and webhook-driven runs.</li>
 <li><strong><code>autodeploy</code></strong> — confirm a clean plan without a human (default <code>false</code>). See <a href="../runs-and-approvals/#autodeploy-checks">Runs &amp; approvals</a>.</li>
 <li><strong><code>protected</code></strong> — forces confirmation (never autodeploys: <code>autodeploy</code> is forced off) and four-eyes; it is <strong>not</strong> the access control (that is <code>tier</code>).</li>
@@ -1693,9 +1779,10 @@
 <li><strong><code>managed_state</code></strong> (default <code>true</code>) — when true, Terraform talks to Stackd's HTTP backend (state bytes in S3) and the repo must declare <strong>no</strong> <code>backend</code> block: the worker adds <code>backend "http" {}</code> itself. Set <code>false</code> to keep your own <code>backend "s3"</code>. See <a href="../../CONCEPTS/#8-managed-state-s3-behind-an-http-backend">Concepts §8</a>.</li>
 <li><strong><code>allow_mock_apply</code></strong> — allow applying a run that consumed mock outputs (default <code>false</code>). See <a href="../dependencies-and-mocks/">Dependencies &amp; mocks</a>.</li>
 <li><strong><code>allow_fallback_apply</code></strong> — allow applying a run whose external secret came from a fallback (default <code>false</code>). See <a href="../external-secrets/#fallback-blocks-apply-by-default">External secret sources</a>.</li>
-<li><strong><code>drift_check_enabled</code></strong> — include the environment in the periodic drift check (default <code>true</code>).</li>
+<li><strong><code>drift_check_enabled</code></strong> — include the environment in the periodic drift check (default <code>true</code>). See <a href="../drift/">Drift detection</a>.</li>
+<li><strong><code>locked</code></strong> — freeze the environment (default <code>false</code>): while it is on, no run of it starts and no drift check is queued. Runs can still be triggered; they wait in the queue until you unlock, and a job already running goes on. Set it with <code>PATCH /api/v1/environments/{id}</code> (<code>{"locked": true}</code>) or with <strong>Lock this environment</strong> in the environment's <strong>Settings → Protections</strong>.</li>
 <li><strong><code>var_files</code></strong> — the repo's own tfvars files for this environment, relative to the project root, passed in order as <code>-var-file=</code>; Stackd's variables still win over them. See <a href="../variables/#the-repos-own-tfvars-files">Variables</a>.</li>
-<li><strong><code>labels</code></strong> — JSON tags: a run is only claimed by a worker whose labels contain all of them (see <a href="../workers-and-scaling/#dedicate-a-pool-with-labels">Workers &amp; scaling</a>: its pool's labels plus its own <code>STACKD_WORKER_LABELS</code>); with the stack's labels they also select variable sets (see <a href="../variables/">Variables</a>).</li>
+<li><strong><code>labels</code></strong> — JSON tags: a run is only claimed by a worker of the stack's own space whose labels contain all of them (see <a href="../workers-and-scaling/#dedicate-a-pool-with-labels">Workers &amp; scaling</a>: its pool's labels plus its own <code>STACKD_WORKER_LABELS</code>); with the stack's labels they also select variable sets (see <a href="../variables/">Variables</a>).</li>
 </ul>
 <div class="admonition warning">
 <p class="admonition-title">Why not Terraform workspaces</p>
@@ -1745,7 +1832,7 @@ shows a review before anything is created. Over the API:</p>
   <code>cloned_from</code>, then one <code>environment.cloned</code> summary).</li>
 </ul>
 <p>What a new environment takes from its reference: its settings (tier, branch, protections,
-<code>autodeploy</code>, <code>managed_state</code>, <code>drift_check_enabled</code>, labels, position), its non-sensitive
+<code>autodeploy</code>, <code>managed_state</code>, <code>drift_check_enabled</code>, <code>var_files</code>, labels, position), its non-sensitive
 env-level variables, its external secret references, its variable-set attachments, its platform
 hooks, its notification targets and its dependency edges (re-wired to the new environments when both
 ends are cloned). It never takes <code>allow_mock_apply</code>/<code>allow_fallback_apply</code> (always <code>false</code>), nor
@@ -1755,13 +1842,17 @@ a static secret fallback, the cloud integration unless <code>copy_cloud_integrat
 option — in <code>to_configure</code>). While anything is left to fill, the new environment is created with
 <code>autodeploy</code> off. The response also lists <code>not_copied</code> items (an env value a newly selected label
 set should provide) and <code>warnings</code> (an edge still wired to the old region's upstream, a changed
-tier) — review them before applying. See <a href="../../SPECS/">SPECS §21.2</a>.</p>
+tier) — review them before applying. <code>var_files</code> are copied <strong>as they are</strong>: a clone of <code>prod</code> still
+reads <code>envs/prod.tfvars</code> until you point it at its own file
+(<a href="../variables/#the-repos-own-tfvars-files">Variables</a>). See <a href="../../SPECS/">SPECS §21.2</a>.</p>
 <p>To then plan and apply the new environments in dependency order under one approval, start a
 <a href="../runs-and-approvals/#rollouts">rollout</a>.</p>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../variables/">Variables</a> — variable sets, resolution and sensitive values</li>
 <li><a href="../runs-and-approvals/">Runs &amp; approvals</a> — triggering plans and confirming applies</li>
+<li><a href="../access/">Roles, tiers &amp; spaces</a> — who can do what, and where</li>
+<li><a href="../drift/">Drift detection</a> — finding changes made to the infrastructure by hand</li>
 <li><a href="../../CONCEPTS/">Concepts</a> — the full mental model</li>
 <li><a href="../../SPECS/">SPECS</a> — data model and API reference</li>
 </ul>

@@ -10,6 +10,8 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/TESTING/">
+      
       
         <link rel="prev" href="../DEV/">
       
@@ -533,6 +535,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/commands/" class="md-nav__link">
         
   
@@ -625,6 +683,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -1295,10 +1381,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#workertests-no-conftest" class="md-nav__link">
+  <a href="#workertests-the-agent-without-a-db" class="md-nav__link">
     <span class="md-ellipsis">
       
-        worker/tests/ — no conftest
+        worker/tests/ — the agent, without a DB
       
     </span>
   </a>
@@ -1349,6 +1435,17 @@
     <span class="md-ellipsis">
       
         Worker (worker/tests/)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#terraform-modules-deployterraform" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Terraform modules (deploy/terraform/)
       
     </span>
   </a>
@@ -1520,10 +1617,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#workertests-no-conftest" class="md-nav__link">
+  <a href="#workertests-the-agent-without-a-db" class="md-nav__link">
     <span class="md-ellipsis">
       
-        worker/tests/ — no conftest
+        worker/tests/ — the agent, without a DB
       
     </span>
   </a>
@@ -1574,6 +1671,17 @@
     <span class="md-ellipsis">
       
         Worker (worker/tests/)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#terraform-modules-deployterraform" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Terraform modules (deploy/terraform/)
       
     </span>
   </a>
@@ -1702,19 +1810,28 @@ docker-runner tests also want a Docker daemon and their images, §3, and skip wi
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>deploy/docker-compose.dev.yml<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-T<span class="w"> </span>api<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>tests/test_runs.py<span class="w"> </span>-v
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>deploy/docker-compose.dev.yml<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-T<span class="w"> </span>api<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>tests/test_notifications.py::test_dispatcher_delivers_to_matching_targets
 </code></pre></div>
-<p>CI (<code>.github/workflows/ci.yml</code>) runs pre-commit; ruff (check + format), pytest and mypy (allowed
-to fail for now) for the API; ruff (check + format) and pytest for the worker, after pulling
-<code>alpine:3.20</code> and building the tofu test image for the docker-runner tests; eslint, prettier, the
-invariants check (no browser storage, no hard-coded colour), typecheck, vitest and build for the
-front. <code>e2e.yml</code> runs the live scenario on every pull request and on <code>main</code>. <code>release.yml</code> runs both
-again on a release tag before publishing anything (DEV.md §10).</p>
+<p>The Terraform modules (<code>deploy/terraform/*/tests/*.tftest.hcl</code>) are tested with a mocked AWS provider:
+no account, no Docker. From a module's directory (<code>terraform</code> works too):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nb">cd</span><span class="w"> </span>deploy/terraform/aws-ec2-workers<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>tofu<span class="w"> </span>init<span class="w"> </span>-backend<span class="o">=</span><span class="nb">false</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>tofu<span class="w"> </span><span class="nb">test</span>
+</code></pre></div>
+<p>CI (<code>.github/workflows/ci.yml</code>) runs pre-commit and the version check; ruff (check + format), pytest
+and mypy (allowed to fail for now) for the API; ruff (check + format) and pytest for the worker,
+after pulling <code>alpine:3.20</code> and building the tofu test image for the docker-runner tests (the
+isolated runner's root tests in a <code>sudo</code> step); eslint, prettier, the invariants check (no browser
+storage, no hard-coded colour), typecheck, vitest and build for the front. The <code>images</code> job builds
+every production image and checks a few of them (no dev login in the API, the guide served by the
+front, tofu in the Fargate worker, the MicroVM hooks answering). The <code>terraform-ondemand-module</code> job
+runs <code>fmt -check</code>, <code>validate</code> and <code>test</code> on the three Terraform modules, with OpenTofu and with
+Terraform.</p>
+<p><code>e2e.yml</code> runs the live scenario on every pull request and on <code>main</code>. <code>release.yml</code> runs both again
+on a release tag before publishing anything (DEV.md §10).</p>
 <h3 id="pytest-configuration-apipyprojecttoml">pytest configuration (<code>api/pyproject.toml</code>)<a class="headerlink" href="#pytest-configuration-apipyprojecttoml" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">[tool.pytest.ini_options]</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">asyncio_mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;auto&quot;</span><span class="w">                          </span><span class="c1"># plain `async def test_*`, no decorator</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">asyncio_default_fixture_loop_scope</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;session&quot;</span><span class="w"> </span><span class="c1"># one event loop for the whole run …</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">asyncio_default_test_loop_scope</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;session&quot;</span><span class="w">    </span><span class="c1"># … so the session-scoped engine isn&#39;t cross-loop</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">testpaths</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;tests&quot;</span><span class="p">]</span><span class="w">                          </span><span class="c1"># bare `pytest` only collects unit/integration</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">pythonpath</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;.&quot;</span><span class="p">]</span><span class="w">                             </span><span class="c1"># make `app` importable from tests/ AND e2e/</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">[tool.pytest.ini_options]</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">asyncio_mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;auto&quot;</span><span class="w">                          </span><span class="c1"># plain `async def test_*`, no decorator</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">asyncio_default_fixture_loop_scope</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;session&quot;</span><span class="w"> </span><span class="c1"># one event loop for the whole run …</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">asyncio_default_test_loop_scope</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;session&quot;</span><span class="w">    </span><span class="c1"># … so the session-scoped engine isn&#39;t cross-loop</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="n">testpaths</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;tests&quot;</span><span class="p">]</span><span class="w">                          </span><span class="c1"># bare `pytest` only collects unit/integration</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="n">pythonpath</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;.&quot;</span><span class="p">]</span><span class="w">                             </span><span class="c1"># make `app` importable from tests/ AND e2e/</span>
 </code></pre></div>
 <p><code>testpaths = ["tests"]</code> is why <code>api/e2e/</code> is <strong>not</strong> collected by <code>task test</code> — it lives outside
 <code>tests/</code> so the testcontainers conftest never applies to it (the e2e wants the live DB, not a
@@ -1799,7 +1916,9 @@ throwaway one). <code>task e2e</code> points pytest at <code>e2e</code> explicit
 </tr>
 </tbody>
 </table>
-<h3 id="workertests-no-conftest"><code>worker/tests/</code> — no conftest<a class="headerlink" href="#workertests-no-conftest" title="Permanent link">&para;</a></h3>
+<h3 id="workertests-the-agent-without-a-db"><code>worker/tests/</code> — the agent, without a DB<a class="headerlink" href="#workertests-the-agent-without-a-db" title="Permanent link">&para;</a></h3>
+<p><code>conftest.py</code> holds one fixture, <code>fake_ssh</code>: a stand-in <code>ssh</code> first on the <code>PATH</code>, so a clone with a
+deploy key needs no SSH server.</p>
 <p>Worker tests import agent modules directly (<code>agent.main</code>, <code>agent.workspace</code>, <code>agent.runner</code>,
 <code>agent.masking</code>, <code>agent.diagnostics</code>, <code>agent.docker_runner</code>, <code>agent.cancel</code>, <code>agent.tools</code>…) and
 fake the API client where a job is driven end to end. No DB and no external network: the clone
@@ -1826,8 +1945,8 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 </thead>
 <tbody>
 <tr>
-<td><code>test_auth.py</code> (9)</td>
-<td>Dev-login personas; <code>/refresh</code> CSRF double-submit; refresh rotation and reuse detection past the grace window (the family is revoked); a reuse within the grace window (a second tab) gets an access token and no cookie, and concurrent refreshes mint one child (no revocation, no forked family); onboarding flag; unauthenticated <code>/me</code> → 401 problem+json; Google admission fails closed (no allowlist → nobody).</td>
+<td><code>test_auth.py</code> (10)</td>
+<td>Dev-login personas; <code>/refresh</code> CSRF double-submit; refresh rotation and reuse detection past the grace window (the family is revoked); a reuse within the grace window (a second tab) gets an access token and no cookie, and concurrent refreshes mint one child (no revocation, no forked family); onboarding flag; unauthenticated <code>/me</code> → 401 problem+json; Google admission fails closed (no allowlist → nobody); a logout is audited with its actor.</td>
 </tr>
 <tr>
 <td><code>test_permissions.py</code> (9)</td>
@@ -1846,20 +1965,24 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td>User listing is admin-only; the <code>@mention</code> directory is readable by anyone; tier/destroy changes are audited.</td>
 </tr>
 <tr>
-<td><code>test_audit.py</code> (2)</td>
-<td>Mutations land in <code>/audit</code>, filter by action, CSV export columns; export is admin-only.</td>
+<td><code>test_audit.py</code> (4)</td>
+<td>Mutations land in <code>/audit</code>, filter by action, CSV export columns; export is admin-only; a changed webhook secret is named in the audit, never shown.</td>
 </tr>
 <tr>
 <td><code>test_runs.py</code> (14)</td>
 <td>Run lifecycle; one active run per env under concurrency (<code>23505</code>); tier gate; four-eyes on a <code>requires_four_eyes</code> tier and on a <code>protected</code> env; autodeploy and <code>warn</code> forcing <code>unconfirmed</code>, and a destroy never autodeployed; confirm only from <code>unconfirmed</code>, discard too (no <code>queued → discarded</code> edge); <code>POST …/runs</code> takes only <code>tracked</code>/<code>destroy</code> (422); a late or duplicate <code>job_failed</code> on a run its worker no longer executes → 409 (no <code>unconfirmed</code>/<code>confirmed → failed</code> edge); mock block; repo token masked in the claim; the claim carries <code>cred_phase</code>.</td>
 </tr>
 <tr>
-<td><code>test_cancel_running.py</code> (5)</td>
+<td><code>test_cancel_running.py</code> (6)</td>
 <td>Stopping an executing run goes through the worker (a stop request); a worker can't cancel a run nobody asked to stop; a plan finishing after the request ends <code>canceled</code>, not confirmed; stopping an apply needs <code>can_apply</code> and ends <code>failed</code>; cancel before the claim and after the end.</td>
 </tr>
 <tr>
-<td><code>test_commit_pin.py</code> (6)</td>
-<td>An unpinned run is pinned to the commit its plan checked out and the apply gets it; staleness then works for a manual run; a pinned SHA must match (<code>commit_mismatch</code> fails the run); a ref is re-pinned to its SHA; a malformed SHA → 400.</td>
+<td><code>test_run_relations.py</code> (3)</td>
+<td>Run relations on every run response (SPECS §3.5): the holder of the environment's slot and the run queued behind it point at each other; a stop carried out by the worker names who asked; triggered runs are listed on their parent.</td>
+</tr>
+<tr>
+<td><code>test_commit_pin.py</code> (7)</td>
+<td>An unpinned run is pinned to the commit its plan checked out and the apply gets it; staleness then works for a manual run; a pinned SHA must match (<code>commit_mismatch</code> fails the run); a ref is re-pinned to its SHA; a malformed SHA → 400; the run shows the commit's message (bounded) and author.</td>
 </tr>
 <tr>
 <td><code>test_saved_plan.py</code> (12)</td>
@@ -1886,8 +2009,16 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td>Layered resolution and provenance; sensitive values write-only, and un-flagging a secret needs a new value; attached set can't be deleted; selectors on stack/env labels; tier attachments; cross-space attach refused; a tier attachment stays in the set's space; input discovery; backend config file round trip; <code>protected</code> forces no autodeploy.</td>
 </tr>
 <tr>
+<td><code>test_name_validation.py</code> (3)</td>
+<td>Name rules (SPECS §1, §3.1-§3.3): stack and environment names are slugs, variable names Terraform identifiers, else a 422 located at the field; a name older than the rule survives a whole-form save.</td>
+</tr>
+<tr>
 <td><code>test_tfvars.py</code> (4)</td>
 <td><code>hcl</code> variables routed to the generated <code>.auto.tfvars</code>, everything else to JSON.</td>
+</tr>
+<tr>
+<td><code>test_next_run_inputs.py</code> (2)</td>
+<td><code>GET /environments/{id}/resolved-variables</code> matches what the next claim injects: layers, dependency inputs, mocks, overridden entries <code>shadowed</code>; missing and sensitive upstream outputs flagged.</td>
 </tr>
 <tr>
 <td><code>test_var_files.py</code> (17)</td>
@@ -1902,15 +2033,15 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td>A proposed run's claim carries no secret — no sensitive variable of either kind, no external reference (not fetched), nothing in <code>mask_values</code> or the provenance — and keeps the plan role and the repo token; a tracked run and a drift run still get every secret.</td>
 </tr>
 <tr>
-<td><code>test_dependencies.py</code> (25)</td>
-<td>Mocks (used, block apply, real value wins, missing → fail), anti-cycle, cascade (<code>on_output_change</code> compares with the downstream's last apply, not a plan-only run); <code>link-by-name</code> idempotent, skips hand-made and racing edges and in-request cycles; <code>/graph</code> hides edges outside the caller's spaces; multi-parent cascade (SPECS §9.2): a downstream waits for all its parents, direct or indirect, and is triggered once; a failed, discarded or canceled parent stops its branch and everything reachable; an empty plan releases a waiting downstream and is never the parent; <code>never</code> / <code>on_output_change</code> policies in a multi-parent graph; a skipped downstream stays skipped; a protected downstream stops at <code>unconfirmed</code>; the group status counts only the runs the caller can read.</td>
+<td><code>test_dependencies.py</code> (26)</td>
+<td>Mocks (used, block apply, real value wins, missing → fail), anti-cycle, cascade (<code>on_output_change</code> compares with the downstream's last apply, not a plan-only run); <code>link-by-name</code> idempotent, skips hand-made and racing edges and in-request cycles; <code>/graph</code> hides edges outside the caller's spaces; multi-parent cascade (SPECS §9.2): a downstream waits for all its parents, direct or indirect, and is triggered once; a failed, discarded or canceled parent stops its branch and everything reachable; an empty plan releases a waiting downstream and is never the parent; <code>never</code> / <code>on_output_change</code> policies in a multi-parent graph; a skipped downstream stays skipped; a protected downstream stops at <code>unconfirmed</code>; the group status counts only the runs the caller can read; outputs that no longer exist are dropped, unless the agent could not read them.</td>
 </tr>
 <tr>
 <td><code>test_hooks.py</code> (2)</td>
 <td>Platform hook CRUD, tagged <code>platform</code> in the claim; writer gate.</td>
 </tr>
 <tr>
-<td><code>test_check_results.py</code> (6)</td>
+<td><code>test_check_results.py</code> (7)</td>
 <td>Every check result is kept with its stage in <code>check_results.results</code>, the warn/fail ones in <code>checks</code>: a plan failing on a check records it with the ones before; an apply's checks add to the plan's; a job failing on no check records the checks it ran and audits a warning among them, in a plan and in an apply job; a job that ran no check leaves them alone; a run recorded before <code>results</code> existed keeps its checks.</td>
 </tr>
 <tr>
@@ -1926,7 +2057,7 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td>Issuer metadata + JWKS; the plan token's <code>sub</code>; apply uses the apply role; the plan role test against moto STS; with a cloud integration a static AWS credential never reaches the job, without one it is passed as before.</td>
 </tr>
 <tr>
-<td><code>test_oidc_profiles.py</code> (17)</td>
+<td><code>test_oidc_profiles.py</code> (26)</td>
 <td>Named AWS profiles (SPECS §10.6): stored, returned sorted and audited by name, replaced whole by a <code>PUT</code>; a bad name (charset, length, <code>default</code>, section injection), a non-role or malformed ARN, a bad region, an unknown field or more than 50 profiles → 422, nothing written; the claim gives each profile the role of the credential phase (plan roles for a plan, apply roles for an apply).</td>
 </tr>
 <tr>
@@ -1974,8 +2105,8 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td>Runs whose job no worker executes (SPECS §3.7, §7.1, §7.5): a run its live worker leaves out of 2 heartbeats is failed <code>job_not_running</code> (never on a fresh claim, nor after one beat), a listed run or an agent sending no job ids is spared, a job holding apply credentials waits the apply window; a stop answered <code>running_here: false</code> ends the run (not on a fresh claim); one run that cannot be failed doesn't hold back the others; an API/DB outage is not counted as worker silence (only the last outage is discounted); a command without result is delivered again, 3 times at most, then failed.</td>
 </tr>
 <tr>
-<td><code>test_queue.py</code> (4)</td>
-<td><code>/queue</code> blocking reasons: a <code>confirmed</code> run is held for its plan worker only within the affinity window (never blocked by itself), a run behind it waits on <code>active_run</code>, a locked env reports <code>env_locked</code>, a run in its claim backoff reports <code>claim_backoff</code> with <code>claimable_after</code> / <code>claim_attempts</code> until it has passed; an apply's claim latency counts from its confirmation.</td>
+<td><code>test_queue.py</code> (6)</td>
+<td><code>/queue</code> blocking reasons: a <code>confirmed</code> run is held for its plan worker only within the affinity window (never blocked by itself), a run behind it waits on <code>active_run</code>, a locked env reports <code>env_locked</code>, a run in its claim backoff reports <code>claim_backoff</code> with <code>claimable_after</code> / <code>claim_attempts</code> until it has passed; an apply's claim latency counts from its confirmation; a pool serves the runs of its own space only (claim and blocking reason); locking an environment holds its runs, and is audited.</td>
 </tr>
 <tr>
 <td><code>test_staleness.py</code> (11)</td>
@@ -1994,7 +2125,7 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td>GitHub post-back: owner/repo parsing, PR metadata persisted, PR close cancels proposed runs (not the same PR number in another repo), status + one comment per run, a bad secret fails only its row (retried once due, dead-lettered at error level), a rate limit defers the row past its reset and the stale retry is dropped once superseded, resync.</td>
 </tr>
 <tr>
-<td><code>test_out_of_band_state.py</code> (7)</td>
+<td><code>test_out_of_band_state.py</code> (8)</td>
 <td>Out-of-band state changes (SPECS §19.7): <code>observe_state</code> handed only to reviewed jobs of an unmanaged env (not a PR plan, a read-only command, a managed env); the first check adopts the baseline, an apply's baseline moves it, a differing check flags the env (audit + approvers notified once, debounced), a full apply clears it, a targeted one keeps it; a lineage change or an emptied state is detected; malformed or stale observations refused; acknowledge needs <code>can_apply</code>; a backend change resets the baseline.</td>
 </tr>
 <tr>
@@ -2014,23 +2145,23 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td>Environment rollouts (SPECS §21): the graph applied under one approval; the creator, as triggerer, gets <code>run_finished</code>/<code>run_failed</code> for member runs; a plan that changes, forgets or does anything beyond creates, or an env that already has infrastructure, waits for a human; a failure skips its branch and can be retried; an expired approval pauses (also from the scheduler) and a re-approval resumes, audited as such; approval needs apply rights on every member, four-eyes vs the creator where it applies; one active rollout per env, cancel (a confirmed unclaimed run too, a cancel during the gate wins); preview flags mock plans and members no worker can take; members never fall back to autodeploy; a member made protected or moved to another tier after approval is not auto-confirmed, an approver removed from the space loses the gate; the pinned commit per stack; lock order; the cascade leaves active members alone; an active member can't be deleted.</td>
 </tr>
 <tr>
-<td><code>test_portability.py</code> (7)</td>
+<td><code>test_portability.py</code> (11)</td>
 <td>Configuration export / import (SPECS §22): the export is by name and never carries a secret (sensitive values, repo token, source credential), audited; a round trip into a new space re-creates the configuration (stack <code>trigger_paths</code> included) and reports what it could not (sensitive values, a missing secret source), keeps a new autodeploy env off while secrets are missing, every write audited <code>via: import</code>; re-importing the same document changes nothing and keeps existing secrets, a changed setting is applied (a changed <code>trigger_paths</code> normalized and audited <code>stack.updated</code>); dry run writes nothing; a hand-filled secret is stored encrypted; strict validation (unknown field, duplicate keys, an invalid trigger path, unknown tier, a dependency cycle) aborts with nothing written; permissions (space admin; tiers, cloud integrations and pools reserved to an instance admin; a pool token returned once).</td>
 </tr>
 <tr>
-<td><code>test_deploy_key.py</code> (19)</td>
+<td><code>test_deploy_key.py</code> (20)</td>
 <td><code>repo_auth_kind=deploy_key</code> (SPECS §3.1): keys from <code>ssh-keygen</code> accepted and normalized, a passphrase / public key / non-key refused (422, the value never echoed); write-only, encrypted at rest, not in the audit; SSH URL required, token↔deploy_key switch needs the new credential; the claim hands it as <code>ssh_private_key</code> with its mask values (the token's percent-encoded form too); never exported; the API's git calls use a transient <code>0600</code> key file; never sent to the VCS API.</td>
 </tr>
 <tr>
-<td><code>test_github_app.py</code> (20)</td>
-<td>GitHub connections (SPECS §18.2) against a fake GitHub that checks the App's signature: the manifest, a <code>state</code> bound to the admin who started, keys encrypted and never returned nor logged; one space's connection serves no other; a token goes to the configured host only, new and read-only for a job, limited to its repositories, write rights for the post-back alone; a claim waits while GitHub is down and fails on a refusal; the App's secret authenticates its stacks and no other; an uninstall event is checked with GitHub; detect then import, all or nothing, audited, no run.</td>
+<td><code>test_github_app.py</code> (22)</td>
+<td>GitHub connections (SPECS §18.2) against a fake GitHub that checks the App's signature: the manifest, a <code>state</code> bound to the admin who started, keys encrypted and never returned nor logged; one space's connection serves no other; a token goes to the configured host only, new and read-only for a job, limited to its repositories, write rights for the post-back alone; a claim waits while GitHub is down and fails on a refusal; the App's secret authenticates its stacks and no other; an uninstall event is checked with GitHub; detect then import, all or nothing, audited, no run; a deleted App is replaced in place, on the same account only.</td>
 </tr>
 <tr>
 <td><code>test_stack_detection.py</code> (22)</td>
 <td>Stack detection (SPECS §18.7): the usual layouts of backend and tfvars files, a complete backend is one state, module trigger paths and private module repositories, tool and version, names, links out of the clone never read, the suggested tier.</td>
 </tr>
 <tr>
-<td><code>test_service_accounts.py</code> (4)</td>
+<td><code>test_service_accounts.py</code> (6)</td>
 <td>Service accounts &amp; API tokens (SPECS §23): a token authenticates, is shown once and stored hashed, never in the audit; revoked, expired, unknown tokens and a disabled account get 401; the instance role is capped at writer (create and PATCH), management is instance-admin only; no space by default; with a space-admin membership it plans and exports but can't destroy, confirm an apply nor run a mutating command.</td>
 </tr>
 <tr>
@@ -2038,20 +2169,20 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td>Target CRUD + audit, test delivery, unsupported states, outbox enqueue and dispatch; a retry re-sends to the failed targets only, not before its <code>Retry-After</code>, with no DB transaction open during a POST; a row out of attempts is logged at error level and counted; SSRF: delivery pinned to the vetted IP (DNS rebinding), private IPs refused at create and at delivery, no redirects, body validation does no DNS.</td>
 </tr>
 <tr>
-<td><code>test_inbox.py</code> (7)</td>
-<td>In-app notifications: approval requests to eligible approvers by space membership, terminal notifies the triggerer, replies and mentions (only to users who can read the run), per-user feed, mark read, delete and clear.</td>
+<td><code>test_inbox.py</code> (8)</td>
+<td>In-app notifications: approval requests to eligible approvers by space membership, terminal notifies the triggerer, replies and mentions (only to users who can read the run), per-user feed, mark read (<code>ids: []</code> marks none), delete and clear.</td>
 </tr>
 <tr>
-<td><code>test_comments.py</code> (7)</td>
-<td>Plan-review threads: anchors, one level of replies, edit/resolve/delete permissions; every mutation audited (<code>comment.*</code>, never the body).</td>
+<td><code>test_comments.py</code> (8)</td>
+<td>Plan-review threads: anchors, one level of replies, edit/resolve/delete permissions, from the effective role in the run's space; every mutation audited (<code>comment.*</code>, never the body).</td>
 </tr>
 <tr>
-<td><code>test_metrics_ratelimit.py</code> (8)</td>
-<td>Token buckets (burst, per IP) in a bounded LRU (cap, eviction, concurrent new keys); <code>/metrics</code> exposition; <code>/health</code> needs auth, <code>/metrics</code> doesn't; discovery clone size budget.</td>
+<td><code>test_metrics_ratelimit.py</code> (10)</td>
+<td>Token buckets (burst, per IP) in a bounded LRU (cap, eviction, concurrent new keys); <code>/metrics</code> exposition, summed across the processes of a container; <code>/health</code> needs auth, <code>/metrics</code> doesn't; discovery clone size budget.</td>
 </tr>
 <tr>
-<td><code>test_observability.py</code> (3)</td>
-<td><code>X-Request-ID</code>; <code>/health</code>; <code>/logs</code> admin-only and structured.</td>
+<td><code>test_observability.py</code> (5)</td>
+<td><code>X-Request-ID</code>; <code>/health</code>, <code>degraded</code> without a database; <code>/logs</code> admin-only and structured.</td>
 </tr>
 <tr>
 <td><code>test_worker_diagnostics.py</code> (2)</td>
@@ -2067,11 +2198,15 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 </tr>
 <tr>
 <td><code>test_worker_register.py</code> (3)</td>
-<td>Re-registering under the same name reuses the worker row; a worker's effective labels are its pool's plus its own (its own win per key); a labelled environment's run is claimed only by a worker carrying its labels — its own or its pool's — never by an unlabelled one.</td>
+<td>Re-registering under the same name reuses the worker row; a worker's effective labels are its pool's plus its own (the pool's win per key); a labelled environment's run is claimed only by a worker carrying its labels — its own or its pool's — never by an unlabelled one.</td>
 </tr>
 <tr>
-<td><code>test_launch_scheduler.py</code> (20)</td>
-<td>The <code>launch_workers</code> scheduler task (SPECS §7.5, §7.6): an <code>on_demand</code> pool's demand follows the claim's filters (labels, tool version incl. a minor series, one run per environment, claim order) and its launches are woken up with the pool's <code>x-api-key</code> and no body; idle workers, starting launches and registered-but-unclaimed ones subtract, <code>max_launches</code> caps; the wake-up is re-sent every retry period while pending; a failed wake-up is kept in <code>last_wakeup_error</code>; the wake-up and register timeouts fail a launch (audited, actor <code>system</code>, with the last wake-up error), a registered launch whose worker is offline is <code>done</code>; offline one-shot workers are deleted only past the retention and when no non-terminal run names them (run history kept); a pool switched to <code>manual</code> launches and wakes nothing; consecutive failed launches back the pool off (no launch before <code>base × 2^(n−1)</code>, capped; logged once per failure; then one launch at a time until a worker registers), a launch-config PATCH resets it; two overlapping pools launch one worker per run (the first by name; the other takes over once that launch failed); the queue's <code>launching</code> / <code>launch_failed</code> reasons with <code>launch_error</code> (<code>launch_failed</code> for as long as the backoff lasts); the launch metrics, <code>done</code> counted once whether the deregistration or the scheduler ends the launch; a hung launcher does not delay another pool, nor the next pass, and a failing pool does not hold back the others; the advisory lock keeps it to one replica.</td>
+<td><code>test_pool_token_labels.py</code> (2)</td>
+<td>Rotating the pool token (admin only, audited): the old one is refused, registered workers keep running; a pool's labels are editable and reach its registered workers.</td>
+</tr>
+<tr>
+<td><code>test_launch_scheduler.py</code> (21)</td>
+<td>The <code>launch_workers</code> scheduler task (SPECS §7.5, §7.6): an <code>on_demand</code> pool's demand follows the claim's filters (space, labels, tool version incl. a minor series, one run per environment, claim order) and its launches are woken up with the pool's <code>x-api-key</code> and no body; idle workers, starting launches and registered-but-unclaimed ones subtract, <code>max_launches</code> caps; the wake-up is re-sent every retry period while pending; a failed wake-up is kept in <code>last_wakeup_error</code>; the wake-up and register timeouts fail a launch (audited, actor <code>system</code>, with the last wake-up error), a registered launch whose worker is offline is <code>done</code>; offline one-shot workers are deleted only past the retention and when no non-terminal run names them (run history kept); a pool switched to <code>manual</code> launches and wakes nothing; consecutive failed launches back the pool off (no launch before <code>base × 2^(n−1)</code>, capped; logged once per failure; then one launch at a time until a worker registers), a launch-config PATCH resets it; two overlapping pools launch one worker per run (the first by name; the other takes over once that launch failed); the queue's <code>launching</code> / <code>launch_failed</code> reasons with <code>launch_error</code> (<code>launch_failed</code> for as long as the backoff lasts); the launch metrics, <code>done</code> counted once whether the deregistration or the scheduler ends the launch; a hung launcher does not delay another pool, nor the next pass, and a failing pool does not hold back the others; the advisory lock keeps it to one replica.</td>
 </tr>
 <tr>
 <td><code>test_worker_pool_launch.py</code> (28)</td>
@@ -2090,11 +2225,11 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td>LISTEN connection supervision: after <code>pg_terminate_backend</code> or a half-open connection (a frozen TCP relay) the hub signals a resync, reconnects and the existing subscriptions receive notifications again; subscriber queues are bounded and keep the newest; a socket's repeated subscription is deduplicated (one copy per signal, tagged with its <code>sub</code>), an <code>unsub</code> releases the channel and its slot under the cap, the distinct-channel cap closes with 1008 and unsubscribes, a lost hub connection closes sockets with 1012, a missing auth message times out with 4401.</td>
 </tr>
 <tr>
-<td><code>test_s3_resilience.py</code> (16)</td>
+<td><code>test_s3_resilience.py</code> (20)</td>
 <td>Object storage failures (SPECS §11): an S3 error is never read as a missing object (no empty-state plan, no "missing saved plan" report), S3 I/O holds no run row lock, every AWS client is built once with bounded timeouts.</td>
 </tr>
 <tr>
-<td><code>test_ws_auth.py</code> (2)</td>
+<td><code>test_ws_auth.py</code> (3)</td>
 <td>WebSocket auth only from the first message: a <code>?token=</code> in the URL is never read, a non-auth first message or a bad token closes with 4401.</td>
 </tr>
 <tr>
@@ -2129,19 +2264,19 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 </thead>
 <tbody>
 <tr>
-<td><code>test_saved_plan.py</code> (15)</td>
+<td><code>test_saved_plan.py</code> (17)</td>
 <td>The plan job uploads the plan it showed, before the <code>after_plan</code> hooks; destroy runs plan with <code>-destroy</code>; <code>plan_options</code> become one <code>-target=</code>/<code>-replace=</code> argv element each on the plan (tracked and destroy), never on the apply; the apply job applies exactly the saved plan, fails closed without a usable one, reports a stale plan clearly; the plan file is never written through a checked-out symlink; the API's refusal reaches the job error.</td>
 </tr>
 <tr>
-<td><code>test_commit_pin.py</code> (13)</td>
-<td>An unpinned clone takes the env branch head; a pinned SHA off the default tip and a pinned ref are checked out exactly; an unknown commit fails at fetch; a pinned commit is the only one downloaded (one fetch, no clone of the default branch), with the stalled-transfer limits; a server refusing SHA wants (protocol v0) still gets it through the fallback, and a commit it lacks fails with its refusal; a SHA-256 repository, pinned by SHA or by ref; the plan reports its commit; an apply without a pinned commit fails closed.</td>
+<td><code>test_commit_pin.py</code> (14)</td>
+<td>An unpinned clone takes the env branch head; a pinned SHA off the default tip and a pinned ref are checked out exactly; an unknown commit fails at fetch; a pinned commit is the only one downloaded (one fetch, no clone of the default branch), with the stalled-transfer limits; a server refusing SHA wants (protocol v0) still gets it through the fallback, and a commit it lacks fails with its refusal; a SHA-256 repository, pinned by SHA or by ref; the plan reports its commit, with its subject and author; an apply without a pinned commit fails closed.</td>
 </tr>
 <tr>
 <td><code>test_backend_env.py</code> (12)</td>
 <td>The managed backend reaches tofu only via <code>TF_HTTP_*</code> (never <code>-backend-config</code>), with no lock address for a read-only job; inherited <code>TF_HTTP_*</code> dropped; unmanaged unchanged; repo hooks never get it, in plan, apply and command jobs; tofu's environment carries none of the agent's <code>STACKD_*</code> settings, in all three jobs.</td>
 </tr>
 <tr>
-<td><code>test_hook_failures.py</code> (40)</td>
+<td><code>test_hook_failures.py</code> (41)</td>
 <td>At every stage and from both sources: a <code>fail</code> hook fails the job at its stage, a <code>warn</code> one lets it finish and is reported; a failing <code>before_apply</code> hook stops the apply; a hook past <code>STACKD_HOOK_TIMEOUT_SECONDS</code> is killed and fails by its <code>on_failure</code>; a hook's background process is killed when the hook exits, whether it holds the hook's output or not; a job failing on no check (init, plan, plan JSON, apply, an uncaught error) reports the checks of the stages that ran; every check result is reported with its stage, in plan and apply jobs.</td>
 </tr>
 <tr>
@@ -2197,7 +2332,7 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>Stopping a job (SPECS §4.1): SIGINT stops the tool, one ignoring it is killed after the grace period; a stop between two commands starts no next one; past the point of no return a stop no longer applies; a command completing despite the signal is not a stop; the registry finds the job (an early cancel remembered); a canceled job is reported <code>job_canceled</code>, not failed.</td>
 </tr>
 <tr>
-<td><code>test_drain.py</code> (20)</td>
+<td><code>test_drain.py</code> (22)</td>
 <td>Graceful drain on SIGTERM/SIGINT (SPECS §7.1): first signal drains, second forces; no claim once draining, a job claimed during the signal still runs, a full slot still notices the drain; in-flight jobs finish then exit 0, the claim in flight awaited; past the timeout or on a second signal the cancel path stops the jobs (a job registered after it too), reported <code>job_failed</code> <code>worker_shutdown</code> — <code>job_canceled</code> when the API also asked; a job that never ends is abandoned; <code>run()</code> end to end with real signals: drained → 0 with the job's report and heartbeats during the drain, then a deregistration after the last heartbeat — a failing one never blocks the exit, one short call —, timeout and second signal → 1 without one.</td>
 </tr>
 <tr>
@@ -2237,7 +2372,7 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>The agent's log buffer (SPECS §5.1, 1 s / 32 KB): a quiet command's line is sent on time, not with the next one; a chunk goes once the size is reached; the rest on exit; masked; an API refusing every log POST never ends or kills the command; a hung API never stalls it (far more than a pipe buffer of output); a chunk is sent again until taken, in seq order; a 4xx chunk is dropped; a full buffer drops lines and says so; the job's end gives up in time; a non-UTF-8 byte does not end the command.</td>
 </tr>
 <tr>
-<td><code>test_client_retry.py</code> (14)</td>
+<td><code>test_client_retry.py</code> (15)</td>
 <td>The worker→API retry policy (SPECS §7.3): transport errors, 5xx and 429 retried with backoff (<code>Retry-After</code> honoured) for a bounded time, a 4xx never; the claim retries only what the API never processed, and gets its <code>wait</code> on its timeout; a saved-plan 503 retried then failing closed; a repeated terminal event takes the 409 as its acknowledgement (not "Not your job", not without an ambiguous attempt); a 401 re-reads a rotated pool token file; a transient re-registration failure is retried.</td>
 </tr>
 <tr>
@@ -2293,12 +2428,40 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>Capped exponential backoff with jitter, reset on success, for failed claims and registrations (SPECS §7.1); a runner image pull fails past <code>STACKD_DOCKER_PULL_TIMEOUT_SECONDS</code>, cut to the job's deadline.</td>
 </tr>
 <tr>
-<td><code>test_diagnostics.py</code> (1)</td>
-<td>The diagnostics bundle lists env var names, never values.</td>
+<td><code>test_diagnostics.py</code> (3)</td>
+<td>The diagnostics bundle lists env var names, never values; on the <code>docker</code> runner it asks the Docker Engine API for the job containers and lists the pinned images; an unreachable engine is reported, not fatal.</td>
 </tr>
 <tr>
 <td><code>test_heartbeat.py</code> (3)</td>
 <td>The heartbeat lists the jobs running here with a 10 s timeout (none without a registry); one failing command doesn't drop the others; diagnostics are collected off the heartbeat thread, once even if delivered again meanwhile.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="terraform-modules-deployterraform">Terraform modules (<code>deploy/terraform/</code>)<a class="headerlink" href="#terraform-modules-deployterraform" title="Permanent link">&para;</a></h3>
+<p>Counts are <code>run</code> blocks.</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>aws-ec2-workers/tests/module.tftest.hcl</code> (7)</td>
+<td>The defaults, the host's role limited to its token, images, logs, group and sessions; public images, one's own KMS key and security groups; refused: an image tag, an unknown tool, a token in <code>extra_environment</code>, <code>STACKD_DOCKER_NETWORK=host</code>, a stop grace longer than the lifecycle hook.</td>
+</tr>
+<tr>
+<td><code>aws-ondemand-workers/tests/module.tftest.hcl</code> (11)</td>
+<td>The Fargate launcher: the defaults, one's own security groups, ephemeral storage; refused: another <code>compute</code>, missing subnets or image, an image tag or short digest, an http API URL, a token in <code>extra_environment</code>, a bad architecture.</td>
+</tr>
+<tr>
+<td><code>aws-ondemand-workers/tests/microvm.tftest.hcl</code> (5)</td>
+<td><code>compute = "lambda_microvm"</code>: the defaults, one's own egress connector; refused: no MicroVM image, Fargate inputs, a payload too long.</td>
+</tr>
+<tr>
+<td><code>aws-microvm-worker-image/tests/module.tftest.hcl</code> (5)</td>
+<td>The defaults, a public x86 image; refused: an image tag, another memory size, a bad architecture.</td>
 </tr>
 </tbody>
 </table>
@@ -2316,7 +2479,7 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 </thead>
 <tbody>
 <tr>
-<td><code>src/identity/identity.test.tsx</code> (12)</td>
+<td><code>src/identity/identity.test.tsx</code> (32)</td>
 <td><code>StateBadge</code> (applied vs no changes, where a run failed, the decision signal in text); <code>RunActionBar</code> (why bob can't confirm, alice's four-eyes context, no confirm/discard on a finished run, stopping a plan in one click and an apply in a deliberate second one, a stop already requested); <code>TypeToConfirm</code>; <code>EnvCell</code> wrapping and the <code>⇄ CHANGED OUTSIDE</code> modifier.</td>
 </tr>
 <tr>
@@ -2324,7 +2487,7 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>Provenance parsing: prefixed kinds, <code>secret_fallback</code>/override vs bare secret, a credential shadowed by the OIDC integration, bare layers, unknown token → stack.</td>
 </tr>
 <tr>
-<td><code>src/lib/lib.test.ts</code> (38)</td>
+<td><code>src/lib/lib.test.ts</code> (46)</td>
 <td><code>runOutcome</code>, the phase rail's segments, <code>envSummary</code> (DESIGN §2.3, the out-of-band modifier), permissions mirroring the API gates (stop, cancel, confirm, mock, destroy, missing tier, a rollout creator held to four-eyes), <code>planParse</code>, <code>logModel</code>, the cascade walk, time formatting.</td>
 </tr>
 <tr>
@@ -2332,11 +2495,11 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>The incremental log model: an appended chunk processes only its own lines, same result as a full build whatever the arrival order (out-of-order chunks rebuild), earlier snapshots untouched, the plan section's identity kept while other lines stream, a replaced list rebuilt; <code>mergeChunks</code> does not re-key merged chunks and still de-duplicates.</td>
 </tr>
 <tr>
-<td><code>src/identity/LogViewer.test.tsx</code> (1)</td>
+<td><code>src/identity/LogViewer.test.tsx</code> (7)</td>
 <td>Search strips ANSI once per line: an appended chunk strips only its own lines.</td>
 </tr>
 <tr>
-<td><code>src/ui/ErrorBoundary.test.tsx</code> (4)</td>
+<td><code>src/ui/ErrorBoundary.test.tsx</code> (6)</td>
 <td>A throwing child renders the failed banner while siblings survive; Retry renders it again; a new reset key (another run) clears it; at the route level, navigating clears it.</td>
 </tr>
 <tr>
@@ -2344,15 +2507,15 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>Re-checks the DESIGN §3.1 contrast table against <code>tokens.css</code>, both themes.</td>
 </tr>
 <tr>
-<td><code>src/features/audit/auditModel.test.ts</code> (6)</td>
+<td><code>src/features/audit/auditModel.test.ts</code> (11)</td>
 <td>Audit rows: targets and links, context summary without credential-like keys, consequential rows flagged, action groups, URL filters.</td>
 </tr>
 <tr>
-<td><code>src/features/overview/attention.test.ts</code> (8)</td>
+<td><code>src/features/overview/attention.test.ts</code> (13)</td>
 <td>Overview attention buckets (needs you / waiting / mocked / failures, drift and state changed outside Stackd, stale plans) and matrix columns and filters.</td>
 </tr>
 <tr>
-<td><code>src/features/queue/queueModel.test.ts</code> (9)</td>
+<td><code>src/features/queue/queueModel.test.ts</code> (11)</td>
 <td>Queue grouping and blocking reasons in words (holder run, no worker, apply reservation, a decision pending, the env's own lock, a claim backoff with its glyph and time left), filters, wait time.</td>
 </tr>
 <tr>
@@ -2364,7 +2527,7 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>Plan-option addresses parsed one per line (deduplicated), null for a full plan; the Targeted / Replace chips carry a label and the addresses; command options built from the allowlist only, options first.</td>
 </tr>
 <tr>
-<td><code>src/features/runs/CheckList.test.tsx</code> (10)</td>
+<td><code>src/features/runs/CheckList.test.tsx</code> (11)</td>
 <td>Check results with their stage and a label, not colour alone; fallback to <code>checks</code> for older runs; the rail's Checking segment.</td>
 </tr>
 <tr>
@@ -2396,7 +2559,7 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>The cloud integration form (SPECS §10, §10.6): the API object round-trips (profiles sorted, the state profile followed through a rename, values trimmed); the API's rules mirrored per field — role ARN, region, session duration, profile name (charset, length, <code>default</code>, duplicates), at most 50 profiles; a state profile next to a backend config <code>profile</code> refused; the apply roles listed as untested, the state one flagged; template placeholders filled only when given, JSON-escaped.</td>
 </tr>
 <tr>
-<td><code>src/components/CloudPanel.test.tsx</code> (14)</td>
+<td><code>src/components/CloudPanel.test.tsx</code> (17)</td>
 <td>The cloud integration panel (DESIGN §5.8): empty state with "Configure OIDC" for an admin only, read-only with its reason for others, the shadowed-credentials warning; the state profile edited above the other profiles of an unmanaged env, a one-line note for managed state; an invalid field blocks Save with its error under it; Save sends the whole object and shows the API's 422; Test plan roles shows a row per plan role (assumed role or STS error, the state backend marked) and every apply role as not testable, or why the test could not run; removal needs the typed env name; the AWS setup section is fetched on first open for any reader (providers, trust policies, warnings, notes, copy buttons) and its state template inputs only substitute placeholders, never sent.</td>
 </tr>
 <tr>
@@ -2416,8 +2579,8 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>The pool launch form (SPECS §7.6): mirrors the API's rules (URL, https when the API runs in production, exact versions, max launches, the write-only key), sends only what changed; the API's 422 field errors located on the launch fields; a launch's error text (terminal error, else a pending launch's last wake-up failure); a task ARN read by its task id.</td>
 </tr>
 <tr>
-<td><code>src/features/workers/PoolsPanel.test.tsx</code> (14)</td>
-<td>Pool creation and launch settings (DESIGN §5.9): validation before sending, https required in production, the API's 422 field errors under their fields (a banner for the others), a stored key shown as set and sent only when replaced, the wake-up probe; recent launches in words with the last wake-up failure of a pending launch.</td>
+<td><code>src/features/workers/PoolsPanel.test.tsx</code> (19)</td>
+<td>Pool creation and launch settings (DESIGN §5.9): the space, the current one by default; validation before sending, https required in production, the API's 422 field errors under their fields (a banner for the others), a stored key shown as set and sent only when replaced, the wake-up probe; recent launches in words with the last wake-up failure of a pending launch.</td>
 </tr>
 <tr>
 <td><code>src/features/workers/WorkersPage.test.tsx</code> (2)</td>
@@ -2430,6 +2593,110 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <tr>
 <td><code>src/api/streamAuth.test.ts</code> (2)</td>
 <td>A socket closed with 4401 refreshes the token and reconnects at once with the new one; a refused refresh stops reconnecting (<code>idle</code>).</td>
+</tr>
+<tr>
+<td><code>src/api/client.test.ts</code> (4)</td>
+<td>API errors: a 422 keeps where and what, never the offending input; other refusals carry no field list. Downloads: the file name read from <code>Content-Disposition</code>, returned with the body.</td>
+</tr>
+<tr>
+<td><code>src/app/CommandPalette.test.ts</code> (1)</td>
+<td>The command palette finds a run by its short id (the last 8 characters) or the start of its full id, once each.</td>
+</tr>
+<tr>
+<td><code>src/app/DocumentTitle.test.ts</code> (5)</td>
+<td>The page title: most specific name first, a needs-you count only when there is one (a floor when incomplete), each route named from its URL, a run's status worded like its badge.</td>
+</tr>
+<tr>
+<td><code>src/app/connectivity.test.tsx</code> (6)</td>
+<td>A lost session tags the URL with its reason, cleared once signed in again; the browser's offline / online events; unsaved edits ask before an in-app link or a reload, nothing asked when none is pending.</td>
+</tr>
+<tr>
+<td><code>src/app/notificationModel.test.ts</code> (3)</td>
+<td>The bell: a run's current state wins over the notification's, a decision request is resolved once its run left <code>unconfirmed</code>, open decisions first and one run's items folded.</td>
+</tr>
+<tr>
+<td><code>src/components/DependenciesPanel.test.tsx</code> (2)</td>
+<td>A dependency passing no output is flagged; the upstream's real outputs are offered, free text only as an explicit fallback.</td>
+</tr>
+<tr>
+<td><code>src/components/NotificationsPanel.test.tsx</code> (5)</td>
+<td>Notification targets: https only, checked before the API; the API's refusal shown on its field; why a test delivery failed; a list that failed to load is not "no target".</td>
+</tr>
+<tr>
+<td><code>src/components/VariablesEditor.test.tsx</code> (4)</td>
+<td>Variables grouped by kind with what each becomes in the run; a name that is not a Terraform identifier refused before sending; the sensitive mark.</td>
+</tr>
+<tr>
+<td><code>src/features/environments/EnvInputs.test.tsx</code> (5)</td>
+<td>The next run's inputs: the value used first, then the overridden ones; mocks, missing and sensitive outputs shown as such; a failed load said.</td>
+</tr>
+<tr>
+<td><code>src/features/environments/EnvSettings.test.tsx</code> (17)</td>
+<td>Environment settings: var files in order; changes that weaken protection (tier without four-eyes, wider apply right, managed state off) counted and confirmed by typed name; the lock; labels no online worker of the space carries; deletion blocked by an active run.</td>
+</tr>
+<tr>
+<td><code>src/features/environments/promotion.test.ts</code> (2)</td>
+<td>The next environment is suggested after the first successful apply only, never on the last stage.</td>
+</tr>
+<tr>
+<td><code>src/features/graph/edgeLabel.test.ts</code> (1)</td>
+<td>A graph edge says which outputs the dependency passes, or that it passes none.</td>
+</tr>
+<tr>
+<td><code>src/features/overview/NewStackDialog.test.tsx</code> (3)</td>
+<td>Stack creation: a name that is not a slug refused first; after a failed repository check, edit the stack or delete it.</td>
+</tr>
+<tr>
+<td><code>src/features/overview/OverviewPage.test.tsx</code> (7)</td>
+<td>A failed load is shown as such, never as "Never run" or "No stack yet"; the real-input plan behind a mocked run linked; a new decision announced, not on first load; the filter keeps every keystroke and follows the URL.</td>
+</tr>
+<tr>
+<td><code>src/features/queue/BlockerReason.test.tsx</code> (2)</td>
+<td>Queue reasons of on-demand pools: a launch under way with its last wake-up failure, a failed launch with its error.</td>
+</tr>
+<tr>
+<td><code>src/features/runs/RunPage.test.tsx</code> (15)</td>
+<td>The run page: errors told apart from absences (503, network, 404, missing logs or plan); Shift+D, never a bare D, ends a run; a cascade behind a mocked plan; a failed check's output and origin; who discarded the run; the phone's action bar.</td>
+</tr>
+<tr>
+<td><code>src/features/settings/SettingsPage.test.tsx</code> (3)</td>
+<td>Settings open on Preferences, follow the section and space of the URL, hide the instance sections from a non-admin.</td>
+</tr>
+<tr>
+<td><code>src/features/settings/githubConnections.test.tsx</code> (2)</td>
+<td>Replacing a GitHub App: the new one is registered on the connection's account, organization or personal.</td>
+</tr>
+<tr>
+<td><code>src/features/settings/importReport.test.ts</code> (7)</td>
+<td>Configuration import: the file checked and summarised, changes grouped by operation then kind, skip reasons, missing secrets and warnings in words.</td>
+</tr>
+<tr>
+<td><code>src/features/settings/oneTimeSecrets.test.tsx</code> (4)</td>
+<td>An API token, or a pool token created by an import, is shown once, then gone from the screen and the cache; the import's dry run, a refused file, a 422's fields without their input.</td>
+</tr>
+<tr>
+<td><code>src/features/settings/serviceAccountModel.test.ts</code> (5)</td>
+<td>Service accounts: the API's name pattern, reader or writer only at instance level; tokens revoked, expired or active, days left, 1 to 365 days.</td>
+</tr>
+<tr>
+<td><code>src/features/stacks/validation.test.ts</code> (4)</td>
+<td>Stack form rules: slug names, variable names by kind, a tier suggested from the environment's name, repository URLs git can clone.</td>
+</tr>
+<tr>
+<td><code>src/features/workers/poolSetup.test.ts</code> (4)</td>
+<td>Pool labels parsed as <code>STACKD_WORKER_LABELS</code>; the agent's start commands name the variables it reads; diagnostics show "not installed" or a short message, not a raw Python error.</td>
+</tr>
+<tr>
+<td><code>src/lib/docs.test.ts</code> (12)</td>
+<td>Every help link lands on a page and heading that exist in <code>docs/guide/</code>, with MkDocs' slugs: renaming a linked heading fails here.</td>
+</tr>
+<tr>
+<td><code>src/lib/ids.test.ts</code> (2)</td>
+<td>A short id is the random tail of a UUIDv7, not its timestamp prefix; anything else is truncated.</td>
+</tr>
+<tr>
+<td><code>src/ui/HelpLink.test.tsx</code> (1)</td>
+<td>A help link is named, opens the guide in a new tab and says so.</td>
 </tr>
 </tbody>
 </table>
@@ -2444,10 +2711,11 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 </ul>
 <hr />
 <h2 id="5-counts">5. Counts<a class="headerlink" href="#5-counts" title="Permanent link">&para;</a></h2>
-<p>The numbers move with every change, so none are recorded here: count them.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nb">cd</span><span class="w"> </span>api<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>--collect-only<span class="w"> </span>-q<span class="w"> </span><span class="p">|</span><span class="w"> </span>tail<span class="w"> </span>-1<span class="w">      </span><span class="c1"># unit + integration</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nb">cd</span><span class="w"> </span>worker<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>--collect-only<span class="w"> </span>-q<span class="w"> </span><span class="p">|</span><span class="w"> </span>tail<span class="w"> </span>-1
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="nb">cd</span><span class="w"> </span>front<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>pnpm<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>vitest<span class="w"> </span>list<span class="w"> </span><span class="p">|</span><span class="w"> </span>wc<span class="w"> </span>-l<span class="w">                 </span><span class="c1"># one line per case</span>
+<p>The totals move with every change, so none are recorded here: count them. The per-file counts of §4
+are indicative.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nb">cd</span><span class="w"> </span>api<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>--collect-only<span class="w"> </span>-q<span class="w"> </span><span class="p">|</span><span class="w"> </span>tail<span class="w"> </span>-1<span class="w">      </span><span class="c1"># unit + integration</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nb">cd</span><span class="w"> </span>worker<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>--collect-only<span class="w"> </span>-q<span class="w"> </span><span class="p">|</span><span class="w"> </span>tail<span class="w"> </span>-1
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="nb">cd</span><span class="w"> </span>front<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>pnpm<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>vitest<span class="w"> </span>list<span class="w"> </span><span class="p">|</span><span class="w"> </span>wc<span class="w"> </span>-l<span class="w">                 </span><span class="c1"># one line per case</span>
 </code></pre></div>
 <hr />
 <h2 id="6-adding-a-test">6. Adding a test<a class="headerlink" href="#6-adding-a-test" title="Permanent link">&para;</a></h2>

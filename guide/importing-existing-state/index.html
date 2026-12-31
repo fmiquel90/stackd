@@ -10,11 +10,13 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/guide/importing-existing-state/">
+      
       
         <link rel="prev" href="../dependencies-and-mocks/">
       
       
-        <link rel="next" href="../leaving/">
+        <link rel="next" href="../drift/">
       
       
         
@@ -537,6 +539,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../commands/" class="md-nav__link">
         
   
@@ -745,6 +803,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -1453,8 +1539,10 @@ serial-regression guard). Migrate your current state <strong>once</strong> with 
 <p><strong>1. Set the environment to managed state</strong> (<code>managed_state: true</code>).</p>
 <p><strong>2. Create an import session</strong> (admin) — mints a short-lived <code>rw</code> state token and a ready backend
 config:</p>
-<p><div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$ENV_ID</span>/state/import-session<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nv">SESSION</span><span class="o">=</span><span class="k">$(</span>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$ENV_ID</span>/state/import-session<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="k">)</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>jq<span class="w"> </span><span class="s1">&#39;del(.backend.password)&#39;</span><span class="w"> </span><span class="o">&lt;&lt;&lt;</span><span class="s2">&quot;</span><span class="nv">$SESSION</span><span class="s2">&quot;</span><span class="w">     </span><span class="c1"># the password is a secret: do not print it</span>
 </code></pre></div>
+<p>The whole response, password included, looks like this:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">{</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">&quot;expires_in&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">1800</span><span class="p">,</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span><span class="nt">&quot;current_serial&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
@@ -1468,17 +1556,23 @@ config:</p>
 <a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="w">  </span><span class="p">},</span>
 <a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="w">  </span><span class="nt">&quot;instructions&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="s2">&quot;...&quot;</span><span class="w"> </span><span class="p">]</span>
 <a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="p">}</span>
-</code></pre></div></p>
+</code></pre></div>
 <p><strong>3. Migrate your state</strong> with the returned config. In a local checkout, switch the backend block
-to <code>terraform { backend "http" {} }</code>, then run once:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nv">TF_HTTP_ADDRESS</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$ADDRESS</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nv">TF_HTTP_LOCK_ADDRESS</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$ADDRESS</span><span class="s2">/lock&quot;</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="nv">TF_HTTP_UNLOCK_ADDRESS</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$ADDRESS</span><span class="s2">/lock&quot;</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="nv">TF_HTTP_LOCK_METHOD</span><span class="o">=</span>LOCK<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="nv">TF_HTTP_UNLOCK_METHOD</span><span class="o">=</span>UNLOCK<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="nv">TF_HTTP_USERNAME</span><span class="o">=</span>env<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="nv">TF_HTTP_PASSWORD</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>tofu<span class="w"> </span>init<span class="w"> </span>-migrate-state
+to <code>terraform { backend "http" {} }</code>. <code>$ADDRESS</code> is <code>backend.address</code> from the response, and
+<code>$STATE_TOKEN</code> is <code>backend.password</code>: the import session's own token, not your API token. With the
+response saved in <code>$SESSION</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nv">ADDRESS</span><span class="o">=</span><span class="k">$(</span>jq<span class="w"> </span>-r<span class="w"> </span>.backend.address<span class="w"> </span><span class="o">&lt;&lt;&lt;</span><span class="s2">&quot;</span><span class="nv">$SESSION</span><span class="s2">&quot;</span><span class="k">)</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nv">STATE_TOKEN</span><span class="o">=</span><span class="k">$(</span>jq<span class="w"> </span>-r<span class="w"> </span>.backend.password<span class="w"> </span><span class="o">&lt;&lt;&lt;</span><span class="s2">&quot;</span><span class="nv">$SESSION</span><span class="s2">&quot;</span><span class="k">)</span>
+</code></pre></div>
+<p>Then run once:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nv">TF_HTTP_ADDRESS</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$ADDRESS</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nv">TF_HTTP_LOCK_ADDRESS</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$ADDRESS</span><span class="s2">/lock&quot;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="nv">TF_HTTP_UNLOCK_ADDRESS</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$ADDRESS</span><span class="s2">/lock&quot;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="nv">TF_HTTP_LOCK_METHOD</span><span class="o">=</span>LOCK<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="nv">TF_HTTP_UNLOCK_METHOD</span><span class="o">=</span>UNLOCK<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="nv">TF_HTTP_USERNAME</span><span class="o">=</span>env<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="nv">TF_HTTP_PASSWORD</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$STATE_TOKEN</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>tofu<span class="w"> </span>init<span class="w"> </span>-migrate-state
 </code></pre></div>
 <p>The settings go through <code>TF_HTTP_*</code> environment variables rather than <code>-backend-config</code>: tofu writes
 <code>-backend-config</code> values, the token included, into <code>.terraform/</code>, while environment variables never
@@ -1511,6 +1605,7 @@ machine.</p>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../leaving/">Exit &amp; data portability</a> — the reverse: getting your state back out.</li>
+<li><a href="../drift/">Drift detection</a> — the same question for the infrastructure itself.</li>
 <li><a href="../stacks-and-environments/">Stacks &amp; environments</a> · <a href="../cloud-credentials/">Cloud credentials (OIDC)</a></li>
 <li><a href="../../SPECS/">SPECS §11</a></li>
 </ul>

@@ -10,8 +10,10 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/guide/leaving/">
       
-        <link rel="prev" href="../importing-existing-state/">
+      
+        <link rel="prev" href="../drift/">
       
       
         <link rel="next" href="../backup-restore/">
@@ -537,6 +539,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../commands/" class="md-nav__link">
         
   
@@ -629,6 +687,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -1559,7 +1645,8 @@ how to leave and get everything back.</p>
 <li><strong>History</strong> — runs, logs, audit. Runs list per environment (<code>GET /environments/{id}/runs</code>); a
   run's logs download as plain text (<code>GET /runs/{id}/logs/download</code>), and once archived they also
   sit in your bucket under <code>logs/&lt;run_id&gt;/&lt;phase&gt;.log.gz</code>. The audit trail exports to CSV
-  (<code>GET /api/v1/audit/export</code>, admin, same filters as <code>GET /audit</code>). Export it before it ages out
+  (<code>GET /api/v1/audit/export</code>, admin, same filters as <code>GET /audit</code>, see
+  <a href="../collaborating/#the-audit-page">The audit page</a>). Export it before it ages out
   if your instance purges it (<code>AUDIT_RETENTION_DAYS</code>, 730 days, with a purge role configured).</li>
 <li><strong>Sensitive variable values</strong> — write-only by design (AES-GCM, never returned in clear). Keep
   your own source of truth for secrets — you should anyway; secrets read from an

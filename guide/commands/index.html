@@ -10,8 +10,10 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/guide/commands/">
       
-        <link rel="prev" href="../runs-and-approvals/">
+      
+        <link rel="prev" href="../collaborating/">
       
       
         <link rel="next" href="../hooks/">
@@ -534,6 +536,62 @@
                 
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
     
   
   
@@ -748,6 +806,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -1594,8 +1680,10 @@ needs apply rights.</p>
 its worker disappears, the run is only reclaimed (<code>worker_lost</code>) after the apply window, by
 which time its tokens have expired — two workers never write the env's state at once. See
 <a href="../workers-and-scaling/#worker-loss">Workers &amp; scaling</a> and
-<a href="../cloud-credentials/">Cloud credentials</a>.
-- <strong>Audited</strong>: <code>run.command_triggered</code> on trigger and <code>run.command_executed</code> on success; a failure
+<a href="../cloud-credentials/">Cloud credentials</a>.</p>
+</li>
+<li>
+<p><strong>Audited</strong>: <code>run.command_triggered</code> on trigger and <code>run.command_executed</code> on success; a failure
   is <code>run.apply_failed</code>.</p>
 </li>
 </ul>
@@ -1607,6 +1695,7 @@ existing stack you're adopting, pair this with <a href="../importing-existing-st
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../runs-and-approvals/">Runs &amp; approvals</a> · <a href="../importing-existing-state/">Importing an existing stack</a></li>
+<li><a href="../access/">Roles, tiers &amp; spaces</a> — who may run a mutating command</li>
 <li><a href="../../SPECS/">SPECS §4.3</a></li>
 </ul>
 

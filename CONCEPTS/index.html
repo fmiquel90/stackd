@@ -10,6 +10,8 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/CONCEPTS/">
+      
       
         <link rel="prev" href="../guide/observability/">
       
@@ -535,6 +537,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/commands/" class="md-nav__link">
         
   
@@ -627,6 +685,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -1811,7 +1897,7 @@ section given in the last column.</p>
 <tr>
 <td><strong>Space</strong></td>
 <td>A boundary for a team or project, holding its stacks, variable sets, worker pools and secret sources.</td>
-<td>Members get a role and a set of tiers <em>per space</em>; nothing crosses from one space to another.</td>
+<td>Members get a role and a set of tiers <em>per space</em>. Workers, secrets and variable sets never serve another space; only a dependency may link two, when its creator is a writer in both.</td>
 <td>1</td>
 </tr>
 <tr>
@@ -1936,7 +2022,10 @@ auditable event.</p>
 variable sets, worker pools and secret sources. The bootstrap creates <code>default</code> (the dev seed adds
 <code>demo</code>), and an instance admin can create more. A space is also a <strong>permission boundary</strong>: each
 member has a membership in it (role, allowed tiers, destroy right), you only see and touch the
-spaces you belong to (an instance admin reaches all), and configuration never crosses spaces (§3).</p>
+spaces you belong to (an instance admin reaches all), and configuration never crosses spaces (§3).
+Neither do workers: a pool's workers only take runs of its own space, so each space needs a pool
+(§7). The one exception is a dependency (§9), which may link two spaces when its creator is a writer
+in both.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>default                      ← space
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>└── core-network             ← stack   (a repo + a folder)
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    ├── dev                  ← environment (an instance with its own state)
@@ -2294,8 +2383,10 @@ MicroVMs: <a href="../guide/choosing-workers/">Choosing how workers run</a> show
   per environment, and the <code>one_active_run_per_env</code> unique index is the hard guarantee (a losing racer
   gets a <code>23505</code> and simply re-polls). A run whose job cannot be built never blocks the queue: a
   transient failure sets it aside for a backoff, any other fails it.</li>
-<li><strong>Labels</strong> target work to pools (e.g. a dedicated <code>prod</code> pool): a worker claims only runs whose
-  environment labels are a subset of its own, and whose stack's tool version it can run.</li>
+<li><strong>A pool serves its space</strong>: its workers only claim runs of stacks in that space. A space without
+  workers leaves its runs queued (<code>no_compatible_worker</code>).</li>
+<li><strong>Labels</strong> target work to pools within a space (e.g. a dedicated <code>prod</code> pool): a worker claims only
+  runs whose environment labels are a subset of its own, and whose stack's tool version it can run.</li>
 <li><strong>Apply affinity</strong>: the worker that produced a plan is preferred for the apply for ~60s; past
   that, any compatible worker takes it. Either way the apply worker starts from a fresh clone of
   the pinned commit and applies the saved plan it downloads from the API (§4) — no workspace is
@@ -2316,8 +2407,9 @@ MicroVMs: <a href="../guide/choosing-workers/">Choosing how workers run</a> show
 <li><strong>Command channel.</strong> The heartbeat response is also the <em>downward</em> channel (still no inbound to
   the worker). It carries <strong>diagnostics</strong>: an admin clicks a button, a <code>pending</code> command is
   queued, the worker picks it up on its next heartbeat, runs a <strong>read-only</strong> bundle (versions, disk,
-  environment variable <em>names</em> — never values, recent agent logs) and posts it back. It also carries
-  <code>cancel_job</code>, which stops a job the worker is executing (§4): SIGINT to the tool, SIGKILL after
+  job containers — listed through the Docker Engine API —, environment variable <em>names</em> — never
+  values, recent agent logs) and posts it back. It also carries <code>cancel_job</code>, which stops
+  a job the worker is executing (§4): SIGINT to the tool, SIGKILL after
   <code>STACKD_CANCEL_GRACE_SECONDS</code> (120 s). Delivery latency is bounded by the heartbeat interval (~20 s). Delivery is at least once: a command
   without a result after 90 s is delivered again (3 times at most).</li>
 <li><strong>Drain.</strong> A worker stopped with SIGTERM/SIGINT claims nothing more, keeps heartbeating, lets
@@ -2378,6 +2470,10 @@ Terraform code</strong>: the repo declares no backend. Set <code>managed_state: 
 <tr>
 <td><code>network/dev</code> never applied, no mock</td>
 <td>run <strong>fails</strong> immediately (<code>missing_upstream_output</code>)</td>
+</tr>
+<tr>
+<td><code>network/dev</code> destroyed, or the output removed from its code</td>
+<td>the captured value is gone: the mock, or a failed run, as if never applied</td>
 </tr>
 <tr>
 <td>upstream output is <code>sensitive</code></td>
@@ -2510,7 +2606,8 @@ and its hot rows purged 7 days later — the run page reads either tier transpar
 <code>ERROR</code>. Set <code>STACKD_LOG_LEVEL=DEBUG</code> to see everything.</p>
 <ul>
 <li><strong>Worker diagnostics</strong>: from the Workers page, a per-worker button runs the read-only bundle
-  (§7) — the simplest remote debug without opening a shell.</li>
+  (§7) — the simplest remote debug without opening a shell. The page also shows each worker's agent
+  version.</li>
 <li><strong>First-login walkthrough</strong>: a short tour explains the model on first connection. "Seen" is
   stored server-side (<code>users.onboarded_at</code>) — never in browser storage (invariant #8).</li>
 </ul>
@@ -2687,7 +2784,7 @@ bypasses the apply gate.</p>
 </tr>
 <tr>
 <td><strong>Worker</strong></td>
-<td>stateless agent that pulls and runs jobs</td>
+<td>stateless agent that pulls and runs the jobs of its pool's space</td>
 </tr>
 <tr>
 <td><strong>Managed state</strong></td>

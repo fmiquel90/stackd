@@ -10,6 +10,8 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/guide/variables/">
+      
       
         <link rel="prev" href="../stacks-and-environments/">
       
@@ -574,6 +576,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#discover-inputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Discover inputs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#variable-sets" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -717,6 +730,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../commands/" class="md-nav__link">
         
   
@@ -809,6 +878,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -1449,6 +1546,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#discover-inputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Discover inputs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#variable-sets" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1649,16 +1757,71 @@ the same list grouped by injected name, overridden values struck through:</p>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">    </span><span class="nt">&quot;hcl&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;provenance&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;env&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;value&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;10.9.0.0/16&quot;</span><span class="w"> </span><span class="p">}</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="p">]</span>
 </code></pre></div>
-<p>The provenance snapshot is frozen onto the run (<code>variable_provenance</code>) for audit, and the UI uses it to show "inherited from <code>common-aws</code>", "overridden here" or <code>MOCK</code>.</p>
+<p>The provenance snapshot is frozen onto the run (<code>variable_provenance</code>) for audit, and the UI shows it as a badge next to each value:</p>
+<table>
+<thead>
+<tr>
+<th>Badge</th>
+<th>The value comes from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Environment</strong>, <strong>Stack</strong></td>
+<td>a variable of the environment, of the stack</td>
+</tr>
+<tr>
+<td><strong>Variable set · common-aws</strong></td>
+<td>that variable set</td>
+</tr>
+<tr>
+<td><strong>Dependency · …</strong></td>
+<td>an upstream environment's output</td>
+</tr>
+<tr>
+<td><strong>Mock</strong></td>
+<td>a <a href="../dependencies-and-mocks/#mocks-the-apply-block">mock</a>, the upstream has no value yet</td>
+</tr>
+<tr>
+<td><strong>Secret · …</strong></td>
+<td>an <a href="../external-secrets/">external secret source</a></td>
+</tr>
+<tr>
+<td><strong>Fallback · …</strong>, <strong>Override · …</strong></td>
+<td>the source was down: its static fallback, or a break-glass value</td>
+</tr>
+<tr>
+<td><strong>Not passed (OIDC)</strong></td>
+<td>a static cloud credential the environment's <a href="../cloud-credentials/">OIDC integration</a> replaces</td>
+</tr>
+</tbody>
+</table>
+<h2 id="discover-inputs">Discover inputs<a class="headerlink" href="#discover-inputs" title="Permanent link">&para;</a></h2>
+<p>Stackd can list the variables a stack's code requires, so you only fill in the values. On the
+environment's <strong>Inputs</strong> tab, under <strong>Environment overrides</strong>, click <strong>Discover inputs</strong> (<code>writer</code>), or:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$ENV</span>/discover-inputs<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>jq
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">&quot;created&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;cidr&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;db_password&quot;</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;skipped&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;region&quot;</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;required_total&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<p>Stackd clones the environment's branch and reads the <code>variable</code> blocks of the <code>.tf</code> files in the
+project root. It runs no tofu command. For each variable <strong>without a default</strong>, it creates an
+environment variable with an empty value (<code>[]</code> or <code>{}</code> for a list or a map), marked sensitive when the
+code says so. A variable that already has a value is <code>skipped</code>, never overwritten. Fill in the created
+ones before you plan: an empty value is passed as it is.</p>
+<p>If an input should come from another environment, declare a
+<a href="../dependencies-and-mocks/#declare-a-dependency">dependency</a> and delete the empty variable. An empty
+list or map is an <code>hcl</code> variable, so it would win over the upstream's output
+(<a href="#dependency-inputs-override-the-layers">above</a>).</p>
 <h2 id="variable-sets">Variable sets<a class="headerlink" href="#variable-sets" title="Permanent link">&para;</a></h2>
 <p>Create a set, add members, then attach it. <code>auto_attach: true</code> attaches it to every stack in the space; otherwise attach explicitly to a <code>tier</code>, <code>stack</code> or <code>environment</code>, with a <code>priority</code>. A set is created in the <code>default</code> space unless you pass <code>space_id</code>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nv">SET</span><span class="o">=</span><span class="k">$(</span>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/variable-sets<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;name&quot;:&quot;common-aws&quot;,&quot;auto_attach&quot;:true}&#39;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span>-r<span class="w"> </span>.id<span class="k">)</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/variable-sets/<span class="nv">$SET</span>/attachments<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;target_kind&quot;:&quot;environment&quot;,&quot;target_id&quot;:&quot;&#39;</span><span class="s2">&quot;</span><span class="nv">$ENV</span><span class="s2">&quot;</span><span class="s1">&#39;&quot;,&quot;priority&quot;:10}&#39;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nv">SET</span><span class="o">=</span><span class="k">$(</span>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/variable-sets<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;name&quot;:&quot;common-aws&quot;,&quot;auto_attach&quot;:true}&#39;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span>-r<span class="w"> </span>.id<span class="k">)</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/variable-sets/<span class="nv">$SET</span>/attachments<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;target_kind&quot;:&quot;environment&quot;,&quot;target_id&quot;:&quot;&#39;</span><span class="s2">&quot;</span><span class="nv">$ENV</span><span class="s2">&quot;</span><span class="s1">&#39;&quot;,&quot;priority&quot;:10}&#39;</span>
 </code></pre></div>
 <h3 id="attachments-stay-inside-the-sets-space">Attachments stay inside the set's space<a class="headerlink" href="#attachments-stay-inside-the-sets-space" title="Permanent link">&para;</a></h3>
 <p>A variable set only ever reaches its own space:</p>
@@ -1678,9 +1841,9 @@ the same list grouped by injected name, overridden values struck through:</p>
 </div>
 <h2 id="sensitive-values">Sensitive values<a class="headerlink" href="#sensitive-values" title="Permanent link">&para;</a></h2>
 <p>Mark a variable <code>sensitive: true</code> to make it write-only:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/stacks/<span class="nv">$STACK</span>/variables<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;kind&quot;:&quot;environment&quot;,&quot;name&quot;:&quot;DD_API_KEY&quot;,&quot;value&quot;:&quot;super-secret&quot;,&quot;sensitive&quot;:true}&#39;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/stacks/<span class="nv">$STACK</span>/variables<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;kind&quot;:&quot;environment&quot;,&quot;name&quot;:&quot;DD_API_KEY&quot;,&quot;value&quot;:&quot;super-secret&quot;,&quot;sensitive&quot;:true}&#39;</span>
 </code></pre></div>
 <p>The value is <strong>AES-256-GCM encrypted at rest</strong>, decrypted only to build the worker claim payload, and the agent masks the literal value in logs.</p>
 <div class="admonition warning">
@@ -1693,9 +1856,9 @@ the same list grouped by injected name, overridden values struck through:</p>
 environment's settings, or the API). Paths are relative to the stack's project root, may go up
 (<code>../shared/prod.tfvars</code>) but never out of the repository, and are used <strong>in order</strong> — a later file
 wins over an earlier one.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>PATCH<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$ENV</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;var_files&quot;:[&quot;envs/prod.tfvars&quot;,&quot;../shared/prod.tfvars&quot;]}&#39;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>PATCH<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$ENV</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;var_files&quot;:[&quot;envs/prod.tfvars&quot;,&quot;../shared/prod.tfvars&quot;]}&#39;</span>
 </code></pre></div>
 <p>The worker passes each one as <code>-var-file=</code> to the plan (tracked, pull request, destroy, drift) and
 to the <code>import</code> / <code>refresh</code> commands. <strong>Stackd's variables always win</strong>: every layer above, the

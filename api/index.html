@@ -10,6 +10,8 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/api/">
+      
       
         <link rel="prev" href="../ARCHITECTURE/">
       
@@ -535,6 +537,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/commands/" class="md-nav__link">
         
   
@@ -627,6 +685,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -1378,11 +1464,41 @@ two unauthenticated probes, <code>/healthz</code> and <code>/metrics</code> (Pro
 <p>Errors follow <strong>RFC 9457</strong> (<code>application/problem+json</code>); validation errors are a 422 problem with
 an <code>errors</code> list; <code>detail</code> is always a string. Stack, environment and tier names are slugs
 (<code>^[a-z0-9][a-z0-9-]*$</code>, ≤ 63 characters) and variable names Terraform identifiers
-(<code>^[A-Za-z_][A-Za-z0-9_-]*$</code>) — checked on create and on a rename, not on existing rows. A few sensitive routes are rate-limited per client IP (in-process, per replica) and
-answer <strong>429</strong> when the bucket is empty: the Google login callback and <code>/auth/refresh</code> (30/min),
-<code>POST /webhooks/github</code> (120/min), and <code>POST /environments/{id}/discover-inputs</code> with
-<code>POST /github/apps/{id}/detect</code> (10/min together). Every
+(<code>^[A-Za-z_][A-Za-z0-9_-]*$</code>) — checked on create and on a rename, not on existing rows. Every
 response carries an <code>X-Request-ID</code> header (echoed from the request when it sends one).</p>
+<p>A few sensitive routes are rate-limited per client IP (in-process, per replica) and answer <strong>429</strong>
+when the bucket is empty:</p>
+<table>
+<thead>
+<tr>
+<th>Routes</th>
+<th>Per minute</th>
+<th>Burst</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the Google login callback and <code>POST /auth/refresh</code>, together</td>
+<td>30</td>
+<td>15</td>
+</tr>
+<tr>
+<td><code>POST /webhooks/github</code></td>
+<td>120</td>
+<td>40</td>
+</tr>
+<tr>
+<td><code>POST /environments/{id}/discover-inputs</code> and <code>POST /github/apps/{id}/detect</code>, together</td>
+<td>10</td>
+<td>5</td>
+</tr>
+<tr>
+<td><code>POST /worker-pools/{id}/wakeup-probe</code></td>
+<td>10</td>
+<td>5</td>
+</tr>
+</tbody>
+</table>
 <h2 id="authentication">Authentication<a class="headerlink" href="#authentication" title="Permanent link">&para;</a></h2>
 <p>Human endpoints take a Bearer <strong>access token</strong> (a 15-minute JWT). In dev, get one via dev login:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nv">TOKEN</span><span class="o">=</span><span class="k">$(</span>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/auth/dev/login<span class="w"> </span><span class="se">\</span>
@@ -1405,7 +1521,8 @@ membership under <strong>Settings → Space → Members</strong>), or over the A
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{}&#39;</span>
 </code></pre></div>
 <p>A service account reads and plans — it <strong>never confirms</strong> an apply, a destroy, a mutating command
-or a rollout: that stays a named human's decision.</p>
+or a rollout: that stays a named human's decision. Expiry, revocation and the other limits:
+<a href="../guide/access/#service-accounts">Service accounts</a>.</p>
 <h2 id="interactive-reference">Interactive reference<a class="headerlink" href="#interactive-reference" title="Permanent link">&para;</a></h2>
 <p>The API is FastAPI, so the full, always-current schema is served by the running instance:</p>
 <ul>
@@ -1437,7 +1554,7 @@ exhaustive list):</p>
 </tr>
 <tr>
 <td>Environments</td>
-<td><code>POST /stacks/{id}/environments</code>, <code>GET/PATCH/DELETE /environments/{id}</code> (settings, incl. the repo <code>var_files</code> passed as <code>-var-file=</code>, SPECS §3.4), <code>GET /environments/{id}/resolved-variables</code> (what the next run injects: layered entries with <code>shadowed</code>/<code>shadowed_by</code>, plus <code>kind: "dependency"</code> entries with <code>upstream</code>, <code>output_name</code>, <code>mock</code>, <code>missing</code>, SPECS §3.4), <code>POST /environments/{id}/refresh-head</code>, <code>POST /environments/{id}/discover-inputs</code>, <code>POST /environments/{id}/out-of-band-change/acknowledge</code> (a state changed outside Stackd, SPECS §19.7)</td>
+<td><code>GET/POST /stacks/{id}/environments</code>, <code>GET/PATCH/DELETE /environments/{id}</code> (settings, incl. the repo <code>var_files</code> passed as <code>-var-file=</code>, SPECS §3.4, and <code>locked</code>: no run of the environment starts while it is <code>true</code>), <code>GET /environments/{id}/resolved-variables</code> (what the next run injects: layered entries with <code>shadowed</code>/<code>shadowed_by</code>, plus <code>kind: "dependency"</code> entries with <code>upstream</code>, <code>output_name</code>, <code>mock</code>, <code>missing</code>, SPECS §3.4), <code>POST /environments/{id}/refresh-head</code>, <code>POST /environments/{id}/discover-inputs</code> (<a href="../guide/variables/#discover-inputs">Discover inputs</a>), <code>POST /environments/{id}/out-of-band-change/acknowledge</code> (a state changed outside Stackd, SPECS §19.7)</td>
 </tr>
 <tr>
 <td>Variables &amp; sets</td>
@@ -1445,7 +1562,7 @@ exhaustive list):</p>
 </tr>
 <tr>
 <td>Runs</td>
-<td><code>POST /environments/{id}/runs</code> (optional <code>targets</code>/<code>replace</code>: a targeted / replace plan), <code>/commands</code> (incl. <code>force-unlock</code> on an unmanaged backend, admin), <code>/promote</code>; <code>GET /environments/{id}/runs</code> (newest first, <code>limit</code> ≤ 500 — default 200, next page via the <code>X-Next-Cursor</code> header passed back as <code>before</code>; <code>view=summary</code> drops <code>check_results</code>/<code>variable_provenance</code>); <code>GET /runs/{id}</code> (both carry <code>ended_by_user_id</code>, <code>triggered_run_ids</code>, <code>blocked_by_run_id</code>, <code>waiting_run_ids</code>, SPECS §3.5), <code>POST /runs/{id}/confirm</code>/<code>discard</code>/<code>cancel</code>, <code>GET /runs/{id}/logs</code> (<code>phase</code>, <code>after_seq</code>, <code>limit</code>; + <code>/logs/download</code>)/<code>plan</code>/<code>checks</code>, <code>POST /runs/{id}/vcs/resync</code></td>
+<td><code>POST /environments/{id}/runs</code> (optional <code>targets</code>/<code>replace</code>: a targeted / replace plan; <code>with_downstream</code>: plan with downstream), <code>/commands</code> (incl. <code>force-unlock</code> on an unmanaged backend, admin), <code>/promote</code>; <code>GET /environments/{id}/runs</code> (newest first, <code>limit</code> ≤ 500 — default 200, next page via the <code>X-Next-Cursor</code> header passed back as <code>before</code>; <code>view=summary</code> drops <code>check_results</code>/<code>variable_provenance</code>); <code>GET /runs/{id}</code> (both carry <code>ended_by_user_id</code>, <code>triggered_run_ids</code>, <code>blocked_by_run_id</code>, <code>waiting_run_ids</code>, SPECS §3.5), <code>POST /runs/{id}/confirm</code>/<code>discard</code>/<code>cancel</code>, <code>GET /runs/{id}/logs</code> (<code>phase</code>, <code>after_seq</code>, <code>limit</code>; + <code>/logs/download</code>)/<code>plan</code>/<code>checks</code>, <code>POST /runs/{id}/vcs/resync</code></td>
 </tr>
 <tr>
 <td>Rollouts</td>
@@ -1453,7 +1570,7 @@ exhaustive list):</p>
 </tr>
 <tr>
 <td>Comments</td>
-<td><code>GET/POST /runs/{id}/comments</code>, <code>PATCH/DELETE /runs/{id}/comments/{cid}</code></td>
+<td><code>GET/POST /runs/{id}/comments</code>, <code>PATCH/DELETE /runs/{id}/comments/{cid}</code> (<a href="../guide/collaborating/#run-comments">Run comments</a>)</td>
 </tr>
 <tr>
 <td>Hooks</td>
@@ -1473,7 +1590,7 @@ exhaustive list):</p>
 </tr>
 <tr>
 <td>Notifications</td>
-<td>targets: <code>GET/POST/PATCH/DELETE /stacks/{id}/notifications</code> and <code>/environments/{id}/notifications</code>, plus <code>…/{tid}/test</code>; your in-app feed: <code>GET /notifications</code> (each with <code>run_state</code> and <code>resolved</code>), <code>GET /notifications/unread-count</code> (<code>{unread}</code>, resolved ones excluded), <code>POST /notifications/read</code> (<code>{ids?}</code>), <code>DELETE /notifications/{nid}</code>, <code>DELETE /notifications</code></td>
+<td>targets: <code>GET/POST/PATCH/DELETE /stacks/{id}/notifications</code> and <code>/environments/{id}/notifications</code>, plus <code>…/{tid}/test</code>; your in-app feed: <code>GET /notifications</code> (each with <code>run_state</code> and <code>resolved</code>), <code>GET /notifications/unread-count</code> (<code>{unread}</code>, resolved ones excluded), <code>POST /notifications/read</code> (<code>{ids?}</code>: no <code>ids</code> marks all of them read, <code>[]</code> marks none), <code>DELETE /notifications/{nid}</code>, <code>DELETE /notifications</code></td>
 </tr>
 <tr>
 <td>Service accounts</td>
@@ -1481,7 +1598,7 @@ exhaustive list):</p>
 </tr>
 <tr>
 <td>Users &amp; tiers</td>
-<td><code>GET /users</code> (admin), <code>PATCH /users/{id}</code> (admin), <code>GET /users/mentionable</code>, <code>GET/POST /tiers</code>, <code>PATCH/DELETE /tiers/{id}</code></td>
+<td><code>GET /users</code> (admin), <code>PATCH /users/{id}</code> (admin), <code>GET /users/mentionable</code>, <code>GET/POST /tiers</code>, <code>PATCH/DELETE /tiers/{id}</code> (<a href="../guide/access/">Roles, tiers &amp; spaces</a>)</td>
 </tr>
 <tr>
 <td>Audit</td>
@@ -1493,7 +1610,7 @@ exhaustive list):</p>
 </tr>
 <tr>
 <td>GitHub</td>
-<td>connections: <code>GET/POST /github/apps</code>, <code>POST /github/apps/registration</code>, <code>POST /github/apps/{id}/sync</code>, <code>PATCH/DELETE /github/apps/{id}</code> (admin, except the list); import: <code>GET /github/apps/{id}/repositories</code>, <code>POST /github/apps/{id}/detect</code>, <code>POST /github/apps/{id}/import</code> (writer) — SPECS §18.2, §18.7</td>
+<td>connections: <code>GET/POST /github/apps</code>, <code>POST /github/apps/registration</code> (<code>replace_app_id</code>: the new App replaces this connection's deleted one and keeps its stacks), <code>POST /github/apps/{id}/sync</code>, <code>PATCH/DELETE /github/apps/{id}</code> (admin, except the list); import: <code>GET /github/apps/{id}/repositories</code>, <code>POST /github/apps/{id}/detect</code>, <code>POST /github/apps/{id}/import</code> (writer) — SPECS §18.2, §18.7</td>
 </tr>
 <tr>
 <td>OIDC issuer</td>
@@ -1515,7 +1632,7 @@ exhaustive list):</p>
 </table>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
-<li><a href="../guide/runs-and-approvals/">Runs &amp; approvals</a> · <a href="../guide/workers-and-scaling/">Workers &amp; scaling</a></li>
+<li><a href="../guide/access/">Roles, tiers &amp; spaces</a> · <a href="../guide/runs-and-approvals/">Runs &amp; approvals</a> · <a href="../guide/workers-and-scaling/">Workers &amp; scaling</a></li>
 <li><a href="../SPECS/">SPECS</a></li>
 </ul>
 

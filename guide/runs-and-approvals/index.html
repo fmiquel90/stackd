@@ -10,11 +10,13 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/guide/runs-and-approvals/">
+      
       
         <link rel="prev" href="../external-secrets/">
       
       
-        <link rel="next" href="../commands/">
+        <link rel="next" href="../access/">
       
       
         
@@ -646,6 +648,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#plan-with-downstream" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plan with downstream
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#mock-block" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -726,6 +739,62 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -830,6 +899,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -1486,6 +1583,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#plan-with-downstream" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plan with downstream
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#mock-block" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1583,8 +1691,10 @@
 
 
 <h1 id="runs-approvals">Runs &amp; approvals<a class="headerlink" href="#runs-approvals" title="Permanent link">&para;</a></h1>
-<p>A <strong>run</strong> is one execution against one environment. It always pauses for a human between <code>plan</code> and
-<code>apply</code> — that approval gate, and who's allowed through it, is the heart of Stackd.</p>
+<p>A <strong>run</strong> is one execution against one environment. By default it pauses for a human between <code>plan</code> and
+<code>apply</code> — that approval gate, and who's allowed through it, is the heart of Stackd. Three cases do
+not pause: a clean plan on an <a href="#autodeploy-checks">autodeploy</a> environment, a create-only plan covered
+by an approved <a href="#rollouts">rollout</a>, and a plan with no change, which has nothing to apply.</p>
 <h2 id="the-lifecycle">The lifecycle<a class="headerlink" href="#the-lifecycle" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>queued → preparing → planning → [checking] → unconfirmed → confirmed → applying → finished
 </code></pre></div>
@@ -1615,6 +1725,8 @@ reports: the run ends through <a href="../workers-and-scaling/#worker-loss">work
 — for human/terminal actions — an <code>audit_event</code> in the <strong>same transaction</strong>. Nothing changes a
 run's state out of band.</p>
 </div>
+<p>The run page shows the commit the run is on, with its message and author. To discuss a plan before
+confirming it, use the run's <strong>Discussion</strong> tab (<a href="../collaborating/#run-comments">Comments</a>).</p>
 <h2 id="what-gets-applied-is-what-was-reviewed">What gets applied is what was reviewed<a class="headerlink" href="#what-gets-applied-is-what-was-reviewed" title="Permanent link">&para;</a></h2>
 <p>Two guarantees tie the apply to the plan a human approved:</p>
 <ul>
@@ -1647,7 +1759,9 @@ after the apply (the <code>after_apply</code> hooks never see it).</p>
 <p>A <code>destroy</code> run additionally requires the <code>can_destroy</code> permission — to trigger it, too. A tier
 flagged <code>requires_four_eyes</code> (e.g. <code>prod</code>) also forces the triggerer ≠ the confirmer.</p>
 <p>These are your <strong>effective</strong> permissions in the environment's space: a space membership can set a
-different role, tier set or destroy right than your instance defaults.</p>
+different role, tier set or destroy right than your instance defaults. See
+<a href="../access/">Roles, tiers &amp; spaces</a> for how to grant them. A
+<a href="../access/#service-accounts">service account</a> can trigger plans but never confirm, whatever its role.</p>
 <table>
 <thead>
 <tr>
@@ -1734,19 +1848,29 @@ same <em>Advanced options</em> for targets), one address per line — or over th
 <li>A run with plan options <strong>never auto-confirms</strong>, even on an autodeploy environment or in a
   rollout: a human always confirms it.</li>
 <li>A <strong>targeted</strong> apply is <strong>partial</strong>: it does <strong>not</strong> clear the environment's
-  drift status (<code>drift_status</code>, see <a href="../stacks-and-environments/">Environments</a>), and it is <strong>not</strong> used as the commit to
+  drift status (<code>drift_status</code>, see <a href="../drift/">Drift detection</a>), and it is <strong>not</strong> used as the commit to
   <a href="#promotion-trunk-based">promote</a> — the promotion takes the last full apply. A replace-only
   apply plans the whole configuration and counts as a full apply.</li>
 </ul>
 </div>
+<h2 id="plan-with-downstream">Plan with downstream<a class="headerlink" href="#plan-with-downstream" title="Permanent link">&para;</a></h2>
+<p>On the environment page, <strong>More → Plan with downstream</strong> plans this environment and, once its apply
+finishes, the environments that depend on it, level by level. Over the API, add
+<code>with_downstream: true</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$ENV_ID</span>/runs<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;with_downstream&quot;: true}&#39;</span>
+</code></pre></div>
+<p>The downstream runs form one group, and each one stops for its own confirmation as usual. An edge's
+trigger policy still decides whether its downstream runs: see
+<a href="../dependencies-and-mocks/#cascade">Cascade</a>.</p>
 <h2 id="mock-block">Mock block<a class="headerlink" href="#mock-block" title="Permanent link">&para;</a></h2>
 <p>A run that consumed a mock upstream output (<code>used_mocks=true</code>) <strong>cannot be applied</strong> unless the env
 sets <code>allow_mock_apply=true</code> — see <a href="../dependencies-and-mocks/">Dependencies &amp; mocks</a>.</p>
 <h2 id="promotion-trunk-based">Promotion (trunk-based)<a class="headerlink" href="#promotion-trunk-based" title="Permanent link">&para;</a></h2>
 <p>To roll out the <strong>exact commit</strong> running on one environment to another of the same stack
 (dev → staging → prod), use <strong>promote</strong> — on the target env, <strong>More → Promote from a sibling…</strong>, or:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$STAGING_ID</span>/promote<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;from_environment_id&quot;: &quot;&#39;</span><span class="nv">$DEV_ID</span><span class="s1">&#39;&quot;}&#39;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$STAGING_ID</span>/promote<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;from_environment_id&quot;: &quot;&#39;</span><span class="nv">$DEV_ID</span><span class="s1">&#39;&quot;}&#39;</span>
 </code></pre></div>
 <p>It pins a new tracked run on the target to the commit of the source's last <strong>apply</strong> — a pull
 request's plan, a drift check, a command, an empty plan or a
@@ -1757,18 +1881,19 @@ confirm. This is the same-stack counterpart to the cross-stack <a href="../depen
 <p>A <strong>rollout</strong> plans and applies a set of environments of one space — typically the ones a
 <a href="../stacks-and-environments/#cloning-an-environment-across-stacks">clone</a> just created — in
 dependency order, under <strong>one approval</strong>. Start one from an environment's <strong>More → Roll out every
-“name” environment…</strong> (every environment of that name in the space), from the clone dialog once it
-is done, or:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/rollouts<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;space_id&quot;: &quot;&#39;</span><span class="nv">$SPACE_ID</span><span class="s1">&#39;&quot;, &quot;env_name&quot;: &quot;prod-euw3&quot;}&#39;</span><span class="w">    </span><span class="c1"># or &quot;environment_ids&quot;: [...]</span>
+“name” environment</strong> (every environment of that name in the space; it creates the rollout at once and
+opens its page), from the clone dialog once it is done, or:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/rollouts<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;space_id&quot;: &quot;&#39;</span><span class="nv">$SPACE_ID</span><span class="s1">&#39;&quot;, &quot;env_name&quot;: &quot;prod-euw3&quot;}&#39;</span><span class="w">    </span><span class="c1"># or &quot;environment_ids&quot;: [...]</span>
 </code></pre></div>
 <ul>
 <li>A rollout is created <code>awaiting_approval</code> (<code>writer</code> in the space): nothing runs until an approver
   approves it — the <strong>Rollouts</strong> page → <strong>Approve…</strong>, typing its name, or
   <code>POST /api/v1/rollouts/{id}/approve</code>. Approving requires <code>can_apply</code> on <strong>every</strong> member and, when
   any member requires four-eyes, someone other than the rollout's creator.</li>
-<li>Each member is then planned — an ordinary tracked run — once its upstream members are done. All the
-  member runs of a stack plan the same commit: the one its first plan fixed.</li>
+<li>Each member is then planned — an ordinary tracked run — once its upstream members are done. The
+  member runs of one stack that track the same branch plan the same commit: the one the first of them
+  fixed.</li>
 <li><strong>The rollout gate.</strong> While the approval lasts (<code>STACKD_ROLLOUT_APPROVAL_TTL_SECONDS</code>, 24 h by
   default), a member's plan is confirmed without asking again — the approver recorded as the
   confirmer — only if it <strong>only creates</strong> resources, in an environment never applied before (managed
@@ -1791,7 +1916,7 @@ object store (<code>logs/{run_id}/{phase}.log.gz</code>) and the database copy i
 <code>LOG_HOT_RETENTION_DAYS</code> (7 by default) later; reads switch to the archive transparently. The log
 viewer's <strong>Save</strong> button saves the lines it shows as <code>run.log</code>; the API serves the whole log as
 plain text, ANSI colours kept:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>curl<span class="w"> </span>-s<span class="w"> </span><span class="s2">&quot;localhost:8000/api/v1/runs/</span><span class="nv">$RUN_ID</span><span class="s2">/logs/download?phase=all&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span>-o<span class="w"> </span>run.log
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>curl<span class="w"> </span>-s<span class="w"> </span><span class="s2">&quot;localhost:8000/api/v1/runs/</span><span class="nv">$RUN_ID</span><span class="s2">/logs/download?phase=all&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span>-o<span class="w"> </span>run.log
 </code></pre></div>
 <p><code>phase=all</code> (the default) or one phase name; <code>404</code> when the run has no logs for it.</p>
 <h2 id="proposed-runs-from-a-pr">Proposed runs (from a PR)<a class="headerlink" href="#proposed-runs-from-a-pr" title="Permanent link">&para;</a></h2>
@@ -1811,14 +1936,14 @@ with <code>No value for required variable</code>. Plan with credentials that nee
 OIDC plan role) for pull requests to plan. The pull request's code can still read the state
 (secrets a resource keeps there included) and use the plan role: keep that role read-only and
 away from secret stores. There is no opt-in giving proposed runs the secrets: they are always
-withheld. A drift check is a proposed run too, of the last applied commit: it keeps the secrets.</p>
+withheld. A <a href="../drift/">drift check</a> is a proposed run too, of the last applied commit: it keeps the secrets.</p>
 </div>
 <h2 id="triggering-over-the-api">Triggering over the API<a class="headerlink" href="#triggering-over-the-api" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$ENV_ID</span>/runs<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{}&#39;</span><span class="w">                                         </span><span class="c1"># trigger plan</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/runs/<span class="nv">$RUN_ID</span>/confirm<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w">                 </span><span class="c1"># approve → apply</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/runs/<span class="nv">$RUN_ID</span>/discard<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w">                 </span><span class="c1"># discard</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/runs/<span class="nv">$RUN_ID</span>/cancel<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w">                  </span><span class="c1"># cancel / stop</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$ENV_ID</span>/runs<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{}&#39;</span><span class="w">                                         </span><span class="c1"># trigger plan</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/runs/<span class="nv">$RUN_ID</span>/confirm<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w">                 </span><span class="c1"># approve → apply</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/runs/<span class="nv">$RUN_ID</span>/discard<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w">                 </span><span class="c1"># discard</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/runs/<span class="nv">$RUN_ID</span>/cancel<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w">                  </span><span class="c1"># cancel / stop</span>
 </code></pre></div>
 <p>A <code>destroy</code> run is triggered with <code>-d '{"type":"destroy"}'</code> (<code>tracked</code>, the default, and <code>destroy</code> are
 the only types this endpoint takes — 422 otherwise: a command runs through
@@ -1828,6 +1953,7 @@ a tag) pins the plan to that commit, <code>with_downstream: true</code> starts a
 <a href="#targeted-and-replace-plans">targeted or replace plan</a>.</p>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
+<li><a href="../access/">Roles, tiers &amp; spaces</a> · <a href="../collaborating/">Comments, audit &amp; shortcuts</a> · <a href="../drift/">Drift detection</a></li>
 <li><a href="../variables/">Variables &amp; secrets</a> · <a href="../hooks/">Hooks &amp; <code>.stackd.yml</code></a> · <a href="../notifications/">Notifications</a></li>
 <li><a href="../../CONCEPTS/">Concepts</a> · <a href="../../SPECS/">SPECS</a></li>
 </ul>

@@ -10,6 +10,8 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/DESIGN/">
+      
       
         <link rel="prev" href="../PLAN/">
       
@@ -535,6 +537,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/commands/" class="md-nav__link">
         
   
@@ -627,6 +685,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -2129,84 +2215,45 @@ rule <strong>an error is never an empty state</strong> — a query that failed s
 not load reads "Couldn't load", never "Never run"; the Plan tab of an unconfirmed run that cannot show
 its plan says "Plan unavailable", and the confirmation repeats it.</p>
 <h2 id="what-changed-in-v21-visual-pass-2026-12">What changed in v2.1 (visual pass, 2026-12)<a class="headerlink" href="#what-changed-in-v21-visual-pass-2026-12" title="Permanent link">&para;</a></h2>
-<p>v2.1 is a readability pass inspired by Scalr's interface: same information, same tokens, same
-behaviour, less visual noise. It <strong>supersedes</strong> the rules below where they conflict (the tables of
-§3.3 and §3.4 are updated in place; older sections that still say "uppercase mono" describe v2).
-Before/after screenshots: <code>docs/redesign/screenshots/v2.1/</code>.</p>
+<p>v2.1 is a readability pass inspired by Scalr's interface: same information, same state language and
+colours, same behaviour, less visual noise. <strong>The sections below describe v2.1 as shipped</strong>; this table
+only records what moved since v2. Before/after screenshots: <code>docs/redesign/screenshots/v2.1/</code>.</p>
 <table>
 <thead>
 <tr>
-<th>Area</th>
+<th>§</th>
 <th>v2</th>
 <th>v2.1</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Base size</td>
-<td>UI 13 px, data 12 px, eyebrow 11 px</td>
-<td>UI <strong>14 px</strong>, data 13 px, eyebrow 12 px, section 15 px, title 20 px</td>
+<td>3.3</td>
+<td>UI 13 px; labels and data in mono, labels uppercase</td>
+<td>UI 14 px; labels in sentence-case Sans; mono only for paths, URLs, code, identifiers and IDs</td>
 </tr>
 <tr>
-<td>Labels (eyebrow)</td>
-<td>mono, uppercase, tracked</td>
-<td><strong>sans, sentence case</strong>, <code>text-secondary</code></td>
+<td>3.2</td>
+<td>state badges are outlined boxes, uppercase</td>
+<td>glyph + sentence-case word, no box; only <em>needs you</em> is a filled pill</td>
 </tr>
 <tr>
-<td>Mono</td>
-<td>everything from the system</td>
-<td><strong>machine identifiers only</strong>: run ids, SHAs, resource addresses, paths/URLs, variable/output keys, <code>key=value</code> labels, logs/code, diff counts. Names (stack, env, pool, tier, space), emails, statuses, relative times are <strong>sans</strong> (<code>tabular-nums</code> where figures align)</td>
+<td>3.4</td>
+<td>bordered tables and panels, 4 px radius, 32 px controls</td>
+<td>flat tables, <code>PageHeader</code> / <code>Section</code>, neutral <code>Pill</code>s, 6 px radius, 36 px controls (44 px &lt; 768 px)</td>
 </tr>
 <tr>
-<td>State badges</td>
-<td>outlined box, uppercase label</td>
-<td><strong>glyph + sentence-case word, no box</strong>; only the personal <em>needs you</em> is a filled pill — the one thing that stands out</td>
+<td>2.2, 5.2</td>
+<td>tinted decision bar, many lines; the rail opens the logs</td>
+<td>one headline, one context line, the rest under <em>Details</em>; the rail drives the right pane</td>
 </tr>
 <tr>
-<td>Properties</td>
-<td>loose words / bordered chips</td>
-<td>neutral grey <strong><code>Pill</code></strong> (tier, protected, four-eyes, launch mode…)</td>
-</tr>
-<tr>
-<td>Links in tables</td>
-<td>underlined</td>
-<td><code>cell-link</code>: medium weight, underline on hover/focus only</td>
-</tr>
-<tr>
-<td>Tables</td>
-<td>bordered box, filled header band</td>
-<td>flat: a quiet header row over one rule, 10 × 12 px cells</td>
-</tr>
-<tr>
-<td>Structure</td>
-<td>bordered panels</td>
-<td>whitespace + headings: <code>PageHeader</code> (title, muted meta line, actions), <code>Section</code> (heading, ≤ 72 ch description, content); cards only for repeated editable items</td>
-</tr>
-<tr>
-<td>Run page</td>
-<td>tinted decision bar, many lines, kbd hints</td>
-<td>one headline + one muted context line, the rest under <em>Details</em>; ghost Cancel/Discard, one primary; rail as selectable cards that drive the right pane</td>
-</tr>
-<tr>
-<td>Overview</td>
-<td>tinted attention rows, mini rails in cells</td>
-<td>amber left edge only (no fill); badge-only cells</td>
-</tr>
-<tr>
-<td>Radius</td>
-<td>4 px, 2 px badges, no pills</td>
-<td>6 px; badges and <code>Pill</code> fully rounded</td>
-</tr>
-<tr>
-<td>Controls</td>
-<td>32 px, mono values</td>
-<td>36 px (44 px &lt; 768 px), sans values</td>
+<td>5.1</td>
+<td>tinted attention rows, mini rails in the cells</td>
+<td>amber left edge, badge-only cells</td>
 </tr>
 </tbody>
 </table>
-<p>Unchanged: the state language and its colours (§3.2), amber = a human decision, magenta = mocked,
-the environment summary rule (§2.3), typed-name friction, destroys never hidden, no browser storage,
-tokens only, no shadows.</p>
 <h2 id="what-changed-in-v2-front-end-redesign-2026-10">What changed in v2 (front-end redesign, 2026-10)<a class="headerlink" href="#what-changed-in-v2-front-end-redesign-2026-10" title="Permanent link">&para;</a></h2>
 <p>v2 follows the stage-1 audit (<code>docs/redesign/AUDIT.md</code>, direction A "Blueprint, finished", validated).
 Section numbers are kept so existing references (<code>DESIGN §5.2</code>, <code>§7</code>, <code>§8</code>…) still point to the same
@@ -2312,12 +2359,74 @@ subject. Changes versus v1:</p>
 </tr>
 </tbody>
 </table>
-<p>What did <strong>not</strong> change in v2 (v2.1 later relaxed density and "data is mono", see above): dark-first, density, flat and ruled, "data is mono", the phase rail as
+<p>What did <strong>not</strong> change in v2 (v2.1 later relaxed density and "data is mono"): dark-first, density, flat and ruled, "data is mono", the phase rail as
 signature, amber = needs a human, magenta = mocked modifier, typed-name friction, destroys never
 hidden, no browser storage, tokens only, WS invalidates queries (logs streamed).</p>
-<p>Items that need API work are listed in <code>docs/redesign/AUDIT.md</code> §6 (A1–A14); every screen below is
-specified with a version that works on today's API, marked <strong>[today]</strong>, and the exact version once
-the API exists, marked <strong>[with Ax]</strong>.</p>
+<p>This table is history: where v2.1 changed a rule again (page title size, radius, badges, mono), the
+sections below are current.</p>
+<p><strong>API work still open.</strong> Every screen below is specified with a version that works on today's API,
+marked <strong>[today]</strong>, and the exact version once the API exists, marked <strong>[with Ax]</strong>. The numbers come
+from <code>docs/redesign/AUDIT.md</code> §6 (a snapshot, not maintained); this list is the current one:</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Still missing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A1</td>
+<td>the structured plan (<code>resource_changes</code>) on <code>GET /runs/{id}/plan</code></td>
+</tr>
+<tr>
+<td>A2</td>
+<td>the caller's effective rights on a run or a space</td>
+</tr>
+<tr>
+<td>A3</td>
+<td>who may still confirm, by name</td>
+</tr>
+<tr>
+<td>A4</td>
+<td>the space's runs, or each env's last run, in one request</td>
+</tr>
+<tr>
+<td>A6</td>
+<td><code>commits_ahead</code>: the field exists and the UI shows it, but nothing computes it</td>
+</tr>
+<tr>
+<td>A7</td>
+<td>run events, for exact phase timings</td>
+</tr>
+<tr>
+<td>A8</td>
+<td>display preferences (theme, shortcuts) on the profile</td>
+</tr>
+<tr>
+<td>A9</td>
+<td>an audit journal non-admins can read, scoped to their spaces</td>
+</tr>
+<tr>
+<td>A11</td>
+<td>queue entries with their creation time, worker name and the run holding the env</td>
+</tr>
+<tr>
+<td>A12</td>
+<td>the dev personas' <code>allowed_tiers</code></td>
+</tr>
+<tr>
+<td>A13</td>
+<td>the stack and env names in a run notification</td>
+</tr>
+<tr>
+<td>A14</td>
+<td>a paging cursor on the audit</td>
+</tr>
+</tbody>
+</table>
+<p>Delivered: A5 (<code>run_group_id</code>, <code>parent_run_id</code>, <code>triggered_run_ids</code> on a run) and A10 (log download),
+both only partly used by the front (§5.3, §5.4).</p>
 <hr />
 <h2 id="1-subject-audience-intent">1. Subject, audience, intent<a class="headerlink" href="#1-subject-audience-intent" title="Permanent link">&para;</a></h2>
 <ul>
@@ -2330,19 +2439,19 @@ the API exists, marked <strong>[with Ax]</strong>.</p>
 <hr />
 <h2 id="2-visual-direction">2. Visual direction<a class="headerlink" href="#2-visual-direction" title="Permanent link">&para;</a></h2>
 <h3 id="21-concept-operational-blueprint-achromatic-chrome">2.1 Concept: "operational blueprint", achromatic chrome<a class="headerlink" href="#21-concept-operational-blueprint-achromatic-chrome" title="Permanent link">&para;</a></h3>
-<p>The aesthetic draws on <strong>technical drawings and engineering schematics</strong>: deep slate-blue backgrounds, fine strokes, monospace labels, hierarchy carried by typography and rules rather than by shadowed boxes.</p>
+<p>The aesthetic draws on <strong>technical drawings and engineering schematics</strong>: deep slate-blue backgrounds, fine strokes, short sentence-case labels, hierarchy carried by typography, whitespace and rules rather than by shadowed boxes.</p>
 <ul>
 <li><strong>Dark-first</strong>: the dark theme is the reference theme (logs, on-call duty, the habits of the trade). The light theme is a full peer: same tokens, same contrast requirements, reachable from the UI (§8).</li>
-<li><strong>Deliberately high density</strong>: compact tables, tight line-height on data, generous margins only around decision areas. Density is a service rendered to an expert, not a defect.</li>
-<li><strong>Flat and delimited by rules</strong>: separations via 1px borders and subtle background variations. No drop shadows, no glassmorphism. Low radius (4 px) — the tool is angular like a schematic.</li>
+<li><strong>High density, but readable</strong>: compact tables, tight line-height on data, generous margins around decision areas and between sections. Density is a service rendered to an expert, not a defect.</li>
+<li><strong>Flat and delimited by rules</strong>: separations via whitespace, 1px borders and subtle background variations. No drop shadows, no glassmorphism. Radius 6 px (§3.4).</li>
 <li><strong>Achromatic chrome (v2).</strong> Navigation, buttons, links, headings, tables and forms are drawn in the neutral scale only. <strong>Every chromatic pixel on a screen means a state</strong> (§3.2) or a diff (§3.5). The eye can then scan the matrix by colour in one second, and the label and glyph next to each colour carry the meaning for those who cannot see it.</li>
 <li>Primary button: <code>text-primary</code> fill with <code>on-fill</code> text (the highest-contrast element of the chrome, without a hue).</li>
-<li>Links: <code>text-primary</code>, underlined (1 px, offset 2 px); visited links are not distinguished.</li>
+<li>Links: <code>text-primary</code>, underlined (1 px, offset 2 px); visited links are not distinguished. In tables and lists, <code>cell-link</code>: medium weight, underlined on hover and focus only.</li>
 <li>Active nav item: <code>bg-raised</code> + <code>text-primary</code> + a 2 px <code>focus</code>-coloured bar on the left (the selection mark).</li>
 <li><strong>Brand violet</strong> survives in exactly three places: the logo's "D", the <strong>focus ring</strong>, and the <strong>selection mark</strong> (active nav, selected matrix cell, selected row). It never fills a button and never carries a state.</li>
 </ul>
 <h3 id="22-signature-element-the-phase-rail">2.2 Signature element: the <strong>phase rail</strong><a class="headerlink" href="#22-signature-element-the-phase-rail" title="Permanent link">&para;</a></h3>
-<p>THE memorable thing about the interface: a <strong>vertical rail</strong> on every run page that materializes the state machine (SPECS §4), and its <strong>mini</strong> horizontal variant everywhere a run is listed.</p>
+<p>THE memorable thing about the interface: a <strong>vertical rail</strong> on every run page that materializes the state machine (SPECS §4), and its <strong>mini</strong> horizontal variant in the environment's run history (§5.8).</p>
 <p><strong>Segments</strong> (in order):</p>
 <table>
 <thead>
@@ -2380,11 +2489,9 @@ the API exists, marked <strong>[with Ax]</strong>.</p>
 </tr>
 </tbody>
 </table>
-<p><code>command</code> runs use <code>Prepare · Run</code>. After the last segment, the rail ends with the <strong>outcome cap</strong>: the
-terminal outcome label of §3.2 (<code>APPLIED +3 ~1 −0</code>, <code>NO CHANGES</code>, <code>FAILED at Check</code>, <code>DISCARDED</code>,
-<code>CANCELED</code>, <code>PLANNED</code>, <code>DESTROYED −3</code>, <code>EXECUTED</code>), or nothing while the run is live.
-<strong>[not built yet]</strong> <code>PhaseRail</code> renders no cap today: on the run page the outcome is carried by the <code>StateBadge</code>
-of the action bar, and in a cell by the compact badge next to the mini rail.</p>
+<p><code>command</code> runs use <code>Prepare · Run</code>. The run's outcome (§3.2) is not on the rail: the <code>StateBadge</code> of the
+action bar carries it ("Applied +3 ~1 −0", "No changes", "Failed at check"). An <strong>outcome cap</strong> after the
+last segment is <strong>[not built yet]</strong>.</p>
 <p><strong>Segment status</strong> (each status = colour + glyph + text, never colour alone):</p>
 <table>
 <thead>
@@ -2444,20 +2551,24 @@ of the action bar, and in a cell by the compact badge next to the mini rail.</p>
 <code>fail</code> check (<code>before_init</code>/<code>after_init</code> → Prepare, <code>before_plan</code> → Plan, <code>after_plan</code> → Check);
 otherwise <code>Plan</code> (a tofu failure before a plan exists), or <code>Prepare</code> when no worker ever claimed the
 run (<code>command</code> runs: <code>Run</code> once claimed, else <code>Prepare</code>). A failure during Apply is labelled
-<strong>"FAILED during apply — infrastructure may be partially changed"</strong>: that sentence is the most
+<strong>"Failed during apply — infrastructure may be partially changed"</strong>: that sentence is the most
 important thing on the page and is never truncated.</p>
-<p><strong>Metadata</strong> under each vertical segment (mono, <code>text-secondary</code>): duration computed from the first
-and last log line timestamps of that phase <strong>[today]</strong>, exact from run events <strong>[with A7]</strong> — on
-Plan, Apply and Run, and only once the phase ran; Plan: the summary <code>+a ~c −d</code>; Check: <code>2 ok · 1 warn</code>;
+<p><strong>Metadata</strong> under each segment (Sans, <code>text-secondary</code>, diff counts in mono): duration computed from
+the first and last log line timestamps of that phase <strong>[today]</strong>, exact from run events <strong>[with A7]</strong> —
+on Plan, Apply and Run, and only once the phase ran; Plan: the summary <code>+a ~c −d</code>; Check: <code>2 ok · 1 warn</code>;
 Decision: the confirmer's email (<code>… (rollout approval)</code> under a rollout, §5.11), <code>auto</code>, <code>discarded</code>,
-<code>canceled</code> or <code>no changes</code>. A "waiting 12m" on a pending decision is <strong>[not built yet]</strong>.</p>
-<p><strong>Interaction</strong>: each segment with a log phase (Plan, Check, Apply, Run) is a button that opens the
-Logs tab at that phase's first line (<code>?tab=logs&amp;line=planning.1</code>). Keyboard: segments are in the tab
-order after the action bar. Below 1024 px the vertical rail is replaced by a <strong>horizontal</strong> variant
-(same segments, labels under a coloured top rule) above the tabs.</p>
-<p><strong>Mini variant</strong>: 5 cells of 10 × 4 px, 2 px gaps, same statuses (pending = 1 px outline, done =
-fill, failed = fill + <code>✕</code> cap glyph after the rail, waiting = fill amber), followed — in <code>EnvCell</code> —
-by the compact state badge. <code>role="img"</code> with an <code>aria-label</code> that reads the outcome: "Unconfirmed, needs your decision, plan +2 ~1 −0".</p>
+<code>canceled</code> or <code>no changes</code>. How long a decision has been pending is in the run header's timeline
+(§5.2); on the rail it is <strong>[not built yet]</strong>.</p>
+<p><strong>Interaction</strong>: the rail is the page's navigation (master–detail). Every segment is a button that shows
+its own evidence in the right pane: Plan and Decision open the Plan tab, Check the Checks tab, Prepare,
+Apply and Run the Logs tab at that phase's first line (<code>?tab=logs&amp;line=applying.1</code>). The segment whose
+evidence is on screen is selected (<code>bg-raised</code>, <code>aria-current</code>). Keyboard: segments are in the tab order
+after the action bar. Below 1024 px the vertical rail is replaced by a <strong>horizontal</strong> variant (same
+segments, labels under a coloured top rule) above the tabs.</p>
+<p><strong>Mini variant</strong> (run history rows): one 10 × 4 px cell per segment, 2 px gaps, same statuses (pending =
+1 px outline, done = fill, failed = fill + a <code>✕</code> after the rail, waiting = amber fill). <code>role="img"</code> with
+an <code>aria-label</code>: the one it is given, else each segment and its status in words. Matrix cells and graph
+nodes do not use it: there the compact badge is the only encoding of the state.</p>
 <p><strong>Motion</strong>: the active segment pulses (opacity 1 → 0.45, 1.6 s) — the only ambient animation in the
 app; <code>prefers-reduced-motion</code> replaces it with a static 0.7 opacity.</p>
 <h3 id="23-the-truth-of-an-environment-new-in-v2">2.3 The truth of an environment (new in v2)<a class="headerlink" href="#23-the-truth-of-an-environment-new-in-v2" title="Permanent link">&para;</a></h3>
@@ -2476,16 +2587,16 @@ unit-tested:</p>
    (<code>drift_status</code>), stale (<code>stale</code>, <code>commits_ahead</code>), locked (<code>locked</code>), mocked (primary run
    <code>used_mocks</code>), fallback (primary run <code>used_secret_fallback</code>).</li>
 <li><strong>Deployed commit</strong> = <code>commit_sha</code> of the last <code>finished</code> tracked run (applied or no changes),
-   shown on hover and on the env page.</li>
+   shown in the overview's selection panel, on the stack page and on the env page.</li>
 </ol>
 <p>Consequence: an env whose last run was discarded still shows its last real outcome; an env with an
-unconfirmed plan shows UNCONFIRMED even if newer runs were queued and canceled.</p>
+unconfirmed plan shows Unconfirmed even if newer runs were queued and canceled.</p>
 <hr />
 <h2 id="3-design-tokens">3. Design tokens<a class="headerlink" href="#3-design-tokens" title="Permanent link">&para;</a></h2>
 <h3 id="31-palette">3.1 Palette<a class="headerlink" href="#31-palette" title="Permanent link">&para;</a></h3>
 <p>Tokens are CSS custom properties on <code>:root</code> / <code>[data-theme]</code> (§8). Contrast ratios are WCAG 2.x,
 computed for each foreground on each background it is drawn on. Requirement: <strong>≥ 4.5:1 for any
-text</strong> (badges are 11–12 px), <strong>≥ 3:1 for non-text UI</strong> (control borders, focus ring, rail strokes).
+text</strong> (the smallest is 12 px), <strong>≥ 3:1 for non-text UI</strong> (control borders, focus ring, rail strokes).
 <code>border</code> is a decorative rule and is exempt; controls use <code>border-control</code>.</p>
 <p><strong>Surfaces</strong></p>
 <table>
@@ -2514,7 +2625,7 @@ text</strong> (badges are 11–12 px), <strong>≥ 3:1 for non-text UI</strong> 
 <td><code>bg-raised</code></td>
 <td><code>#1D2733</code></td>
 <td><code>#EEF2F6</code></td>
-<td>hover, sticky headers, popovers, the action bar</td>
+<td>hover, sticky headers, popovers, the selected rail segment, <code>Pill</code>, the docked actions on phones</td>
 </tr>
 <tr>
 <td><code>bg-sunken</code></td>
@@ -2627,7 +2738,7 @@ text</strong> (badges are 11–12 px), <strong>≥ 3:1 for non-text UI</strong> 
 </tr>
 </tbody>
 </table>
-<p><strong>Tints</strong> — a row or banner background that carries a state, always with the state's glyph and label:</p>
+<p><strong>Tints</strong> — a banner background that carries a state, always with the state's glyph and label:</p>
 <table>
 <thead>
 <tr>
@@ -2642,7 +2753,7 @@ text</strong> (badges are 11–12 px), <strong>≥ 3:1 for non-text UI</strong> 
 <td><code>decision-tint</code></td>
 <td><code>#2A2213</code></td>
 <td><code>#FFF3D6</code></td>
-<td>"needs you" attention rows, the action bar when the user can act</td>
+<td>decision banners (fallback secret, a rollout awaiting approval or paused, an App not installed)</td>
 </tr>
 <tr>
 <td><code>failed-tint</code></td>
@@ -2729,7 +2840,7 @@ the <code>⏸</code> glyph and the "needs you" label as well.</p>
 <p><strong>Disabled controls</strong> do not use opacity. They use <code>text-secondary</code> on <code>bg-raised</code> with a dashed
 <code>border-control</code>, keep ≥ 4.5:1, and always carry their reason (§5.2).</p>
 <h3 id="32-state-language-identical-semantics-in-both-themes">3.2 State language (identical semantics in both themes)<a class="headerlink" href="#32-state-language-identical-semantics-in-both-themes" title="Permanent link">&para;</a></h3>
-<p><strong>Run states</strong> — badge = glyph + label + colour (v2.1: sentence-case sans label, no box except the <em>needs you</em> pill):</p>
+<p><strong>Run states</strong> — badge = glyph + label + colour. The label is a sentence-case Sans word, without a box; only the <em>needs you</em> form is a filled pill. The compact form (cells, lists) drops the counts and the "at …" part.</p>
 <table>
 <thead>
 <tr>
@@ -2742,37 +2853,37 @@ the <code>⏸</code> glyph and the "needs you" label as well.</p>
 <tbody>
 <tr>
 <td><code>queued</code></td>
-<td>QUEUED</td>
+<td>Queued</td>
 <td><code>○</code></td>
 <td><code>state-queued</code></td>
 </tr>
 <tr>
 <td><code>preparing</code> <code>planning</code> <code>checking</code> <code>confirmed</code> <code>applying</code> <code>running</code></td>
-<td>PREPARING / PLANNING / CHECKING / APPLYING / RUNNING (<code>confirmed</code> shows APPLYING · STARTING; <code>running</code> is a <code>command</code> run)</td>
+<td>Preparing / Planning / Checking / Applying / Running (<code>confirmed</code> shows "Applying · starting"; <code>running</code> is a <code>command</code> run)</td>
 <td><code>◐</code> (pulse)</td>
 <td><code>state-running</code></td>
 </tr>
 <tr>
 <td><code>unconfirmed</code></td>
-<td>UNCONFIRMED (the SPECS state name, kept for vocabulary consistency; the personal form below says what it means for the viewer)</td>
+<td>Unconfirmed (the SPECS state name, kept for vocabulary consistency; the personal form below says what it means for the viewer)</td>
 <td><code>⏸</code></td>
 <td><code>state-decision</code></td>
 </tr>
 <tr>
 <td><code>failed</code></td>
-<td>FAILED (+ <code>at &lt;segment&gt;</code>), or FAILED DURING APPLY once an apply was decided (§2.2)</td>
+<td>Failed (+ "at <code>&lt;segment&gt;</code>"), or "Failed during apply" once an apply was decided (§2.2) or when it was stopped during apply</td>
 <td><code>✕</code></td>
 <td><code>state-failed</code></td>
 </tr>
 <tr>
 <td><code>discarded</code></td>
-<td>DISCARDED</td>
+<td>Discarded</td>
 <td><code>⊘</code></td>
 <td><code>state-queued</code>, label struck through</td>
 </tr>
 <tr>
 <td><code>canceled</code></td>
-<td>CANCELED</td>
+<td>Canceled</td>
 <td><code>⊘</code></td>
 <td><code>state-queued</code>, label struck through</td>
 </tr>
@@ -2793,43 +2904,42 @@ the <code>⏸</code> glyph and the "needs you" label as well.</p>
 <tr>
 <td>Applied</td>
 <td><code>tracked</code>, <code>confirmed_at</code> set</td>
-<td>APPLIED <code>+a ~c −d</code></td>
+<td>Applied <code>+a ~c −d</code></td>
 <td><code>✓</code></td>
 <td><code>state-finished</code></td>
 </tr>
 <tr>
 <td>No changes</td>
-<td><code>tracked</code>, no <code>confirmed_at</code> (empty plan)</td>
-<td>NO CHANGES</td>
+<td><code>tracked</code> or <code>destroy</code>, no <code>confirmed_at</code> (empty plan)</td>
+<td>No changes</td>
 <td><code>=</code></td>
 <td><code>state-finished</code></td>
 </tr>
 <tr>
 <td>Destroyed</td>
 <td><code>destroy</code>, <code>confirmed_at</code> set</td>
-<td>DESTROYED <code>−d</code></td>
+<td>Destroyed <code>+0 ~0 −d</code></td>
 <td><code>✓</code></td>
 <td><code>state-finished</code></td>
 </tr>
 <tr>
 <td>Planned</td>
 <td><code>proposed</code></td>
-<td>PLANNED <code>+a ~c −d</code></td>
+<td>Planned <code>+a ~c −d</code></td>
 <td><code>◇</code></td>
 <td><code>state-finished</code></td>
 </tr>
 <tr>
 <td>Executed</td>
 <td><code>command</code></td>
-<td>EXECUTED <code>&lt;command&gt;</code></td>
+<td>Executed</td>
 <td><code>✓</code></td>
 <td><code>state-finished</code></td>
 </tr>
 </tbody>
 </table>
-<p>Applied and No changes share the green (both are successes) but never the glyph, the label or the
-counts. On the matrix, <em>No changes</em> is visually quieter: its label is <code>text-secondary</code>, only the <code>=</code>
-glyph is green.</p>
+<p>Applied and No changes share the green (both are successes) but never the glyph or the label, and
+No changes carries no counts.</p>
 <p><strong>The human signal, made personal</strong> — amber means "a human decision is pending", and nothing else.
 Two forms:</p>
 <table>
@@ -2844,12 +2954,12 @@ Two forms:</p>
 <tr>
 <td><strong>Needs you</strong></td>
 <td><code>unconfirmed</code> and the current user may <strong>confirm</strong> it (§5.2 rules; being able to discard is not enough)</td>
-<td><strong>solid</strong> amber badge (<code>on-fill</code> text on <code>state-decision</code>), <code>decision-tint</code> row background in lists</td>
+<td>a <strong>solid</strong> amber pill (<code>on-fill</code> text on <code>state-decision</code>): "Unconfirmed · needs you", "Needs you" when compact. Its attention row and action bar add a 3 px amber left edge, no fill</td>
 </tr>
 <tr>
 <td><strong>Waiting on someone</strong></td>
 <td><code>unconfirmed</code> and the current user cannot confirm</td>
-<td><strong>outlined</strong> amber badge, with the reason in words ("needs an approver with tier prod other than you")</td>
+<td>the plain amber glyph and word ("⏸ Unconfirmed"), no box, with the reason in words beside it ("needs an approver with tier prod other than you")</td>
 </tr>
 </tbody>
 </table>
@@ -2866,44 +2976,44 @@ Two forms:</p>
 <tbody>
 <tr>
 <td>Mocked</td>
-<td><code>◆ MOCKED</code></td>
+<td><code>◆ Mocked</code> (compact <code>◆ Mock</code>)</td>
 <td><code>mock</code></td>
 <td>not real; blocks apply unless <code>allow_mock_apply</code> (SPECS §9.3)</td>
 </tr>
 <tr>
 <td>Fallback</td>
-<td><code>◈ FALLBACK</code></td>
+<td><code>◈ Fallback</code></td>
 <td><code>state-decision</code></td>
 <td>a secret came from a fallback; blocks apply unless <code>allow_fallback_apply</code> (SPECS §15.5) — it demands a decision, hence amber</td>
 </tr>
 <tr>
 <td>Stale</td>
-<td><code>↑3</code> (or <code>↑</code> until AUDIT A6)</td>
+<td><code>↑3</code> (or <code>↑</code> until A6)</td>
 <td><code>text-secondary</code></td>
-<td>branch ahead of the deployed commit; attenuated (<code>text-secondary</code>, dotted underline) when <code>affects_project_root=false</code> (the commits ahead touch neither the project root nor the trigger paths, SPECS §3.1)</td>
+<td>branch ahead of the deployed commit; attenuated (dotted underline) when <code>affects_project_root=false</code> (the commits ahead touch neither the project root nor the trigger paths, SPECS §3.1)</td>
 </tr>
 <tr>
 <td>Drift</td>
-<td><code>≈ DRIFT</code> / <code>≈? DRIFT CHECK FAILED</code></td>
+<td><code>≈ Drift</code> / <code>≈? Drift check failed</code></td>
 <td><code>text-primary</code></td>
 <td>neutral per SPECS §19.5 — a fact to investigate, not a decision</td>
 </tr>
 <tr>
 <td>Changed outside</td>
-<td><code>⇄ CHANGED OUTSIDE</code> (compact <code>⇄ OUTSIDE</code>)</td>
+<td><code>⇄ Changed outside</code> (compact <code>⇄ Outside</code>)</td>
 <td><code>text-primary</code></td>
 <td>unmanaged state written outside Stackd since its last observation (SPECS §19.7) — neutral, like drift</td>
 </tr>
 <tr>
 <td>Locked</td>
-<td><code>⚿ LOCKED</code></td>
+<td><code>⚿ Locked</code></td>
 <td><code>text-primary</code></td>
-<td></td>
+<td>the environment's own lock (§5.8)</td>
 </tr>
 <tr>
 <td>PR</td>
 <td><code>PR</code></td>
-<td><code>state-queued</code> (outlined)</td>
+<td><code>state-queued</code></td>
 <td>the env's active run is a proposed run</td>
 </tr>
 </tbody>
@@ -2949,13 +3059,13 @@ button unrelated to a success, never amber for telemetry or log severity.</p>
 <td>Data</td>
 <td>JetBrains Mono Regular, <code>tabular-nums</code></td>
 <td>13 / 20</td>
-<td>IDs, SHAs, addresses, keys, diff counts, logs</td>
+<td>paths, URLs, IDs, SHAs, addresses, keys, diff counts, code, logs</td>
 </tr>
 <tr>
 <td>Eyebrow</td>
 <td>IBM Plex Sans Medium, sentence case, <code>text-secondary</code></td>
 <td>12 / 16</td>
-<td>column headers, field labels, group titles</td>
+<td>column headers, field labels, group titles (<code>.eyebrow</code>)</td>
 </tr>
 <tr>
 <td>Big number</td>
@@ -2965,19 +3075,21 @@ button unrelated to a success, never amber for telemetry or log severity.</p>
 </tr>
 </tbody>
 </table>
-<p><strong>Mono for identifiers (v2.1)</strong>: a <code>commit abc1234</code>, a <code>vpc-0f3a…</code>, a <code>+3 ~1 −0</code>, a variable key, a
-log line are mono; names people chose (stacks, environments, pools, tiers), emails, statuses and
-relative times are Sans, with <code>tabular-nums</code> where figures must align. Weights: 400, 500
-(mono labels), 600. Fonts are <strong>self-hosted</strong> (<code>@fontsource</code>), Latin subset, only weights Sans 400/600 and
-Mono 400/500 imported (<code>main.tsx</code>), <code>font-display: swap</code>. Preloading and fallback metric overrides
-(against layout shift) are <strong>[not built yet]</strong>.</p>
+<p><strong>Mono is limited to paths, URLs, code, identifiers and IDs</strong>: a <code>commit abc1234</code>, a <code>vpc-0f3a…</code>, a
+<code>+3 ~1 −0</code>, a variable or output key, a <code>key=value</code> label, a log line are mono; names people chose
+(stacks, environments, pools, tiers, spaces), emails, statuses, times and counts are Sans, with
+<code>tabular-nums</code> where figures must align. Fonts are <strong>self-hosted</strong> (<code>@fontsource</code>), Latin subset, only
+the weights in use imported (<code>main.tsx</code>): Sans 400, 500 (labels, <code>cell-link</code>, active items) and 600
+(headings); Mono 400 and 500 (big numbers). <code>font-display: swap</code>. Preloading and fallback metric
+overrides (against layout shift) are <strong>[not built yet]</strong>.</p>
 <p><strong>Short ID</strong>: an entity UUID is shown as its <strong>last eight hex characters</strong> (<code>run 9ce3880b</code>,
 <code>shortId()</code> in <code>lib/ids.ts</code>), in mono. IDs are UUIDv7: the leading characters are a timestamp and only
 change every ~65 s, so a prefix makes runs planned moments apart look identical. Commit SHAs keep their
 first seven characters (git's convention).</p>
 <h3 id="34-spacing-radius-elevation">3.4 Spacing, radius, elevation<a class="headerlink" href="#34-spacing-radius-elevation" title="Permanent link">&para;</a></h3>
 <ul>
-<li>4 px grid. Table cell padding 10 × 12 px (row height ~42 px); attention rows 48 px min; forms: 16 px between fields, 32 px between groups, one column ≤ 768 px.</li>
+<li>4 px grid. Tables are flat: a quiet header row over one rule, no outer box, cell padding 10 × 12 px (row height ~42 px); attention rows 48 px min; forms: 16 px between fields, 32 px between groups, one column ≤ 768 px. Controls 36 px (44 px &lt; 768 px).</li>
+<li>Page structure: <code>PageHeader</code> (title, one muted meta line, actions), then <code>Section</code>s (heading, ≤ 72 ch description, content) separated by whitespace; a bordered card only for a repeated editable item.</li>
 <li>Page gutters: 24 px ≥ 1024 px, 16 px below.</li>
 <li>Radius: 6 px everywhere; badges, the <em>needs you</em> pill and <code>Pill</code> fully rounded.</li>
 <li>Elevation: no shadows. Overlays (popover, dropdown, dialog, sheet) are <code>bg-raised</code> with a 1 px <code>border-control</code> border; modal dialogs add the <code>overlay</code> scrim.</li>
@@ -3000,31 +3112,31 @@ a state colour never silently changes the diff (they alias the state values toda
 <td><code>diff-create</code></td>
 <td>= <code>state-finished</code></td>
 <td><code>+</code></td>
-<td>CREATE</td>
+<td>Create</td>
 </tr>
 <tr>
 <td><code>diff-destroy</code></td>
 <td>= <code>state-failed</code></td>
 <td><code>−</code></td>
-<td>DESTROY</td>
+<td>Destroy</td>
 </tr>
 <tr>
 <td><code>diff-replace</code></td>
 <td>= <code>state-failed</code></td>
 <td><code>±</code></td>
-<td>REPLACE</td>
+<td>Replace</td>
 </tr>
 <tr>
 <td><code>diff-update</code></td>
 <td>= <code>text-primary</code></td>
 <td><code>~</code></td>
-<td>UPDATE</td>
+<td>Update</td>
 </tr>
 <tr>
 <td><code>diff-read</code></td>
 <td>= <code>text-secondary</code></td>
 <td><code>&lt;=</code> / <code>→</code> / <code>·</code></td>
-<td>READ / MOVE / OTHER</td>
+<td>Read / Move / Other</td>
 </tr>
 </tbody>
 </table>
@@ -3046,19 +3158,19 @@ is reserved to the decision. Zero counts are rendered in <code>text-secondary</c
 <td>Something is executing</td>
 <td>running blue</td>
 <td><code>◐</code></td>
-<td>PLANNING / APPLYING…</td>
+<td>Planning / Applying…</td>
 </tr>
 <tr>
 <td>A human decision is pending</td>
 <td>amber</td>
 <td><code>⏸</code></td>
-<td>UNCONFIRMED + NEEDS YOU / WAITING ON …</td>
+<td>Unconfirmed, + "needs you" or whom it waits for</td>
 </tr>
 <tr>
 <td>A value is not the real secret (fallback)</td>
 <td>amber</td>
 <td><code>◈</code></td>
-<td>FALLBACK</td>
+<td>Fallback</td>
 </tr>
 <tr>
 <td>Success (applied, no changes, planned…)</td>
@@ -3070,25 +3182,25 @@ is reserved to the decision. Zero counts are rendered in <code>text-secondary</c
 <td>Failure</td>
 <td>red</td>
 <td><code>✕</code></td>
-<td>FAILED at …</td>
+<td>Failed at …</td>
 </tr>
 <tr>
 <td>Not real (mock)</td>
 <td>magenta</td>
 <td><code>◆</code></td>
-<td>MOCKED / MOCK</td>
+<td>Mocked / Mock</td>
 </tr>
 <tr>
 <td>Neutral, waiting for a machine</td>
 <td>grey</td>
 <td><code>○</code></td>
-<td>QUEUED</td>
+<td>Queued</td>
 </tr>
 <tr>
 <td>Ended without effect</td>
 <td>grey, struck</td>
 <td><code>⊘</code></td>
-<td>DISCARDED / CANCELED</td>
+<td>Discarded / Canceled</td>
 </tr>
 <tr>
 <td>Focus, selection, brand</td>
@@ -3100,13 +3212,13 @@ is reserved to the decision. Zero counts are rendered in <code>text-secondary</c
 <td>Drift, changed outside, stale, lock, PR</td>
 <td>no hue</td>
 <td><code>≈ ⇄ ↑ ⚿ PR</code></td>
-<td>DRIFT / CHANGED OUTSIDE / ↑3 / LOCKED / PR</td>
+<td>Drift / Changed outside / ↑3 / Locked / PR</td>
 </tr>
 <tr>
 <td>Diff create / destroy / replace / update</td>
 <td>green / red / red / neutral</td>
 <td><code>+ − ± ~</code></td>
-<td>CREATE / DESTROY / REPLACE / UPDATE</td>
+<td>Create / Destroy / Replace / Update</td>
 </tr>
 <tr>
 <td>Telemetry (HTTP status, log level, worker online)</td>
@@ -3119,7 +3231,7 @@ is reserved to the decision. Zero counts are rendered in <code>text-secondary</c
 <hr />
 <h2 id="4-navigation-architecture">4. Navigation architecture<a class="headerlink" href="#4-navigation-architecture" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>┌──────────────┬───────────────────────────────────────────────────────────┐
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>│ StackD       │ demo / demo-network / prod / run 01a1276c   ● live  ⌘K  ☾ │ ← top bar
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>│ StackD       │ demo / demo-network / prod / run 01a1276c   ● Live ⌘K bell │ ← top bar
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>│ ─────────    ├───────────────────────────────────────────────────────────┤
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>│ ▣ Overview 3 │                                                           │
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>│ ⎇ Graph      │                       content                             │
@@ -3135,8 +3247,8 @@ is reserved to the decision. Zero counts are rendered in <code>text-secondary</c
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>└──────────────┴───────────────────────────────────────────────────────────┘
 </code></pre></div>
 <ul>
-<li><strong>Side nav (208 px, labels always visible — v1 decision kept)</strong>: Overview (solid amber count badge = decisions that need <em>you</em>), Graph, Rollouts (§5.11), Queue (neutral outlined count badge = runs waiting &gt; 2 min), Workers (<code>online/total</code> in mono, red when none is online or the API is down), Audit (admin only, §5.6), Variable sets, Settings. At the bottom: the <strong>space switcher</strong> (a Radix dropdown listing the space names, the current one marked; hidden when the user sees a single space) and the user block (email, role, allowed tiers) opening a menu with the theme toggle, keyboard shortcuts, single-key shortcuts on/off and sign out. Active item: selection mark (§2.1).</li>
-<li><strong>Top bar</strong>: entity breadcrumb, connection indicator (<code>● live</code> / <code>◌ reconnecting…</code>), ⌘K button ("Search ⌘K"), notification bell.</li>
+<li><strong>Side nav (208 px, labels always visible — v1 decision kept)</strong>: Overview (solid amber count badge = decisions that need <em>you</em>; <code>2?</code> with a tooltip when some environments could not be loaded: at least two), Graph, Rollouts (§5.11), Queue (neutral filled count badge = runs waiting &gt; 2 min), Workers (<code>online/total</code>, red when none is online, "API down" when the API does not answer), Audit (admin only, §5.6), Variable sets, Settings. At the bottom: the <strong>space switcher</strong> (a Radix dropdown listing the space names, the current one marked; hidden when the user sees a single space) and the user block (email, role, allowed tiers) opening a menu with the theme toggle, keyboard shortcuts, single-key shortcuts on/off, Documentation and sign out. Active item: selection mark (§2.1).</li>
+<li><strong>Top bar</strong>: entity breadcrumb, connection indicator (<code>● Live</code> / <code>◌ reconnecting…</code> / <code>✕ Offline</code>), ⌘K button ("Search ⌘K"), notification bell.</li>
 <li><strong>Breadcrumb</strong>: built from entities, never from path segments: <code>space / stack / env / run 9ce3880b</code>. Each segment but the last is a link; the run segment is the current page (its URL is copied with ⌘K "Copy the link to this page"). Below 768 px only the <strong>last two</strong> segments are shown (<code>prod / run 9ce3880b</code>): the page header repeats the rest, and four truncated segments say nothing.</li>
 <li><strong>Responsive</strong>: ≥ 1024 px as above. 768–1023 px: the side nav becomes a drawer (a sheet from the right) opened from a menu button in the top bar. &lt; 768 px: a <strong>bottom bar</strong> with three destinations (Overview, Queue, Menu — the Menu opens the same drawer; notifications stay in the top bar at every width) and the run page's action bar docked above it.</li>
 </ul>
@@ -3210,17 +3322,18 @@ readable — <code>demo-network/prod · demo — StackD</code>, <code>Queue — 
 live). When decisions need the viewer in the current space, their count leads: <code>(3) Overview · demo —
 StackD</code>, so a background tab says a decision is waiting without a notification.</p>
 <h3 id="42-k-command-palette">4.2 ⌘K command palette<a class="headerlink" href="#42-k-command-palette" title="Permanent link">&para;</a></h3>
-<p>Opened with ⌘K / Ctrl-K from anywhere (<code>cmdk</code> on a Radix dialog). Sections, in order <strong>[today]</strong>:
-1. <strong>Run</strong> — shown when the query is a full run UUID: open that run.
-2. <strong>Go to</strong> — the nav pages (Audit for admins only).
-3. <strong>Stacks</strong> and <strong>Environments</strong> (<code>demo-network/prod</code>, with the tier) across the user's spaces.
-4. <strong>Actions</strong> — Switch to light/dark theme, Copy the link to this page.
-5. <strong>Spaces</strong> — switch space (when the user sees more than one).</p>
-<p>Specified, <strong>[not built yet]</strong>: a <strong>Needs you</strong> section first (pending decisions the user can act on),
-recent runs by short ID, actions on the current page (Plan this env, Plan with downstream, Confirm /
-Discard / Cancel — opening the same confirmation as the button, never bypassing it —, Re-plan, Copy
-commit SHA), and the env summary glyphs (§2.3) on results. The palette never performs a
-state-changing action without the same friction as the button it mirrors.</p>
+<p>Opened with ⌘K / Ctrl-K from anywhere (<code>cmdk</code> on a Radix dialog). Sections, in order <strong>[today]</strong>:</p>
+<ol>
+<li><strong>Run</strong> — for a full run UUID, open that run; for a short ID (8 hex characters or more), the matching run among those already loaded, else a line asking to paste the whole run ID.</li>
+<li><strong>Needs you</strong> — the pending decisions the user can take, each opening its run.</li>
+<li><strong>Go to</strong> — the nav pages (Audit for admins only).</li>
+<li><strong>Stacks</strong> and <strong>Environments</strong> (<code>demo-network/prod</code>, with the tier and the compact badge of §2.3 when its runs are loaded, or "never run") across the user's spaces.</li>
+<li><strong>Actions</strong> — switch to light/dark theme, copy the link to this page, open the documentation.</li>
+<li><strong>Spaces</strong> — switch space (when the user sees more than one).</li>
+</ol>
+<p><strong>[not built yet]</strong>: actions on the current page (Plan this env, Plan with downstream, Confirm / Discard /
+Cancel, Re-plan, copy commit SHA). When they are, each opens the same confirmation as the button it
+mirrors: the palette never performs a state-changing action with less friction.</p>
 <h3 id="43-keyboard-map">4.3 Keyboard map<a class="headerlink" href="#43-keyboard-map" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -3248,7 +3361,7 @@ state-changing action without the same friction as the button it mirrors.</p>
 </tr>
 <tr>
 <td><code>/</code></td>
-<td>log viewer (lists, matrix and plan: <strong>[not bound yet]</strong>)</td>
+<td>run page: the plan search on the Plan tab, the log search on the Logs tab (overview, queue and graph filters: <strong>[not bound yet]</strong>)</td>
 <td>focus the filter / search</td>
 </tr>
 <tr>
@@ -3279,7 +3392,7 @@ state-changing action without the same friction as the button it mirrors.</p>
 <tr>
 <td><code>]</code> <code>[</code></td>
 <td>run page</td>
-<td>next / previous run that needs you</td>
+<td>next / previous run that needs you, on its Plan tab</td>
 </tr>
 <tr>
 <td><code>1</code>…<code>5</code></td>
@@ -3303,8 +3416,8 @@ state-changing action without the same friction as the button it mirrors.</p>
 </tr>
 <tr>
 <td><code>Esc</code></td>
-<td>overlays</td>
-<td>close, focus returns to the trigger</td>
+<td>overlays, full-screen logs, matrix</td>
+<td>close, focus returns to the trigger; hide the downstream preview</td>
 </tr>
 </tbody>
 </table>
@@ -3314,91 +3427,112 @@ disabled from the user menu or Settings → Preferences (WCAG 2.1.4); the settin
 <h2 id="5-key-screens-decisions">5. Key screens — decisions<a class="headerlink" href="#5-key-screens-decisions" title="Permanent link">&para;</a></h2>
 <h3 id="51-sspace-the-overview-home">5.1 <code>/s/:space</code> — the overview (home)<a class="headerlink" href="#51-sspace-the-overview-home" title="Permanent link">&para;</a></h3>
 <p>The answer to "what is running, what waits on me, what is wrong" in one screen.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>Overview · demo                                       filter [ app____ ]  state [needs attention ▾]  tier [all ▾]
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>┌ ATTENTION · 5 ─────────────────────────────────────────────────────────────────────────────────────────────┐
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>│ NEEDS YOU                                                                                                   │
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>│ ▌⏸ demo-network / staging  UNCONFIRMED · NEEDS YOU  +1 ~1 −1   bob · 12m   ↑ stale plan                  ⏎  │
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>│ WAITING ON SOMEONE                                                                                          │
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>│  ⏸ demo-network / prod     UNCONFIRMED  +4 ~0 −0   bob · 20m   needs an approver (prod) ≠ bob               │
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>│ FAILED · DRIFT · BLOCKED                                                                                    │
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>│  ✕ demo-dns / dev          FAILED at Check    policy: require owner tag             6m                      │
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>│  ◆ demo-app / prod         MOCKED · apply blocked (allow_mock_apply off)            20m                     │
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>│  ≈ demo-app / staging      DRIFT  checked 1h ago                                                            │
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>└─────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a> STACK ▴          dev                          staging                        prod                four-eyes
-<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a> ──────────────── ──────────────────────────── ────────────────────────────── ───────────────────────────────
-<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a> demo-app         ▰▰▰▰ ✓ APPLIED +3   2h       ▰▰▰▰ ✓ APPLIED +3   1h  ≈       ▰▰⏸· ⏸ 20m  ◆
-<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a> demo-dns         ▰▰✕   ✕ FAILED at Check 6m   ▰▰⏸· ⏸ DESTROY −3  9m            —
-<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a> demo-network     ▰▰⏸· ⏸ 9m  ↑                 ▰▰⏸· ⏸ 12m  ↑                  ▰▰⏸· ⏸ 20m
-<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a> h/j/k/l move · ⏎ open · r run · s downstream
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>Overview  demo                                   [New environment from…]  [Import from GitHub]  [New stack]
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>filter [ app____ ]   state [ Needs attention ▾ ]   tier [ All ▾ ]
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>┌ Attention  5 ──────────────────────────────────────────────────────────────────────────────────────────────┐
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>│ Needs you                                                                                                  │
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>│ ▌(⏸ Needs you)  demo-network / staging  +1 ~1 −1   bob · 12m ago   you can confirm it        ↑ Stale plan  │
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>│ Waiting on someone                                                                                         │
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>│  ⏸ Unconfirmed  demo-network / prod     +4 ~0 −0   bob · 20m ago   needs an approver with tier prod…       │
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>│ Blocked                                                                                                    │
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>│  ⏸ Unconfirmed  demo-app / prod         +2 ~0 −0   bob · 20m ago   mocked inputs…                  ◆ Mock  │
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>│ Failed                                                                                                     │
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>│  ✕ Failed       demo-dns / dev                     bob · 6m ago    policy: require owner tag               │
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>│ Drift                                                                                                      │
+<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>│  ✓ Applied      demo-app / staging                 bob · 1h ago    drifted                                 │
+<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a> Stack            dev                    staging                prod  four-eyes
+<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a> ──────────────── ────────────────────── ────────────────────── ──────────────────────
+<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a> demo-app         ✓ Applied              ✓ Applied              ⏸ Unconfirmed
+<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a>                  2h                     1h  ≈ Drift            20m  +2 ~0 −0  ◆ Mock
+<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a> demo-dns         ✕ Failed               (⏸ Needs you)          —
+<a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a>                  6m                     9m  +0 ~0 −3
+<a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a> demo-network     ✓ Applied              (⏸ Needs you)          ⏸ Unconfirmed
+<a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a>                  3h  ↑                  12m  +1 ~1 −1  ↑       20m  +4 ~0 −0
 </code></pre></div>
 <p><strong>Attention zone</strong> (pinned above the matrix, never auto-collapsed while it holds a <em>needs you</em> item):</p>
 <ul>
-<li>Groups, in order: <strong>Needs you</strong> (unconfirmed, the user can confirm), <strong>Waiting on someone</strong> (unconfirmed, the user cannot confirm — with the missing condition in words), <strong>Blocked</strong> (unconfirmed, and nobody can confirm: mocked or fallback with apply not allowed on the env), <strong>Failed</strong> (env's primary run failed, during apply or before), <strong>Drift</strong> (<code>drifted</code>, check error, or a state changed outside Stackd — SPECS §19.7). A row appears in the first matching group only. A stale plan (unconfirmed run whose commit ≠ env head) is a <code>↑ stale plan</code> tag on its row — every unconfirmed run already falls in one of the first three groups.</li>
-<li>Row: badge (compact) + <code>stack / env</code> + plan summary + who/age + the reason or next step + Enter target (the run page: Plan tab for decisions, Logs tab — opening at the first error — for failures; for drift, the drift run's Plan tab, else the env page).</li>
-<li>Empty zone: one line, "Nothing needs attention in demo." — not hidden, so its absence is never ambiguous.</li>
+<li>Groups, in order: <strong>Needs you</strong> (unconfirmed, the user can confirm), <strong>Waiting on someone</strong> (unconfirmed, the user cannot confirm — with the missing condition in words), <strong>Blocked</strong> (unconfirmed, and nobody can confirm: mocked or fallback with apply not allowed on the env), <strong>Failed</strong> (env's primary run failed, during apply or before), <strong>Drift</strong> (<code>drifted</code>, check error, or a state changed outside Stackd — SPECS §19.7). A row appears in the first matching group only. A stale plan (unconfirmed run whose commit ≠ env head) is a <code>↑ Stale plan</code> tag on its row — every unconfirmed run already falls in one of the first three groups.</li>
+<li>Row: badge (compact) + <code>stack / env</code> + plan summary + who/age + the reason or next step + Enter target (the run page: Plan tab for decisions, Logs tab — opening at the first error — for failures; for drift, the drift run's Plan tab, else the env page). A <em>needs you</em> row has a 3 px amber left edge and no fill. The reason is never truncated: on a phone it wraps on its own line.</li>
+<li>A <strong>Blocked</strong> mocked plan with a real-input plan queued behind it says so ("A plan with real inputs is waiting behind it — discard this one") and links "Open the waiting plan <code>&lt;id&gt;</code>".</li>
+<li>Empty zone: one line, "Nothing needs attention in demo." — not hidden, so its absence is never ambiguous. When some environments could not be loaded, the count reads <code>n+?</code> and the empty line says the others are unknown.</li>
+<li>Between the header and the zone: one banner per rollout awaiting approval, paused or running (§5.11); an error banner with <strong>Retry</strong> when stacks or environments could not be loaded.</li>
 </ul>
 <p><strong>Matrix</strong>:</p>
 <ul>
 <li>Rows = stacks of the space, by name (sorting by "worst state" or last activity is <strong>[not built yet]</strong>). Columns = environment <strong>names</strong> present in the space, ordered by tier <code>position</code>, then env <code>position</code>, then name; a stack without that env shows <code>—</code>. A column header shows the env name, plus <code>four-eyes</code> when every env in the column is on a <code>requires_four_eyes</code> tier.</li>
 <li>Sticky header row and first column. A wide matrix scrolls horizontally inside its own container, never the page.</li>
-<li><strong><code>EnvCell</code></strong> (one per env, 180 px min): line 1 = mini rail + compact state badge (wrapping under the rail when the cell is narrow); line 2 = relative age (+ plan summary when unconfirmed) + modifiers (<code>↑</code> <code>≈</code> <code>⇄</code> <code>⚿</code> <code>◆</code> <code>◈</code> <code>PR</code>). Cell background stays the matrix's <code>bg-surface</code>, except <code>decision-tint</code> when the cell <em>needs you</em>.</li>
+<li><strong><code>EnvCell</code></strong> (one per env, 180 px min): line 1 = the compact state badge; line 2 = short age (<code>45s</code>, <code>12m</code>, <code>3h</code>, <code>4d</code>), the plan summary when unconfirmed, then the modifiers (§3.2). "Never run" when the env has no run to show, "? Couldn't load" when its runs could not be read. The cell background never changes; the selected cell has a violet left edge (<code>ring</code>).</li>
 <li><strong>Selection details</strong>: clicking or focusing a cell selects it (<code>?sel=stack/env</code>) and opens a panel under the matrix: <code>stack / env</code>, tier, branch, modifiers, deployed commit, branch head, active run or last outcome with who/age, "Confirm needs …" for a pending run, and the actions the user can take (Show downstream, Open run, Open environment, Plan — writer+, when no run is active). A hover popover on the cell is <strong>[not built yet]</strong>.</li>
 <li><strong>Cascade preview on demand</strong>: <code>s</code> (or "Show downstream" in the selection panel; <code>?cascade=1</code>) outlines the selected cell's downstream cells (BFS over <code>GET /graph</code> edges) with a dashed selection mark and a <code>↳ will plan</code> / <code>↳ plans if outputs change</code> line, and the panel lists them ("demo-app/prod (if outputs change)"). <code>s</code> again or "Hide downstream" clears.</li>
 <li><strong>Filters</strong> in a top bar, reflected in the URL: text (stack or env name), state (All, Needs attention, Needs you, Running, Failed, Drift, Branch ahead), tier. Filtering by state hides non-matching rows, not cells.</li>
 <li><strong>Keyboard</strong>: the matrix is a <code>role="grid"</code> with roving tabindex (<code>h/j/k/l</code>, arrows, <code>Home</code>/<code>End</code>, Enter, <code>r</code>, <code>s</code>); the attention zone is a list before it in the tab order.</li>
 <li><strong>Data</strong> <strong>[today]</strong>: <code>stacks.list</code> → <code>stacks.environments</code> per stack → <code>runs.list</code> per env (the summary needs the active run and the last tracked outcome), one WebSocket subscribed to every <code>environment:&lt;id&gt;</code> channel invalidating <code>["env-runs", id]</code> (and the stack's environments), plus a 60 s poll. Skeleton blocks while loading. <strong>[with A4]</strong> one request.</li>
-<li><strong>Empty states</strong>: no stack → "No stack in demo yet. Connect a repository to get started." + New stack (writer+), and the user's other spaces listed as links. The header carries <strong>New environment from…</strong> (§5.11) and <strong>New stack</strong> (writer+).</li>
+<li><strong>Header actions</strong> (writer+): <strong>New environment from…</strong> (§5.11, when the space has environments), <strong>Import from GitHub</strong> (§5.12, when it has stacks) and <strong>New stack</strong>; on phones the secondary ones fold into a "More" menu.</li>
+<li><strong>Empty states</strong>: no stack → "No stack in demo yet.", with <strong>Import from GitHub</strong> as the primary action (writer+), "or create one by hand with New stack", a help link, and the user's other spaces as links. No match → "No stack matches these filters." and a button that clears them.</li>
 <li><strong>&lt; 768 px</strong>: the attention zone first, then one block per stack listing its envs as rows (<code>EnvCell</code> full width). No horizontal scroll.</li>
 </ul>
 <h3 id="52-runsid-the-most-important-screen">5.2 <code>/runs/{id}</code> — the most important screen<a class="headerlink" href="#52-runsid-the-most-important-screen" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>┌ demo / demo-network / prod / run 01a1276c ─────────────────────────────────────────── ● live ┐
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>│ tracked · 2af0351 &quot;widen subnet, drop NAT&quot; · jdoe · branch main · triggered by bob (manual) · 20m ago │
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>├──────────────────────────────────────────────────────────────────────────────────────────────┤
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>│ ⏸ UNCONFIRMED · NEEDS YOU                                                     ← RunActionBar │
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>│ Four-eyes (tier prod): bob triggered this run — another approver with tier prod must confirm.│
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>│ You (alice · approver · dev staging prod) can confirm.                                       │
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>│ This apply can trigger: demo-app/prod (when network_name changes)                            │
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>│                        [Cancel run]  [Discard]   [Confirm apply ▸]   ◁ ] next decision ▷    │
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>┌ demo / demo-network / prod / run 01a1276c ────────────────────────────────────────── ● Live ─┐
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>│ demo-network / prod  run 01a1276c                                                            │
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>│ 2af0351 “widen subnet, drop NAT” · jdoe · branch main · triggered by bob@… · 20m ago         │
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>│ · queued 40s · planned in 14s · waiting 20m for a decision                                   │
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>├──────────────────────────────────────────────────────────────────────────────────────────────┤
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>│▌(⏸ Unconfirmed · needs you) Waiting for your decision.                       ← RunActionBar  │
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>│▌four-eyes: triggered by bob@… · you can confirm · can trigger demo-app/prod if network_name… │
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>│▌▸ Details                              [Cancel run] [Discard] [Confirm apply]   ‹ ›          │
 <a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>├──────────────────────────────────────────────────────────────────────────────────────────────┤
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>│ ↑ Plan computed on 2af0351. The branch head is now 125304e (ahead).    [Re-plan on head]     │
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>│ Plan computed on 2af0351. The branch head is now 125304e (ahead).         [Re-plan on head]  │
 <a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>├────────────┬─────────────────────────────────────────────────────────────────────────────────┤
-<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>│ ● Prepare  │ [Plan +4 ~0 −1] [Checks 2 ok] [Logs] [Inputs] [Discussion 1]                     │
-<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>│   6s       │                                                                                  │
-<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a>│ ● Plan     │ +4 ~0 −1            search [ nat_____ ]                                          │
-<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>│   14s      │ − DESTROY  1  ─────────────────────────────────────────── (always expanded)      │
-<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a>│ ⏸ Decision │   − terraform_data.nat_gateway                                                   │
-<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a>│   20m      │       − input = &quot;nat-eu-west-1&quot; -&gt; null                                          │
-<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a>│ ○ Apply    │ + CREATE   4  ▸ terraform_data.network  ▸ …subnet_private  ▸ …subnet_db  ▸ …     │
-<a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a>└────────────┴──────────────────────────────────────────────────────────────────────────────────┘
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>│ ● Prepare  │ [Plan +4 ~0 −1] [Checks 2 passed] [Logs] [Inputs] [Discussion 1 open]           │
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>│   6s       │                                                                                 │
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a>│ ● Plan     │ +4 ~0 −1                    search [ nat_____ ]                                 │
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>│   14s      │ − Destroy 1 ─────────────────────────────────────────────── Always expanded     │
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a>│▐⏸ Decision▌│   − terraform_data.nat_gateway                                                  │
+<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a>│            │       − input = &quot;nat-eu-west-1&quot; -&gt; null                                         │
+<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a>│ ○ Apply    │ + Create 4   ▸ terraform_data.network  ▸ …subnet_private  ▸ …subnet_db  ▸ …     │
+<a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a>└────────────┴─────────────────────────────────────────────────────────────────────────────────┘
 </code></pre></div>
-<p><strong>Header</strong> (identity, read-only): <code>stack / env</code> (link to the env page) + run short ID; run type
-(a <code>PR plan</code> badge for proposed runs, a <code>− destroy</code> badge for destroys); commit SHA (copy) + message +
-author; branch; how it was triggered (<code>triggered by bob@…</code>, <code>via webhook</code>, <code>via dependency</code>, <code>via drift
-check</code> <strong>[today]</strong>; the upstream env / run of a cascade <code>[with A5]</code>); the rollout and level (§5.11);
-age (relative, absolute ISO on hover); duration, labelled (<code>took 2m 33s</code> once finished, <code>elapsed 4m</code> while live); the command and its arguments for a <code>command</code>
-run. The worker is <strong>[not shown yet]</strong>.</p>
-<p><strong><code>RunActionBar</code></strong> — sticky under the top bar on desktop, docked at the bottom on &lt; 768 px:</p>
+<p><strong>Header</strong> (identity, read-only):</p>
+<ul>
+<li>Title: <code>stack / env</code> (link to the env page) + run short ID, and a badge for a run that is not
+  <code>tracked</code> ("PR plan", "− Destroy", "Command").</li>
+<li>One meta line: commit SHA (copy), commit message, author, branch; how it was triggered ("triggered by
+  bob@…" or "by you", "via webhook", "via drift check", "via dependency → run X of network/prod", a link
+  to the parent run); the rollout and level (§5.11); age (relative, absolute ISO on hover).</li>
+<li>The <strong>timeline</strong>, from the run's timestamps and log durations: "queued 2m · planned in 14s · waited
+  2h 30m for a decision · applied in 48s"; live, its last step reads "planning for…", "waiting … for a
+  decision" or "applying for…". A queued run says only how long ago it was queued.</li>
+<li>The command and its arguments for a <code>command</code> run; under the line, chips for the plan options
+  (targeted or replaced addresses, §5.8).</li>
+<li>The worker is <strong>[not shown yet]</strong>.</li>
+</ul>
+<p><strong><code>RunActionBar</code></strong> — on <code>bg-base</code>, sticky under the top bar on desktop, with a 3 px amber left edge when
+the run needs you:</p>
 <ol>
-<li><strong>State line</strong>: <code>StateBadge</code> (with outcome and modifiers), then one sentence that says what the
-   run waits for or how it ended ("Applied 3 changes 2h ago, confirmed by alice", "No changes —
-   nothing was applied", "Failed during apply — infrastructure may be partially changed").</li>
-<li><strong>Four-eyes line</strong>, whenever four-eyes applies to the env (tier <code>requires_four_eyes</code> — fail-closed
-   when the tier is missing from the catalog —, <code>protected</code>, or <code>require_second_pair_of_eyes</code>):
-   who triggered, and the consequence. When the run is finished: "Triggered by bob · confirmed by
-   alice 12:04".</li>
-<li><strong>Your standing</strong> (unconfirmed runs): "You (alice@… · approver · dev staging prod) can confirm" /
-   "cannot confirm" — the reasons are listed under the bar. <strong>[today]</strong> computed from <code>/auth/me</code>,
-   labelled "Based on your instance permissions" when the user sees more than one space (per-space
-   memberships the client cannot read); <strong>[with A2]</strong> exact. "Who may still confirm" is stated as a
-   rule (<strong>[today]</strong>) — names come with A3.</li>
-<li><strong>Cascade preview</strong> (unconfirmed runs): downstream envs from <code>GET /graph</code> (BFS): <code>always</code> → "will
-   plan", <code>on_output_change</code> → "if <outputs> change", <code>never</code> → omitted. Mock edges are marked in the
-   confirm popover ("◆ mock defined").</li>
-<li><strong>Actions</strong>, right-aligned, in this order: Cancel run / Stop run / Stop apply · Discard ·
-   <strong>Confirm</strong> (amber — the <code>decision</code> button variant, also used only by a rollout's Approve and by the
-   typed-name submit that turns a safety switch off, §5.7) · Plan again (terminal runs, desktop) ·
+<li><strong>Headline</strong>: <code>StateBadge</code> (with outcome) + modifiers, then one sentence that says what the run waits
+   for or how it ended: "Waiting for your decision.", "Waiting for a decision — needs an approver with
+   tier prod other than bob", "Queued — waiting for the environment", "Applied 2h ago — confirmed by
+   alice", "No changes — nothing was applied.", "Discarded by bob — nothing was applied.", "Apply is
+   blocked: this plan used placeholder values."</li>
+<li><strong>One context line</strong>, muted. Pending: four-eyes and who triggered (for a cascade run, the apply it
+   comes from) · "you can confirm" · which envs the apply can trigger, "if its outputs change". Finished:
+   the runs it triggered, as links. On a terminal run, a second line says what <strong>Plan again</strong> would plan.</li>
+<li><strong>Details</strong> (a disclosure): why four-eyes applies (tier <code>requires_four_eyes</code> — fail-closed when the
+   tier is missing from the catalog —, <code>protected</code>, or <code>require_second_pair_of_eyes</code>); your email, role
+   and tiers, with "Based on your instance permissions" when the user sees more than one space (<strong>[today]</strong>
+   computed from <code>/auth/me</code>; <strong>[with A2]</strong> exact); each downstream env (BFS over <code>GET /graph</code>: <code>always</code> →
+   "will plan after this apply", <code>on_output_change</code> → "plans if <code>&lt;outputs&gt;</code> change", <code>never</code> → omitted),
+   and when it already holds an unconfirmed plan, that the new one waits behind it. "Who may still
+   confirm" is a rule, not names, until A3.</li>
+<li><strong>Actions</strong>, right-aligned, in this order: Cancel run / Stop run / Stop apply (ghost) · Discard
+   (ghost) · <strong>Confirm</strong> (amber — the <code>decision</code> button variant, also used only by a rollout's Approve and
+   by the typed-name submit that turns a safety switch off, §5.7) · Plan again (terminal runs) ·
    next-decision arrows (desktop).</li>
+<li><strong>Refusals</strong>: the reasons of every disabled action, in plain sight under the bar, with a help link.
+   <strong>Ask for review</strong>, when the viewer cannot confirm but someone else can, opens the Discussion tab with
+   a prefilled comment.</li>
 </ol>
 <p><strong>Action availability and disabled reasons</strong> — an action that does not apply to the run's state is
 <strong>not rendered</strong>; an action that applies but is refused is rendered <strong>disabled with its reason as
@@ -3439,16 +3573,16 @@ visible text</strong> under the bar (and as <code>aria-describedby</code>), neve
 </tr>
 <tr>
 <td>Plan again / Re-plan on head</td>
-<td>any terminal state ("Plan again", in the bar, desktop); <code>unconfirmed</code> with a stale plan ("Re-plan on head", in the stale banner) — <code>tracked</code> and <code>destroy</code> runs only</td>
+<td>any terminal state ("Plan again", in the bar; on phones in the page flow); <code>unconfirmed</code> with a stale plan ("Re-plan on head", in the stale banner) — <code>tracked</code> and <code>destroy</code> runs only</td>
 <td>role reader</td>
 </tr>
 </tbody>
 </table>
 <p>Whatever the client computed, when the API refuses an action its <code>detail</code> is shown verbatim in a
-<code>failed-tint</code> banner under the bar.</p>
+<code>failed-tint</code> banner under the bar (inside the confirm popover when it is open).</p>
 <p><strong>Friction proportional to risk</strong> (unchanged in substance): an authorized apply on an ordinary env =
 one click (the button shows a spinner, double submission impossible). On a <strong>four-eyes env</strong> (as
-above) or <strong>any <code>destroy</code></strong>, Confirm opens a <strong>popover anchored to the button</strong> (a bottom sheet on
+above), for <strong>any <code>destroy</code></strong>, or when <strong>the plan could not be displayed</strong>, Confirm opens a <strong>popover anchored to the button</strong> (a bottom sheet on
 mobile) containing: the plan summary in big mono; the <strong>list of destroyed and replaced addresses</strong>
 (from PlanDiff — never truncated, scrolls if long); the cascade preview; the stale-plan caveat when
 the plan's commit is behind the branch head; a warning when the plan could not be displayed; and a
@@ -3457,91 +3591,94 @@ stack has a <code>prod</code>, so the env name alone proved nothing about <em>wh
 "Confirm apply on demo-network/prod" / "Confirm destroy on …" and is enabled only when the typed text
 matches exactly. An API refusal is shown inside the popover, not behind it. The popover is a misclick safeguard, not a
 permission check (<code>can_apply</code> is still evaluated by the API).</p>
-<p><strong>Banners</strong> (between the bar and the tabs, at most one of each, in this order):
-- <strong>Stop requested</strong> (neutral): while an executing run has <code>cancel_requested_at</code> — "Stop requested — waiting for the worker." and what the worker does (interrupts the tool as a Ctrl-C would; the run ends when the worker reports it).
-- <strong>Failed during apply</strong> (<code>failed-tint</code>, red <code>✕</code>): "Failed during apply — infrastructure may be partially changed." + the run's error + "Jump to first error". A stop during apply (<code>error = canceled_during_apply</code>) reads "Stopped during apply on request — infrastructure may be partially changed." with "Review what was applied before planning again".
-- <strong>Failed</strong> (other phases): "Failed at <segment> — nothing was applied." + the run's <code>error</code>, or the failing check's name, stage and output when there is one <strong>[today]</strong>; "Jump to first error".
-- <strong>Stale plan</strong> (neutral, <code>↑</code>): when the run is <code>unconfirmed</code> and <code>env.head_sha ≠ run.commit_sha</code> — "Plan computed on <code>2af0351</code>. The branch head is now <code>125304e</code> (N commits ahead / ahead)." + <strong>Re-plan on head</strong> (= Discard + new tracked run, two audited calls). Confirming stays possible and still applies the planned commit — said in the same paragraph ("Confirming still applies exactly <code>2af0351</code>."), so the banner takes one line on desktop.
-- <strong>Mocked</strong> (<code>mock-tint</code>, <code>◆</code>): "This plan used mock values — it is not real." The mocked inputs are listed, then "A mocked plan cannot be applied here (allow_mock_apply is off)" or that the env allows it.
-- <strong>Fallback</strong> (<code>decision</code> tone, <code>◈</code>): "A secret came from a fallback, not the real source." + whether <code>allow_fallback_apply</code> lets it through.
-- <strong>Queued</strong> (neutral): the <code>blocking_reason</code> from <code>GET /queue</code> in words ("Waiting: another run is active on this environment.") + a link to the queue.</p>
+<p><strong>Banners</strong> (between the bar and the tabs, at most one of each, in this order):</p>
+<ul>
+<li><strong>Stop requested</strong> (neutral): while an executing run has <code>cancel_requested_at</code> — "Stop requested — waiting for the worker." and what the worker does (interrupts the tool as a Ctrl-C would; the run ends when the worker reports it).</li>
+<li><strong>Failed during apply</strong> (<code>failed-tint</code>, red <code>✕</code>): "Failed during apply — infrastructure may be partially changed." + the run's error + "Jump to first error". A stop during apply (<code>error = canceled_during_apply</code>) reads "Stopped during apply on request — infrastructure may be partially changed." with "Review what was applied before planning again".</li>
+<li><strong>Failed</strong> (other phases): the bar already says that nothing was applied, so the banner says only what it adds — "<code>&lt;check&gt;</code> failed at <code>&lt;stage&gt;</code>" with its output and a link to where the hook is defined, else the run's <code>error</code> in words, else "Failed at <code>&lt;segment&gt;</code>"; "Jump to first error".</li>
+<li><strong>Stale plan</strong> (neutral): when the run is <code>unconfirmed</code> and <code>env.head_sha ≠ run.commit_sha</code> — "Plan computed on <code>2af0351</code>. The branch head is now <code>125304e</code> (N commits ahead / ahead)." + <strong>Re-plan on head</strong> (= Discard + new tracked run, two audited calls). Confirming stays possible and still applies the planned commit — said in the same paragraph ("Confirming still applies exactly <code>2af0351</code>."), so the banner takes one line on desktop.</li>
+<li><strong>Waiting for another run</strong> (neutral; <code>mock-tint</code> when that run is an unconfirmed mocked plan): "Waiting for run X (applying) to finish — it holds this environment.", and what frees it: its end, its decision, or, for a mocked plan that cannot be applied, discarding it.</li>
+<li><strong>Queued</strong> (neutral), when no such run is known: the <code>blocking_reason</code> from <code>GET /queue</code> in words ("Waiting: the environment is locked.") + "Open the queue".</li>
+<li><strong>A run waits behind this one</strong>: on a mocked plan (<code>mock-tint</code>), "A plan with real inputs (run X) is waiting behind this run." + <strong>Discard this run</strong>; otherwise (neutral) "Run X is queued behind this one."</li>
+<li><strong>Mocked</strong> (<code>mock-tint</code>, <code>◆</code>): which input used a placeholder and why ("This plan used a placeholder for <code>vpc_id</code> because network/dev had no real value yet."), the state of each upstream env, whether the plan can be applied here, and "How mocks work".</li>
+<li><strong>Fallback</strong> (<code>decision</code> tone, <code>◈</code>): "A secret came from a fallback, not the real source." + whether <code>allow_fallback_apply</code> lets it through, and "How secret fallbacks work".</li>
+</ul>
 <p><strong>Tabs</strong> (URL <code>?tab=</code>); the default tab depends on the state: Plan for <code>unconfirmed</code> and finished
 tracked runs, Logs (following) for live runs, Logs at the first error for failed runs.</p>
 <ul>
 <li><strong>Plan</strong> — <code>PlanDiff</code>:</li>
-<li>Summary line in big mono (<code>+4 ~0 −1</code>, zeros neutral), then groups in a fixed order: <strong>DESTROY</strong>, <strong>REPLACE</strong>, CREATE, UPDATE, READ, MOVE, OTHER (e.g. "will no longer be managed"), then "<strong>Tag-only updates · n</strong>" and "Changes to outputs" collapsed, the tool's summary line, and the plan legend as printed (collapsed).</li>
-<li><strong>DESTROY and REPLACE groups are always expanded, and cannot be collapsed, filtered out or scrolled away by search</strong> — search highlights in them, filters the others.</li>
+<li>Summary line in big mono (<code>+4 ~0 −1</code>, zeros neutral), then groups in a fixed order: <strong>Destroy</strong>, <strong>Replace</strong>, Create, Update, Read, Move, Other (e.g. "will no longer be managed"), then "<strong>Tag-only updates · n</strong>" and "Changes to outputs" collapsed, the tool's summary line, and the plan legend as printed (collapsed).</li>
+<li><strong>The Destroy and Replace groups are always expanded, and cannot be collapsed, filtered out or scrolled away by search</strong> — search highlights in them, filters the others.</li>
 <li>A resource row: action glyph + label, address in mono, a one-line hint (<code>2 attributes</code>, <code>forces replacement: ami</code>). The address wraps only at its structure (after <code>.</code> and <code>/</code>, before <code>[</code>), never inside a name; below 640 px the hint takes its own line under the address. Expanded: the attribute diff in <code>bg-sunken</code>, one line per attribute (<code>+ − ~</code> with diff tokens), <code>(sensitive value)</code> as tofu prints it, never a reveal.</li>
 <li>Tag-only = an update whose changed attributes are all <code>tags</code> / <code>tags_all</code> (or nested under them).</li>
-<li>Search (<code>/</code>, URL <code>?plan_q=</code>) on address and attribute name, with a match counter.</li>
-<li><strong>[today]</strong> parsed from the <code>section="plan"</code> log block (<code>tofu show -no-color</code>): blocks start at <code># &lt;address&gt; will be created | updated in-place | destroyed | must be replaced | read during apply | has moved to</code>. Anything the parser does not recognise is shown verbatim in a "Unparsed plan output" block <strong>above</strong> the groups, so no line is ever dropped; if the block is missing (older run, failed plan) the tab says so and links to the logs. <strong>[with A1]</strong> from <code>resource_changes</code>.</li>
-<li>Resource rows accept a comment anchored to the resource (<code>anchor.kind="resource"</code>, SPECS §16.2).</li>
-<li><strong>Checks</strong> — one row per check (<code>results</code>, SPECS §8.3; older runs fall back to <code>checks</code>): status badge, stage (<code>—</code> when not recorded), name, output (pre-wrapped mono). A plan-stage <code>warn</code> adds "manual confirmation required" in amber; an apply-stage <code>warn</code> adds "after confirmation — informational", neutral. Tab label carries counts (<code>2 ok · 1 warn</code>).</li>
-<li><strong>Logs</strong> — <code>LogViewer</code> (§5.3), 70 vh tall.</li>
-<li><strong>Inputs</strong> — each input's name with its <code>ProvenanceBadge</code>; values that are not the real thing (mock, fallback, override) listed first. Values are not kept on the run, so none is shown; sensitive values are never shown anywhere.</li>
-<li><strong>Discussion</strong> — general threads + resource/line-anchored threads (SPECS §16); open-thread count in the tab label, <strong>neutral</strong> (advisory, SPECS §16.4).</li>
+<li>Search (<code>/</code>, URL <code>?plan_q=</code>) on addresses, attribute names, values, notes and outputs, with a match counter; a resource that matches opens.</li>
+<li><strong>[today]</strong> parsed from the <code>section="plan"</code> log block (<code>tofu show -no-color</code>): blocks start at <code># &lt;address&gt; will be created | updated in-place | destroyed | must be replaced | read during apply | has moved to</code>. Anything the parser does not recognise is shown verbatim in a "Plan output the parser did not recognise — shown as printed" block <strong>above</strong> the groups, so no line is ever dropped; if the block is missing (older run, failed plan) the tab says so and links to the logs. When the logs cannot be loaded, it says "Plan unavailable — do not confirm blind", with Retry. <strong>[with A1]</strong> from <code>resource_changes</code>.</li>
+<li>Resource rows accept a comment anchored to the resource (<code>anchor.kind="resource"</code>, SPECS §16.2); its threads and the composer sit under the row.</li>
+<li><strong>Checks</strong> — one row per check (<code>results</code>, SPECS §8.3; older runs fall back to <code>checks</code>): status badge, stage (<code>—</code> when not recorded), name, output (pre-wrapped mono). A plan-stage <code>warn</code> adds "manual confirmation required" in amber; an apply-stage <code>warn</code> adds "after confirmation — informational", neutral. The tab label carries the counts in words ("2 passed · 1 warning").</li>
+<li><strong>Logs</strong> — <code>LogViewer</code> (§5.3), 70 vh tall (60 vh on phones); the tab label carries <code>✕ n</code> when error lines were found.</li>
+<li><strong>Inputs</strong> — each input's name with its <code>ProvenanceBadge</code>; values that are not the real thing (mock, fallback, override) listed first, and <code>◆ n</code> mocked inputs in the tab label. Values are not kept on the run, so none is shown; sensitive values are never shown anywhere.</li>
+<li><strong>Discussion</strong> — general threads + resource/line-anchored threads (SPECS §16); open-thread count in the tab label ("1 open"), <strong>neutral</strong> (advisory, SPECS §16.4).</li>
 </ul>
 <p><strong>Next decision</strong>: <code>]</code> / <code>[</code> and the arrows in the bar walk the user's <em>needs you</em> list (same source as
-the attention zone), keeping the tab.</p>
+the attention zone) and always open the target's Plan tab.</p>
 <p><strong>Live updates</strong>: the badge, rail, banners and bar update in place on WS events; a polite live region
 announces state changes ("Run is now applying."); focus never moves.</p>
-<p><strong>Desktop bar layout</strong>: the actions stay on the state line, top right; the text lines wrap in their
-own column beside them, never pushing the actions to a row of their own. "Your standing" and the
-cascade preview share one wrapping row.</p>
-<p><strong>&lt; 768 px</strong>: the action bar is docked at the bottom with 44 px buttons (Confirm stretches, Discard
-and Cancel/Stop stay visible beside it; Plan again and the next-decision arrows are hidden); the
-bar's text part (state, four-eyes, standing, cascade) stays in the page flow and scrolls away — only
-the docked actions are fixed, so the plan gets the screen. The confirm popover becomes a bottom
-sheet; tabs scroll horizontally, the active one kept in view (a deep link to <code>?tab=discussion</code>).
-Below 1024 px the rail is the horizontal strip above the tabs (§2.2). The header condenses to two
-lines: the title, then one line <code>sha · trigger · age · "message"</code> (message truncated; branch, author,
-duration, rollout and command are left to the desktop header).</p>
+<p><strong>Desktop bar layout</strong>: the actions stay on the headline's row, at the right; the text wraps in its own
+column beside them and never pushes them to a row of their own.</p>
+<p><strong>&lt; 768 px</strong>: the actions are docked above the bottom bar with 44 px buttons (Confirm stretches, Discard
+and Cancel/Stop stay visible beside it); the dock disappears when no action applies. The bar's text part
+stays in the page flow and scrolls away, so the plan gets the screen; Plan again stays there too, and the
+next-decision arrows are hidden. The confirm popover becomes a bottom sheet; tabs scroll horizontally
+between edge fades, the active one kept in view (a deep link to <code>?tab=discussion</code>). Below 1024 px the
+rail is the horizontal strip above the tabs (§2.2). The header condenses to two lines: the title, then
+one line <code>sha · trigger · age · "message"</code> (message truncated; branch, author, timeline, rollout and
+command are left to the desktop header).</p>
 <h3 id="53-log-viewer-logviewer">5.3 Log viewer (<code>LogViewer</code>)<a class="headerlink" href="#53-log-viewer-logviewer" title="Permanent link">&para;</a></h3>
 <ul>
-<li><code>bg-sunken</code>, JetBrains Mono 12 px on 24 px rows (§7 target size), virtualized (<code>react-virtuoso</code>), ANSI rendered with <code>anser</code> mapped onto tokens (red → <code>state-failed</code>, green → <code>state-finished</code>, yellow → <code>text-primary</code> bold — not amber, blue → <code>state-running</code>, magenta → <code>mock</code>, cyan/white → <code>text-primary</code>, black → <code>text-secondary</code>).</li>
-<li><strong>Order and sections</strong>: chunks are ordered by lifecycle phase (<code>preparing</code>, <code>planning</code>, <code>checking</code>, <code>applying</code>, <code>running</code> — the phases of one run never interleave), then <code>seq</code>. Not by timestamp: line times are <code>HH:MM:SS</code> without a date. (The API orders by phase <em>name</em>, so <code>checking</code> would come first, AUDIT §6.) Sections = consecutive runs of the same <code>(phase, section)</code>: <code>null</code> → the phase's name ("Prepare", "Init &amp; plan", "Checks", "Apply", "Command"), <code>plan</code> → "Plan output", <code>hook:&lt;name&gt;</code> → "Hook · <name>". Section header: chevron, name, line count, duration, and <code>✕ failed</code> when the section holds an error line or a failing check has that hook name. No per-line prefix.</li>
+<li><code>bg-sunken</code>, JetBrains Mono 13 px on 24 px rows (§7 target size), virtualized (<code>react-virtuoso</code>), ANSI rendered with <code>anser</code> mapped onto tokens (red → <code>state-failed</code>, green → <code>state-finished</code>, yellow → <code>text-primary</code> bold — not amber, blue → <code>state-running</code>, magenta → <code>mock</code>, cyan/white → <code>text-primary</code>, black → <code>text-secondary</code>).</li>
+<li><strong>Order and sections</strong>: chunks are ordered by lifecycle phase (<code>preparing</code>, <code>planning</code>, <code>checking</code>, <code>applying</code>, <code>running</code> — the phases of one run never interleave), then <code>seq</code>. Not by timestamp: line times are <code>HH:MM:SS</code> without a date. (The API orders by phase <em>name</em>, so <code>checking</code> would come first, AUDIT §6.) Sections = consecutive runs of the same <code>(phase, section)</code>: <code>null</code> → the phase's name ("Prepare", "Init &amp; plan", "Checks", "Apply", "Command"), <code>plan</code> → "Plan output", <code>hook:&lt;name&gt;</code> → "Hook · <name>". Section header: chevron, name, line count, duration, and <code>✕ Failed</code> when the section holds an error line or a failing check has that hook name. No per-line prefix.</li>
 <li><strong>Gutter</strong>: line numbers per phase (<code>planning.87</code>); click = sets <code>?line=planning.87</code> and copies the URL; on arrival the line is highlighted and centred.</li>
 <li><strong>Follow tail</strong> on by default while the run is live; any upward scroll suspends it and shows "Resume following (N new lines)".</li>
 <li><strong>First error</strong>: lines starting with <code>Error:</code> / <code>│ Error:</code> (ANSI codes allowed before it); "First error (n)" (<code>e</code>) in the toolbar, and a <code>✕ n</code> count on the Logs tab. A failed run opens the Logs tab at its first error, else at its failing hook's section.</li>
 <li><strong>Search</strong> <code>⌘F</code> / <code>/</code> when the viewer has focus: highlight, counter, <code>n</code> / <code>N</code> (Enter / Shift-Enter in the field).</li>
 <li><strong>Toggles</strong>: timestamps (<code>t</code>), wrap (<code>w</code>, on by default), full screen (<code>f</code>), "Save" — a client-side text file of the loaded lines <strong>[today]</strong>. The API now serves <code>GET /runs/{id}/logs/download</code> (A10) from either storage tier; the viewer does not use it yet.</li>
 <li><strong>Streaming</strong>: on a WS signal <code>{phase, max_seq}</code> fetch <code>GET /runs/{id}/logs?phase=&amp;after_seq=&lt;last&gt;</code> and append (one fetch in flight per phase). The model (<code>lib/logModel</code>, <code>LogModelBuilder</code>) is incremental: an appended chunk costs its own lines only — no re-sort, no re-scan of earlier lines — and the order is rebuilt only when a chunk arrives before one already shown or the list is replaced. Search strips ANSI once per line; the plan section keeps its identity while apply lines stream, so the run page parses the plan once, after the run leaves <code>planning</code>. Logs of a run archived to object storage are served by the same endpoint, transparently. Comment-on-line affordance: a comment button revealed on hover / focus of a line (always visible on coarse pointers).</li>
-<li><strong>Mobile</strong> <strong>[not built yet]</strong>: toolbar collapsed into a menu, sections collapsed except the failing one.</li>
+<li><strong>Mobile</strong> <strong>[not built yet]</strong>: the toolbar collapsed into a menu, the sections collapsed except the failing one. Today the toolbar wraps and the search takes a full row.</li>
 </ul>
 <h3 id="54-sspacegraph-and-run-groups">5.4 <code>/s/:space/graph</code> and run groups<a class="headerlink" href="#54-sspacegraph-and-run-groups" title="Permanent link">&para;</a></h3>
 <ul>
 <li>react-flow, dagre left→right. <strong>Filter</strong> by env name and tier (URL), applied to the graph and the list alike.</li>
-<li><strong>Node</strong> = <code>EnvCell</code> content (stack/env, mini rail, outcome, modifiers) inside a 230 px card. Nodes are focusable in topological order with <code>aria-label</code> = env name + summary. Click / Enter opens the <strong>node drawer</strong> (non-modal sheet): env summary, last run (link), published outputs (sensitive masked), dependencies in and out, actions (Open env, Plan).</li>
-<li><strong>Edge label</strong> = the output names it carries (the first two, then <code>+n</code>), from the downstream env's dependency references (fetched lazily per visible edge). Edge style: solid <code>text-secondary</code>; <strong>dashed magenta, labelled <code>◆ mock</code>, only when the downstream env's primary run consumed a mock for one of the edge's inputs</strong> (<code>variable_provenance[input] = "mock"</code>); a reference with a mock <em>defined</em> but unused adds a small neutral <code>◇</code> to the label. The policy (<code>on_output_change</code>) is shown in the list view and the node drawer.</li>
+<li><strong>Node</strong> = a 260 px card: <code>stack / env</code>, the tier <code>Pill</code>, then the <code>EnvCell</code> content (badge, age, modifiers). Nodes are focusable in topological order with <code>aria-label</code> = env name + summary. Click / Enter opens the <strong>node drawer</strong> (a modal sheet from the right): env summary, Open environment, Open run, Plan (writer+, when no run is active), what it receives and from where, what it feeds, its published outputs (sensitive masked).</li>
+<li><strong>Edge label</strong> = the output names it carries (the first two, then <code>+n</code>), or "no outputs passed", from the downstream env's dependency references (fetched lazily per visible edge). Edge style: solid <code>text-secondary</code>; <strong>dashed magenta, labelled <code>◆ mock</code>, only when the downstream env's primary run consumed a mock for one of the edge's inputs</strong> (<code>variable_provenance[input] = "mock"</code>); a reference with a mock <em>defined</em> but unused adds a small neutral <code>◇</code> to the label. The policy (<code>on_output_change</code>) is shown in the list view and the node drawer.</li>
 <li>React Flow's controls, labels and background are re-skinned onto tokens (no library default colour).</li>
-<li><strong>List view</strong> (<code>?view=list</code>): the full equivalent — an adjacency table <code>upstream → downstream · outputs · policy · mock used?</code> with the same filter, sortable, every row expandable to its references.</li>
-<li><strong>Run groups</strong>: the API now exposes <code>run_group_id</code>, <code>parent_run_id</code> and <code>run_group {id, status}</code> on <code>GET /runs/{id}</code> (SPECS §9.2, AUDIT A5); the front does not use them yet. <strong>[today]</strong> a run page's cascade preview and the graph highlight "runs started via dependency after this apply" (downstream env runs with <code>triggered_by=dependency</code> created after the upstream's <code>finished_at</code>), labelled as such. <strong>[with A5]</strong> the real group view: same graph, nodes colouring live, a group header with progress.</li>
+<li><strong>List view</strong> (<code>?view=list</code>, the default on phones): the full equivalent — a table sorted by upstream, with columns Upstream, Downstream, Outputs → inputs, Policy and Mock (consumed / defined), and the same filter. Sortable columns and expandable rows are <strong>[not built yet]</strong>.</li>
+<li><strong>Run groups</strong>: the API exposes <code>run_group_id</code>, <code>parent_run_id</code>, <code>run_group {id, status}</code> and <code>triggered_run_ids</code> on <code>GET /runs/{id}</code> (SPECS §9.2). <strong>[today]</strong> the run page uses them to link a cascade run to its parent and an apply to the runs it triggered. <strong>[not built yet]</strong>: highlighting on the graph the runs an apply started, and the group view (same graph, nodes colouring live, a group header with progress).</li>
 <li><strong>Auto-link by name</strong> moves to a secondary "Link stacks…" action (writer+) in a dialog.</li>
 </ul>
 <h3 id="55-queue-the-execution-queue">5.5 <code>/queue</code> — the execution queue<a class="headerlink" href="#55-queue-the-execution-queue" title="Permanent link">&para;</a></h3>
 <p>The visual answer to "why isn't my run starting?". In the nav, with a count badge when a run has
 waited more than 2 minutes.</p>
 <ul>
-<li>Three groups: <strong>Executing</strong> (<code>preparing</code>, <code>planning</code>, <code>checking</code>, <code>applying</code>, <code>running</code> — worker name, phase, duration), <strong>Waiting for a worker</strong> (<code>queued</code>, <code>confirmed</code> — age, blocking reason), and a one-line link "<strong>N runs await a human decision</strong> → Overview" (unconfirmed runs are not in the machine queue).</li>
+<li>Three groups: <strong>Executing</strong> (<code>preparing</code>, <code>planning</code>, <code>checking</code>, <code>applying</code>, <code>running</code> — worker name, phase, duration), <strong>Waiting for a worker</strong> (<code>queued</code>, <code>confirmed</code> — age, blocking reason), and a banner "<strong>N runs await a human decision.</strong>" + Open Overview (unconfirmed runs are not in the machine queue). A run that has waited more than 2 minutes says so next to its age ("over 2 min").</li>
 <li>No WebSocket channel carries the queue: the page polls <code>GET /queue</code> every 3 s (the nav badge every 15 s). For an admin it also follows the pools' <code>launch_event</code> signals (<code>pool:&lt;id&gt;</code>), so <code>launching</code> / <code>launch_failed</code> change as soon as a launch does.</li>
 <li>Every row resolves names: <code>stack / env</code>, run short ID, type, worker name. Ages come from each run's <code>created_at</code> (<strong>[today]</strong> one <code>runs.get</code> per row; the queue rarely exceeds a few dozen).</li>
-<li>Blocking reasons in words with a link: <code>another run is active on this environment → run 01a1276c</code>, <code>environment locked</code>, <code>no worker compatible with labels {…}</code>, <code>apply affinity reservation (worker vm, 38 s left)</code>, and for a run set aside after a transient job-build failure (SPECS §7.2 claim backoff) an hourglass glyph + <code>backing off after 2 transient failures preparing its job — next try in 38s</code>. A run only an on-demand pool can take (SPECS §7.6): a rocket glyph + <code>starting an on-demand worker</code> (+ <code>— last wake-up failed: HTTP 403</code> in red mono when the API reports one), or a ✕-circle glyph + <code>the on-demand worker launch failed — &lt;error verbatim&gt;</code>, both <code>→ workers</code>.</li>
+<li>Blocking reasons in words with a link: <code>another run is active on this environment → run 01a1276c</code>, <code>the environment is locked</code> (§5.8), <code>no worker matches this run's labels → workers</code>, <code>apply affinity reservation (worker vm)</code> (no countdown), and for a run set aside after a transient job-build failure (SPECS §7.2 claim backoff) an hourglass glyph + <code>backing off after 2 transient failures preparing its job — next try in 38s</code>. A run only an on-demand pool can take (SPECS §7.6): a rocket glyph + <code>starting an on-demand worker</code> (+ <code>— last wake-up failed: HTTP 403</code> in red mono when the API reports one), or a ✕-circle glyph + <code>the on-demand worker launch failed — &lt;error verbatim&gt;</code>, both <code>→ workers</code>.</li>
 <li>Filter by stack/env/pool (URL).</li>
-<li>When the run holding the environment is an unconfirmed plan, the reason says so ("a plan on this environment awaits a human decision → run …"): the wait is on a person, not a machine. A claimable run reads "claimable — waiting for the next worker poll", or "no worker is online → workers" when <code>/health</code> reports none (needs API work A11 for the exact reason).</li>
+<li>When the run holding the environment is an unconfirmed plan, the reason says so ("a plan on this environment awaits a human decision → run …"): the wait is on a person, not a machine. A claimable run reads "claimable — waiting for the next worker poll", or "no worker is online → workers" when <code>/health</code> reports none (from the API's <code>blocking_reason</code>; the names and ages still need A11).</li>
 <li>On phones each run is a card with the same labelled fields as the table columns.</li>
 </ul>
 <h3 id="56-audit">5.6 <code>/audit</code><a class="headerlink" href="#56-audit" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>Admin only</strong> (SPECS §2.4 residual): hidden from the nav for other roles; a direct visit says "The audit journal is restricted to administrators" (AUDIT A9).</li>
-<li>Dense chronological table: mono ISO timestamp (local, with relative on hover), actor (email), action as a neutral badge, <strong>target as a link</strong> (<code>run 01a1276c · demo-network/prod</code>, resolved from <code>target_kind</code>/<code>target_id</code>), context summarised (<code>+4 ~0 −0</code>, <code>tier prod</code>, <code>commit 2af0351</code>). A system <code>run.confirmed</code> under a rollout's approval reads "auto-confirmed under the rollout approval of alice@…" (SPECS §21.5) — never as alice's confirm. The CSV export carries the context as a JSON column.</li>
+<li>Dense chronological table: ISO timestamp (local, with its UTC offset, <code>tabular-nums</code>; relative on hover), actor (email), action as plain medium-weight text, <strong>target as a link</strong> (<code>run 01a1276c · demo-network/prod</code>, resolved from <code>target_kind</code>/<code>target_id</code>), context summarised (<code>+4 ~0 −0</code>, <code>tier prod</code>, <code>commit 2af0351</code>). A system <code>run.confirmed</code> under a rollout's approval reads "auto-confirmed under the rollout approval of alice@…" (SPECS §21.5) — never as alice's confirm. The CSV export carries the context as a JSON column.</li>
 <li><code>run.confirmed</code>, <code>run.applied</code> and destroys have a slightly contrasted row (<code>bg-raised</code>).</li>
 <li><code>auth.login</code> / <code>auth.refresh</code> / <code>auth.logout</code> hidden by default ("Show sign-ins" toggle) — they are 90 % of the volume. Older events load on demand ("Load older events").</li>
-<li>Filters (all in the URL, mapped to the API's <code>actor</code>, <code>action</code>, <code>target_kind</code>, <code>target_id</code>, <code>from_</code>, <code>to</code>): actor, action (grouped select by domain), target (picker: stack, env, run), period. CSV export on the right with the same filters.</li>
+<li>Filters (all in the URL, mapped to the API's <code>actor</code>, <code>action</code>, <code>target_kind</code>, <code>target_id</code>, <code>from_</code>, <code>to</code>): actor, action (grouped select by domain), target (a kind, then a picker for stacks and environments or an ID field for the other kinds; an environment's trail includes its runs' events), period. CSV export on the right with the same filters. On phones each event is a card.</li>
 </ul>
 <h3 id="57-forms-configuration-and-dangerous-switches">5.7 Forms, configuration and dangerous switches<a class="headerlink" href="#57-forms-configuration-and-dangerous-switches" title="Permanent link">&para;</a></h3>
 <ul>
 <li>One column, max 560 px, labels above (eyebrow), help in <code>text-secondary</code> under the field.</li>
-<li>Every technical name typed (stack, env, variable) is displayed in mono from the first keystroke.</li>
+<li>Mono fields are for paths, URLs, code, keys and identifiers only (§3.3); a name (stack, env, set, pool) is typed in Sans.</li>
 <li><strong>Config list items are uniform</strong> (variables, hooks, notifications, secret sources): a bordered row with metadata badges, <strong>Edit</strong> and <strong>Delete</strong> as text buttons (icon + label). Editing is in place. A sensitive value is never pre-filled (write-only): its edit field stays blank with a "leave blank to keep" hint. Secret sources expose <strong>Rotate token</strong> the same way.</li>
 <li><strong>Friction table</strong> (v2) — the strength of the confirmation follows the blast radius:</li>
 </ul>
@@ -3586,6 +3723,10 @@ waited more than 2 minutes.</p>
 <td>confirmation popover anchored to the Delete button, button labelled "Delete variable region"</td>
 </tr>
 <tr>
+<td>Rotate a worker pool's token, revoke an API token, disconnect a GitHub account</td>
+<td>confirmation popover that says what stops working, button labelled with the object ("Rotate the token of default")</td>
+</tr>
+<tr>
 <td>Approve a rollout (SPECS §21.6)</td>
 <td>dialog listing every member env with its tier and the gate ("creates-only plans will be applied without asking again, for 24 h"); type the rollout's environment name</td>
 </tr>
@@ -3602,48 +3743,51 @@ waited more than 2 minutes.</p>
 <p><strong>Stack page</strong> <code>/s/:space/stacks/:stack</code> — tabs <strong>Environments</strong> and <strong>Settings</strong> (sections general,
 variables, hooks, notifications, secret sources; URL <code>?tab=settings&amp;sub=</code>).</p>
 <ul>
-<li>Environments = a table, one row per env: the env name (link to the env page), <code>EnvCell</code>, tier, branch, deployed commit, protections (badges: <code>four-eyes</code>, <code>protected</code>, <code>2nd eyes</code>, <code>autodeploy</code>); branch, deployed commit and protections are hidden below 768 px. Row actions (Plan, Open) are <strong>[not built yet]</strong>. "Add environment" (writer+) opens a dialog.</li>
+<li>Environments = a table, one row per env: the env name (link to the env page), <code>EnvCell</code>, tier, branch, deployed commit, protections (<code>Pill</code>s: Four-eyes, Protected, Second pair of eyes, Autodeploy); branch, deployed commit and protections are hidden below 768 px. Row actions (Plan, Open) are <strong>[not built yet]</strong>. "Add environment" (writer+) opens a dialog that suggests the tier from the name and lists the repository's branches.</li>
 </ul>
 <p><strong>Environment page</strong> <code>/s/:space/stacks/:stack/envs/:env</code> (new in v2):</p>
 <ul>
-<li><strong>Header</strong>: <code>stack / env</code>, badges (tier, <code>four-eyes</code>, <code>protected</code>, <code>second pair of eyes</code>, <code>autodeploy</code>, <code>managed state</code>); a summary strip with the env's <code>EnvCell</code> (active run or last outcome), branch, deployed commit and head (<code>↑</code> when ahead; a Refresh button, writer+), drift (<code>≈ DRIFT</code> + "see the drift" → drift run, or "No drift detected · checked 1h ago" for an <code>in_sync</code> env / "Drift not checked yet" while <code>drift_status</code> is <code>unknown</code> — nothing to compare yet, even if the scheduler stamped a check time / "Drift detection off"), a state changed outside Stackd (<code>⇄ CHANGED OUTSIDE</code> + "serial 41 expected, 43 found · 2h ago", "seen by this run" → the run that saw it, and <em>Acknowledge</em> for a user passing <code>can_apply</code>, SPECS §19.7), lock.</li>
-<li><strong>Primary actions</strong> (writer+): <strong>Plan</strong> (primary button), and a "More" menu: Plan with downstream (<code>with_downstream</code>), Promote from a sibling… (SPECS §9.7), Run a command… (allowlist, SPECS §4.3), New environment from… (this env preselected as the model), Roll out every “<name>” environment… (SPECS §21, DESIGN §5.11) and Plan a destroy… (shown only with <code>can_destroy</code>; opens a dialog explaining the run will need typed confirmation at apply).</li>
-<li><strong>Tabs</strong> (URL): <strong>Runs</strong> (default) — history table: run short ID, kind (<code>tracked</code>, <code>destroy</code>, <code>PR</code>, <code>drift</code>, <code>command</code>), outcome badge, mini rail, commit, trigger (who/how), start, duration; filter by kind (<code>?kind=</code>); paginated client-side, 50 at a time <strong>[today]</strong>. <strong>Inputs</strong> (Resolved with provenance / Environment overrides / Discover inputs), <strong>Outputs</strong>, <strong>Dependencies</strong>, <strong>State</strong> (the held state lock from <code>GET …/state/lock</code> — <code>⚿ locked</code> held by run <code>&lt;link&gt;</code> · operation · who since <code>&lt;age&gt;</code>, or "not held"; refreshed on the env's run events + a 60 s poll; it is the <code>state_locks</code> row, not <code>env.locked</code> — then versions; force-unlock admin-only per §5.7), <strong>Settings</strong> (name, tier, branch, flags with the §5.7 friction, backend config, variable files (one repo path per line, in <code>-var-file</code> order, SPECS §3.4), labels, hooks, notifications, cloud integration (OIDC) — an empty state explaining the static-credentials fallback, with "Configure OIDC" for instance admins; then the default plan/apply roles, region and session duration; a <strong>state backend identity</strong> sub-section, shown only for an unmanaged backend (<code>managed_state=false</code>; otherwise one line: managed state needs no AWS identity), editing the profile <code>init</code> uses for the state — its name and roles, it is one of the named profiles; then the other named AWS profiles as rows of name + roles + region, SPECS §10.6; errors under their field, mirroring the API's rules, the API's 422 shown as is; the shadowed-static-credentials warning as a banner; Save, Test plan roles and Remove integration (typed env name, §5.7); Test plan roles shows a summary banner then one row per plan role — default, each profile, the state one marked "state backend" — with an <code>assumed</code> (✓) or <code>refused</code> (✗) badge and the assumed role ARN or the STS error verbatim, then each apply role as "Not testable from the UI (requires an apply-phase token)"; read-only with its reason for anyone but an instance admin; below, for every reader once an integration is saved, a collapsed <strong>AWS setup</strong> section fetched on first open (<code>GET …/aws-setup</code>, SPECS §10.3): its warnings as banners, issuer and audience (copyable), the plan/apply subjects, one OIDC provider ARN per account (copyable), one block per role — ARN, phase badges (a role in both phases in the decision tone), "state backend", what uses it — with its trust policy as JSON and a copy button; for a state profile, inputs for bucket, key prefix, KMS key and lock table that only substitute the placeholders in the displayed permission templates (never sent, never stored), each role's policy and its optional statements copyable; the API's notes last), and a <strong>Danger zone</strong> at the bottom of Settings (delete environment, typed name).</li>
+<li><strong>Header</strong>: <code>stack / env</code>, <code>Pill</code>s (tier, Four-eyes, Protected, Second pair of eyes, Autodeploy, Managed state); a summary strip with the env's <code>EnvCell</code> (active run or last outcome), branch, deployed commit and head (<code>↑</code> when ahead; a Refresh button, writer+), drift (<code>≈ Drift</code> + "see the drift" → drift run, or "No drift detected · checked 1h ago" for an <code>in_sync</code> env / "Drift not checked yet" while <code>drift_status</code> is <code>unknown</code> — nothing to compare yet, even if the scheduler stamped a check time / "Drift detection off"), a state changed outside Stackd (<code>⇄ Changed outside</code> + "serial 41 expected, 43 found · 2h ago", "seen by this run" → the run that saw it, and <em>Acknowledge</em> for a user passing <code>can_apply</code>, SPECS §19.7), lock.</li>
+<li><strong>Primary actions</strong> (writer+): <strong>Plan</strong> (primary button), and a "More" menu: Plan with downstream (<code>with_downstream</code>), Plan with options… (target or replace given addresses, SPECS §3.5), Promote from a sibling… (SPECS §9.7), Run a command… (allowlist, SPECS §4.3), New environment from… (this env preselected as the model), Roll out every “<name>” environment… (SPECS §21, DESIGN §5.11) and Plan a destroy… (shown only with <code>can_destroy</code>; opens a dialog explaining the run will need typed confirmation at apply, and accepts target addresses).</li>
+<li><strong>First steps</strong>: an env that never ran shows what to do next (review the inputs, then Plan) instead of an empty history. After its first successful apply, a "First apply on dev done" banner offers <strong>Promote to staging</strong> (the next env of the stack).</li>
+<li><strong>Tabs</strong> (URL): <strong>Runs</strong> (default) — history table: run short ID, kind (<code>tracked</code>, <code>destroy</code>, <code>PR</code>, <code>drift</code>, <code>command</code>), outcome badge, mini rail (hidden below 768 px), commit, trigger (who/how), start, duration; filter by kind (<code>?kind=</code>); paginated client-side, 50 at a time <strong>[today]</strong>. <strong>Inputs</strong> (Resolved with provenance / Environment overrides / Discover inputs), <strong>Outputs</strong>, <strong>Dependencies</strong>, <strong>State</strong> (the held state lock from <code>GET …/state/lock</code> — <code>⚿ locked</code> held by run <code>&lt;link&gt;</code> · operation · who since <code>&lt;age&gt;</code>, or "not held"; refreshed on the env's run events + a 60 s poll; it is the <code>state_locks</code> row, not <code>env.locked</code> — then versions; force-unlock admin-only per §5.7), <strong>Settings</strong> (side nav: General, Protections, State, Variables &amp; labels, Hooks, Notifications, Cloud (OIDC), Danger zone; it holds the name, tier, branch, the "Lock this environment" checkbox, flags with the §5.7 friction, backend config, variable files (one repo path per line, in <code>-var-file</code> order, SPECS §3.4), labels, hooks, notifications, cloud integration (OIDC) — an empty state explaining the static-credentials fallback, with "Configure OIDC" for instance admins; then the default plan/apply roles, region and session duration; a <strong>state backend identity</strong> sub-section, shown only for an unmanaged backend (<code>managed_state=false</code>; otherwise one line: managed state needs no AWS identity), editing the profile <code>init</code> uses for the state — its name and roles, it is one of the named profiles; then the other named AWS profiles as rows of name + roles + region, SPECS §10.6; errors under their field, mirroring the API's rules, the API's 422 shown as is; the shadowed-static-credentials warning as a banner; Save, Test plan roles and Remove integration (typed env name, §5.7); Test plan roles shows a summary banner then one row per plan role — default, each profile, the state one marked "state backend" — with an <code>assumed</code> (✓) or <code>refused</code> (✗) badge and the assumed role ARN or the STS error verbatim, then each apply role as "Not testable from the UI (requires an apply-phase token)"; read-only with its reason for anyone but an instance admin; below, for every reader once an integration is saved, a collapsed <strong>AWS setup</strong> section fetched on first open (<code>GET …/aws-setup</code>, SPECS §10.3): its warnings as banners, issuer and audience (copyable), the plan/apply subjects, one OIDC provider ARN per account (copyable), one block per role — ARN, phase badges (a role in both phases in the decision tone), "state backend", what uses it — with its trust policy as JSON and a copy button; for a state profile, inputs for bucket, key prefix, KMS key and lock table that only substitute the placeholders in the displayed permission templates (never sent, never stored), each role's policy and its optional statements copyable; the API's notes last), and a <strong>Danger zone</strong> as the last section (admin only: delete environment, typed name).</li>
+<li><strong>Lock this environment</strong> (a checkbox in Settings → Protections, <code>Environment.locked</code>): while it is on, no plan nor apply starts and a job already running goes on; new runs wait with the reason "the environment is locked", and the env carries the <code>⚿ Locked</code> modifier everywhere. It is not the state lock of the State tab, which a running job holds and which only a force-unlock clears.</li>
 </ul>
 <h3 id="59-workers-workers-pools">5.9 <code>/workers</code> — workers &amp; pools<a class="headerlink" href="#59-workers-workers-pools" title="Permanent link">&para;</a></h3>
 <ul>
-<li>Health strip: API status, database, workers online/total, runs active/queued, recent warnings — values in <code>text-primary</code>; only a failing check is red. No green for "ok" (telemetry is neutral, §3.6).</li>
-<li>Workers grouped by pool (<code>n/m online</code>, pool labels): name, status (<code>● online</code> neutral, <code>✕ offline</code> in red — an error), last heartbeat (relative), labels, runner (<code>docker</code> / <code>local</code>), agent version, Diagnostics / Logs actions (admin).</li>
-<li>Pool management (admin): create (token shown <strong>once</strong> in a banner with a copy action, hashed at rest), delete (typed name, §5.7).</li>
-<li>Launch settings (admin, SPECS §7.6): the create form and a per-pool <strong>Launch settings…</strong> dialog choose the mode with labelled radios (Manual / On demand, each explained); on demand shows the wake-up URL, the wake-up key, max launches and the OpenTofu/Terraform versions (exact releases, comma-separated), checked under each field as the API does — https required when <code>/health</code> reports <code>env: production</code> —, the API's 422 field errors (<code>errors[].loc</code>) shown under their field too, with a one-line alert pointing at them (a banner lists those with no launch field). The key is write-only (§5.7): a stored one reads <code>● SET</code> with <strong>Replace key</strong>, never a value; it can be removed only once the pool is manual. Fields of a manual pool are hidden and neither checked nor sent (kept for a switch back). <strong>Test wake-up</strong> probes the <em>saved</em> URL and key — disabled with its reason while either has unsaved edits — and shows the outcome inline (✓ status, or a <code>failed</code> banner with the error).</li>
-<li>Recent launches (admin, an on-demand pool's <strong>Launches</strong> toggle; one pool at a time, <code>?launches=&lt;pool id&gt;</code>): state badge with glyph + label — <code>○ PENDING</code> queued grey, <code>◐ LAUNCHED</code> / <code>◐ REGISTERED</code> running blue, <code>■ DONE</code> neutral (never green: it says nothing of the job's outcome), <code>✕ FAILED</code> red — created, step times (relative, absolute on hover), wake-ups, the task id (last ARN segment, full on hover, copyable), the worker (→ its platform logs), the motivating run, the error verbatim (a pending launch: <code>last wake-up: &lt;its failure&gt;</code>). The panel subscribes to every pool's <code>pool:&lt;id&gt;</code> channel: a <code>launch_event</code> invalidates that pool's launches and the queue; the open list keeps a 60 s safety-net poll; closed, it does not poll.</li>
-<li>A one-shot worker (registered for a launch) carries a <code>↯ ONE-SHOT</code> badge next to its name; for an admin it opens its pool's launches.</li>
+<li>Health strip: API status, database, workers online/total, runs active/queued, "Warnings &amp; errors" among the recent log lines (with "Show them") — values in <code>text-primary</code>; only a failing check is red. No green for "ok" (telemetry is neutral, §3.6).</li>
+<li>Workers grouped by pool (<code>n/m online</code>, pool labels): name, status (<code>● online</code> neutral, <code>✕ offline</code> in red — an error), last heartbeat (relative), labels, runner (<code>docker</code> / <code>local</code> / <code>isolated</code>), agent version, Diagnostics / Logs actions (admin).</li>
+<li>Pool management (admin): <strong>New pool</strong> creates the pool <strong>in the current space</strong> unless another is picked in its Space field (a pool serves one space, shown on its header, and cannot change it later); its token is shown <strong>once</strong>, with the commands that start an agent, and hashed at rest. Per pool: <strong>Labels…</strong>, <strong>Rotate token…</strong> (confirmation popover; the new token is shown once), delete (typed name, §5.7).</li>
+<li>Launch settings (admin, SPECS §7.6): the create form and a per-pool <strong>Launch settings…</strong> dialog choose the mode with labelled radios (Manual / On demand, each explained); on demand shows the wake-up URL, the wake-up key, max launches and the OpenTofu/Terraform versions (exact releases, comma-separated), checked under each field as the API does — https required when <code>/health</code> reports <code>env: production</code> —, the API's 422 field errors (<code>errors[].loc</code>) shown under their field too, with a one-line alert pointing at them (a banner lists those with no launch field). The key is write-only (§5.7): a stored one reads <code>● set</code> with <strong>Replace key</strong>, never a value; it can be removed only once the pool is manual. Fields of a manual pool are hidden and neither checked nor sent (kept for a switch back). <strong>Test wake-up</strong> probes the <em>saved</em> URL and key — disabled with its reason while either has unsaved edits — and shows the outcome inline (✓ status, or a <code>failed</code> banner with the error).</li>
+<li>Recent launches (admin, an on-demand pool's <strong>Launches</strong> toggle; one pool at a time, <code>?launches=&lt;pool id&gt;</code>): state badge with glyph + label — <code>○ pending</code> queued grey, <code>◐ launched</code> / <code>◐ registered</code> running blue, <code>■ done</code> neutral (never green: it says nothing of the job's outcome), <code>✕ failed</code> red — created, step times (relative, absolute on hover), wake-ups, the task id (last ARN segment, full on hover, copyable), the worker (→ its platform logs), the motivating run, the error verbatim (a pending launch: <code>last wake-up: &lt;its failure&gt;</code>). The panel subscribes to every pool's <code>pool:&lt;id&gt;</code> channel: a <code>launch_event</code> invalidates that pool's launches and the queue; the open list keeps a 60 s safety-net poll; closed, it does not poll.</li>
+<li>A one-shot worker (registered for a launch) carries a <code>↯ one-shot</code> badge next to its name; for an admin it opens its pool's launches.</li>
 <li>Platform logs (admin): HTTP status and level neutral; <code>ERROR</code> / <code>CRITICAL</code> and 5xx in red; the worker long-poll on <code>/worker/v1/jobs/claim</code> is labelled "long-poll" and excluded from the "slow" highlight.</li>
 </ul>
 <h3 id="510-variable-sets-settings-login-notifications-new-section-in-v2">5.10 Variable sets, settings, login, notifications (new section in v2)<a class="headerlink" href="#510-variable-sets-settings-login-notifications-new-section-in-v2" title="Permanent link">&para;</a></h3>
 <ul>
-<li><strong>Variable sets</strong> (<code>/s/:space/variable-sets</code>): one row per set with how it reaches envs (<code>auto-attach · whole space</code>, <code>rule: team=payments</code>, <code>3 attachments</code>); the set opens its page (<code>/s/:space/variable-sets/:set</code>) with tabs Variables / Attachments / Settings (<code>?tab=</code>). Delete per §5.7.</li>
+<li><strong>Variable sets</strong> (<code>/s/:space/variable-sets</code>): one row per set with how it reaches envs ("Auto-attached to every environment", "Rule team=payments", "3 explicit attachments", "reaches no environment yet"); the set opens its page (<code>/s/:space/variable-sets/:set</code>) with tabs Variables / Attachments / Settings (<code>?tab=</code>). Delete per §5.7.</li>
 <li><strong>Variables editor</strong> (variable sets, stack variables, environment overrides — one component): the two kinds (SPECS §3.3) are named by what they become, never by the bare API value — <strong>Terraform variable</strong> (badge <code>var.&lt;name&gt;</code>) and <strong>Shell environment variable</strong> (badge <code>$NAME</code>), because "environment" alone reads as a Stackd environment. The list is grouped by kind, each group with a one-line explanation; the add form picks the kind with labelled radios, explains the chosen one and previews the reference (<code>Used as var.region</code>). <code>hcl</code> is offered for terraform variables only.</li>
 <li><strong>Settings</strong> (<code>/settings</code>): one section at a time, picked in a side nav (200 px; wraps above the content on a phone) grouped by scope — <strong>You</strong> (Preferences), <strong>Instance</strong> (admin only: Tiers, Users, Service accounts, GitHub), <strong>Space</strong> (Members — instance admin — and Configuration, under <strong>one</strong> space picker shared by both, defaulting to the active space), <strong>About</strong> (Deployment). The section and the space are in the URL (<code>?section=&amp;space=</code>, §4); a section the user may not see falls back to Preferences. <strong>Preferences</strong> for everyone (theme: follow the system / dark / light; keyboard: single-key shortcuts on/off — in memory, for the tab only, until A8) and <strong>Deployment</strong> for everyone (environment, version, database status). Admin only: <strong>Tiers</strong> (one row per tier: name, its two safety switches stated in words — <code>four-eyes</code> badge or "single confirmer", <code>repo hooks at apply</code> badge or "platform hooks only at apply" — and the envs using it; the actions in one <strong>⋯</strong> menu: tighten a switch in one click, weaken it with §5.7 friction, move up / down (display order only), delete per §5.7), <strong>Users</strong> (people only — role, allowed tiers, <code>can_destroy</code>, disabled — staged edits, §5.7; service accounts are managed in their own section), <strong>Service accounts</strong> (SPECS §23: list with the instance role — a <code>reader</code> / <code>writer</code> select saved by an explicit <strong>Save role</strong> —, <code>disabled</code>, active token count; "New service account" dialog — name, reader/writer; per account a <strong>Tokens…</strong> dialog listing name, prefix, status badge <code>active</code> / <code>expired</code> / <code>revoked</code>, expiry, last use, with <strong>New token</strong> — name, 1–365 days — whose raw value is shown <strong>once</strong> in a read-only field with a copy action and "you won't see it again", held in the dialog's state only and dropped when it closes; <strong>Revoke…</strong> behind a confirmation popover; <strong>Disable…</strong> behind a popover, Enable in one click; the section says plainly that a service account plans but never confirms an apply), <strong>Members</strong> of the picked space (per-space role and tiers, overriding the instance defaults; the add picker groups People and Service accounts; a service account carries a <code>service account</code> badge and no tier or destroy right). For a <strong>space admin</strong> (an instance admin, or anyone whose space membership list answers): <strong>Configuration</strong> of the picked space (SPECS §22) — <strong>Export configuration</strong> (a JSON download through an object URL), <strong>Import configuration…</strong> (dialog: pick a <code>.json</code> file, read in memory; <strong>Run a dry run</strong> → report: counts, secrets to fill first in an amber banner, warnings, skipped with the reason in words, changes grouped by op then kind with the changed fields, unchanged collapsed; <strong>Apply import</strong> only after a dry run → the final report, a created worker pool's token shown once like an API token; a 422 lists the fields at fault, never their input).</li>
-<li><strong>GitHub</strong> (Settings, admin only; SPECS §18.2): one row per connected account — link to its App, installed or not (glyph + word), whether webhooks arrive, the space that may use it (select), <strong>Check installation</strong>, a link to choose its repositories on GitHub, <strong>Disconnect…</strong> behind a confirmation popover (the API refuses while a stack uses it, and names them) — then the connect form of §5.12.</li>
-<li><strong>Login</strong>: brand mark, "Sign in with Google"; in dev, the personas show email and role, and their allowed tiers once the dev endpoint returns them (needs API work A12).</li>
+<li><strong>GitHub</strong> (Settings, admin only; SPECS §18.2): one row per connected account — link to its App, installed or not (glyph + word), whether webhooks arrive, the space that may use it (select), <strong>Check installation</strong>, a link to choose its repositories on GitHub, <strong>Replace App…</strong> (a dialog, for an App deleted on GitHub or whose key leaked: GitHub creates a new App for the same account, and the stacks stay connected), <strong>Disconnect…</strong> behind a confirmation popover (the API refuses while a stack uses it, and names them) — then the connect form of §5.12.</li>
+<li><strong>Login</strong>: brand mark, "Sign in with Google"; in dev, the personas show email and role (their allowed tiers need A12). A lost session says "Your session expired. Sign in again."; dev login then returns to the same page, Google to <code>/</code>. Offline, a banner says so.</li>
 <li><strong>First-login walkthrough</strong>: a short dialog tour (overview, stacks and environments, runs, permissions, dependencies…) shown until the user completes it; closing it in any way completes it, persisted server-side (no browser storage).</li>
-<li><strong>Notifications</strong> (bell popover, Radix): each item names what and where ("Run failed · demo-dns/dev · 6m"), links to the run (Logs at first error for failures) — a rollout notification (<code>rollout_paused</code>, <code>rollout_succeeded</code>, <code>rollout_failed</code>, <code>rollout_upstream_changed</code> "Upstream applied under a rollout", SPECS §21.7) to the rollout page. Opening the popover marks every item read (items that were unread keep a "new" mark while it stays open); "Clear read" removes the read ones. The bell badge counts unread, neutral (not violet, not amber).</li>
+<li><strong>Notifications</strong> (bell popover, Radix): each item names what and where ("Run failed · demo-dns/dev · 6m") and links to the run (Logs at the first error for failures, Discussion for mentions and replies) — a rollout notification (<code>rollout_paused</code>, <code>rollout_succeeded</code>, <code>rollout_failed</code>, <code>rollout_upstream_changed</code> "Upstream applied under a rollout", SPECS §21.7) to the rollout page. Groups: <strong>Waiting for you</strong>, <strong>New</strong>, <strong>Earlier</strong>; items about the same run fold into one line. Opening the popover marks nothing: an item is read when it is opened, or with "Mark all read"; each can be dismissed, and "Clear read" removes the read ones. A decision someone already took moves to Earlier ("Was awaiting your decision") and is not counted. The bell badge counts unread, up to <code>9+</code>, neutral (not violet, not amber).</li>
 </ul>
 <h3 id="511-environment-clones-and-rollouts-specs-21">5.11 Environment clones and rollouts (SPECS §21)<a class="headerlink" href="#511-environment-clones-and-rollouts-specs-21" title="Permanent link">&para;</a></h3>
 <p><strong>New environment from…</strong> (overview header action, and the env page "More" menu with that env
-preselected as the model — the same label in both places; writer+): a dialog, one column (§5.7).
-- Fields: reference environment name (select of the names present in the space), new name (mono),
+preselected as the model — the same label in both places; writer+): a dialog, one column (§5.7).</p>
+<ul>
+<li>Fields: reference environment name (select of the names present in the space), new name,
   stacks (checklist, default every stack with the reference — the ones without it listed, disabled,
   with the reason; at least one must stay checked), overrides (tier, branch, labels as <code>key=value</code>,
   comma-separated — the value is everything after the first <code>=</code>; a malformed pair is shown inline
-  under the field and blocks Review, never dropped silently), "Copy cloud integration" (admin only).
-- <strong>Live hint</strong> under the labels (a debounced <code>dry_run</code> of the request as typed, SPECS §21.2): which
+  under the field and blocks Review, never dropped silently), "Copy cloud integration" (admin only).</li>
+<li><strong>Live hint</strong> under the labels (a debounced <code>dry_run</code> of the request as typed, SPECS §21.2): which
   variable sets the labels will attach ("new" in words when the model does not get it, the stacks
   named when not all), the model's items <strong>not copied</strong> because they would shadow a key of such a set
   (variable or set attachment, the key and the set named), and the envs whose <strong>autodeploy is forced
-  off</strong> (with the reason: protected, or secrets/settings left to fill). Text only — no colour carries it.
-- <strong>Preview before create</strong> (a <code>dry_run</code> of the same request): first, the response's <code>warnings</code> as
+  off</strong> (with the reason: protected, or secrets/settings left to fill). Text only — no colour carries it.</li>
+<li><strong>Preview before create</strong> (a <code>dry_run</code> of the same request): first, the response's <code>warnings</code> as
   an <code>info</code> banner "Check before creating", one line each starting with "Warning:" — an edge from the
   model of a stack left out of the checklist ("app/prod-euw3 will depend on network/prod — the model
   itself, in a stack not cloned, not a shared environment"), a tier override away from the model's
@@ -3653,16 +3797,18 @@ preselected as the model — the same label in both places; writer+): a dialog, 
   (upstream → downstream, marked "shared upstream" or "model of a stack not cloned" in words — never
   the same label for both), and what the user will still have to fill
   (sensitive variables — each with the lower-scope value it resolves to meanwhile, when there is one
-  — static fallbacks of secret references, cloud integration). Create = one request.
-- After create: a summary with the <code>missing_secrets</code> as a checklist linking to each env's Inputs tab,
+  — static fallbacks of secret references, cloud integration). Create = one request.</li>
+<li>After create: a summary with the <code>missing_secrets</code> as a checklist linking to each env's Inputs tab,
   and the primary button <strong>Roll out prod-euw3…</strong>, which creates the rollout (awaiting approval) and
   opens its page. The env page's "More" menu has the same action ("Roll out every <code>&lt;name&gt;</code>
-  environment…").</p>
+  environment…").</li>
+</ul>
 <p><strong>Rollouts list</strong> <code>/s/:space/rollouts</code> (side nav): one row per rollout, state badge, <code>done / members</code>.
 On the overview, a banner per rollout awaiting approval, paused or running, linking to its page.</p>
 <p><strong>Rollout page</strong> <code>/rollouts/:id</code> (space-less, like <code>/runs/:id</code>; linked from the overview banners, the
-list, the notifications and every member run):
-- <strong>Header</strong>: environment name, state badge (<code>StateBadge</code> vocabulary: awaiting approval = decision
+list, the notifications and every member run):</p>
+<ul>
+<li><strong>Header</strong>: environment name, state badge (<code>StateBadge</code> vocabulary: awaiting approval = decision
   amber, running, paused = decision amber, succeeded, failed, canceled), creator, approver and approval expiry
   ("approved by alice · expires in 21 h"), actions: <strong>Approve…</strong> / <strong>Approve again…</strong> — shown when
   the API says an approval is what the rollout waits for (<code>approvable</code>: the first approval, or a
@@ -3670,11 +3816,11 @@ list, the notifications and every member run):
   a viewer who may not approve, by the reason (four-eyes against the creator, a tier they lack) —,
   Retry (failed), Cancel. The approval dialog (§5.7 friction) says what it lets through: plans that
   only create, in environments never applied, on the commit the first plan of each stack fixes;
-  everything else stops for a human.
-- <strong>Paused banner</strong>: the pause reason in words — "a plan needs a human confirmation", "the approval
+  everything else stops for a human.</li>
+<li><strong>Paused banner</strong>: the pause reason in words — "a plan needs a human confirmation", "the approval
   expired: approve again to go on", "the approver may no longer apply on a member: approve again",
-  "a member's tier, protection or four-eyes changed since the approval: approve again".
-- <strong>Body</strong>: the members as <strong>columns per level</strong> (an ordered list of levels, left → right, each a
+  "a member's tier, protection or four-eyes changed since the approval: approve again".</li>
+<li><strong>Body</strong>: the members as <strong>columns per level</strong> (an ordered list of levels, left → right, each a
   list of member cards — the accessible structure is the markup itself): env link, tier and
   <code>protected</code>, status badge (label + glyph, never colour alone), the plan summary (<code>+2 ~0 -0</code>, <code>⇣n</code>
   for imports, any other kind by name: <code>forget 1</code>), the run link, <strong>why it is waiting</strong> when it
@@ -3682,38 +3828,41 @@ list, the notifications and every member run):
   "the environment already has infrastructure", "planned commit …, not … the rollout pinned", "its
   tier, protection or four-eyes changed since the approval"), "Confirmed under the rollout approval" for an auto-confirmed
   member, and, before it plans, "Will plan on a mock (…)" when an outside upstream lacks an output.
-  The react-flow graph of §5.4 is not reused here.
-- Before approval, the page <em>is</em> the preview (§21.4): members by level, tiers, and the members
-  expected to pause.</p>
+  The react-flow graph of §5.4 is not reused here.</li>
+<li>Before approval, the page <em>is</em> the preview (§21.4): members by level, tiers, and the members
+  expected to pause.</li>
+</ul>
 <p><strong>Run page</strong>: a member run carries, in its header line, "part of rollout prod-euw3 · level 2" (a
 link), and, when auto-confirmed (<code>confirmed_via: rollout</code> on the run, SPECS §21.5 — also for an
 earlier run of a retried member), the action bar's who/when reads "confirmed by alice@… (rollout
 approval)" — never a plain "confirmed by alice": she approved the rollout, not this plan.</p>
 <h3 id="512-connect-github-and-import-specs-182-187">5.12 Connect GitHub and import (SPECS §18.2, §18.7)<a class="headerlink" href="#512-connect-github-and-import-specs-182-187" title="Permanent link">&para;</a></h3>
 <p><strong>Import from GitHub</strong> is a header action of the overview (writer+), and the primary action of a space
-with no stack. The page shows one step at a time:
-1. <strong>Connect</strong> (admin, no connection yet): organization, the space it is for (this one by default), and
+with no stack. The page shows one step at a time:</p>
+<ol>
+<li><strong>Connect</strong> (admin, no connection yet): organization, the space it is for (this one by default), and
    one primary button, <strong>Connect GitHub</strong>. It leaves for GitHub; <code>/github/callback</code> finishes the
    connection, goes straight on to the install page, and <code>/github/installed</code> comes back here. A
-   non-admin reads whom to ask.
-2. <strong>Repository and branch</strong> (the default branch filled in), <strong>Find its stacks</strong>. An App not installed
-   shows a decision banner with the link to install it. A link always leads to the repositories granted.
-3. <strong>Review</strong>: one row per stack found — name, folder, tool, environments. <strong>Nothing is ticked</strong>: a
+   non-admin reads whom to ask.</li>
+<li><strong>Repository and branch</strong> (the default branch filled in), <strong>Find its stacks</strong>. An App not installed
+   shows a decision banner with the link to install it. A link always leads to the repositories granted.</li>
+<li><strong>Review</strong>: one row per stack found — name, folder, tool, environments. <strong>Nothing is ticked</strong>: a
    repository can hold a hundred stacks and a pilot starts with a few. The filter narrows the rows and
    "Select all" acts on the rows shown. A ticked row opens: its name (editable, checked as typed), the
    warnings, and per environment its files and a <strong>tier select</strong> whose empty choice reads "Do not
-   import". A folder that already has its stack is disabled and names it.
-4. The sticky footer's button counts what it will create ("Create 2 stacks, 4 environments") and says
+   import". A folder that already has its stack is disabled and names it.</li>
+<li>The sticky footer's button counts what it will create ("Create 2 stacks, 4 environments") and says
    how many environments are left out for want of a tier. Afterwards: what was created, that no run
-   was started, and the next step.</p>
+   was started, and the next step.</li>
+</ol>
 <hr />
 <h2 id="6-real-time-patterns">6. Real-time patterns<a class="headerlink" href="#6-real-time-patterns" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>One multiplexed WebSocket per tab</strong> (a shared hub in <code>api/stream.ts</code>): components declare the channels they need (<code>run:&lt;id&gt;</code>, <code>environment:&lt;id&gt;</code>, <code>user:&lt;id&gt;</code>, <code>rollout:&lt;id&gt;</code>, <code>pool:&lt;id&gt;</code> for an admin); the hub subscribes once per channel, unsubscribes when the channel's last listener unmounts (deferred a microtask, so a remount costs nothing) and re-subscribes after a reconnect. The server tags each signal with its subscription and the hub hands it to that channel's listeners only. The token is sent as the first message, never in the URL; reconnects back off exponentially up to 30 s, except after a server resync close (1012) or the subscription cap (1008), which reconnect within ~1.5 s. <strong>Catch-up on reconnect</strong> (not the first connect): signals sent during the gap are lost, so the hub invalidates every query (the active ones refetch) except those marked <code>meta.streamed</code>, and hands each listener a <code>resync</code> signal — the run page then fetches every phase's log after its last <code>seq</code>. TanStack Query remains the source of truth: WS events <strong>invalidate</strong> queries (they never patch the cache), except logs, which are fetched incrementally with <code>after_seq</code> on each signal and merged into the log query (§5.3): one request in flight per phase, a signal arriving meanwhile (or while the whole log loads) marks the phase dirty and it is fetched again once that request settles; every phase is fetched once more when the run reaches a terminal state.</li>
 <li>Slow safety-net polls run alongside the socket (60 s on the overview, stack and env pages and a pool's launches, 15 s on a live run) — no fast permanent polling on socket-backed pages. Pages with no channel poll: the queue (3 s), workers health (5 s, which also carries each worker's pool and launch ids for the one-shot badge).</li>
 <li>A state change is visible everywhere it appears (rail, badges, matrix, attention zone) without a refresh.</li>
-<li><strong>Connection indicator</strong> in the top bar (<code>● live</code>); on a disconnect a thin "Reconnecting…" bar under the top bar, catch-up on reconnect, never a blocking modal.</li>
-<li>No toast for background events (a run that finishes is seen on its rail; the bell receives the notification). Toasts are reserved for feedback on the current user's own actions.</li>
+<li><strong>Connection indicator</strong> in the top bar (<code>● Live</code>); on a disconnect a thin "Reconnecting…" bar under the top bar, catch-up on reconnect, never a blocking modal. When the browser itself is offline, the indicator reads <code>✕ Offline</code> and the bar says that nothing can be saved.</li>
+<li>No toast for background events (a run that finishes is seen on its rail; the bell receives the notification). Feedback on the user's own actions is inline, next to the control ("Saved.", a banner); there is no toast component, and one would serve only that.</li>
 <li><strong>Session upkeep</strong> (<code>api/client.ts</code>): the access token (memory only) is renewed through <code>/auth/refresh</code> at ~80 % of its lifetime; a request that still gets a 401 triggers one refresh shared by every concurrent caller, then is replayed once. A socket closed with <strong>4401</strong> renews the token the same way and reconnects at once. A refused refresh loses the session: the session query goes to <code>null</code> and the login page shows. Queries never retry a 4xx (a 403/404 page shows its error at once); a 5xx or network error gets 2 more tries.</li>
 </ul>
 <hr />
@@ -3725,7 +3874,7 @@ with no stack. The page shows one step at a time:
 <li><strong>Skip link</strong> "Go to content" as the first focusable element.</li>
 <li><strong>Live regions, never focus stealing</strong>: one polite region per page for state changes (run state, connection, attention count); action results in a polite region too; focus moves only as a result of the user's own action (opening/closing an overlay returns focus to its trigger).</li>
 <li><strong>Overlays</strong> are Radix primitives (focus trap in modal dialogs, <code>Esc</code>, focus return, <code>aria-*</code>).</li>
-<li><strong>Tables and grids</strong>: real <code>&lt;table&gt;</code> semantics for lists; the matrix is <code>role="grid"</code> with roving tabindex; sortable headers are buttons with <code>aria-sort</code>.</li>
+<li><strong>Tables and grids</strong>: real <code>&lt;table&gt;</code> semantics for lists; the matrix is <code>role="grid"</code> with roving tabindex; a sortable header, when one is built, is a button with <code>aria-sort</code>.</li>
 <li><strong>Target size</strong>: ≥ 24 × 24 px everywhere (WCAG 2.2 AA), <strong>44 × 44 px</strong> on the on-call mobile path (run page, attention zone, confirm/discard).</li>
 <li>Below 768 px, form fields and <code>md</code> buttons are 44 px tall and fields use 16 px text (below that, iOS zooms into a focused field); checkboxes grow to 20 px.</li>
 <li>A link standing alone in a table cell or list row uses <code>.cell-link</code> (24 px hit area), so adjacent rows never share a target.</li>
@@ -3743,25 +3892,25 @@ with no stack. The page shows one step at a time:
 <li>Global entries: <strong>Documentation</strong> in the user menu and in ⌘K (Actions); the first-login walkthrough's last step points to it.</li>
 <li><strong>Render failures</strong> stay local (<code>ui/ErrorBoundary</code>): a component that throws (an unexpected payload shape, a missing tier) is replaced by a <code>failed</code> banner — "<What> failed to display." + the error message + <strong>Retry</strong> — instead of blanking the app. One boundary around the routes (the shell stays usable; navigating resets it), and one per panel on the run page (phase rail, plan, checks, logs — reset on another run) and the graph page (canvas or list, node drawer).</li>
 <li><strong>Loading</strong>: skeletons faithful to the final shape for tables, the matrix and the run page; spinners only for one-off actions.</li>
-<li><strong>Time</strong>: relative under 24 h ("12m ago"), absolute local ISO (<code>2026-10-10 20:06</code>) beyond, the other form on hover, always in mono. No locale date formats (<code>10/10/2026, 8:12 PM</code>).</li>
+<li><strong>Time</strong>: relative under 24 h ("12m ago"), absolute local ISO (<code>2026-10-10 20:06</code>) beyond, the other form on hover, in Sans with <code>tabular-nums</code>; dense cells use the short age (<code>4d</code>). No locale date formats (<code>10/10/2026, 8:12 PM</code>).</li>
 <li><strong>Responsive</strong>: desktop-first; polished mobile for <strong>the overview's attention zone, reading a run and its logs, and confirming/discarding</strong>. Other screens must not scroll horizontally below 768 px but may simplify.</li>
 </ul>
 <hr />
 <h2 id="8-implementation">8. Implementation<a class="headerlink" href="#8-implementation" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Stack</strong> (CLAUDE §3): React 19, Vite 7, strict TypeScript, TanStack Query, Tailwind v4 with the tokens of §3 exposed as theme colours, react-router 7.</li>
-<li><strong>Dependencies added in the redesign</strong> (agreed): Radix primitives (Dialog, Popover, DropdownMenu, Tooltip, Tabs), wrapped and fully re-skinned in <code>src/ui/</code> <strong>the shadcn/ui way</strong> — owned code, Tailwind utilities on the tokens, a small <code>cn()</code> helper — but written by hand, not generated by the shadcn CLI (no <code>components.json</code>, no <code>class-variance-authority</code> / <code>tailwind-merge</code>); scrolling stays native (no ScrollArea); <code>cmdk</code> (⌘K); <code>react-virtuoso</code> (the log viewer); <code>anser</code> (ANSI); <code>@fontsource/ibm-plex-sans</code>, <code>@fontsource/jetbrains-mono</code> (self-hosted fonts). Tooling: <code>eslint</code> (flat config) + <code>typescript-eslint</code> + <code>eslint-plugin-react-hooks</code> + <code>eslint-plugin-jsx-a11y</code>, <code>prettier</code>. Already present: <code>@xyflow/react</code> + <code>dagre</code>, <code>lucide-react</code>, Ladle.</li>
+<li><strong>Dependencies added in the redesign</strong> (agreed): Radix primitives (Dialog, Popover, DropdownMenu, Tooltip, Tabs), wrapped and fully re-skinned in <code>src/ui/</code> <strong>the shadcn/ui way</strong> — owned code, Tailwind utilities on the tokens, a small <code>cn()</code> helper — but written by hand, not generated by the shadcn CLI (no <code>components.json</code>, no <code>class-variance-authority</code> / <code>tailwind-merge</code>); scrolling stays native (no ScrollArea); <code>cmdk</code> (⌘K); <code>react-virtuoso</code> (the log viewer); <code>anser</code> (ANSI); <code>@fontsource/ibm-plex-sans</code>, <code>@fontsource/jetbrains-mono</code> (self-hosted fonts, weights in §3.3). Tooling: <code>eslint</code> (flat config) + <code>typescript-eslint</code> + <code>eslint-plugin-react-hooks</code> + <code>eslint-plugin-jsx-a11y</code>, <code>prettier</code>. Already present: <code>@xyflow/react</code> + <code>dagre</code>, <code>lucide-react</code>, Ladle.</li>
 <li><strong>Tokens</strong>: <code>styles/tokens.css</code> defines the variables of §3 for <code>[data-theme="dark"]</code> and <code>[data-theme="light"]</code>; <code>index.css</code> maps them into Tailwind under distinct utility names, since <code>@theme</code> re-emits its variables and a same-name alias would be a cycle (<code>bg-base</code>/<code>surface</code>/<code>raised</code>/<code>sunken</code>, <code>border-line</code>, <code>border-control</code>, <code>bg-scrim</code>, <code>text-primary</code>, <code>text-muted</code> = text-secondary, <code>ring</code>, <code>logo</code>, <code>text-onfill</code>, <code>text-st-&lt;state&gt;</code>, <code>text-mocked</code>, <code>bg-tint-&lt;state&gt;</code>, <code>text-df-&lt;action&gt;</code>…), plus the type scale (<code>text-eyebrow</code> … <code>text-display</code>) and radii (<code>rounded-base</code>, <code>rounded-badge</code>). <strong>Components use Tailwind utilities only</strong>: no <code>style={{…}}</code> except for computed geometry (virtualized heights, graph positions). Enforced by a lint rule (<code>no-restricted-syntax</code> on colour properties inside <code>style</code> attributes, plus <code>no-restricted-globals</code> / <code>no-restricted-properties</code> on <code>localStorage</code> / <code>sessionStorage</code>) and by <code>pnpm check:invariants</code> in CI (<code>front/scripts/check-invariants.mjs</code>: no browser storage, no hex / <code>rgb()</code> / <code>hsl()</code> literal outside <code>tokens.css</code>, no <code>text-base</code> — a colour here, not a size).</li>
 <li><strong>Theme</strong>: follows <code>prefers-color-scheme</code>; the user menu toggle, Settings → Preferences or ⌘K overrides it <strong>in memory</strong> (lost on reload) — persistence needs a profile field (AUDIT A8). <code>&lt;html data-theme&gt;</code> is set before first paint by an inline script that reads only <code>matchMedia</code>.</li>
 <li><strong>Folder structure</strong>:</li>
 <li><code>src/ui/</code> — re-skinned primitives: Button (<code>primary</code>, <code>secondary</code>, <code>ghost</code>, <code>decision</code>, <code>danger</code>; sizes <code>sm</code>, <code>md</code>, <code>touch</code>), Input, NativeSelect, Checkbox, Field, Tabs, Table (<code>Th</code>, <code>Td</code>), Badge, Banner (<code>info</code>, <code>decision</code>, <code>failed</code>, <code>mock</code>), Kbd, Skeleton, EmptyState, CopyButton, RelativeTime, Sha, and since v2.1 the page structure <code>PageHeader</code>, <code>Section</code> and the neutral <code>Pill</code> (<code>primitives.tsx</code>); Dialog, Sheet, Popover, Menu (DropdownMenu), Tooltip (<code>overlays.tsx</code>); ConfirmPopover, TypeNameDialog; OneTimeSecret (a credential the API returns once: read-only field, copy, "you won't see it again"), ProblemBanner (an API refusal: detail, and a 422's fields at fault), HelpLink (a link into the user guide, §7 Help), ErrorBoundary / RouteErrorBoundary (§7 render failures); <code>cn</code>, <code>useMediaQuery</code>. No IconButton or Switch primitive (icon-only tools are <code>Button</code>s with an <code>aria-label</code>); ⌘K uses <code>cmdk</code> directly in <code>app/CommandPalette.tsx</code>.</li>
 <li><code>src/identity/</code> — the identity components, each with a Ladle story (below), plus <code>TypeToConfirm</code> and the shared story fixtures.</li>
 <li><code>src/app/</code> — the shell: routes and nav (<code>AppShell</code>, <code>nav.ts</code>), space context, ⌘K, keyboard map, theme, live-region announcer, notification bell, login, walkthrough, brand.</li>
-<li><code>src/features/&lt;domain&gt;/</code> — <code>overview</code>, <code>runs</code>, <code>environments</code>, <code>stacks</code>, <code>graph</code>, <code>queue</code>, <code>workers</code>, <code>audit</code>, <code>variableSets</code>, <code>settings</code>, <code>rollouts</code> (rollouts and the clone dialog), <code>data</code> (<code>useSpaceEnvs</code>, the space-wide env summaries shared by the overview, the graph, the run page and the nav badge): page components, their queries and local components. A page file stays under ~250 lines; data hooks live next to it (<code>useRunPage</code>, <code>useSpaceEnvs</code>).</li>
+<li><code>src/features/&lt;domain&gt;/</code> — <code>overview</code>, <code>runs</code>, <code>environments</code>, <code>stacks</code>, <code>graph</code>, <code>queue</code>, <code>workers</code>, <code>audit</code>, <code>variableSets</code>, <code>settings</code>, <code>rollouts</code> (rollouts and the clone dialog), <code>github</code> (connect, import, the pages GitHub returns to), <code>data</code> (<code>useSpaceEnvs</code>, the space-wide env summaries shared by the overview, the graph, the run page and the nav badge): page components, their queries and local components. Split a page when a section can live on its own; data hooks live next to it (<code>useRunPage</code>, <code>useSpaceEnvs</code>).</li>
 <li><code>src/components/</code> — configuration panels kept from v1 (variables, hooks, notifications, secret sources, cloud, dependencies, promote, command, stack general) and their small <code>ui.tsx</code> kit (<code>DeleteButton</code>, <code>ItemTile</code>, <code>LabelsEditor</code>…), restyled onto the tokens.</li>
-<li><code>src/lib/</code> — pure, unit-tested logic: <code>envSummary</code> (§2.3), <code>runOutcome</code> (§3.2), <code>phases</code> (§2.2), <code>permissions</code> (§5.2 reasons), <code>planParse</code> (§5.2), <code>logModel</code> (§5.3 ordering/sections/first error), <code>cascade</code> (BFS over graph edges), <code>time</code>.</li>
+<li><code>src/lib/</code> — pure, unit-tested logic: <code>envSummary</code> (§2.3), <code>runOutcome</code> (§3.2), <code>phases</code> (§2.2), <code>permissions</code> (§5.2 reasons), <code>planParse</code> (§5.2), <code>logModel</code> (§5.3 ordering/sections/first error), <code>cascade</code> (BFS over graph edges), <code>runErrors</code> (a run's <code>error</code> in words), <code>ids</code> (short IDs), <code>docs</code> (help link targets, §7), <code>time</code>.</li>
 <li><code>src/api/</code> — client, resources, types (aligned with the API's <code>RunOut</code>: <code>commit_author</code>, <code>claimed_at</code>, <code>confirmed_at</code>, <code>worker_id</code>, <code>command</code>), <code>stream.ts</code> hub.</li>
-<li><strong>Identity components</strong> (contract = Ladle story covering every state, both themes — <code>.ladle/components.tsx</code> renders every story in the dark and the light theme side by side —, and the mocked modifier):</li>
+<li><strong>Identity components</strong> (contract = Ladle story covering every state, both themes — <code>.ladle/components.tsx</code> renders every story in the dark and the light theme side by side —, and the mocked modifier). A story the contract asks for and that does not exist is marked <strong>[not built yet]</strong>:</li>
 </ul>
 <table>
 <thead>
@@ -3774,7 +3923,7 @@ with no stack. The page shows one step at a time:
 <tbody>
 <tr>
 <td><code>PhaseRail</code></td>
-<td><code>segments</code> (from <code>phases.buildSegments(run, durations, confirmer)</code>), <code>variant: vertical \| horizontal \| mini</code>, <code>onSelect?</code>, <code>label?</code> (mini)</td>
+<td><code>segments</code> (from <code>phases.buildSegments(run, durations, confirmer)</code>), <code>variant: vertical \| horizontal \| mini</code>, <code>onSelect?</code>, <code>selected?</code>, <code>label?</code> (mini)</td>
 <td>every run state, each failed segment, failed during apply, no changes, auto-confirmed, proposed, command, mocked</td>
 </tr>
 <tr>
@@ -3784,33 +3933,33 @@ with no stack. The page shows one step at a time:
 </tr>
 <tr>
 <td><code>EnvCell</code></td>
-<td><code>summary</code> (from <code>envSummary</code>), <code>needsYou?</code>, <code>selected?</code>, <code>downstream?: will_plan \| plans_if_outputs_change</code>, <code>title?</code></td>
-<td>each primary state, each modifier, empty env, PR active, selected, downstream-highlighted, 390 px</td>
+<td><code>summary</code> (from <code>envSummary</code>), <code>needsYou?</code>, <code>selected?</code>, <code>downstream?: will_plan \| plans_if_outputs_change</code>, <code>title?</code>, <code>unknown?</code></td>
+<td>each primary state, each modifier (fallback <strong>[not built yet]</strong>), empty env, PR active, selected, downstream-highlighted, 390 px</td>
 </tr>
 <tr>
 <td><code>RunActionBar</code></td>
-<td><code>run</code>, <code>env</code>, <code>rights</code> (from <code>permissions.runRights</code>), <code>me</code>, <code>whoMayConfirm</code>, <code>triggerer?</code>, <code>confirmer?</code>, <code>cascade</code>, <code>destroyed</code>, <code>replaced</code>, <code>pending?</code>, <code>apiError?</code>, handlers, <code>prevDecision?</code> / <code>nextDecision?</code></td>
-<td>needs you, waiting on someone (each reason), four-eyes self-triggered, destroy without right, mocked, fallback, stale, finished applied, failed during apply, loading, API refusal</td>
+<td><code>run</code>, <code>env</code>, <code>rights</code> (from <code>permissions.runRights</code>), <code>me</code>, <code>whoMayConfirm</code>, <code>triggerer?</code>, <code>confirmer?</code>, <code>cascade</code>, <code>destroyed</code>, <code>replaced</code>, <code>pending?</code>, <code>error?</code> + <code>errorAction?</code>, <code>stackName?</code>, <code>endedBy?</code>, <code>origin?</code>, <code>triggered?</code>, <code>instanceCaveat?</code>, <code>queuedFor?</code>, <code>planUnavailable?</code>, <code>staleNote?</code>, <code>replanHint?</code>, handlers (<code>onAskReview?</code> included), <code>prevDecision?</code> / <code>nextDecision?</code></td>
+<td>needs you, waiting on someone (each reason), four-eyes self-triggered, destroy without right, mocked, fallback, stale <strong>[not built yet]</strong>, finished applied, failed during apply, loading, API refusal</td>
 </tr>
 <tr>
 <td><code>PlanDiff</code></td>
-<td><code>lines</code> (the plan log section, today) or <code>changes</code> (A1), <code>counts</code>, <code>query</code> + <code>onQueryChange</code>, <code>resourceAction?</code>, <code>emptyHint?</code></td>
+<td><code>lines</code> (the plan log section; <code>changes</code> <strong>[with A1]</strong>), <code>counts</code>, <code>query</code> + <code>onQueryChange</code>, <code>resourceAction?</code>, <code>renderAfterResource?</code>, <code>searchId?</code>, <code>emptyHint?</code></td>
 <td>create/update/delete/replace/read/moved, tag-only, long plan (500 resources), unparsed fallback, sensitive values, search</td>
 </tr>
 <tr>
 <td><code>LogViewer</code></td>
-<td><code>chunks</code>, <code>live</code>, <code>failedHooks?</code>, <code>initialLine?</code>, <code>onLineLink?</code>, <code>lineAction?</code>, <code>renderAfterLine?</code></td>
-<td>live following, paused with new lines, sections with a failed hook, first error, search, timestamps, ANSI palette, 20 000 lines</td>
+<td><code>chunks</code>, <code>live</code>, <code>failedHooks?</code>, <code>initialLine?</code>, <code>onLineLink?</code>, <code>lineAction?</code>, <code>renderAfterLine?</code>, <code>errorLine?</code>, <code>revealKey?</code>, <code>revealPage?</code>, <code>searchId?</code>, <code>loading?</code></td>
+<td>live following, sections with a failed hook, first error, targeted line, ANSI palette, streaming apply, 20 000 lines, empty; paused with new lines, search, timestamps <strong>[not built yet]</strong></td>
 </tr>
 <tr>
 <td><code>ProvenanceBadge</code></td>
 <td><code>provenance</code></td>
-<td>every kind, mock, fallback, override</td>
+<td>every kind, mock, fallback, override; <code>shadowed</code> <strong>[not built yet]</strong></td>
 </tr>
 <tr>
 <td><code>TypeToConfirm</code></td>
-<td><code>name</code>, <code>verb</code>, <code>because[]</code>, <code>counts</code>, <code>destroyed[]</code>, <code>replaced[]</code>, <code>cascade[]</code>, <code>pending?</code></td>
-<td>four-eyes apply, destroy, long destroy list, mobile sheet</td>
+<td><code>name</code>, <code>verb</code>, <code>because[]</code>, <code>counts</code>, <code>destroyed[]</code>, <code>replaced[]</code>, <code>cascade[]</code>, <code>pending?</code>, <code>planUnavailable?</code>, <code>staleNote?</code>, <code>error?</code>, <code>onConfirm</code>, <code>onCancel</code></td>
+<td>four-eyes apply, destroy, long destroy list, stale plan, plan unavailable, refused; mobile sheet <strong>[not built yet]</strong></td>
 </tr>
 </tbody>
 </table>
@@ -3821,17 +3970,17 @@ with no stack. The page shows one step at a time:
 <hr />
 <h2 id="9-what-we-forbid-ourselves-reminder">9. What we forbid ourselves (reminder)<a class="headerlink" href="#9-what-we-forbid-ourselves-reminder" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Drop shadows, gradients, glassmorphism, decorative illustrations, emojis in the UI.</li>
+<li>Drop shadows, gradients, glassmorphism, decorative illustrations, emojis in the UI. The one allowed gradient is functional: the fade at the edge of a scrolling strip that says there is more (<code>ScrollFade</code>).</li>
 <li>Summarising an environment by its latest run of any type (§2.3).</li>
 <li>An enabled action that the client already knows the API will refuse; a disabled action without its reason in visible text.</li>
-<li>State colours used for anything other than state; violet anywhere but the logo, focus and selection; amber outside "a human decision is pending" (decision, <code>unconfirmed</code>, plan-stage <code>warn</code>, FALLBACK) — e.g. for drift, diff updates, log severity or telemetry.</li>
+<li>State colours used for anything other than state; violet anywhere but the logo, focus and selection; amber outside "a human decision is pending" (decision, <code>unconfirmed</code>, plan-stage <code>warn</code>, Fallback) — e.g. for drift, diff updates, log severity or telemetry.</li>
 <li>An icon alone on a destructive action; confirmation without typing the name for deletions, for any apply on a four-eyes env or any <code>destroy</code> apply, and for turning a safety switch off (§5.7).</li>
 <li>Hiding, collapsing or filtering out a resource destruction or replacement in a plan.</li>
 <li>Revealing a sensitive value, anywhere, in any form.</li>
 <li>A help link instead of an explanation ("Learn more" as the whole refusal), a link into the decision documents, or a help centre inside the SPA.</li>
 <li>Toasts for background events; unsolicited animations beyond the rail's pulse; moving the user's focus on a real-time event.</li>
 <li>Inline colour styles, hard-coded colours, browser storage.</li>
-<li>A machine identifier (ID, SHA, address, key, value, log line) in the UI font — and, since v2.1, a name, email or status in mono.</li>
+<li>A path, URL, identifier, ID or code (SHA, address, key, log line) in the UI font — or anything else, such as a name, an email, a status or a time, in mono.</li>
 </ul>
 
 

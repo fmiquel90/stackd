@@ -10,6 +10,8 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/guide/connecting-github/">
+      
       
         <link rel="prev" href="../installing/">
       
@@ -520,6 +522,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="When it fails">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-app-was-removed-on-github" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The App was removed on GitHub
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See also
+      
+    </span>
+  </a>
+  
 </li>
       
     </ul>
@@ -650,6 +680,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../commands/" class="md-nav__link">
         
   
@@ -742,6 +828,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -1384,6 +1498,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="When it fails">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-app-was-removed-on-github" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The App was removed on GitHub
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See also
+      
+    </span>
+  </a>
+  
 </li>
       
     </ul>
@@ -1418,7 +1560,8 @@ create, paste or rotate.</p>
 <li>GitHub asks where to install it. Pick <strong>Only select repositories</strong>, choose them, and install.</li>
 </ol>
 <p>You are back in Stackd, on the import page. The connection is listed under <strong>Settings → GitHub</strong>, where
-an admin can change the space it serves, check its installation or disconnect it.</p>
+an admin can change the space it serves, check its installation, disconnect it, or replace an App that was
+<a href="#the-app-was-removed-on-github">deleted on GitHub</a>.</p>
 <p>The App belongs to <strong>your</strong> account, and only that account can install it. It can read code, and write
 commit statuses and pull request comments. It cannot push.</p>
 <div class="admonition note">
@@ -1435,7 +1578,7 @@ looks for new commits itself, every 15 minutes. Pull requests do not get a plan.
 <ol>
 <li>Choose a repository and a branch, then click <strong>Find its stacks</strong>.</li>
 <li>Tick the stacks to import. Nothing is ticked for you: start with one or two.</li>
-<li>Check each environment's <strong>tier</strong>: it decides who may apply. Stackd suggests one when the name is
+<li>Check each environment's <strong>tier</strong>: it decides <a href="../access/#tiers">who may apply</a>. Stackd suggests one when the name is
    clear (<code>prod-eu</code> → <code>prod</code>); an environment left on <em>Do not import</em> is not created.</li>
 <li>Click <strong>Create</strong>.</li>
 </ol>
@@ -1517,7 +1660,7 @@ are refused from then on.</p>
 </tr>
 <tr>
 <td><code>github_app:app_refused</code></td>
-<td>the App or its key was deleted on GitHub: disconnect it, then connect again</td>
+<td>GitHub refuses the App: see <a href="#the-app-was-removed-on-github">The App was removed on GitHub</a></td>
 </tr>
 <tr>
 <td><code>github_app:app_missing</code></td>
@@ -1526,6 +1669,38 @@ are refused from then on.</p>
 </tbody>
 </table>
 <p>While GitHub itself is down, runs wait in the queue and start again by themselves.</p>
+<h3 id="the-app-was-removed-on-github">The App was removed on GitHub<a class="headerlink" href="#the-app-was-removed-on-github" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>On GitHub, the App is</th>
+<th>Do (admin, <strong>Settings → GitHub</strong>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>uninstalled or suspended</td>
+<td>install it again, or lift the suspension, on GitHub, then click <strong>Check installation</strong></td>
+</tr>
+<tr>
+<td>deleted, or its key leaked</td>
+<td>replace it, as below</td>
+</tr>
+</tbody>
+</table>
+<p>To replace the App:</p>
+<ol>
+<li>Click <strong>Replace App…</strong> on the connection, choose the account type, then <strong>Create the new App on GitHub</strong>.</li>
+<li>Confirm on GitHub, and install the new App on the <strong>same repositories</strong>. A repository left out fails its
+   runs with <code>github_app:repository_not_granted</code>.</li>
+</ol>
+<p>The new App must belong to the same account. The stacks stay connected: there is nothing to change on them.
+Over the API, send the connection's id as <code>replace_app_id</code> to <code>POST /api/v1/github/apps/registration</code>.</p>
+<h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="../stacks-and-environments/">Stacks &amp; environments</a> · <a href="../cloud-credentials/">Cloud credentials (OIDC)</a></li>
+<li><a href="../access/">Roles, tiers &amp; spaces</a> — who may import, and what a tier decides</li>
+</ul>
 
 
 

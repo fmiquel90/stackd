@@ -10,6 +10,8 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/guide/installing/">
+      
       
         <link rel="prev" href="../getting-started/">
       
@@ -459,6 +461,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="1. Get the images">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#build-them-yourself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build them yourself
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -597,6 +616,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Upgrading">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#notes-for-some-upgrades" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Notes for some upgrades
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -607,6 +643,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="TLS options">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#behind-a-load-balancer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Behind a load balancer
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -799,6 +852,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../commands/" class="md-nav__link">
         
   
@@ -891,6 +1000,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -1500,6 +1637,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="1. Get the images">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#build-them-yourself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build them yourself
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1638,6 +1792,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Upgrading">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#notes-for-some-upgrades" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Notes for some upgrades
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1648,6 +1819,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="TLS options">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#behind-a-load-balancer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Behind a load balancer
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1800,6 +1988,11 @@ proxy routes by path:</p>
 <td>the workload OIDC issuer: AWS fetches them over public https (<a href="../cloud-credentials/">Cloud credentials</a>)</td>
 </tr>
 <tr>
+<td><code>/openapi.json</code></td>
+<td>api</td>
+<td>the API's OpenAPI description (<a href="../../api/">API</a>)</td>
+</tr>
+<tr>
 <td><code>/healthz</code></td>
 <td>api</td>
 <td>liveness, for a load balancer or uptime check</td>
@@ -1848,23 +2041,35 @@ API refuses to start in production on dev-grade settings (see <a href="#3-config
   <a href="../cloud-credentials/#the-signing-key">Cloud credentials</a>.</li>
 <li><strong>Docker hosts for the workers</strong> — the main host, or dedicated VMs (recommended: access to the
   Docker socket is root-equivalent, and the jobs run your repositories' code) — and <strong>a container
-  registry</strong> for the runner images.</li>
+  registry</strong> for the runner images, and for the platform's images if you build them and use several
+  hosts.</li>
+<li><strong>To build images</strong> (no release to use, a fork): a checkout of the repository, Docker with
+  <code>buildx</code>, and <a href="https://taskfile.dev">Task</a>.</li>
 </ul>
 <h2 id="1-get-the-images">1. Get the images<a class="headerlink" href="#1-get-the-images" title="Permanent link">&para;</a></h2>
-<p>Each <a href="https://github.com/fmiquel90/stackd/releases">release</a> publishes the images to GitHub's
-container registry, for <code>linux/amd64</code> and <code>linux/arm64</code>, signed with cosign:
+<p><strong>No release listed yet?</strong> If the <a href="https://github.com/fmiquel90/stackd/releases">releases page</a> is
+empty, no image is published: <a href="#build-them-yourself">build them</a> from <code>main</code>, runner image included.</p>
+<p>Each release publishes the images to GitHub's container registry, for <code>linux/amd64</code> and
+<code>linux/arm64</code>, signed with cosign:
 <code>ghcr.io/fmiquel90/stackd/api</code>, <code>…/front</code>, <code>…/worker</code> and the OpenTofu runner image
 <code>…/opentofu</code>. The release notes give each reference pinned by digest — use those, not a tag — and
 the <code>cosign verify</code> command. The release also attaches <code>stackd-deploy-X.Y.Z.tar.gz</code>: this
 directory (<code>deploy/production/</code>) as released, its <code>.env.example</code> and <code>worker.env.example</code> already
 pointing at the release's images. Start from it rather than from a checkout of <code>main</code>.</p>
-<p>To build them yourself instead (a fork, a patched build, an air-gapped registry), check out the
-release tag, then build, tag and push the three images:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>task<span class="w"> </span>build-images<span class="w"> </span><span class="nv">TAG</span><span class="o">=</span><span class="m">1</span>.4.0<span class="w"> </span><span class="nv">PREFIX</span><span class="o">=</span>registry.example.com/stackd
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>docker<span class="w"> </span>push<span class="w"> </span>registry.example.com/stackd/api:1.4.0
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>docker<span class="w"> </span>push<span class="w"> </span>registry.example.com/stackd/front:1.4.0
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>docker<span class="w"> </span>push<span class="w"> </span>registry.example.com/stackd/worker:1.4.0
+<h3 id="build-them-yourself">Build them yourself<a class="headerlink" href="#build-them-yourself" title="Permanent link">&para;</a></h3>
+<p>For a fork, a patched build, an air-gapped registry, or while there is no release: check out the
+release tag (or <code>main</code>), then build and push the three images. Use the commit as the tag when you
+build from <code>main</code>, so that you know what runs:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nv">TAG</span><span class="o">=</span><span class="k">$(</span>git<span class="w"> </span>rev-parse<span class="w"> </span>--short<span class="w"> </span>HEAD<span class="k">)</span><span class="w">      </span><span class="c1"># or the release&#39;s version</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>task<span class="w"> </span>build-images<span class="w"> </span><span class="nv">TAG</span><span class="o">=</span><span class="nv">$TAG</span><span class="w"> </span><span class="nv">PREFIX</span><span class="o">=</span>registry.example.com/stackd
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>docker<span class="w"> </span>push<span class="w"> </span>registry.example.com/stackd/api:<span class="nv">$TAG</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>docker<span class="w"> </span>push<span class="w"> </span>registry.example.com/stackd/front:<span class="nv">$TAG</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>docker<span class="w"> </span>push<span class="w"> </span>registry.example.com/stackd/worker:<span class="nv">$TAG</span>
 </code></pre></div>
+<p>Then put these references in <code>.env</code> (<a href="#3-configure">step 3</a>), and build the
+<a href="#6-runner-images">runner image</a> too. If everything runs on the host that built the images, you need
+no push: <code>task build-images</code> alone gives the names <code>.env.example</code> already holds. The runner image
+always needs a registry, because workers pin it by digest.</p>
 <p><code>task build-images</code> builds <code>api/Dockerfile</code>, <code>front/Dockerfile</code> and <code>worker/Dockerfile</code> for the
 host's architecture (pass extra <code>docker build</code> arguments after <code>--</code>, e.g.
 <code>task build-images -- --platform linux/arm64</code>). The base images are pinned by digest; behind a
@@ -1913,9 +2118,10 @@ the purge there, <code>ALTER ROLE stackd_audit_purge LOGIN PASSWORD '…'</code>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>./init-env.sh
 </code></pre></div>
 <p><code>init-env.sh</code> creates the env files from their examples and generates <code>STACKD_ENCRYPTION_KEY</code>
-(AES-256 master key) and <code>STACKD_JWT_SECRET</code>; with the <code>bundled-postgres</code> profile in
-<code>COMPOSE_PROFILES</code>, also the database password and <code>DATABASE_URL</code>. It never overwrites a value
-already set. Then edit them — <strong>one file per recipient</strong>, so a secret cannot reach the wrong
+(AES-256 master key) and <code>STACKD_JWT_SECRET</code>. It never overwrites a value already set.</p>
+<p>For the bundled PostgreSQL, set <code>COMPOSE_PROFILES=bundled-postgres</code> in the new <code>.env</code>, then run
+<code>./init-env.sh</code> <strong>again</strong>: it generates the database password and <code>DATABASE_URL</code>.</p>
+<p>Then edit the files — <strong>one file per recipient</strong>, so a secret cannot reach the wrong
 container:</p>
 <table>
 <thead>
@@ -1928,7 +2134,7 @@ container:</p>
 <tbody>
 <tr>
 <td><code>.env</code></td>
-<td><code>docker compose</code> (interpolation)</td>
+<td><code>docker compose</code> (interpolation), on the main host and on each worker host</td>
 <td><code>STACKD_DOMAIN</code>, image references, <code>COMPOSE_PROFILES</code>, <code>CADDY_GLOBAL_OPTIONS</code> (the ACME email), ports</td>
 </tr>
 <tr>
@@ -1953,6 +2159,15 @@ container:</p>
 <code>STACKD_ENCRYPTION_KEY</code> decodes to 32 bytes, <code>STACKD_JWT_SECRET</code> has at least 32 characters, the
 public URL is <code>https://</code>, <code>STACKD_ALLOWED_DOMAINS</code> lists at least one domain, and the signer is
 <code>kms</code> (or <code>local</code> with <code>STACKD_ALLOW_LOCAL_SIGNER=true</code>). The error names what is missing.</p>
+<div class="admonition note">
+<p class="admonition-title">GitHub Enterprise Server</p>
+<p>Set both <code>STACKD_GITHUB_URL</code> (e.g. <code>https://github.example.com</code>) and <code>STACKD_GITHUB_API_URL</code>
+(<code>https://github.example.com/api/v3</code>) in <code>stackd.env</code>. <a href="../connecting-github/">Connecting GitHub</a>
+then registers the App on that server, and only repositories on that host can use it. Commit
+statuses and pull request comments go to that API for <strong>every</strong> stack, those using a token
+included: an instance works with one GitHub, github.com or yours, not both. Cloning with a
+token or a deploy key works with any host. This has not been tested against a real server.</p>
+</div>
 <div class="admonition danger">
 <p class="admonition-title">Back up <code>stackd.env</code></p>
 <p><code>STACKD_ENCRYPTION_KEY</code> encrypts the sensitive variables, the secret source credentials, the
@@ -1978,25 +2193,37 @@ the tier catalog — never the dev demo data), starts the <code>api</code> once 
 administrator(s): they become <code>admin</code> at their first sign-in, everyone else <code>reader</code> (SPECS §2.1).
 Without it, the <strong>first user to sign in becomes <code>admin</code></strong> — then sign in right after the first
 start, before announcing the URL. Then promote the others in
-<strong>Settings → Users</strong> (role, allowed tiers, destroy right) and scope them per space under <strong>Settings → Space → Members</strong>. Only accounts of the <code>STACKD_ALLOWED_DOMAINS</code> Workspace domains can sign in at all.</p>
+<strong>Settings → Users</strong> (role, allowed tiers, destroy right) and scope them per space under
+<strong>Settings → Space → Members</strong>. Only accounts of the <code>STACKD_ALLOWED_DOMAINS</code> Workspace domains can
+sign in at all. <a href="../access/">Roles, tiers &amp; spaces</a> explains what each one allows.</p>
 <p>For automation (CI triggering plans, scheduled configuration exports), create a <strong>service
 account</strong> and an expiring API token (<strong>Settings → Service accounts</strong>) rather than using a
-person's session — see <a href="../../api/#authentication">API › Authentication</a>. It reads and plans; it
+person's session — see
+<a href="../access/">Roles, tiers &amp; spaces</a> and <a href="../../api/#authentication">API › Authentication</a>. It reads and plans; it
 never confirms an apply.</p>
 <h2 id="6-runner-images">6. Runner images<a class="headerlink" href="#6-runner-images" title="Permanent link">&para;</a></h2>
 <p>Workers run every tofu/terraform command and every hook in a fresh container of a <strong>runner
 image</strong> (<code>deploy/images/</code>: one IaC tool + git + jq, non-root, signature-verified downloads).
 Workers pin each one by <strong>digest</strong> — they refuse tags. Each release publishes the OpenTofu image
 of its pinned version (<code>ghcr.io/fmiquel90/stackd/opentofu</code>); its release notes give the
-<code>STACKD_RUNNER_IMAGES</code> line below, ready to use. For another OpenTofu version, or for Terraform
-(never published: BUSL), build the image for your workers' architectures and push it:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>docker<span class="w"> </span>buildx<span class="w"> </span>build<span class="w"> </span>-f<span class="w"> </span>deploy/images/opentofu.Dockerfile<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>--build-arg<span class="w"> </span><span class="nv">OPENTOFU_VERSION</span><span class="o">=</span><span class="m">1</span>.12.2<span class="w"> </span>--platform<span class="w"> </span>linux/amd64,linux/arm64<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span>-t<span class="w"> </span>registry.example.com/stackd/opentofu:1.12.2<span class="w"> </span>--push<span class="w"> </span>.
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>docker<span class="w"> </span>buildx<span class="w"> </span>imagetools<span class="w"> </span>inspect<span class="w"> </span>registry.example.com/stackd/opentofu:1.12.2<span class="w">   </span><span class="c1"># Digest: sha256:…</span>
+<code>STACKD_RUNNER_IMAGES</code> line below, ready to use. While there is no release, for another OpenTofu
+version, or for Terraform (never published: BUSL), build the image and push it.</p>
+<p>For one architecture, the one of the host that builds:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>docker<span class="w"> </span>build<span class="w"> </span>-f<span class="w"> </span>deploy/images/opentofu.Dockerfile<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>--build-arg<span class="w"> </span><span class="nv">OPENTOFU_VERSION</span><span class="o">=</span><span class="m">1</span>.12.2<span class="w"> </span>-t<span class="w"> </span>registry.example.com/stackd/opentofu:1.12.2<span class="w"> </span>.
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>docker<span class="w"> </span>push<span class="w"> </span>registry.example.com/stackd/opentofu:1.12.2<span class="w">      </span><span class="c1"># prints the digest: sha256:…</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="c1"># worker.env</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="nv">STACKD_RUNNER_IMAGES</span><span class="o">={</span><span class="s2">&quot;opentofu:1.12.2&quot;</span>:<span class="w"> </span><span class="s2">&quot;registry.example.com/stackd/opentofu@sha256:…&quot;</span><span class="o">}</span>
+<p>For workers of both architectures, Docker needs a builder that can build several platforms, and
+emulation of the one the host is not
+(<a href="https://docs.docker.com/build/building/multi-platform/">Docker's guide</a>):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>docker<span class="w"> </span>buildx<span class="w"> </span>create<span class="w"> </span>--name<span class="w"> </span>stackd<span class="w"> </span>--driver<span class="w"> </span>docker-container<span class="w"> </span>--use<span class="w">    </span><span class="c1"># once</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>docker<span class="w"> </span>buildx<span class="w"> </span>build<span class="w"> </span>-f<span class="w"> </span>deploy/images/opentofu.Dockerfile<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span>--build-arg<span class="w"> </span><span class="nv">OPENTOFU_VERSION</span><span class="o">=</span><span class="m">1</span>.12.2<span class="w"> </span>--platform<span class="w"> </span>linux/amd64,linux/arm64<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">  </span>-t<span class="w"> </span>registry.example.com/stackd/opentofu:1.12.2<span class="w"> </span>--push<span class="w"> </span>.
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>docker<span class="w"> </span>buildx<span class="w"> </span>imagetools<span class="w"> </span>inspect<span class="w"> </span>registry.example.com/stackd/opentofu:1.12.2<span class="w">   </span><span class="c1"># Digest: sha256:…</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="c1"># worker.env</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="nv">STACKD_RUNNER_IMAGES</span><span class="o">={</span><span class="s2">&quot;opentofu:1.12.2&quot;</span>:<span class="w"> </span><span class="s2">&quot;registry.example.com/stackd/opentofu@sha256:…&quot;</span><span class="o">}</span>
 </code></pre></div>
 <p>A worker only takes runs whose stack <code>tool_version</code> matches one of its images. Add one entry per
 version (and a Terraform image if you use it — BUSL, opt-in, see <code>deploy/images/README.md</code>).</p>
@@ -2005,7 +2232,7 @@ version (and a Terraform image if you use it — BUSL, opt-in, see <code>deploy/
 <p>The agent pulls a missing image through the Docker Engine API. For a private registry, give
 it a Docker config file holding the credential in <code>auths</code> — e.g. one <code>docker login</code> writes
 when no credential helper is configured:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="p">{</span><span class="nt">&quot;auths&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">&quot;registry.example.com&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">&quot;auth&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;&lt;base64 of user:password&gt;&quot;</span><span class="p">}}}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="p">{</span><span class="nt">&quot;auths&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">&quot;registry.example.com&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">&quot;auth&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;&lt;base64 of user:password&gt;&quot;</span><span class="p">}}}</span>
 </code></pre></div>
 <p>Mount it read-only into the worker (uncomment the volume in <code>worker.compose.yml</code>) and set
 <code>STACKD_REGISTRY_AUTH_FILE=/run/secrets/registry-auth.json</code> in <code>worker.env</code>. The entry
@@ -2020,20 +2247,31 @@ container. Alternatively, pre-pull the images on each worker host
 <h2 id="7-workers">7. Workers<a class="headerlink" href="#7-workers" title="Permanent link">&para;</a></h2>
 <h3 id="create-a-pool">Create a pool<a class="headerlink" href="#create-a-pool" title="Permanent link">&para;</a></h3>
 <p>As an admin, open <strong>Workers</strong> → <em>New pool</em> → <em>Create pool</em>, and copy the <strong>pool token</strong>: it is
-shown once (stored hashed). Pools belong to a space; label one to dedicate its workers (e.g.
-production) — see <a href="../workers-and-scaling/#dedicate-a-pool-with-labels">Workers &amp; scaling</a>.</p>
+shown once (stored hashed).</p>
+<p><strong>Create at least one pool per space.</strong> A pool belongs to a space, and its workers only take the runs
+of the stacks of that space: in a space without workers, runs stay queued. Choose the space in the
+form (over the API, <code>space_id</code>; without it, the <code>default</code> space).</p>
+<p>A worker holds the token of one pool, so each space needs a worker of its own. Several can share a
+host: give each its own directory and project name (<code>docker compose -p stackd-worker-payments …</code>).
+Within a space, label a pool to dedicate its workers (e.g. to production). See
+<a href="../workers-and-scaling/#one-pool-per-space">One pool per space</a> and
+<a href="../workers-and-scaling/#dedicate-a-pool-with-labels">labels</a>.</p>
 <h3 id="a-worker-on-the-main-host">A worker on the main host<a class="headerlink" href="#a-worker-on-the-main-host" title="Permanent link">&para;</a></h3>
 <p>Put the token and the runner images in <code>worker.env</code>, add <code>worker</code> to <code>COMPOSE_PROFILES</code> in <code>.env</code>
 (e.g. <code>COMPOSE_PROFILES=worker</code>), then <code>docker compose up -d</code>. This worker reaches the API over
 the internal <code>agents</code> network (<code>STACKD_API_URL=http://api:8000</code> is set by compose).</p>
 <h3 id="workers-on-other-hosts">Workers on other hosts<a class="headerlink" href="#workers-on-other-hosts" title="Permanent link">&para;</a></h3>
-<p>On each worker host (Docker Engine installed, nothing else):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>mkdir<span class="w"> </span>-p<span class="w"> </span>/opt/stackd<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>/opt/stackd
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="c1"># copy deploy/production/worker.compose.yml and worker.env.example (as worker.env)</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="nv">$EDITOR</span><span class="w"> </span>worker.env<span class="w">    </span><span class="c1"># STACKD_API_URL=https://stackd.example.com, the pool token, the images</span>
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>worker.compose.yml<span class="w"> </span>up<span class="w"> </span>-d
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>worker.compose.yml<span class="w"> </span>logs<span class="w"> </span>-f<span class="w">    </span><span class="c1"># → &quot;registered&quot;</span>
+<p>On each worker host (Docker Engine and the Compose plugin, nothing else):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>mkdir<span class="w"> </span>-p<span class="w"> </span>/opt/stackd<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>/opt/stackd
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="c1"># copy deploy/production/worker.compose.yml and worker.env.example (as worker.env)</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="nv">$EDITOR</span><span class="w"> </span>worker.env<span class="w">    </span><span class="c1"># STACKD_API_URL=https://stackd.example.com, the pool token, the runner images</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="c1"># the worker&#39;s own image: the STACKD_WORKER_IMAGE line of the main host&#39;s .env</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="nb">echo</span><span class="w"> </span><span class="s1">&#39;STACKD_WORKER_IMAGE=registry.example.com/stackd/worker@sha256:…&#39;</span><span class="w"> </span>&gt;<span class="w"> </span>.env
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>chmod<span class="w"> </span><span class="m">600</span><span class="w"> </span>.env<span class="w"> </span>worker.env
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>worker.compose.yml<span class="w"> </span>up<span class="w"> </span>-d
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>worker.compose.yml<span class="w"> </span>logs<span class="w"> </span>-f<span class="w">    </span><span class="c1"># → &quot;registered&quot;</span>
 </code></pre></div>
+<p>Without <code>STACKD_WORKER_IMAGE</code>, the pull fails on <code>unset.invalid/set-stackd_worker_image-in-dotenv</code>.</p>
 <p>Run as many as you need: they are stateless and only make outbound connections. The worker
 appears on the <strong>Workers</strong> page; <code>STACKD_WORKER_NAME</code> gives it a readable name (default: the
 container's hostname).</p>
@@ -2066,38 +2304,50 @@ slowly.</p>
 <p><code>/metrics</code> is unauthenticated and blocked at the proxy. Scrape <code>http://api:8000/metrics</code> from a
 Prometheus attached to the compose network (<code>docker network connect stackd_agents prometheus</code>, or
 a compose override adding your Prometheus to <code>agents</code>). Set <code>STACKD_OTLP_ENDPOINT</code> to export
-traces. Logs are JSON on stdout (<code>docker compose logs</code>). See <a href="../observability/">Observability</a>.</p>
+traces. Logs are JSON on stderr (<code>docker compose logs</code>). See <a href="../observability/">Observability</a>.</p>
 <h2 id="upgrading">Upgrading<a class="headerlink" href="#upgrading" title="Permanent link">&para;</a></h2>
 <p>Stackd upgrades are <strong>migrate, then restart</strong>; the migration runs before the new API starts:</p>
 <ol>
-<li>Read the release notes (configuration changes, required steps).</li>
+<li>Read the release notes (configuration changes, required steps), and
+   <a href="#notes-for-some-upgrades">Notes for some upgrades</a> below.</li>
 <li>Stop the workers (<code>docker compose stop worker</code>, and on worker hosts
    <code>docker compose -f worker.compose.yml stop</code>). A stopped worker <strong>drains</strong>: it takes no new
    job, lets its running ones finish and report, then exits — so <code>stop</code> can take as long as the
    longest running job, up to <code>STACKD_DRAIN_TIMEOUT_SECONDS</code> (20 min by default); past it, the
    remaining jobs are stopped and their runs fail with <code>worker_shutdown</code>. The compose files give
-   the worker a <code>stop_grace_period</code> (<code>STACKD_WORKER_STOP_GRACE</code> in <code>.env</code>, default <code>23m</code> — raise it with the apply budget) so Docker does not kill it first; with plain Docker use
+   the worker a <code>stop_grace_period</code> (<code>STACKD_WORKER_STOP_GRACE</code> in <code>.env</code>, default <code>23m</code> — raise it
+   with the apply budget) so Docker does not kill it first; with plain Docker use
    <code>docker stop -t 1380 &lt;container&gt;</code> (the default 10 s would kill a running apply). Stop the
    workers <strong>before</strong> the API: a draining worker reports to it. A second <code>Ctrl-C</code>/signal stops
    the running jobs at once. See <a href="../workers-and-scaling/#stopping-a-worker">Workers &amp; scaling</a>.</li>
 <li><a href="../backup-restore/">Back up</a> the database (and keep <code>stackd.env</code>).</li>
 <li>
-<p>Point <code>.env</code> at the new release's image references (its release notes list them by digest, or
-   rebuild them), then:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>pull<span class="w">          </span><span class="c1"># registry images</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w">         </span><span class="c1"># migrate (one-shot) → api → front → proxy</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>docker<span class="w"> </span>compose<span class="w"> </span>logs<span class="w"> </span>migrate<span class="w">  </span><span class="c1"># &quot;Running upgrade …&quot;, then &quot;seed: spaces + tiers ensured&quot;</span>
+<p>Point <code>.env</code> at the new image references (the release notes list them by digest; without a
+   release, <a href="#build-them-yourself">rebuild them</a>), then:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>pull<span class="w">          </span><span class="c1"># skip it for images built on this host and not pushed</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w">         </span><span class="c1"># migrate (one-shot) → api → front → proxy</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>docker<span class="w"> </span>compose<span class="w"> </span>logs<span class="w"> </span>migrate<span class="w">  </span><span class="c1"># &quot;Running upgrade …&quot;, then &quot;seed: spaces + tiers ensured&quot;</span>
 </code></pre></div>
 <p>Compose re-runs <code>migrate</code> with the new image and only replaces the <code>api</code> once it succeeded;
 on a failed migration (each runs in a transaction) the <code>api</code> is not replaced and the error is
 in <code>docker compose logs migrate</code>. To run the migration alone: <code>docker compose run --rm migrate</code>.</p>
 </li>
 <li>
-<p>Upgrade the workers to the same release (new <code>STACKD_WORKER_IMAGE</code>), then start them again.</p>
+<p>Upgrade the workers to the same version (new <code>STACKD_WORKER_IMAGE</code>, in the <code>.env</code> of each worker
+   host too), then start them again.</p>
 </li>
 </ol>
 <p>Never edit an applied migration and never downgrade the database schema in place; restoring the
 pre-upgrade backup is the way back.</p>
+<h3 id="notes-for-some-upgrades">Notes for some upgrades<a class="headerlink" href="#notes-for-some-upgrades" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Workers now serve their pool's space only.</strong> Before, any worker could take a run of any space. If
+  all your workers belong to pools of one space, the runs of the others stay queued after the
+  upgrade: <a href="#create-a-pool">create a pool</a> in each of the other spaces that runs something, and start
+  workers with its token.</li>
+<li><strong><code>STACKD_WORKER_IMAGE</code> has no usable default any more.</strong> Set it in the <code>.env</code> of each worker host:
+  before, a missing value meant <code>stackd/worker:latest</code>, looked up on Docker Hub.</li>
+</ul>
 <h2 id="tls-options">TLS options<a class="headerlink" href="#tls-options" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Automatic HTTPS (default)</strong>: Caddy obtains the certificate for <code>STACKD_DOMAIN</code>. Set
@@ -2105,18 +2355,39 @@ pre-upgrade backup is the way back.</p>
   it holds the certificates and the ACME account.</li>
 <li><strong>Your own certificate</strong>: mount it into the <code>proxy</code> service with a compose override and add
   <code>tls /certs/fullchain.pem /certs/privkey.pem</code> to the site block of <code>deploy/production/Caddyfile</code>.</li>
-<li><strong>Behind a TLS-terminating load balancer</strong>: point the load balancer at the proxy, add
-  <code>trusted_proxies static &lt;LB ranges&gt;</code> to a <code>servers</code> global option so client addresses are kept,
-  and keep the public URL <code>https://</code>. WebSockets, the <code>LOCK</code>/<code>UNLOCK</code> methods and long requests
-  (a worker's claim waits 25 s) must pass the load balancer.</li>
+<li><strong>Behind a TLS-terminating load balancer</strong>: see <a href="#behind-a-load-balancer">below</a>.</li>
 <li><strong>Tests / private networks</strong>: <code>CADDY_GLOBAL_OPTIONS=local_certs</code> uses Caddy's internal CA —
   browsers, workers and AWS will not trust it.</li>
+</ul>
+<h3 id="behind-a-load-balancer">Behind a load balancer<a class="headerlink" href="#behind-a-load-balancer" title="Permanent link">&para;</a></h3>
+<p>When the load balancer terminates TLS and forwards plain HTTP to port 80, the default settings loop:
+the proxy redirects every request to <code>https://</code>. Tell it to serve plain HTTP, keep the public URL in
+<code>https://</code>, and trust the load balancer's addresses (here <code>10.0.0.0/16</code>), in <code>.env</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="nv">STACKD_DOMAIN</span><span class="o">=</span>http://stackd.example.com
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="nv">STACKD_PUBLIC_URL</span><span class="o">=</span>https://stackd.example.com
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="nv">CADDY_GLOBAL_OPTIONS</span><span class="o">=</span><span class="s2">&quot;servers {\n trusted_proxies static 10.0.0.0/16\n}&quot;</span>
+</code></pre></div>
+<p>The API must trust them too, or it takes the load balancer for the client and all users share one
+rate limit. Next to <code>compose.yml</code>, in <code>compose.override.yml</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="nt">services</span><span class="p">:</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span><span class="nt">api</span><span class="p">:</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">    </span><span class="nt">environment</span><span class="p">:</span>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="w">      </span><span class="c1"># the edge network (STACKD_EDGE_SUBNET), then the load balancer</span>
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="w">      </span><span class="nt">FORWARDED_ALLOW_IPS</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">172.31.250.0/24,10.0.0.0/16</span>
+</code></pre></div>
+<ul>
+<li>Port 80 of the host must be reachable from the load balancer only: whoever reaches it speaks plain
+  HTTP to Stackd.</li>
+<li>The load balancer must keep the <code>Host</code> header, and let through WebSockets, the <code>LOCK</code>/<code>UNLOCK</code>
+  methods and long requests (a worker's claim waits 25 s).</li>
+<li>A load balancer that forwards <strong>HTTPS</strong> to port 443 needs none of the first two lines, but the proxy
+  needs a certificate: its own automatic one if it can still be validated, or yours.</li>
 </ul>
 <h2 id="security-checklist">Security checklist<a class="headerlink" href="#security-checklist" title="Permanent link">&para;</a></h2>
 <ul>
 <li>[ ] <code>stackd.env</code> mode <code>0600</code>, backed up outside the host; <code>STACKD_ENCRYPTION_KEY</code> never rotated
       in place.</li>
-<li>[ ] <code>worker.env</code> holds no platform secret; workers on dedicated hosts.</li>
+<li>[ ] <code>worker.env</code> holds no platform secret; workers on dedicated hosts; one pool per space.</li>
 <li>[ ] <code>STACKD_ALLOWED_DOMAINS</code> lists only your Workspace domain(s); you signed in first (admin).</li>
 <li>[ ] The OIDC signer is KMS, or <code>STACKD_ALLOW_LOCAL_SIGNER=true</code> is a deliberate choice.</li>
 <li>[ ] Only the proxy publishes ports (80/443); Postgres and the API are not reachable from
@@ -2139,8 +2410,8 @@ this as a design sketch, not a supported install:</p>
 <li><strong>migrate</strong>: a <code>Job</code> (or a Helm pre-upgrade hook) running <code>alembic upgrade head</code> and the
   bootstrap seed with the same image, before the API rolls out.</li>
 <li><strong>front</strong>: a <code>Deployment</code> + <code>Service</code> of the front image (<code>:8080</code>).</li>
-<li><strong>Ingress</strong>: one host; <code>/api</code>, <code>/worker</code>, <code>/state</code>, <code>/oidc</code>, <code>/.well-known/openid-configuration</code>
-  and <code>/healthz</code> to the API, the rest to the front; WebSockets and the <code>LOCK</code>/<code>UNLOCK</code> methods
+<li><strong>Ingress</strong>: one host; <code>/api</code>, <code>/worker</code>, <code>/state</code>, <code>/oidc</code>, <code>/.well-known/openid-configuration</code>,
+  <code>/openapi.json</code> and <code>/healthz</code> to the API, the rest to the front; WebSockets and the <code>LOCK</code>/<code>UNLOCK</code> methods
   allowed; <code>/metrics</code> not routed (a <code>ServiceMonitor</code> scrapes the Service).</li>
 <li><strong>Workers — the constraint</strong>: the <code>docker</code> runner needs a Docker Engine socket and host-path
   workspaces at identical paths. Inside Kubernetes that means a dedicated node pool with a Docker
@@ -2170,6 +2441,10 @@ this as a design sketch, not a supported install:</p>
 <td><code>DATABASE_URL</code> (driver <code>postgresql+asyncpg://</code>, URL-encoded password); with an external server, the host's firewall</td>
 </tr>
 <tr>
+<td>the browser reports too many redirects</td>
+<td>a load balancer forwards plain HTTP to a proxy that expects HTTPS — see <a href="#behind-a-load-balancer">Behind a load balancer</a></td>
+</tr>
+<tr>
 <td>the proxy has no certificate</td>
 <td>DNS not pointing at the host yet, or port 80/443 closed; <code>docker compose logs proxy</code></td>
 </tr>
@@ -2178,12 +2453,20 @@ this as a design sketch, not a supported install:</p>
 <td>the OAuth client lacks <code>https://&lt;domain&gt;/api/v1/auth/google/callback</code></td>
 </tr>
 <tr>
+<td>a pull fails on <code>unset.invalid/set-stackd_worker_image-in-dotenv</code></td>
+<td><code>STACKD_WORKER_IMAGE</code> is missing from the host's <code>.env</code></td>
+</tr>
+<tr>
 <td>a worker logs <code>registration refused by the API</code></td>
-<td>a production API refuses any runner but <code>docker</code></td>
+<td>a production API only accepts the <code>docker</code> runner (and <code>isolated</code> on the one-shot workers of an on-demand pool)</td>
 </tr>
 <tr>
 <td>a worker logs <code>register failed, retrying</code> (401)</td>
 <td>a wrong pool token, or its pool was deleted</td>
+</tr>
+<tr>
+<td>runs stay queued (<code>no_compatible_worker</code>)</td>
+<td>no online worker in a pool of the stack's space, or none with its labels or tool version — see <a href="#create-a-pool">Create a pool</a></td>
 </tr>
 <tr>
 <td>a run fails reaching <code>/state/v1/…</code></td>

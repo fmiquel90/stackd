@@ -10,6 +10,8 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/ARCHITECTURE/">
+      
       
         <link rel="prev" href="../CONCEPTS/">
       
@@ -535,6 +537,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/commands/" class="md-nav__link">
         
   
@@ -627,6 +685,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -1570,8 +1656,7 @@ read and lock while planning, never write), <code>rw</code> (an apply or a mutat
 apply budget + grace). A token whose run has ended can no longer write or lock. The worker hands it
 to tofu only, as <code>TF_HTTP_*</code> environment variables — hooks never see it. A lock records the run whose
 token took it, and <code>transition()</code> releases it when that run ends (audited <code>state.lock_released</code>): a
-worker lost mid-plan or mid-apply never strands the environment's lock.
-to tofu only, as <code>TF_HTTP_*</code> environment variables — hooks never see it. The worker reads the
+worker lost mid-plan or mid-apply never strands the environment's lock. The worker reads the
 lifetime of this token and of the OIDC token at the claim: every step of the job ends 60 s before
 the first expires, and an apply that would start with too little left is not started at all
 (SPECS §7.4). A state that tofu could not write back (<code>errored.tfstate</code>) is uploaded and kept
@@ -1608,7 +1693,9 @@ it, and the other commands read it (SPECS §7.4).</p>
 <p>At claim the API resolves each referenced input as <strong>real upstream output › mock › explicit
 error</strong>. A run that consumed a mock is flagged <code>used_mocks</code> and can't be applied unless the env opts
 in. When a tracked apply finishes, downstream environments cascade (as each edge's <code>trigger_policy</code>
-allows) — protections are never bypassed.</p>
+allows) — protections are never bypassed. An apply replaces the captured outputs: an output removed
+from the code, or every output of a destroyed environment, is no longer passed on.</p>
+<p>A dependency may link two spaces, when its creator is a writer in both.</p>
 <pre class="mermaid"><code>flowchart TD
     subgraph net["network/prod (upstream)"]
       NO["output: network_name"]
@@ -1674,9 +1761,11 @@ the <code>one_active_run_per_env</code> unique index). What's worth knowing:</p>
 <p>🧩 <strong>The unit of parallelism is the environment, not the worker</strong> — one active run per env, but
   different envs run concurrently. Throughput ≈ <code>min(workers, envs with queued work)</code>.</p>
 </li>
-<li>🏷️ <strong>Labels segment pools</strong> — a worker only claims runs whose env labels are a subset of its own
-  (and whose stack's tool version it can run), so you can dedicate (and scale) a prod pool
-  independently.</li>
+<li>🗂️ <strong>A pool serves its space</strong> — its workers only claim runs of stacks in the pool's space, so each
+  space needs its own workers (<a href="../guide/workers-and-scaling/#one-pool-per-space">one pool per space</a>).</li>
+<li>🏷️ <strong>Labels segment the pools of a space</strong> — a worker only claims runs whose env labels are a
+  subset of its own (and whose stack's tool version it can run), so you can dedicate (and scale) a
+  prod pool independently.</li>
 <li>♻️ <strong>Workers are interchangeable &amp; disposable</strong> — apply affinity prefers the worker that planned
   for 60 s, but the apply never depends on it (pinned commit + saved plan from the API). Losing a
   worker only fails the runs <em>executing</em> on it (<code>worker_lost</code>); runs waiting for a human or for the

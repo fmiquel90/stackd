@@ -10,6 +10,8 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/guide/on-demand-workers/">
+      
       
         <link rel="prev" href="../ec2-workers/">
       
@@ -537,6 +539,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../commands/" class="md-nav__link">
         
   
@@ -629,6 +687,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -1625,8 +1711,8 @@ run</a> compares both with permanent workers.</p>
     Note over T: the task exits</code></pre>
 <ol>
 <li>A run is claimable, the environment's labels and the stack's tool version match an on-demand
-   pool, and no idle worker of that pool can take it: Stackd creates a <strong>launch</strong> (<code>pending</code>) and
-   sends the wake-up. Nothing secret travels in it.</li>
+   pool of the stack's space, and no idle worker of that pool can take it: Stackd creates a
+   <strong>launch</strong> (<code>pending</code>) and sends the wake-up. Nothing secret travels in it.</li>
 <li>API Gateway starts a Step Functions execution <strong>named after the launch</strong> — re-sending the same
    wake-up (Stackd does every 30 s while the launch is <code>pending</code>) never starts a second one.</li>
 <li>The workflow exchanges the pool token for a single-use registration token, starts the task with
@@ -1643,12 +1729,14 @@ live over the WebSocket): <code>error</code> is why a launch failed, <code>last_
 got back (<code>HTTP 403</code>, <code>timeout</code>…) — the cause a <code>wakeup_unanswered</code> failure reports. A pool whose
 launches keep failing backs off rather than calling its launcher forever (see
 <a href="#troubleshooting">Troubleshooting</a>).</p>
-<p>When two on-demand pools can both take a run (their labels and tools overlap), only one launches a
-worker for it: the first by name. The other takes the run over only if that launch fails.</p>
+<p>When two on-demand pools of a space can both take a run (their labels and tools overlap), only one
+launches a worker for it: the first by name. The other takes the run over only if that launch fails.</p>
 <h2 id="set-it-up">Set it up<a class="headerlink" href="#set-it-up" title="Permanent link">&para;</a></h2>
 <h3 id="1-create-the-pool">1. Create the pool<a class="headerlink" href="#1-create-the-pool" title="Permanent link">&para;</a></h3>
 <p>Create the pool as <code>manual</code> first: the module needs its token, and the pool needs the module's URL
-and key before it can be <code>on_demand</code>.</p>
+and key before it can be <code>on_demand</code>. A pool serves the runs of its space only: add <code>space_id</code> to the
+request for another space than <code>default</code>
+(<a href="../workers-and-scaling/#one-pool-per-space">One pool per space</a>).</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nv">AUTH</span><span class="o">=</span><span class="s2">&quot;Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>https://stackd.example.com/api/v1/worker-pools<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;Content-Type: application/json&quot;</span><span class="w"> </span><span class="se">\</span>
@@ -1714,9 +1802,9 @@ from (ECR in the same account needs nothing more), and note its <strong>digest</
 <p>The probe calls <code>GET {wakeup_url}/probe</code> with the key: a mock in API Gateway that checks the key and
 starts nothing. A <code>403</code> means a wrong key.</p>
 <h3 id="6-route-runs-to-the-pool">6. Route runs to the pool<a class="headerlink" href="#6-route-runs-to-the-pool" title="Permanent link">&para;</a></h3>
-<p>Give the environments that should run on Fargate labels the pool satisfies (here <code>runner:
-fargate</code>, see <a href="../workers-and-scaling/#dedicate-a-pool-with-labels">labels</a>). Their next run wakes a
-worker up.</p>
+<p>In the pool's space, give the environments that should run on Fargate labels the pool satisfies (here
+<code>runner: fargate</code>, see <a href="../workers-and-scaling/#dedicate-a-pool-with-labels">labels</a>). Their next run
+wakes a worker up.</p>
 <h3 id="7-cloud-credentials-for-the-jobs">7. Cloud credentials for the jobs<a class="headerlink" href="#7-cloud-credentials-for-the-jobs" title="Permanent link">&para;</a></h3>
 <p>The worker task has <strong>no IAM role</strong>: the commands of a job (tofu, hooks — repository code) share
 the task's network, and could otherwise read the task's credentials from the metadata endpoint.

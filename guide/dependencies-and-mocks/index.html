@@ -10,6 +10,8 @@
       
       
       
+        <link rel="canonical" href="https://fmiquel90.github.io/stackd/guide/dependencies-and-mocks/">
+      
       
         <link rel="prev" href="../hooks/">
       
@@ -537,6 +539,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles, tiers & spaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../collaborating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comments, audit & shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../commands/" class="md-nav__link">
         
   
@@ -742,6 +800,34 @@
     
   
     Importing an existing stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift detection
   
 
     
@@ -1441,7 +1527,9 @@ cycle, and returns <code>{"created": N}</code> — running it twice is harmless.
 carry <strong>no</strong> <code>output_references</code>, and there is no endpoint to edit an edge: to give one
 references, delete it and re-create it with <code>POST …/environments/{id}/dependencies</code> as
 above. Until then, an <code>on_output_change</code> edge has nothing to compare and only triggers a
-downstream that has never finished a run (see <a href="#cascade">Cascade</a>).</p>
+downstream that was never applied (see <a href="#cascade">Cascade</a>).</p>
+<p>The two environments may belong to <strong>different spaces</strong>, if whoever creates the edge is at least
+<code>writer</code> in both (<a href="../access/#spaces">Roles, tiers &amp; spaces</a>).</p>
 <h2 id="how-inputs-resolve">How inputs resolve<a class="headerlink" href="#how-inputs-resolve" title="Permanent link">&para;</a></h2>
 <p>Inputs are resolved fresh <strong>at claim time</strong> — at the plan claim and again at the apply
 claim — and snapshotted into <code>resolved_inputs</code>. The rule is <strong>real upstream output &gt; mock &gt;
@@ -1454,6 +1542,9 @@ explicit error</strong>.</p>
   D --&gt;|no| F[Run fails · missing_upstream_output]</code></pre>
 <p>A <code>sensitive</code> upstream output is <strong>never stored nor propagated</strong>: a reference pointing
 at one is a visible config error, never a silent null.</p>
+<p>An output you remove from the upstream's code, or whose environment is destroyed, is no longer served
+once that apply finishes: the downstream's next run falls back to the mock if there is one, or fails with
+<code>missing_upstream_output</code>.</p>
 <h2 id="mocks-the-apply-block">Mocks &amp; the apply block<a class="headerlink" href="#mocks-the-apply-block" title="Permanent link">&para;</a></h2>
 <p>Mocks solve the chicken-and-egg of bootstrapping a cascade: you can plan <code>app/dev</code>
 with <code>network_name = "mock-network"</code> <em>before</em> <code>network/dev</code> has ever applied, just to
@@ -1528,8 +1619,8 @@ group and the rollout plans it in its turn. If that member had already planned, 
 creator and approver get a <code>rollout_upstream_changed</code> in-app notification instead (SPECS §9.2,
 §21).</p>
 </div>
-<p>Launch a whole subgraph at once with <code>with_downstream: true</code> in the trigger body; the
-root starts and subsequent levels follow via cascade:</p>
+<p>Launch a whole subgraph at once with <strong>More → Plan with downstream</strong> on the environment page, or
+<code>with_downstream: true</code> in the trigger body; the root starts and subsequent levels follow via cascade:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$NETWORK_DEV</span>/runs<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;with_downstream&quot;: true}&#39;</span>
@@ -1549,6 +1640,7 @@ environments' runs (<code>triggered_by: "dependency"</code>).</p>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../runs-and-approvals/">Runs &amp; approvals</a></li>
+<li><a href="../access/">Roles, tiers &amp; spaces</a></li>
 <li><a href="../../CONCEPTS/">Concepts</a></li>
 <li><a href="../../SPECS/">SPECS §9</a></li>
 </ul>
