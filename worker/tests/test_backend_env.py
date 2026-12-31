@@ -128,6 +128,9 @@ class _FakeWorkspace:
     def head_sha(self) -> str:
         return "a" * 40
 
+    def head_info(self) -> dict[str, str]:
+        return {}
+
     def tfvars(self, *args: Any) -> AbstractContextManager[None]:
         return nullcontext()
 

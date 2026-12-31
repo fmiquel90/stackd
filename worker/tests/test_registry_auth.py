@@ -270,6 +270,9 @@ def test_runner_pulls_with_the_matching_credential_and_logs_none(
     class Ws:
         path = tmp_path
 
+        def hand_over(self, uid: int, gid: int) -> None:  # when the agent is root
+            pass
+
     with caplog.at_level(logging.DEBUG):
         main._make_runner(settings, job, Ws())  # type: ignore[arg-type]
     assert len(pulls) == 1 and pulls[0][0] == image

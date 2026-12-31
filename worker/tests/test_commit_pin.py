@@ -63,6 +63,11 @@ def test_unpinned_clone_takes_the_environment_branch_head(tmp_path: Path, repo: 
     assert ws.head_sha() == repo["s1"]
 
 
+def test_the_checked_out_commit_is_described(tmp_path: Path, repo: dict) -> None:
+    ws = _clone(tmp_path, repo, None, branch="staging")
+    assert ws.head_info() == {"commit_message": "s1", "commit_author": "t"}
+
+
 @pytest.mark.parametrize("commit", ["c1", "s1"])
 def test_pinned_sha_off_the_default_tip_is_checked_out_exactly(
     tmp_path: Path, repo: dict, commit: str
@@ -209,6 +214,9 @@ class _FakeWorkspace:
     def head_sha(self) -> str:
         return "c" * 40
 
+    def head_info(self) -> dict[str, str]:
+        return {"commit_message": "rotate hunter2", "commit_author": "Ada"}
+
     def tfvars(self, *args: Any) -> AbstractContextManager[None]:
         return nullcontext()
 
@@ -262,7 +270,8 @@ def test_plan_reports_the_commit_it_checked_out(monkeypatch, tmp_path: Path) -> 
     client = _handle(monkeypatch, tmp_path, "handle_plan", None)
     assert _FakeWorkspace.clones == [(None, "staging")]
     started = [kw for kind, kw in client.events if kind == "phase_started"]
-    assert started[0] == {"phase": "planning", "result": {"commit_sha": "c" * 40}}
+    result = {"commit_sha": "c" * 40, "commit_message": "rotate hunter2", "commit_author": "Ada"}
+    assert started[0] == {"phase": "planning", "result": result}
 
 
 def test_apply_without_a_pinned_commit_fails_closed(monkeypatch, tmp_path: Path) -> None:

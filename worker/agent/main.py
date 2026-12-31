@@ -48,6 +48,15 @@ from agent.workspace import HCL_TFVARS, TFVARS_JSON, Workspace, plan_lock_file
 log = get_logger()
 
 
+def _parsed_outputs(raw: str) -> dict | None:
+    """`tofu output -json`, or None when it is not the object it should be."""
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
 def _safe_json(raw: str) -> dict:
     """Parse JSON from a tofu subcommand; tolerate empty/garbled output instead of crashing."""
     try:
@@ -923,7 +932,13 @@ def handle_plan(
         # Report the exact commit checked out: the API pins the run to it (or refuses a mismatch
         # with the commit it pinned), and the apply job clones exactly that SHA (§7.2/§7.3).
         client.event(
-            job_id, "phase_started", phase="planning", result={"commit_sha": ws.head_sha()}
+            job_id,
+            "phase_started",
+            phase="planning",
+            result={
+                "commit_sha": ws.head_sha(),
+                **{k: masker.mask(v) for k, v in ws.head_info().items()},
+            },
         )
 
         def stage(name: str) -> bool:
@@ -1306,21 +1321,22 @@ def handle_apply(
             leak = _secret_leak_in_outputs(out.stdout, masker)
             if leak:
                 streamer.emit("applying", [f"[stackd] secret_leak_suspected: {leak}"])
-        outputs = _safe_json(out.stdout) if ok_output else {}
+        outputs = _parsed_outputs(out.stdout) if ok_output else None
+        # Read in full, the API drops the env's outputs that are no longer among them; after a
+        # failed read it keeps what it has (§9.1).
+        read = {"outputs": outputs or {}, "outputs_complete": outputs is not None}
         # A failing after_apply hook still fails the run, like at any stage (§8.3), and nothing
         # cascades from it. But the infra has changed: its outputs, read before the hooks ran,
         # are reported so the API records them (§9.1).
         if stage("after_apply"):
             return _report_changed(
-                lambda: _job_failed(client, job_id, "after_apply", checks, outputs=outputs),
+                lambda: _job_failed(client, job_id, "after_apply", checks, **read),
                 job_id,
                 until=window_end,
             )
         streamer.flush()
         _report_changed(
-            lambda: client.event(
-                job_id, "phase_finished", result={"outputs": outputs, "checks": checks}
-            ),
+            lambda: client.event(job_id, "phase_finished", result={**read, "checks": checks}),
             job_id,
             until=window_end,
         )
@@ -1522,7 +1538,7 @@ def _diagnostics(client: ApiClient, command_id: str, settings: Settings) -> None
 
     try:
         try:
-            result, status = collect(settings.api_url, settings.runner), "done"
+            result, status = collect(settings), "done"
         except Exception as exc:  # noqa: BLE001
             result, status = {"error": str(exc)}, "failed"
         client.command_result(command_id, result, status=status)

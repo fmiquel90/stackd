@@ -646,6 +646,17 @@ async def _pin_commit(session: AsyncSession, worker: Worker, run: Run, reported:
     return sha
 
 
+def _commit_info(result: dict[str, Any]) -> dict[str, str]:
+    """The checked-out commit's subject and author (§7.3), shown on the run. Written by whoever
+    pushed: bounded here, whatever an agent sends."""
+    bounds = {"commit_message": 200, "commit_author": 100}
+    return {
+        field: value[:size]
+        for field, size in bounds.items()
+        if isinstance(value := result.get(field), str) and value
+    }
+
+
 # A check's `output` (§8.3): the worker sends the masked tail of a warn/fail hook's output, at
 # most 2 KiB — the API holds it to that bound whatever an agent sends.
 CHECK_OUTPUT_MAX_BYTES = 2048
@@ -832,7 +843,8 @@ async def post_event(
             fields = None
             if result.get("commit_sha") is not None:
                 fields = {
-                    "commit_sha": await _pin_commit(session, worker, run, result["commit_sha"])
+                    "commit_sha": await _pin_commit(session, worker, run, result["commit_sha"]),
+                    **_commit_info(result),
                 }
             await transition(
                 session, run, target, actor=RunEventActor.worker, actor_id=worker.id, fields=fields
@@ -853,7 +865,7 @@ async def post_event(
             # cascades, but the infra has changed — its outputs are recorded (§9.1), and the state
             # matches reality again, so any drift is cleared as a finished apply does (§19) —
             # unless the apply was targeted (§19.4: it reconciled only part of the env).
-            await capture_outputs(session, run, result.get("outputs") or {})
+            await _capture_reported_outputs(session, run, result)
             applied_env = await session.get(Environment, run.environment_id)
             if applied_env is not None and not run.is_targeted:
                 await clear_drift(session, applied_env, datetime.now(UTC))
@@ -918,7 +930,7 @@ async def post_event(
             )
         elif run.state == RunState.applying:
             # Capture outputs (§9.1) then finish, then cascade downstream (§9.2) — same txn.
-            await capture_outputs(session, run, result.get("outputs") or {})
+            await _capture_reported_outputs(session, run, result)
             # Apply-stage checks (before_apply/after_apply, §8.3) join the plan's in check_results
             # and are audited like them; the run is already confirmed.
             apply_checks = result.get("checks") or []
@@ -955,6 +967,19 @@ async def post_event(
         return {"ok": True}
 
     raise ProblemException(400, "Unknown event", body.event)
+
+
+async def _capture_reported_outputs(
+    session: AsyncSession, run: Run, result: dict[str, Any]
+) -> None:
+    """The outputs an apply's last event carries (§9.1). Without `outputs_complete` (the agent could
+    not read them, or predates the flag), an output it does not list may still exist."""
+    await capture_outputs(
+        session,
+        run,
+        result.get("outputs") or {},
+        complete=result.get("outputs_complete") is True,
+    )
 
 
 async def _observe_state(session: AsyncSession, run: Run, result: dict[str, Any]) -> None:

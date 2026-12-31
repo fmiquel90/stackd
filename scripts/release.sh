@@ -44,12 +44,12 @@ fi
 sed -i "0,/^version = \".*\"\$/s//version = \"$version\"/" api/pyproject.toml worker/pyproject.toml
 sed -i "/^name = \"stackd-api\"\$/{n;s/^version = \".*\"\$/version = \"$version\"/;}" api/uv.lock
 sed -i "/^name = \"stackd-worker\"\$/{n;s/^version = \".*\"\$/version = \"$version\"/;}" worker/uv.lock
-sed -i "s/^__version__ = \".*\"\$/__version__ = \"$version\"/" api/app/__init__.py
+sed -i "s/^__version__ = \".*\"\$/__version__ = \"$version\"/" api/app/__init__.py worker/agent/__init__.py
 sed -i "0,/^  \"version\": \".*\",\$/s//  \"version\": \"$version\",/" front/package.json
 scripts/check-version.sh "$version"
 
 git add api/pyproject.toml api/uv.lock api/app/__init__.py worker/pyproject.toml worker/uv.lock \
-  front/package.json
+  worker/agent/__init__.py front/package.json
 git commit -q -m "chore(release): $tag"
 
 if [[ "$branch" == "main" ]]; then

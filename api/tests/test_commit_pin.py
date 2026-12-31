@@ -127,3 +127,14 @@ async def test_malformed_reported_commit_is_rejected(client: httpx.AsyncClient) 
         assert r.status_code == 400, (bad, r.text)
     run = await _run(client, admin, run_id)
     assert (run["state"], run["commit_sha"]) == ("preparing", None)
+
+
+async def test_the_run_shows_the_commit_it_planned(client: httpx.AsyncClient) -> None:
+    admin, wh, env_id = await _setup(client, "pin-info")
+    run_id = await _trigger_and_claim(client, admin, wh, env_id)
+    result = {"commit_sha": SHA_A, "commit_message": "widen subnet " * 40, "commit_author": 7}
+    r = await event(client, wh, run_id, "phase_started", phase="planning", result=result)
+    assert r.status_code == 200, r.text
+    run = await _run(client, admin, run_id)
+    assert run["commit_message"].startswith("widen subnet") and len(run["commit_message"]) == 200
+    assert run["commit_author"] is None  # not a string: dropped, never a refused job

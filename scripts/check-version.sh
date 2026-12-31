@@ -6,7 +6,7 @@
 #   scripts/check-version.sh 1.4.0      # all files agree and say 1.4.0 (a leading `v` is ignored)
 #
 # The version lives in: api/pyproject.toml, api/uv.lock, api/app/__init__.py,
-# worker/pyproject.toml, worker/uv.lock, front/package.json. scripts/release.sh bumps them all.
+# worker/pyproject.toml, worker/uv.lock, worker/agent/__init__.py, front/package.json. scripts/release.sh bumps them all.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -24,6 +24,7 @@ declare -A found=(
   [api/app/__init__.py]="$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' api/app/__init__.py)"
   [worker/pyproject.toml]="$(pyproject worker/pyproject.toml)"
   [worker/uv.lock]="$(uvlock worker/uv.lock stackd-worker)"
+  [worker/agent/__init__.py]="$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' worker/agent/__init__.py)"
   [front/package.json]="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' front/package.json)"
 )
 

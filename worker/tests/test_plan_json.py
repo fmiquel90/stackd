@@ -48,6 +48,9 @@ class _Workspace(Workspace):
     def head_sha(self) -> str:
         return "c" * 40
 
+    def head_info(self) -> dict[str, str]:
+        return {}
+
 
 def test_the_plan_json_is_parsed_once_and_each_reader_gets_it(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path

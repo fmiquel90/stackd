@@ -65,6 +65,9 @@ class _Workspace(Workspace):
     def head_sha(self) -> str:
         return "c" * 40
 
+    def head_info(self) -> dict[str, str]:
+        return {}
+
     def load_stackd_yml(self, cwd: Path) -> dict[str, list[dict]]:
         return {
             stage: [{**h, "source": "repo"} for h in hs] for stage, hs in self.repo_hooks.items()
@@ -173,7 +176,7 @@ def test_a_failing_hook_fails_the_job_at_its_stage(
         "output": None,  # `exit 3` prints nothing
     }
     # After the apply, the infra has changed: its outputs are reported with the failure.
-    outputs = {"outputs": OUTPUTS} if stage == "after_apply" else {}
+    outputs = {"outputs": OUTPUTS, "outputs_complete": True} if stage == "after_apply" else {}
     expected = {"phase": stage, "result": {"checks": [failed], **outputs}}
     assert client.events[-1] == ("job_failed", expected)
     assert tofu == _STAGES[stage][1]  # nothing ran past the failing stage

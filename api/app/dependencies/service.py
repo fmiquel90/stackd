@@ -5,7 +5,7 @@ import json
 import uuid
 from dataclasses import dataclass, field
 
-from sqlalchemy import ColumnElement, Select, select, union_all
+from sqlalchemy import ColumnElement, Select, delete, select, union_all
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -130,8 +130,18 @@ async def resolve_dependency_inputs(
     return res
 
 
-async def capture_outputs(session: AsyncSession, run: Run, outputs: dict) -> None:
-    """Persist outputs after apply (§9.1). Sensitive → value NULL, never propagated."""
+async def capture_outputs(
+    session: AsyncSession, run: Run, outputs: dict, *, complete: bool = False
+) -> None:
+    """Persist outputs after apply (§9.1). Sensitive → value NULL, never propagated. `complete`:
+    the agent read every output, so the env's others no longer exist (removed from the code, or
+    the env was destroyed) and must not feed a downstream any more."""
+    if complete:
+        await session.execute(
+            delete(EnvOutput).where(
+                EnvOutput.environment_id == run.environment_id, EnvOutput.name.not_in(outputs)
+            )
+        )
     for name, meta in outputs.items():
         sensitive = bool(meta.get("sensitive", False)) if isinstance(meta, dict) else False
         value = None if sensitive else (meta.get("value") if isinstance(meta, dict) else meta)
