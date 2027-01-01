@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crypto import decrypt
 from app.db import get_session
-from app.enums import TERMINAL_STATES, RepoAuthKind, RunEventActor, RunState, RunType, TriggeredBy
+from app.enums import RepoAuthKind, RunType, TriggeredBy
 from app.errors import ProblemException
 from app.github_app.client import find_installation
 from app.github_app.connections import app_key, covers, github_repo
@@ -20,14 +20,13 @@ from app.github_app.service import record_installation
 from app.logging import get_logger
 from app.models.environment import Environment
 from app.models.github_app import GithubApp
-from app.models.run import Run
 from app.models.stack import Stack
 from app.observability import metrics
 from app.ratelimit import rate_limit
 from app.runs.service import trigger_run
-from app.runs.transition import transition
 from app.stacks.access import load_apps
 from app.stacks.paths import touches_stack
+from app.vcs.pull_requests import handle_event
 from app.webhooks.replay import MAX_DELIVERY_ID_LENGTH, record_delivery
 
 router = APIRouter(prefix="/api/v1/webhooks", tags=["webhooks"])
@@ -252,80 +251,7 @@ async def github_webhook(
         await session.commit()
 
     elif x_github_event == "pull_request":
-        action = payload.get("action")
-        pr = payload.get("pull_request", {})
-        pr_number = payload.get("number") or pr.get("number")
-        if action in ("opened", "synchronize", "reopened"):
-            base_branch = pr.get("base", {}).get("ref")
-            head_sha = pr.get("head", {}).get("sha")
-            for stack in stacks:
-                envs = (
-                    (
-                        await session.execute(
-                            select(Environment).where(
-                                Environment.stack_id == stack.id, Environment.branch == base_branch
-                            )
-                        )
-                    )
-                    .scalars()
-                    .all()
-                )
-                for env in envs:
-                    # PR → proposed (plan-only) run (§5 / §13), tagged for VCS post-back (§18).
-                    run = await trigger_run(
-                        session,
-                        env,
-                        run_type=RunType.proposed,
-                        triggered_by=TriggeredBy.webhook,
-                        commit_sha=head_sha,
-                    )
-                    run.pr_number = pr_number
-                    run.vcs_provider = "github"
-                    run.vcs_head_sha = head_sha
-                    triggered += 1
-            await session.commit()
-        elif action == "closed" and pr_number is not None:
-            # Best-effort: cancel still-in-flight proposed runs for this PR (§18). A PR number is
-            # only unique within its repository: scope to the stacks this delivery authenticated.
-            stack_envs = select(Environment.id).where(
-                Environment.stack_id.in_([stack.id for stack in stacks])
-            )
-            stale = (
-                (
-                    await session.execute(
-                        select(Run).where(
-                            Run.environment_id.in_(stack_envs),
-                            Run.pr_number == pr_number,
-                            Run.vcs_provider == "github",
-                            Run.type == RunType.proposed,
-                            Run.state.notin_(TERMINAL_STATES),
-                        )
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            from app.enums import WORKER_EXECUTING_STATES
-            from app.runs.service import request_cancel
-
-            for run in stale:
-                try:
-                    if run.state in WORKER_EXECUTING_STATES:
-                        # A worker is planning it: ask that worker to stop (§4.1) — the run ends
-                        # `canceled` when it reports, never under its feet.
-                        await request_cancel(session, run, None, reason="pr_closed")
-                        continue
-                    await transition(
-                        session,
-                        run,
-                        RunState.canceled,
-                        actor=RunEventActor.system,
-                        audit_action="run.canceled",
-                        audit_context={"reason": "pr_closed"},
-                    )
-                except ProblemException:
-                    pass  # raced to terminal — fine
-            await session.commit()
+        triggered = await handle_event(session, payload, stacks)
 
     await session.commit()  # the delivery id, for an event that changed nothing else (anti-replay)
     metrics.webhook_total.labels(result="accepted").inc()

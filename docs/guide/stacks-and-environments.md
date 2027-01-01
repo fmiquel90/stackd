@@ -27,11 +27,11 @@ STACK=$(curl -s -X POST localhost:8000/api/v1/stacks \
 ```
 
 !!! tip "One repo, several stacks"
-    A single repo can host many stacks by giving each a distinct `project_root` (e.g. `network`, `db`, `app`). One GitHub webhook per repo (`POST /api/v1/webhooks/github`) serves them all, but each stack holds **its own** HMAC secret (`webhook_secret`, write-only, set with `PATCH /api/v1/stacks/{id}` or in the stack's **Settings → General**): a delivery acts only on the stacks of that repo whose secret verifies its signature, so give the stacks fed by one webhook the same secret. On a push, the API then picks the environments tracking the pushed branch and triggers a run only when the push touches the stack's `project_root` or one of its `trigger_paths` (below). See [SPECS §3.1](../SPECS.md).
+    A single repo can host many stacks by giving each a distinct `project_root` (e.g. `network`, `db`, `app`). One GitHub webhook per repo (`POST /api/v1/webhooks/github`) serves them all, but each stack holds **its own** HMAC secret (`webhook_secret`, write-only, set with `PATCH /api/v1/stacks/{id}` or in the stack's **Settings → General**): a delivery acts only on the stacks of that repo whose secret verifies its signature, so give the stacks fed by one webhook the same secret. On a push or a pull request, the API then picks the environments tracking the pushed (or base) branch and triggers a run only when the change touches the stack's `project_root` or one of its `trigger_paths` (below). See [SPECS §3.1](../SPECS.md).
 
 ### Trigger paths: code shared outside the project root
 
-In a monorepo a stack usually depends on code outside its folder — local modules reached through `../../modules/x`, shared configuration files. List them in `trigger_paths` (stack **Settings → General**, one per line, or the API): glob patterns relative to the **repository root**. A push that touches one of them concerns the stack exactly like a change under its `project_root`: it triggers a run on every environment of the stack that tracks the branch, and it counts for staleness. (`autodeploy` does not decide whether a run starts, only whether a clean plan is applied without a human.)
+In a monorepo a stack usually depends on code outside its folder — local modules reached through `../../modules/x`, shared configuration files. List them in `trigger_paths` (stack **Settings → General**, one per line, or the API): glob patterns relative to the **repository root**. A push that touches one of them concerns the stack exactly like a change under its `project_root`: it triggers a run on every environment of the stack that tracks the branch, and it counts for staleness. (`autodeploy` does not decide whether a run starts, only whether a clean plan is applied without a human.) A pull request is filtered the same way: it [plans](runs-and-approvals.md#proposed-runs-from-a-pr) only the stacks it concerns.
 
 ```bash
 curl -s -X PATCH localhost:8000/api/v1/stacks/$STACK \
@@ -57,7 +57,7 @@ The worker still clones the whole repository; trigger paths only decide which ch
 |---|---|---|
 | `none` | any | — |
 | `github_app` | `https://github.com/org/repo` | — ([connect GitHub](connecting-github.md) once; Stackd makes a one-hour token per job) |
-| `token` | `https://…` | an access token, read-only |
+| `token` | `https://…` | an access token, read-only — plus write access to pull requests and commit statuses for [plans shown on GitHub](runs-and-approvals.md#proposed-runs-from-a-pr) |
 | `deploy_key` | `git@host:org/repo.git` or `ssh://git@host/org/repo.git` | an SSH **private** key without a passphrase |
 
 The same credential serves the **private modules** of that repository: `init` downloads modules with it, so a module source such as `git@github.com:acme/infra.git//modules/vpc?ref=v1.4.0` or `git::https://github.com/acme/infra.git//modules/vpc?ref=v1.4.0` resolves on the worker as it does on your machine — no SSH key or git credentials to bake into the runner image. Only `init` gets the credential: no hook (platform or repo) and no other tofu command does.

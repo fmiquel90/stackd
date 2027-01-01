@@ -340,6 +340,7 @@ async def test_outbox_dispatchers_never_delay_the_tick(
         monkeypatch.setattr(tasks, name, noop)
     monkeypatch.setattr(tasks, "dispatch_pending", hung("notifications"))
     monkeypatch.setattr(tasks, "dispatch_vcs", hung("vcs"))
+    monkeypatch.setattr(tasks, "plan_due", hung("pull_requests"))
     monkeypatch.setattr(tasks, "_TICK_SECONDS", 0.05)
 
     loop = asyncio.create_task(tasks.scheduler_loop())
@@ -347,7 +348,7 @@ async def test_outbox_dispatchers_never_delay_the_tick(
         await three_ticks.wait()
     loop.cancel()
     await asyncio.gather(loop, return_exceptions=True)
-    assert sorted(cancelled) == ["notifications", "vcs"]
+    assert sorted(cancelled) == ["notifications", "pull_requests", "vcs"]
 
 
 async def test_lifespan_shutdown_awaits_scheduler_then_purges_then_disposes(

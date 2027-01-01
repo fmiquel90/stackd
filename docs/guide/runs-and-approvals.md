@@ -247,6 +247,26 @@ curl -s "localhost:8000/api/v1/runs/$RUN_ID/logs/download?phase=all" -H "$AUTH" 
 A pull request triggers a **proposed** run: plan-only, with a read-only state token — a preview
 that is never applied and saves no plan file. See [the Git integration in SPECS](../SPECS.md).
 
+Only the stacks the pull request concerns are planned: those with a changed file under their
+`project_root` or matching their [trigger paths](stacks-and-environments.md#trigger-paths-code-shared-outside-the-project-root),
+on each environment that tracks the pull request's base branch. A new commit stops the plans of the
+previous one and starts its own; closing the pull request stops them too.
+
+On GitHub, a pull request gets:
+
+- **one commit status**, `stackd/plan`. It turns green once every environment is planned, and red as soon
+  as one plan fails;
+- **one comment**, updated in place: a table with each environment's changes, or its error, and a link
+  to its run. Environments without change are folded away.
+
+!!! tip "Make the plan required to merge"
+    Add `stackd/plan` to the required checks of the branch. It is also posted, green, on a pull request
+    that concerns no stack. Stacks that reach GitHub with a **deploy key** cannot post it: don't require
+    it on a repository that only has those.
+
+If GitHub does not let Stackd read the list of changed files (a token without pull request access, a deploy
+key on a private repository, more than 3000 files), every stack of the repository is planned.
+
 A pull request's code runs inside tofu (`data "external"`, provisioners), and nobody has reviewed
 it yet: a proposed run gets **none of the environment's secrets**. No sensitive variable, of
 either kind, and no [external secret](external-secrets.md) (not even fetched) reaches its job.

@@ -40,6 +40,23 @@ async def _seed(_database: str) -> None:
     await seed_module.seed()
 
 
+@pytest.fixture(autouse=True)
+def _no_real_github(_database: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A `pull_request` delivery makes the API read the PR's files: never from the real GitHub.
+    Every PR changes `main.tf`, which concerns the stacks at their repository's root."""
+    import httpx
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/files"):
+            return httpx.Response(200, json=[{"filename": "main.tf"}])
+        return httpx.Response(404)
+
+    monkeypatch.setattr(
+        "app.vcs.github.client",
+        lambda: httpx.AsyncClient(transport=httpx.MockTransport(handle)),
+    )
+
+
 @pytest_asyncio.fixture
 async def client(_database: str) -> AsyncIterator[object]:
     import httpx
@@ -49,9 +66,11 @@ async def client(_database: str) -> AsyncIterator[object]:
     from app.db import SessionLocal
     from app.main import app
 
-    # The claim queue is global by design; clear runs so each test starts isolated.
+    # The claim queue is global by design, and so is the VCS outbox (rows of a run or of a PR);
+    # clear them so each test starts isolated.
     async with SessionLocal() as session:
         await session.execute(text("DELETE FROM runs"))
+        await session.execute(text("DELETE FROM pull_requests"))
         await session.commit()
 
     async with app.router.lifespan_context(app):

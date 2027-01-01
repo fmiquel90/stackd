@@ -6,6 +6,7 @@ from app.models.github_app import GithubApp
 from app.models.hook import Hook
 from app.models.notification import NotificationOutbox, NotificationTarget
 from app.models.oidc import CloudIntegration, OidcSigningKey
+from app.models.pull_request import PullRequest
 from app.models.rollout import EnvRollout, EnvRolloutMember
 from app.models.run import Run, RunEvent
 from app.models.run_comment import RunComment
@@ -39,6 +40,7 @@ __all__ = [
     "NotificationTarget",
     "OidcSigningKey",
     "OutputReference",
+    "PullRequest",
     "RefreshToken",
     "Run",
     "RunComment",

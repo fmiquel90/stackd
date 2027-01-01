@@ -18,6 +18,7 @@ from app.enums import (
 )
 from app.errors import ProblemException
 from app.models.environment import Environment
+from app.models.pull_request import PullRequest
 from app.models.run import Run
 from app.models.stack import Stack
 from app.models.user import User
@@ -72,6 +73,8 @@ async def trigger_run(
     secret_overrides: dict[str, str] | None = None,
     is_drift: bool = False,
     plan_options: dict[str, list[str]] | None = None,
+    pull_request: PullRequest | None = None,
+    commit: bool = True,
 ) -> Run:
     """Create a run in `queued` (SPECS §4). A plan changes nothing, so any writer+ may trigger;
     a `destroy` additionally requires can_destroy (§2.4). `group_root` starts a cascade group.
@@ -79,7 +82,9 @@ async def trigger_run(
     (§15.4) — an apply-affecting bypass, so it requires can_apply and is sealed AES-GCM.
     `plan_options` (`targets`/`replace`, validated by TriggerRunIn) make a targeted / replace plan
     (§3.5): only a human's tracked or destroy trigger carries them — never a proposed, drift,
-    cascade or rollout run — and such a run never auto-confirms (§4.2)."""
+    cascade or rollout run — and such a run never auto-confirms (§4.2).
+    `pull_request` is the one a proposed run plans, and reports to (§18). `commit=False` leaves the
+    run in the caller's transaction, for a batch created all or nothing."""
     if plan_options and run_type not in (RunType.tracked, RunType.destroy):
         raise ProblemException(422, "Plan options not allowed", "Only on a tracked or destroy run.")
     if plan_options and plan_options.get("replace") and run_type != RunType.tracked:
@@ -115,6 +120,11 @@ async def trigger_run(
         is_drift=is_drift,
         plan_options=plan_options or None,
     )
+    if pull_request is not None:
+        run.pull_request_id = pull_request.id
+        run.pr_number = pull_request.number
+        run.vcs_provider = "github"
+        run.vcs_head_sha = pull_request.head_sha
     session.add(run)
     await session.flush()
     if group_root:
@@ -136,8 +146,9 @@ async def trigger_run(
             **({"plan_options": plan_options} if plan_options else {}),
         },
     )
-    await session.commit()
-    await session.refresh(run)
+    if commit:
+        await session.commit()
+        await session.refresh(run)
     return run
 
 

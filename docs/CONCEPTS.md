@@ -552,7 +552,8 @@ filtered by the paths that concern the stack — its `project_root`, plus its `t
 - **pull request** → a `proposed` run: plan-only, read-only state, mocks allowed, and **no
   secrets**: the pull request's code runs inside tofu, so it gets none of the environment's
   sensitive variables — only the read-only plan role — see
-  [Runs & approvals](guide/runs-and-approvals.md#proposed-runs-from-a-pr).
+  [Runs & approvals](guide/runs-and-approvals.md#proposed-runs-from-a-pr). A new commit stops the
+  runs of the previous one. GitHub shows one status (`stackd/plan`) and one comment per pull request.
 
 **Staleness** answers "applied ≠ tip of branch": Stackd compares the commit of the last finished
 tracked run (every run is pinned to the commit it planned) to the branch head (`head_sha`, refreshed
