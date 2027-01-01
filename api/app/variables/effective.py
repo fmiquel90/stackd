@@ -5,13 +5,12 @@ will not use. Read-only: nothing here is used by the claim itself."""
 
 from __future__ import annotations
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies.service import DependencyInput, dependency_inputs
 from app.enums import VariableKind
 from app.models.environment import Environment
-from app.models.oidc import CloudIntegration
+from app.oidc.identity import effective_identity
 from app.oidc.precedence import is_shadowed
 from app.variables.resolution import ResolvedVariable, resolve_variables
 from app.variables.schemas import ResolvedVariableOut
@@ -117,15 +116,14 @@ async def next_run_inputs(session: AsyncSession, env: Environment) -> list[Resol
         ):
             shadow(entry, final[entry.name[len(_TF_VAR) :]].provenance)
 
-    # 5. With a cloud integration, a static AWS credential is dropped at claim (§10.5).
-    has_integration = (
-        await session.execute(
-            select(CloudIntegration.id).where(CloudIntegration.environment_id == env.id)
-        )
-    ).first() is not None
-    if has_integration:
+    # 5. With OIDC credentials, a static AWS credential is dropped at claim (§10.5).
+    identity = await effective_identity(session, env)
+    if identity is not None:
         for i, entry in enumerate(entries):
-            if is_shadowed(layers[i]) and not entry.shadowed:
+            if (
+                is_shadowed(layers[i], default_role=identity.has_default_role)
+                and not entry.shadowed
+            ):
                 shadow(entry, "oidc")
 
     return entries + dep_entries

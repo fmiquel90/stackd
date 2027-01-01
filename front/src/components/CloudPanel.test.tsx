@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
-import type { AwsSetup, CloudIntegration } from "@/api/resources";
+import { MemoryRouter } from "react-router-dom";
+import type { AwsSetup, CloudIntegration, CloudProfile } from "@/api/resources";
 import type { Role, User } from "@/api/types";
 import { TooltipProvider } from "@/ui/overlays";
 
@@ -13,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   test: vi.fn(),
   awsSetup: vi.fn(),
 }));
-vi.mock("@/api/resources", () => ({ cloudApi: mocks }));
+vi.mock("@/api/resources", () => ({ cloudApi: mocks, spaceAwsProfiles: { get: vi.fn() } }));
 
 // Imported after the mock.
 const { CloudPanel } = await import("./CloudPanel");
@@ -39,7 +40,11 @@ const INTEGRATION: CloudIntegration = {
 function renderAs(
   role: Role,
   integration: CloudIntegration | null,
-  { managedState = false, backendConfig = null as Record<string, unknown> | null } = {},
+  {
+    managedState = false,
+    backendConfig = null as Record<string, unknown> | null,
+    ofSpace = {} as Record<string, CloudProfile>,
+  } = {},
 ) {
   const user: User = {
     id: "u1",
@@ -57,10 +62,19 @@ function renderAs(
   const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
   qc.setQueryData(["session"], user);
   qc.setQueryData(["cloud-integration", "e1"], integration);
+  qc.setQueryData(["space-aws-profiles", "sp1"], ofSpace);
   render(
     <QueryClientProvider client={qc}>
       <TooltipProvider>
-        <CloudPanel envId="e1" envName="prod" managedState={managedState} backendConfig={backendConfig} />
+        <MemoryRouter>
+          <CloudPanel
+            envId="e1"
+            envName="prod"
+            space={{ id: "sp1", name: "demo" }}
+            managedState={managedState}
+            backendConfig={backendConfig}
+          />
+        </MemoryRouter>
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -68,6 +82,89 @@ function renderAs(
 }
 
 afterEach(() => vi.clearAllMocks());
+
+describe("the profiles inherited from the space (SPECS §10.6)", () => {
+  const profile = (name: string): CloudProfile => ({
+    plan_role_arn: `arn:aws:iam::333333333333:role/${name}-plan`,
+    apply_role_arn: `arn:aws:iam::333333333333:role/${name}-apply`,
+    region: null,
+  });
+  const ofSpace = { "prod-admin": profile("space-prod"), shared: profile("shared") };
+
+  it("replace the empty state: nothing to configure per environment", () => {
+    renderAs("writer", null, { ofSpace });
+    expect(screen.queryByText("No cloud integration")).toBeNull();
+    expect(screen.getByText("shared")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "AWS profiles of demo" })).toHaveAttribute(
+      "href",
+      "/settings?section=aws-profiles&space=demo",
+    );
+    expect(screen.queryByRole("button", { name: "Test plan roles" })).toBeNull();
+  });
+
+  const result = (target: string, inherited: boolean, ok: boolean) => ({
+    target,
+    state_backend: false,
+    inherited,
+    role_arn: ofSpace.shared.plan_role_arn,
+    region: "us-east-1",
+    ok,
+    ...(ok ? { assumed_role: "arn:aws:sts::1:assumed-role/x/s" } : { error: "AccessDenied" }),
+  });
+
+  it("are tested from the environment, a refusal for another tier not being an error", async () => {
+    mocks.test.mockResolvedValueOnce({ ok: true, results: [result("shared", true, false)] });
+    renderAs("admin", null, { ofSpace: { shared: ofSpace.shared } });
+    fireEvent.click(screen.getByRole("button", { name: "Test plan roles" }));
+    expect(await screen.findByText("AccessDenied")).toBeInTheDocument();
+    expect(screen.queryByText("AssumeRole refused")).toBeNull();
+    expect(screen.queryByText("Every plan role was assumed")).toBeNull();
+    expect(screen.getByText("AWS refused roles of the space's profiles")).toBeInTheDocument();
+    // The policy to fix is with the space's profiles, not in an environment's AWS setup.
+    expect(screen.getByRole("link", { name: "the profiles of demo" })).toHaveAttribute(
+      "href",
+      "/settings?section=aws-profiles&space=demo",
+    );
+  });
+
+  it("do not make a well configured environment fail its test", async () => {
+    mocks.test.mockResolvedValueOnce({
+      ok: true,
+      results: [result("default", false, true), result("shared", true, false)],
+    });
+    renderAs("admin", INTEGRATION, { ofSpace });
+    fireEvent.click(screen.getByRole("button", { name: "Test plan roles" }));
+    expect(await screen.findByText("This environment's plan roles were assumed")).toBeInTheDocument();
+    expect(screen.queryByText("AssumeRole refused")).toBeNull();
+    expect(screen.getByText("AWS setup").closest("details")!.open).toBe(false);
+  });
+
+  it("leave out the ones the environment replaces", () => {
+    renderAs("admin", INTEGRATION, { ofSpace });
+    expect(screen.getByText("Replaces the space's")).toBeInTheDocument();
+    expect(screen.getByText(ofSpace.shared.plan_role_arn)).toBeInTheDocument();
+    expect(screen.queryByText(ofSpace["prod-admin"].plan_role_arn)).toBeNull();
+  });
+
+  it("let an environment replace one profile without default roles", async () => {
+    mocks.put.mockResolvedValueOnce({ ...INTEGRATION, plan_role_arn: null, apply_role_arn: null });
+    renderAs("admin", null, { ofSpace });
+    fireEvent.click(screen.getByRole("button", { name: "Set roles for this environment" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add profile" }));
+    fireEvent.change(screen.getByLabelText("Profile 1 name"), { target: { value: "prod-admin" } });
+    for (const phase of ["plan", "apply"])
+      fireEvent.change(screen.getByLabelText(`Profile prod-admin ${phase} role ARN`), {
+        target: { value: STATE },
+      });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocks.put).toHaveBeenCalled());
+    expect(mocks.put.mock.calls[0][1]).toMatchObject({
+      plan_role_arn: null,
+      apply_role_arn: null,
+      profiles: { "prod-admin": { plan_role_arn: STATE } },
+    });
+  });
+});
 
 describe("cloud integration panel (DESIGN §5.8)", () => {
   it("explains the static fallback and offers OIDC to an admin only", () => {

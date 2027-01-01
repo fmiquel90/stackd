@@ -5,8 +5,8 @@ import uuid
 from typing import Annotated, Any
 
 import boto3
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,8 +21,12 @@ from app.ids import uuid7
 from app.models.environment import Environment
 from app.models.oidc import CloudIntegration, OidcSigningKey
 from app.models.run import Run
+from app.models.space import Space
 from app.models.stack import Stack
-from app.oidc.aws_setup import aws_setup
+from app.models.tier import Tier
+from app.models.user import User
+from app.oidc.aws_setup import aws_setup, space_aws_setup
+from app.oidc.identity import effective_identity, lock_space_profiles
 from app.oidc.issuer import (
     ensure_active_key,
     jwks,
@@ -31,9 +35,14 @@ from app.oidc.issuer import (
     sign_workload_token,
 )
 from app.oidc.precedence import SHADOWED_WARNING, split_shadowed
-from app.oidc.profiles import CloudIntegrationSpec, backend_profile_conflict
+from app.oidc.profiles import (
+    CloudIntegrationSpec,
+    CloudProfiles,
+    backend_profile_conflict,
+    changed_names,
+)
 from app.oidc.profiles import stored as stored_profiles
-from app.spaces import guard_env_id
+from app.spaces import guard_env_id, require_space_access
 from app.variables.resolution import resolve_variables
 
 issuer_router = APIRouter(tags=["oidc"])
@@ -53,14 +62,14 @@ async def get_jwks(session: DbSession) -> dict:
     return await jwks(session)
 
 
-async def _warnings(session: AsyncSession, env_id: uuid.UUID) -> list[dict]:
+async def _warnings(session: AsyncSession, env_id: uuid.UUID, ci: CloudIntegration) -> list[dict]:
     """Configuration warnings (SPECS §10.5): static AWS credentials resolved for the env are
     shadowed by the integration — dropped from every job. Names only, never values."""
     env = await session.get(Environment, env_id)
     if env is None:
         return []
     resolved = await resolve_variables(session, env, reveal_sensitive=False)
-    _, shadowed = split_shadowed(resolved)
+    _, shadowed = split_shadowed(resolved, default_role=ci.plan_role_arn is not None)
     if not shadowed:
         return []
     return [
@@ -97,7 +106,7 @@ async def get_integration(env_id: uuid.UUID, user: CurrentUser, session: DbSessi
     ).scalar_one_or_none()
     if ci is None:
         raise ProblemException(404, "No cloud integration", None)
-    return _out(ci, await _warnings(session, env_id))
+    return _out(ci, await _warnings(session, env_id, ci))
 
 
 @cloud_router.put("/{env_id}/cloud-integration", dependencies=[Admin])
@@ -138,7 +147,7 @@ async def put_integration(
     )
     await session.commit()
     await session.refresh(ci)
-    return _out(ci, await _warnings(session, env_id))
+    return _out(ci, await _warnings(session, env_id, ci))
 
 
 @cloud_router.delete("/{env_id}/cloud-integration", status_code=204, dependencies=[Admin])
@@ -191,17 +200,14 @@ def _test_region(role_arn: str, *regions: str | None) -> str:
 async def test_assume_roles(
     env_id: uuid.UUID, _: CurrentUser, session: DbSession
 ) -> dict[str, Any]:
-    """AssumeRoleWithWebIdentity of every plan role — the default one, then each named profile's
-    (§10.6) — with one freshly signed plan-phase token (§10.4). Always a 200: each target carries
-    its own outcome, one refusal never hides the others. Apply roles are never tried: that would
-    take signing an apply-phase token outside an apply job (§10.2)."""
+    """AssumeRoleWithWebIdentity of every plan role the environment's jobs may use — the default
+    one, then each named profile's, the space's included (§10.6) — with one freshly signed
+    plan-phase token (§10.4). Always a 200: each target carries its own outcome, one refusal never
+    hides the others. Apply roles are never tried: that would take signing an apply-phase token
+    outside an apply job (§10.2)."""
     env = await session.get(Environment, env_id)
-    ci = (
-        await session.execute(
-            select(CloudIntegration).where(CloudIntegration.environment_id == env_id)
-        )
-    ).scalar_one_or_none()
-    if env is None or ci is None:
+    identity = await effective_identity(session, env) if env is not None else None
+    if env is None or identity is None:
         raise ProblemException(404, "No cloud integration", None)
     stack = await session.get(Stack, env.stack_id)
 
@@ -209,12 +215,14 @@ async def test_assume_roles(
     probe.id = uuid7()
     token = await sign_workload_token(session, env, stack, probe, JobPhase.plan, ttl=900)
 
-    targets = [("default", False, ci.plan_role_arn, _test_region(ci.plan_role_arn, ci.region))]
-    for name, p in sorted((ci.profiles or {}).items()):
+    region = identity.region
+    targets: list[tuple[str, str, str]] = []
+    if identity.plan_role_arn is not None:
+        arn = identity.plan_role_arn
+        targets.append(("default", arn, _test_region(arn, region)))
+    for name, p in sorted(identity.profiles.items()):
         arn = str(p["plan_role_arn"])
-        targets.append(
-            (name, name == ci.state_profile, arn, _test_region(arn, p.get("region"), ci.region))
-        )
+        targets.append((name, arn, _test_region(arn, p.get("region"), region)))
 
     limit = asyncio.Semaphore(_TEST_CONCURRENCY)
 
@@ -227,10 +235,11 @@ async def test_assume_roles(
         )
         return str(resp["AssumedRoleUser"]["Arn"])
 
-    async def _one(target: str, state_backend: bool, role_arn: str, region: str) -> dict[str, Any]:
+    async def _one(target: str, role_arn: str, region: str) -> dict[str, Any]:
         out: dict[str, Any] = {
             "target": target,
-            "state_backend": state_backend,
+            "state_backend": target == identity.state_profile,
+            "inherited": target in identity.inherited,
             "role_arn": role_arn,
             "region": region,
         }
@@ -242,7 +251,94 @@ async def test_assume_roles(
         return {**out, "ok": True, "assumed_role": assumed}
 
     results = await asyncio.gather(*(_one(*t) for t in targets))
-    return {"ok": all(r["ok"] for r in results), "results": results}
+    # A profile of the space is refused wherever its role trusts other tiers: an expected answer,
+    # reported in its own result only.
+    return {"ok": all(r["ok"] for r in results if not r["inherited"]), "results": results}
+
+
+space_profiles_router = APIRouter(prefix="/api/v1/spaces", tags=["cloud-integration"])
+
+
+class SpaceProfiles(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    profiles: CloudProfiles
+    # The set the edit started from: a 409 when it is no longer the stored one, rather than
+    # dropping what someone else saved in between. Optional.
+    expected: CloudProfiles | None = None
+
+
+async def _space(
+    session: AsyncSession, user: User, space_id: uuid.UUID, *, for_update: bool = False
+) -> Space:
+    await require_space_access(session, user, space_id)
+    space = await (
+        lock_space_profiles(session, space_id) if for_update else session.get(Space, space_id)
+    )
+    if space is None:
+        raise ProblemException(404, "Space not found", None)
+    return space
+
+
+def _space_profiles_out(space: Space) -> dict[str, Any]:
+    return {"profiles": dict(sorted(space.aws_profiles.items()))}
+
+
+@space_profiles_router.get("/{space_id}/aws-profiles")
+async def get_space_profiles(
+    space_id: uuid.UUID, user: CurrentUser, session: DbSession
+) -> dict[str, Any]:
+    """The named AWS profiles every environment of the space inherits (§10.6)."""
+    return _space_profiles_out(await _space(session, user, space_id))
+
+
+@space_profiles_router.put("/{space_id}/aws-profiles", dependencies=[Admin])
+async def put_space_profiles(
+    space_id: uuid.UUID, body: SpaceProfiles, user: CurrentUser, session: DbSession
+) -> dict[str, Any]:
+    """Replaces the whole set. Instance admin, as for an environment's integration: the token's
+    `sub` names no space, so AWS cannot tell two spaces apart (§10.2)."""
+    space = await _space(session, user, space_id, for_update=True)
+    if body.expected is not None and stored_profiles(body.expected) != space.aws_profiles:
+        raise ProblemException(
+            409,
+            "AWS profiles changed",
+            "This space's AWS profiles changed since you loaded them. Reload, then edit again.",
+        )
+    profiles = stored_profiles(body.profiles)
+    context = changed_names(space.aws_profiles, profiles)
+    if any(context.values()):
+        space.aws_profiles = profiles
+        await record_audit(
+            session,
+            action="space.aws_profiles_updated",
+            actor_kind=AuditActorKind.user,
+            actor_id=user.id,
+            actor_email=user.email,
+            target_kind="space",
+            target_id=space_id,
+            context=context,
+        )
+        await session.commit()
+        await session.refresh(space)
+    return _space_profiles_out(space)
+
+
+@space_profiles_router.get("/{space_id}/aws-profiles/aws-setup")
+async def get_space_aws_setup(
+    space_id: uuid.UUID,
+    user: CurrentUser,
+    session: DbSession,
+    tier: Annotated[list[str], Query(min_length=1)],
+) -> dict[str, Any]:
+    """The IAM documents of the space's profiles (§10.3), for the tiers named in the query."""
+    space = await _space(session, user, space_id)
+    known = (await session.execute(select(Tier.name).order_by(Tier.position, Tier.name))).scalars()
+    tiers = [t for t in known if t in tier]
+    unknown = sorted(set(tier) - set(tiers))
+    if unknown:
+        raise ProblemException(422, "Unknown tier", f"No such tier(s): {', '.join(unknown)}.")
+    return space_aws_setup(space.aws_profiles, tiers)
 
 
 keys_router = APIRouter(prefix="/api/v1/oidc", tags=["oidc"])

@@ -16,7 +16,7 @@ Each role includes the ones above it.
 | `writer` | create and change stacks, environments, variables, hooks, dependencies and notification targets; trigger plans and read-only [commands](commands.md); discard or cancel a waiting run; create a rollout; import from GitHub |
 | `approver` | confirm an apply, stop one, run a mutating command, approve a rollout, acknowledge an outside change — on their **allowed tiers** only |
 | `admin` of a space | manage the space's members; export and import its configuration |
-| `admin` of the instance | manage users, tiers, spaces, service accounts, worker pools, secret sources, cloud integrations and GitHub connections; force-unlock a state; read the audit. Reaches every space, member or not |
+| `admin` of the instance | manage users, tiers, spaces, service accounts, worker pools, secret sources, AWS profiles, cloud integrations and GitHub connections; force-unlock a state; read the audit. Reaches every space, member or not |
 
 An admin does not skip the tier check: to confirm an apply, an admin needs the tier in their set too.
 
@@ -99,7 +99,7 @@ sets, the secret sources and the worker pools. An instance starts with one space
 | stacks, environments, runs, state, rollouts | tiers |
 | variable sets, secret sources | users and their defaults, service accounts |
 | worker pools: their workers only take runs of their own space | the audit, for instance admins |
-| the graph and the queue: you only see your spaces | the OIDC issuer and its keys |
+| [AWS profiles](cloud-credentials.md#aws-profiles-of-a-space), set by an instance admin; the graph and the queue: you only see your spaces | the OIDC issuer and its keys |
 
 Two crossings are possible, both on purpose:
 

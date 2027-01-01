@@ -12,6 +12,7 @@ import { summarizeEnv } from "@/lib/envSummary";
 import { outcomeOf } from "@/lib/runOutcome";
 import { useSpaces } from "./SpaceContext";
 import { useTheme } from "./theme";
+import { confirmLeave } from "./unsavedGuard";
 import { NAV } from "./nav";
 import { Kbd } from "@/ui/primitives";
 import { docsUrl } from "@/lib/docs";
@@ -100,7 +101,7 @@ export function CommandPalette({
   const go = (to: string) => {
     onOpenChange(false);
     setQuery("");
-    navigate(to);
+    if (confirmLeave()) navigate(to);
   };
   const run = (fn: () => void) => {
     onOpenChange(false);

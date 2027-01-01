@@ -308,6 +308,17 @@ export async function build({ launcherUrl }) {
     apply_role_arn: "arn:aws:iam::123456789012:role/stackd-network-apply",
     region: "eu-west-1",
   });
+  const role = (account, name) => ({
+    plan_role_arn: `arn:aws:iam::${account}:role/stackd-${name}-plan`,
+    apply_role_arn: `arn:aws:iam::${account}:role/stackd-${name}-apply`,
+  });
+  await call("admin", "PUT", `/spaces/${space.id}/aws-profiles`, {
+    profiles: {
+      "dev-admin": role("111122223333", "dev-admin"),
+      "prod-admin": role("123456789012", "prod-admin"),
+      tfstates: { ...role("210987654321", "tfstates"), region: "eu-west-1" },
+    },
+  });
   await call("admin", "POST", `/stacks/${S.network.id}/notifications`, {
     name: "#infra-releases",
     kind: "slack",

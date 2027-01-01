@@ -57,6 +57,7 @@ import { SpaceProvider, useEntitySpace, useSpaces } from "./SpaceContext";
 import { needsYouLabel, useNeedsYouCount } from "./needsYou";
 import { STUCK_AFTER_S, useQueueRows, waitedSeconds } from "@/features/queue/queueModel";
 import { useTheme } from "./theme";
+import { confirmLeave } from "./unsavedGuard";
 import { docsUrl } from "@/lib/docs";
 import { shortId } from "@/lib/ids";
 
@@ -751,13 +752,17 @@ function Shell({ user }: { user: User }) {
     setHelp(true);
   };
 
+  const go = (to: string) => {
+    if (confirmLeave()) navigate(to);
+  };
+
   useHotkeys({
     "mod+k": () => (palette ? setPalette(false) : openPalette()),
     "?": openHelp,
-    "g o": () => navigate(spacePath()),
-    "g q": () => navigate("/queue"),
-    "g g": () => navigate(spacePath("/graph")),
-    "g a": () => navigate("/audit"),
+    "g o": () => go(spacePath()),
+    "g q": () => go("/queue"),
+    "g g": () => go(spacePath("/graph")),
+    "g a": () => go("/audit"),
   });
 
   return (

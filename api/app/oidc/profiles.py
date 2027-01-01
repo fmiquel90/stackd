@@ -1,4 +1,4 @@
-"""Named AWS profiles of a cloud integration (SPECS §10.6).
+"""Named AWS profiles of a space or of a cloud integration (SPECS §10.6).
 
 Terraform written for humans names its identities (`provider "aws" { profile = "…" }`, a backend
 config's `profile`). A profile maps such a name to a plan and an apply role; the worker writes them
@@ -32,6 +32,7 @@ RESERVED_PROFILE_NAMES = frozenset({"default"})
 # AssumeRoleWithWebIdentity's own DurationSeconds bounds.
 MIN_SESSION_SECONDS = 900
 MAX_SESSION_SECONDS = 43200
+DEFAULT_SESSION_SECONDS = 3600
 
 RoleArn = Annotated[str, StringConstraints(pattern=_ROLE_ARN)]
 Region = Annotated[str, StringConstraints(pattern=_REGION)]
@@ -64,14 +65,25 @@ class CloudIntegrationSpec(BaseModel):
     one model, so the route and an import refuse the same values."""
 
     provider: CloudProvider = CloudProvider.aws
-    plan_role_arn: RoleArn
-    apply_role_arn: RoleArn
+    # The default roles: the job's identity when the code names no profile. Both or neither.
+    plan_role_arn: RoleArn | None = None
+    apply_role_arn: RoleArn | None = None
     region: Region | None = None
-    session_duration: int = Field(default=3600, ge=MIN_SESSION_SECONDS, le=MAX_SESSION_SECONDS)
+    session_duration: int = Field(
+        default=DEFAULT_SESSION_SECONDS, ge=MIN_SESSION_SECONDS, le=MAX_SESSION_SECONDS
+    )
     profiles: CloudProfiles = {}
     # The state backend identity (§10.6): one of `profiles`, appended last to an unmanaged
     # backend's `init` as `-backend-config=profile=<name>`.
     state_profile: str | None = None
+
+    @model_validator(mode="after")
+    def _default_roles(self) -> CloudIntegrationSpec:
+        if (self.plan_role_arn is None) != (self.apply_role_arn is None):
+            raise ValueError("plan_role_arn and apply_role_arn go together: set both or neither")
+        if self.plan_role_arn is None and not self.profiles:
+            raise ValueError("set the default plan and apply roles, or at least one named profile")
+        return self
 
     @model_validator(mode="after")
     def _state_profile_is_a_profile(self) -> CloudIntegrationSpec:
@@ -98,6 +110,17 @@ def backend_profile_conflict(
 def stored(profiles: dict[str, CloudProfile]) -> dict[str, dict[str, str | None]]:
     """The JSONB value of `cloud_integrations.profiles` (JSONB keeps no key order: readers sort)."""
     return {name: p.model_dump() for name, p in profiles.items()}
+
+
+def changed_names(
+    before: dict[str, dict[str, str | None]], after: dict[str, dict[str, str | None]]
+) -> dict[str, list[str]]:
+    """What a write changes, by profile name: the audit context."""
+    return {
+        "added": sorted(after.keys() - before.keys()),
+        "removed": sorted(before.keys() - after.keys()),
+        "changed": sorted(n for n in before.keys() & after.keys() if before[n] != after[n]),
+    }
 
 
 def for_phase(

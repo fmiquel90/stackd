@@ -29,7 +29,7 @@ from app.enums import (
 from app.environments.var_files import check_var_files
 from app.notifications.dispatcher import check_url_syntax
 from app.notifications.schemas import ALLOWED_STATES
-from app.oidc.profiles import CloudIntegrationSpec, backend_profile_conflict
+from app.oidc.profiles import CloudIntegrationSpec, CloudProfiles, backend_profile_conflict
 from app.stacks.credentials import normalize_module_repos
 from app.stacks.paths import normalize_trigger_paths
 from app.stacks.schemas import _check_tool_version
@@ -299,6 +299,7 @@ class ConfigDocument(_Doc):
     tiers: list[TierDoc] = []
     secret_sources: list[SecretSourceDoc] = []
     worker_pools: list[WorkerPoolDoc] = []
+    aws_profiles: CloudProfiles = {}  # the space's own, by name (§10.6)
     variable_sets: list[VariableSetDoc] = []
     stacks: list[StackDoc] = []
     dependencies: list[DependencyDoc] = []

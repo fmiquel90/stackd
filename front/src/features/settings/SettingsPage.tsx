@@ -5,10 +5,12 @@ import type { Space } from "@/api/types";
 import { useKeyboardSettings } from "@/app/keyboard";
 import { useSpaces } from "@/app/SpaceContext";
 import { useTheme, type Theme } from "@/app/theme";
+import { confirmLeave } from "@/app/unsavedGuard";
 import { useIsAdmin } from "@/auth/session";
 import { cn } from "@/ui/cn";
 import { Checkbox, NativeSelect, Skeleton } from "@/ui/primitives";
 import { SpaceMembers, Users } from "./access";
+import { SpaceAwsProfiles } from "./awsProfiles";
 import { GithubConnections } from "./githubConnections";
 import { Section } from "./Section";
 import { ServiceAccounts } from "./serviceAccounts";
@@ -26,6 +28,7 @@ type SectionKey =
   | "service-accounts"
   | "github"
   | "members"
+  | "aws-profiles"
   | "configuration"
   | "deployment";
 
@@ -57,6 +60,7 @@ function navGroups(isAdmin: boolean): NavGroup[] {
       spacePicker: true,
       items: [
         ...(isAdmin ? [{ key: "members", label: "Members" } as const] : []),
+        { key: "aws-profiles", label: "AWS profiles" },
         { key: "configuration", label: "Configuration" },
       ],
     },
@@ -214,12 +218,13 @@ export function SettingsPage() {
     return q ? `/settings?${q}` : "/settings";
   };
   const onSpace = (name: string) => {
+    if (!confirmLeave()) return;
     const next = new URLSearchParams(params);
     next.set("space", name);
     setParams(next, { replace: true });
   };
 
-  const spaceSection = active === "members" || active === "configuration";
+  const spaceSection = ["members", "aws-profiles", "configuration"].includes(active);
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-title font-semibold">Settings</h1>
@@ -249,6 +254,7 @@ export function SettingsPage() {
           {active === "members" && space && (
             <SpaceMembers key={space.id} tierNames={tierNames} space={space} />
           )}
+          {active === "aws-profiles" && space && <SpaceAwsProfiles key={space.id} space={space} />}
           {active === "configuration" && space && <SpaceConfiguration key={space.id} space={space} />}
           {active === "deployment" && <Deployment />}
           {!isAdmin && active === "preferences" && (

@@ -20,7 +20,8 @@ sub = run:<tier>:<stack>:<phase>      e.g.  run:prod:core-network:apply
 
 The token expires after `session_duration`, capped per phase: 30 min for `plan`, and the
 apply window (the apply budget + grace, 20 min by default) for `apply` — so apply
-credentials never outlive the job they were minted for.
+credentials never outlive the job they were minted for. An environment that only inherits the
+profiles of its space has no `session_duration`: its token lasts that cap.
 
 Besides `iss` (`STACKD_PUBLIC_URL`), `sub`, `aud` (always `sts.amazonaws.com`), `iat` and `exp`,
 the token carries `environment`, `tier`, `stack`, `phase`, `environment_id`, `run_id` and
@@ -81,8 +82,8 @@ audited (`oidc_key.rotated`, `oidc_key.retired`).
 On the AWS account, create an **IAM OIDC identity provider** trusting the Stackd issuer — its URL
 is `STACKD_PUBLIC_URL` (the token's `iss`), its audience (client ID) `sts.amazonaws.com` — then the
 roles each run will assume. No Terraform module for this ships with Stackd yet, but once the
-integration is attached (step 2) Stackd **generates** the provider ARNs and every trust policy for
-you (step 3).
+profiles or the integration are saved (step 2) Stackd **generates** the provider ARNs and every
+trust policy for you (step 3).
 
 Use a separate role per phase:
 
@@ -118,10 +119,69 @@ condition {
     **apply** role shared across tiers lets a lower tier's apply token assume it — the tier
     lock is gone for that role. Give each tier its own apply role.
 
-## 2. Attach a cloud integration to the environment
+## 2. Declare the roles
 
-A `cloud-integration` is configured **per environment** (so each region can point at a
-different role or even a different AWS account). The resource is CRUD over:
+There are two places, and most setups need only the first:
+
+| Your code… | Declare | Where |
+|---|---|---|
+| names its AWS profiles (`profile = "…"`) | [the profiles of the space](#aws-profiles-of-a-space), **once** | **Settings → AWS profiles** |
+| names no profile | [a cloud integration](#a-cloud-integration-per-environment): one default pair of roles | each environment's **Settings → Cloud integration (OIDC)** |
+| names profiles, but one environment needs other roles under the same name | both: the environment's profile replaces the space's | — |
+
+### AWS profiles of a space
+
+Terraform written for people who sign in with AWS SSO usually **names its profiles**: a provider
+with `profile = "prod-admin"`, a backend `.config` file with `profile = "tfstates"`, a
+`terraform_remote_state` whose `config` carries a `profile` — often in other AWS accounts. In CI
+such code fails (`failed to get shared config profile`), unless something defines those names.
+
+Declare each name once in the space, with the role its plans and its applies assume:
+
+```bash
+curl -s -X PUT localhost:8000/api/v1/spaces/$SPACE/aws-profiles -H "$AUTH" \
+  -H 'content-type: application/json' -d '{
+  "profiles": {
+    "prod-admin": {
+      "plan_role_arn":  "arn:aws:iam::111111111111:role/stackd-prod-plan",
+      "apply_role_arn": "arn:aws:iam::111111111111:role/stackd-prod-apply"
+    },
+    "tfstates": {
+      "plan_role_arn":  "arn:aws:iam::222222222222:role/stackd-tfstates-plan",
+      "apply_role_arn": "arn:aws:iam::222222222222:role/stackd-tfstates-apply",
+      "region": "eu-west-1"
+    }
+  }
+}'
+```
+
+That is all: **every environment of the space** gets these profiles, new ones included, and its code
+runs unchanged. There is nothing to pick per environment — a profile the code does not name is
+never assumed. In the UI: **Settings → AWS profiles**, one row per profile. An environment's
+**Settings → Cloud integration (OIDC)** shows the ones it inherits, and tests them.
+
+- Reading them takes access to the space; changing them takes the **instance admin** role, and is
+  audited (`space.aws_profiles_updated`). A `PUT` replaces the whole set.
+- Send the set you started from as `"expected": {…}` next to `profiles` to get a `409`, rather than
+  undo someone else's change, when it has moved on. The UI does it.
+- Code that names **no** profile keeps the static AWS credentials of its variables, if any, else the
+  worker's own. To give it a role, add a cloud integration to the environment.
+- With inherited profiles only, a plan may run longer than its 30 min token, but it can no longer
+  assume a role after that. An apply's token lasts the whole apply window.
+- The rules of a profile are [the same everywhere](#named-profiles-of-an-environment).
+
+!!! warning "Any stack of the space may name any of its profiles"
+    What keeps a dev run out of a production role is that role's **trust policy**, not Stackd: the
+    run's token says `run:dev:…`, and a role that trusts `run:prod:*:apply` only refuses it. So pin
+    the tier in every trust policy, and give each tier its own profile. If two tiers use the **same
+    profile name** (a staging environment whose code says `prod-admin`), either trust both tiers —
+    their applies then share a role — or give those environments their own roles under that name, in
+    their cloud integration.
+
+### A cloud integration, per environment
+
+A `cloud-integration` belongs to **one environment**: it gives the default roles of its runs, and
+its own named profiles. The resource is CRUD over:
 
 ```
 GET|PUT|DELETE /api/v1/environments/{id}/cloud-integration
@@ -142,13 +202,10 @@ Writing or deleting it is admin-only and audited (`cloud_integration.created`, `
 `.deleted`); `session_duration` defaults to 3600 s, must be between 900 and 43200 s (the STS bounds), and is capped per phase as above. AWS is the MVP
 target; GCP and Azure come later.
 
-### Named AWS profiles
+### Named profiles of an environment
 
-Terraform written for people who sign in with AWS SSO usually **names its profiles**: a provider
-with `profile = "prod-admin"`, a backend `.config` file with `profile = "tfstates"`, a
-`terraform_remote_state` whose `config` carries a `profile` — often in other AWS accounts. Under a
-single OIDC role such code fails (`failed to get shared config profile`). Rather than rewrite it,
-map each profile name to a pair of roles on the integration:
+An environment can define profiles of its own, next to the ones of its space. One of the same name
+**replaces** the space's, both roles and the region together:
 
 ```bash
 curl -s -X PUT localhost:8000/api/v1/environments/$PROD/cloud-integration -H "$AUTH" \
@@ -175,9 +232,11 @@ names, and Stackd's runs resolve them to the roles above. Each job gets the role
 every profile — the plan roles for a plan, the apply roles for an apply — all assumed with the
 job's one token.
 
-Rules (a `422` otherwise): at most 50 profiles; a name of letters, digits, `.`, `_` and `-`
+The default roles are optional as soon as the integration has a profile: give both, or neither.
+
+Rules, for a space's profiles too (a `422` otherwise): at most 50 profiles; a name of letters, digits, `.`, `_` and `-`
 (64 characters at most, starting with a letter or digit); `default` is reserved (it is the
-integration's own roles); both role ARNs are IAM role ARNs; `region` is optional. A `PUT` replaces
+integration's default roles); both role ARNs are IAM role ARNs; `region` is optional. A `PUT` replaces
 the whole set. In the UI, the environment's **Settings → Cloud integration (OIDC)** panel edits
 them as rows.
 
@@ -218,7 +277,9 @@ backend configuration, and an `assume_role` there still applies, chained from th
 A plan reads the state and takes the lock with the profile's **plan** role; an apply (or a mutating
 command) writes it with its **apply** role.
 
-- `state_profile` must be one of `profiles` (a `422` otherwise).
+- `state_profile` must be one of the integration's own `profiles` (a `422` otherwise). For a profile
+  of the **space**, name it where the backend is configured instead: in the repo's backend file, or
+  as `profile` in the environment's inline backend config.
 - It cannot be combined with a `profile` key in the environment's inline backend config: Stackd
   refuses either change (`422`) rather than ignore one of them. Drop `profile` from the backend
   config — the state profile replaces it.
@@ -238,22 +299,25 @@ Stackd generates these policies as templates — see the next step.
 
 ## 3. Generate the AWS side
 
-Stackd knows the issuer, the `sub` format and every role of the integration, so it generates the
-IAM documents rather than leave you to write them:
+Stackd knows the issuer, the `sub` format and every role you declared, so it generates the IAM
+documents rather than leave you to write them — for the profiles of a space, with the tiers you
+want to trust, and for an environment's integration, with its own tier:
 
 ```bash
+curl -s "localhost:8000/api/v1/spaces/$SPACE/aws-profiles/aws-setup?tier=prod" -H "$AUTH"
 curl -s localhost:8000/api/v1/environments/$PROD/cloud-integration/aws-setup -H "$AUTH"
 ```
 
-In the UI: the environment's **Settings → Cloud integration (OIDC) → AWS setup** section, readable
-by every member once an integration is saved. It holds:
+In the UI: the **AWS setup** section of **Settings → AWS profiles** (tick the tiers: nothing tells
+Stackd which ones a profile is meant for) and of the environment's **Settings → Cloud integration
+(OIDC)**, readable by every member once roles are saved. It holds:
 
 - the **issuer** and the **audience** to give the IAM OIDC identity provider;
 - one **provider ARN per AWS account** that holds a role — the default roles' account, each named
   profile's, the state bucket's — `arn:aws:iam::<account>:oidc-provider/<issuer host and path>`
   (`arn:aws-us-gov:` or `arn:aws-cn:` when the role ARN says so);
 - one **trust policy per role**, ready to paste: the provider of the role's account as
-  `Federated` principal, `aud = sts.amazonaws.com`, and `sub = run:<the env's tier>:*:plan` or
+  `Federated` principal, `aud = sts.amazonaws.com`, and `sub = run:<tier>:*:plan` or
   `:apply` — the tier and the phase pinned, only the stack a wildcard;
 - with a state backend identity, the **permission policy templates** of its plan and apply roles,
   with `<STATE_BUCKET>`, `<KEY_PREFIX>`, `<KMS_KEY_ARN>` and `<LOCK_TABLE_ARN>` placeholders —
@@ -263,12 +327,13 @@ by every member once an integration is saved. It holds:
   optional: add them only if your backend uses them;
 - **warnings**: a role used both as a plan and an apply role (plan tokens, a pull request's
   included, could then assume a write role), an issuer that is not HTTPS, a state backend identity
-  on an environment whose state Stackd manages.
+  on an environment whose state Stackd manages, several tiers ticked at once (they would share the
+  apply roles).
 
-The walkthrough, per environment:
+The walkthrough:
 
-1. **Configure the integration** (step 2): default plan and apply roles, the named profiles, the
-   state backend identity. Save.
+1. **Declare the roles** (step 2): the profiles of the space, and the integration of an environment
+   that needs one. Save.
 2. **Create the OIDC identity providers**: open **AWS setup**, and in **each account listed**
    create an IAM OIDC identity provider with the issuer as its URL and `sts.amazonaws.com` as its
    audience. Its ARN must be the one listed.
@@ -286,7 +351,7 @@ curl -s -X POST localhost:8000/api/v1/environments/$PROD/cloud-integration/test 
 
 It (admin-only) signs one probe `plan` token and attempts the `AssumeRoleWithWebIdentity` on
 **every plan role**: the default one, then each named profile's — the state backend identity's
-included, flagged — each through the STS endpoint of its own region (else the integration's). A
+included, flagged, and the ones inherited from the space (`inherited: true`) — each through the STS endpoint of its own region (else the integration's). A
 fast way to catch a missing identity provider in one account, a too-narrow `sub` condition, or an
 unreachable issuer. The answer is always a `200` with one result per role:
 
@@ -294,18 +359,23 @@ unreachable issuer. The answer is always a `200` with one result per role:
 {
   "ok": false,
   "results": [
-    {"target": "default", "state_backend": false,
+    {"target": "default", "state_backend": false, "inherited": false,
      "role_arn": "arn:aws:iam::111111111111:role/stackd-prod-plan", "region": "eu-west-1",
      "ok": true, "assumed_role": "arn:aws:sts::111111111111:assumed-role/stackd-prod-plan/stackd-test-…"},
-    {"target": "tfstates", "state_backend": true,
+    {"target": "tfstates", "state_backend": true, "inherited": false,
      "role_arn": "arn:aws:iam::222222222222:role/stackd-tfstates-plan", "region": "eu-west-1",
      "ok": false, "error": "An error occurred (AccessDenied) when calling the AssumeRoleWithWebIdentity operation: …"}
   ]
 }
 ```
 
-`ok` is true only when every plan role was assumed; one refusal never stops the others, and its
+`ok` is true when every plan role **of the environment's own** was assumed; one refusal never stops the others, and its
 `error` is the STS message as is. The **Test plan roles** button shows the same table.
+
+A refusal is **expected** for a profile of the space (`"inherited": true`) whose role does not trust
+this environment's tier: a dev environment is refused the production roles. It does not change `ok`,
+and only matters if the environment's code names that profile — the trust policy to fix is then in
+**Settings → AWS profiles → AWS setup** of the space.
 
 !!! note "Apply roles are never tested"
     Testing an apply role would take signing an **apply**-phase token outside an apply job —
@@ -315,7 +385,7 @@ unreachable issuer. The answer is always a `200` with one result per role:
 
 ## What the agent injects
 
-When a `cloud_integration` is set, the worker exports, **to tofu and to platform hooks only**:
+When the environment has default roles, the worker exports, **to tofu and to platform hooks only**:
 
 ```
 AWS_WEB_IDENTITY_TOKEN_FILE = <path to the token file, outside the checkout>
@@ -333,8 +403,13 @@ is never set: code that names no profile runs as the default role, code that nam
 profile's role. Region precedence is the AWS SDK's: a `region` in the code, then `AWS_REGION`
 (the integration's, else a run variable), then the profile's own `region`.
 
-The token file and the config file are written right before each tofu command or platform hook
-and deleted right after: neither is ever on disk while a repo hook runs.
+With named profiles and **no default role**, the config file has no `[default]` section and the first
+four variables are not set: only code that names a profile gets a role. On a worker with the `local`
+runner, the config file then also holds the host's own profiles, and `AWS_SHARED_CREDENTIALS_FILE`
+names a copy of its credentials file — both without the names Stackd defines.
+
+These files are written right before each tofu command or platform hook and deleted right after:
+none is ever on disk while a repo hook runs.
 
 The AWS SDK inside the providers performs the AssumeRoleWithWebIdentity natively. The
 session name ties every CloudTrail entry back to the run — and thus to the human who
@@ -346,10 +421,16 @@ not be able to assume the apply role and exfiltrate). Platform hooks always get 
 
 ## Fallback and coexistence
 
-With no `cloud_integration`, Stackd falls back to classic static variables (for example an
-`aws-credentials` variable set).
+With no cloud integration and no profile in the space, Stackd falls back to classic static variables
+(for example an `aws-credentials` variable set).
 
-With a `cloud_integration`, the OIDC role is the job's **only** AWS identity: Stackd drops every
+With named profiles and **no default role**, both live side by side: code that names a profile
+assumes its role, code that names none uses the static variables. Of those variables, only
+`AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` are dropped, since Stackd writes that file.
+On a worker with the `local` runner, the host's own `~/.aws` keeps working too, except for the
+profile names Stackd defines: those always take the roles declared here.
+
+With **default roles**, the OIDC role is the job's **only** AWS identity: Stackd drops every
 static AWS credential resolved for the environment (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
 `AWS_SESSION_TOKEN`, `AWS_PROFILE`, `AWS_CONFIG_FILE`, the credential files…) before the job
 starts — the AWS SDK would otherwise use them before the OIDC token — and the worker drops its own;

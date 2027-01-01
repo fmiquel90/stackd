@@ -19,6 +19,7 @@ import pytest
 import agent.main as main
 from agent import deadline as dl
 from agent.deadline import Deadline, token_lifetime
+from agent.host_aws import HostAws
 from agent.masking import Masker
 from agent.runner import _DEFAULT_TIMEOUT_SECONDS, LogStreamer, run_hooks
 
@@ -51,6 +52,16 @@ def test_deadline_is_the_first_credential_to_expire_from_the_claim() -> None:
     # No short-lived credential (unmanaged state, static keys): the steps keep their own budgets.
     none = Deadline.for_job({"backend": None, "cloud_credentials": None}, 0.0)
     assert none.at is None and none.timeout(7200) == 7200 and none.too_short_for(900) is None
+
+
+def test_a_token_that_does_not_bound_the_job_is_ignored() -> None:
+    """A plan whose only cloud identity is the profiles of its space (§10.6)."""
+    cloud = {"oidc_token": _jwt(1800), "bounds_job": False}
+    job = {"cred_phase": "plan", "backend": {"password": _jwt(21600)}, "cloud_credentials": cloud}
+    assert Deadline.for_job(job, 0.0).at == 21600.0  # the state token still counts
+    assert Deadline.for_job({**job, "backend": None}, 0.0).at is None
+    bounding = {**job, "cloud_credentials": {**cloud, "bounds_job": True}}
+    assert Deadline.for_job(bounding, 0.0).at == 1800.0
 
 
 def test_an_unreadable_token_fails_closed_to_the_documented_window() -> None:
@@ -119,6 +130,7 @@ class _Workspace:
     def __init__(self, root: str, job_id: str) -> None:
         self.path = Path(root) / job_id
         (self.path / "repo").mkdir(parents=True, exist_ok=True)
+        self.host_aws = HostAws()
 
     def git_clone(self, *args: object, **kw: object) -> Path:
         return self.path / "repo"

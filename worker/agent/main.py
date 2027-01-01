@@ -31,6 +31,7 @@ from agent.logging import get_logger, setup as setup_logging
 from agent.masking import Masker, mask_plan
 from agent.docker_engine import DockerEngine
 from agent.docker_runner import RUNNER_UID, DockerRunner
+from agent.host_aws import read_host_aws
 from agent.isolated_runner import IsolatedRunner
 from agent.registry_auth import credential_for, registry_host
 from agent.tools import pick
@@ -499,6 +500,7 @@ def _tool_bin(tool: str) -> str:
 
 _OIDC_TOKEN_FILE = "oidc_token"
 _AWS_CONFIG_FILE = "aws_config"
+_AWS_CREDENTIALS_FILE = "aws_credentials"
 # The API's rule for a named profile (§10.6), checked again: the name becomes an INI section header.
 _AWS_PROFILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
@@ -522,39 +524,55 @@ _STATIC_AWS_CREDENTIAL_VARS = frozenset(
 )
 
 
+_AWS_PROFILE_VARS = frozenset({"AWS_PROFILE", "AWS_DEFAULT_PROFILE"})
+
+
 def _run_env(ws: Workspace, job: dict[str, Any], runner: str = "local") -> dict[str, str]:
     """`_job_environ`, then the run's env, its sensitive env and the OIDC workload env (§10.4):
     what platform hooks run with, and tofu with the state backend's settings on top. With OIDC
     credentials, the worker host's own AWS credentials (a mounted ~/.aws on the trusted-dev `local`
     runner) are dropped: the role the integration names is the job's only identity (§10.5). The
-    API drops the run's static AWS credentials at claim for the same reason."""
-    env = {
-        **_job_environ(runner),
-        **job.get("env", {}),
-        **job.get("sensitive_env", {}),
-    }
-    if job.get("cloud_credentials"):
+    API drops the run's static AWS credentials at claim for the same reason. Without a default role
+    (named profiles only, §10.6) those credentials stay, for code that names no profile — the
+    host's files too on the `local` runner, merged into the job's (`ws.host_aws`)."""
+    host = _job_environ(runner)
+    own = {**job.get("env", {}), **job.get("sensitive_env", {})}
+    creds = job.get("cloud_credentials")
+    if creds and creds["role_arn"]:
         # The run's own layers too, in depth: the API already dropped them at claim.
-        env = {k: v for k, v in env.items() if k not in _STATIC_AWS_CREDENTIAL_VARS}
-    return {**env, **_cloud_env(ws, job)}
+        host = {k: v for k, v in host.items() if k not in _STATIC_AWS_CREDENTIAL_VARS}
+        own = {k: v for k, v in own.items() if k not in _STATIC_AWS_CREDENTIAL_VARS}
+    elif creds and runner == "local":
+        ws.host_aws = read_host_aws(os.environ, creds.get("profiles") or {})
+    elif creds:
+        # The host's AWS_PROFILE names a profile of the host's own config file, which the job's
+        # replaces; the run's names one of the job's.
+        host = {k: v for k, v in host.items() if k not in _AWS_PROFILE_VARS}
+    return {**host, **own, **_cloud_env(ws, job)}
 
 
 def _cloud_env(ws: Workspace, job: dict) -> dict[str, str]:
     """OIDC workload env for terraform and platform hooks only (§10.4 / §8.3 — never for repo
     hooks). The token and config files it names are on disk only while one of them runs
     (`_cloud_files`). No AWS_PROFILE: a named profile is used where the code names one (§10.6);
-    the worker host's credentials file is masked, so it can't define a profile's credentials."""
+    the worker host's credentials file is masked, or filtered (`ws.host_aws`), so it can't define a
+    profile's credentials."""
     creds = job.get("cloud_credentials")
     if not creds:
         return {}
     _aws_config(ws, job)  # a payload the file can't be written from fails the job up front
     env = {
-        "AWS_WEB_IDENTITY_TOKEN_FILE": str(ws.secret_path(_OIDC_TOKEN_FILE)),
-        "AWS_ROLE_ARN": creds["role_arn"],
-        "AWS_ROLE_SESSION_NAME": f"stackd-{job['job_id']}",
         "AWS_CONFIG_FILE": str(ws.secret_path(_AWS_CONFIG_FILE)),
-        "AWS_SHARED_CREDENTIALS_FILE": os.devnull,
+        "AWS_SHARED_CREDENTIALS_FILE": str(ws.secret_path(_AWS_CREDENTIALS_FILE))
+        if ws.host_aws.credentials
+        else os.devnull,
     }
+    if creds["role_arn"]:
+        env |= {
+            "AWS_WEB_IDENTITY_TOKEN_FILE": str(ws.secret_path(_OIDC_TOKEN_FILE)),
+            "AWS_ROLE_ARN": creds["role_arn"],
+            "AWS_ROLE_SESSION_NAME": f"stackd-{job['job_id']}",
+        }
     if creds.get("region"):
         env["AWS_REGION"] = creds["region"]
     return env
@@ -589,16 +607,19 @@ def _tofu_env(base: dict[str, str], backend: dict | None) -> dict[str, str]:
 
 def _aws_config(ws: Workspace, job: dict[str, Any]) -> str:
     """The AWS config file of a job holding OIDC credentials (§10.6): `[default]` mirrors the
-    default role, then one `[profile <name>]` per named profile with the role of the job's
-    credential phase, every one assumed with the job's token. Built from the payload only; a value
-    that could break out of its line or section fails the job instead of being written."""
+    default role, when there is one, then one `[profile <name>]` per named profile with the role of the job's
+    credential phase, every one assumed with the job's token. A payload value that could break out
+    of its line or section fails the job instead of being written. Without a default role on the
+    `local` runner, the host's other sections come first (`ws.host_aws`)."""
     creds = job["cloud_credentials"]
     common = {
         "web_identity_token_file": str(ws.secret_path(_OIDC_TOKEN_FILE)),
         "role_session_name": f"stackd-{job['job_id']}",
     }
-    default = {"role_arn": creds["role_arn"], **common, "region": creds.get("region")}
-    sections = [("default", default)]
+    sections = []
+    if creds["role_arn"]:
+        default = {"role_arn": creds["role_arn"], **common, "region": creds.get("region")}
+        sections.append(("default", default))
     for name, profile in sorted((creds.get("profiles") or {}).items()):
         if name == "default" or not _AWS_PROFILE_NAME.match(name):
             raise RuntimeError(f"invalid AWS profile name: {name!r}")
@@ -614,7 +635,8 @@ def _aws_config(ws: Workspace, job: dict[str, Any]) -> str:
                 raise RuntimeError(f"invalid AWS config value for {key} in [{header}]")
             lines.append(f"{key} = {value}")
         lines.append("")
-    return "\n".join(lines)
+    own = "\n".join(lines)
+    return f"{ws.host_aws.config}\n{own}" if ws.host_aws.config else own
 
 
 @contextmanager
@@ -627,6 +649,8 @@ def _cloud_files(ws: Workspace, job: dict[str, Any]) -> Iterator[None]:
         if creds.get("oidc_token"):
             files.enter_context(ws.secret_file(_OIDC_TOKEN_FILE, creds["oidc_token"]))
             files.enter_context(ws.secret_file(_AWS_CONFIG_FILE, _aws_config(ws, job)))
+            if ws.host_aws.credentials:
+                files.enter_context(ws.secret_file(_AWS_CREDENTIALS_FILE, ws.host_aws.credentials))
         yield
 
 

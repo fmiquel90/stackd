@@ -45,8 +45,9 @@ class CloudIntegration(Base):
     provider: Mapped[CloudProvider] = mapped_column(
         Enum(CloudProvider, name="cloud_provider"), default=CloudProvider.aws
     )
-    plan_role_arn: Mapped[str] = mapped_column(String)
-    apply_role_arn: Mapped[str] = mapped_column(String)
+    # The default roles: both, or neither when the integration only defines profiles (§10.6).
+    plan_role_arn: Mapped[str | None] = mapped_column(String, default=None)
+    apply_role_arn: Mapped[str | None] = mapped_column(String, default=None)
     region: Mapped[str | None] = mapped_column(String, default=None)
     session_duration: Mapped[int] = mapped_column(Integer, default=3600)
     # Named AWS profiles (§10.6): {name: {plan_role_arn, apply_role_arn, region}}, validated by

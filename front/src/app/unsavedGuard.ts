@@ -4,9 +4,19 @@ import { useEffect } from "react";
 // <BrowserRouter> — no data router, so no `useBlocker` — hence two guards while edits are pending:
 // the browser's own prompt when the tab is closed or reloaded (`beforeunload`), and a confirm on
 // any click on an in-app link (sidebar, breadcrumb, a settings section), caught before React
-// Router handles it. Nothing is stored: leaving after "OK" drops the edits, as the prompt says.
+// Router handles it. Code that navigates without a link (a picker, the command palette, a shortcut)
+// asks `confirmLeave` first. Nothing is stored: leaving after "OK" drops the edits, as the prompt says.
 
 export const UNSAVED_MESSAGE = "You have unsaved changes. Leave this page and lose them?";
+
+// The messages of the guards now armed, one entry per mounted editor with pending edits.
+const armed = new Map<symbol, string>();
+
+/** Before a navigation that is not a link click: false when the user stays to keep pending edits. */
+export function confirmLeave(): boolean {
+  const [message] = armed.values();
+  return message === undefined || window.confirm(message);
+}
 
 /** True when a click on `a` would navigate inside the app (same origin, same tab, plain click). */
 function isInAppNavigation(e: MouseEvent, a: HTMLAnchorElement): boolean {
@@ -22,6 +32,8 @@ function isInAppNavigation(e: MouseEvent, a: HTMLAnchorElement): boolean {
 export function useUnsavedGuard(dirty: boolean, message = UNSAVED_MESSAGE): void {
   useEffect(() => {
     if (!dirty) return;
+    const id = Symbol();
+    armed.set(id, message);
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       // Legacy browsers show the prompt only when returnValue is set.
@@ -39,6 +51,7 @@ export function useUnsavedGuard(dirty: boolean, message = UNSAVED_MESSAGE): void
     // Capture phase: before React's own listener on the root, so the navigation never starts.
     document.addEventListener("click", onClick, true);
     return () => {
+      armed.delete(id);
       window.removeEventListener("beforeunload", onBeforeUnload);
       document.removeEventListener("click", onClick, true);
     };

@@ -5,6 +5,10 @@ get: a static AWS credential resolved for the same environment (a variable set `
 an env override) is dropped at claim time — otherwise it would stay in tofu's environment, where
 the AWS SDK's credential chain picks it before the web identity token. The integration endpoint
 reports the shadowed names (never their values) as a configuration warning.
+
+Without a default role (named profiles only, §10.6) there is nothing to replace those credentials
+for code that names no profile: they stay, and only the variables naming another AWS config or
+credentials file go, since the job's own config file is what defines the profiles.
 """
 
 from __future__ import annotations
@@ -31,18 +35,21 @@ STATIC_AWS_CREDENTIAL_VARS = frozenset(
     }
 )
 
+AWS_FILE_VARS = frozenset({"AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE"})
+
 SHADOWED_WARNING = "static_aws_credentials_shadowed"
 
 
-def is_shadowed(rv: ResolvedVariable) -> bool:
-    """True for an environment-kind variable the AWS SDK would read as a credential."""
-    return rv.kind == VariableKind.environment and rv.name.upper() in STATIC_AWS_CREDENTIAL_VARS
+def is_shadowed(rv: ResolvedVariable, *, default_role: bool) -> bool:
+    """True for an environment-kind variable a job with OIDC credentials loses."""
+    names = STATIC_AWS_CREDENTIAL_VARS if default_role else AWS_FILE_VARS
+    return rv.kind == VariableKind.environment and rv.name.upper() in names
 
 
 def split_shadowed(
-    resolved: list[ResolvedVariable],
+    resolved: list[ResolvedVariable], *, default_role: bool
 ) -> tuple[list[ResolvedVariable], list[ResolvedVariable]]:
     """(kept, shadowed): the variables a job with OIDC credentials gets, and the ones it loses."""
-    kept = [rv for rv in resolved if not is_shadowed(rv)]
-    shadowed = [rv for rv in resolved if is_shadowed(rv)]
+    kept = [rv for rv in resolved if not is_shadowed(rv, default_role=default_role)]
+    shadowed = [rv for rv in resolved if is_shadowed(rv, default_role=default_role)]
     return kept, shadowed
