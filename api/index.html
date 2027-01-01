@@ -1546,7 +1546,7 @@ exhaustive list):</p>
 </tr>
 <tr>
 <td>Spaces</td>
-<td><code>GET/POST /spaces</code>, <code>GET/PUT /spaces/{id}/members</code>, <code>DELETE /spaces/{id}/members/{user_id}</code>, secret sources under <code>/spaces/{id}/secret-sources</code>, <code>POST /spaces/{id}/environment-clones</code>, configuration <code>GET /spaces/{id}/export</code> / <code>POST /spaces/{id}/import[?dry_run=true]</code> (space admin, <a href="../guide/backup-restore/">Backup &amp; restore</a>)</td>
+<td><code>GET/POST /spaces</code>, <code>GET /spaces/{id}/overview</code> (the space in one read: its <code>stacks</code> and <code>environments</code>, each with the <code>runs</code> that decide its state — not its history), <code>GET/PUT /spaces/{id}/members</code>, <code>DELETE /spaces/{id}/members/{user_id}</code>, secret sources under <code>/spaces/{id}/secret-sources</code>, <code>POST /spaces/{id}/environment-clones</code>, configuration <code>GET /spaces/{id}/export</code> / <code>POST /spaces/{id}/import[?dry_run=true]</code> (space admin, <a href="../guide/backup-restore/">Backup &amp; restore</a>)</td>
 </tr>
 <tr>
 <td>Stacks</td>
@@ -1554,7 +1554,7 @@ exhaustive list):</p>
 </tr>
 <tr>
 <td>Environments</td>
-<td><code>GET/POST /stacks/{id}/environments</code>, <code>GET/PATCH/DELETE /environments/{id}</code> (settings, incl. the repo <code>var_files</code> passed as <code>-var-file=</code>, SPECS §3.4, and <code>locked</code>: no run of the environment starts while it is <code>true</code>), <code>GET /environments/{id}/resolved-variables</code> (what the next run injects: layered entries with <code>shadowed</code>/<code>shadowed_by</code>, plus <code>kind: "dependency"</code> entries with <code>upstream</code>, <code>output_name</code>, <code>mock</code>, <code>missing</code>, SPECS §3.4), <code>POST /environments/{id}/refresh-head</code>, <code>POST /environments/{id}/discover-inputs</code> (<a href="../guide/variables/#discover-inputs">Discover inputs</a>), <code>POST /environments/{id}/out-of-band-change/acknowledge</code> (a state changed outside Stackd, SPECS §19.7)</td>
+<td><code>GET /environments</code> (all those of your spaces), <code>GET/POST /stacks/{id}/environments</code>, <code>GET/PATCH/DELETE /environments/{id}</code> (settings, incl. the repo <code>var_files</code> passed as <code>-var-file=</code>, SPECS §3.4, and <code>locked</code>: no run of the environment starts while it is <code>true</code>), <code>GET /environments/{id}/resolved-variables</code> (what the next run injects: layered entries with <code>shadowed</code>/<code>shadowed_by</code>, plus <code>kind: "dependency"</code> entries with <code>upstream</code>, <code>output_name</code>, <code>mock</code>, <code>missing</code>, SPECS §3.4), <code>POST /environments/{id}/refresh-head</code>, <code>POST /environments/{id}/discover-inputs</code> (<a href="../guide/variables/#discover-inputs">Discover inputs</a>), <code>POST /environments/{id}/out-of-band-change/acknowledge</code> (a state changed outside Stackd, SPECS §19.7)</td>
 </tr>
 <tr>
 <td>Variables &amp; sets</td>

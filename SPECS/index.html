@@ -6631,190 +6631,200 @@ second backend block fails <code>init</code>. For stacks that should keep their 
 <a id="__codelineno-48-11" name="__codelineno-48-11" href="#__codelineno-48-11"></a>
 <a id="__codelineno-48-12" name="__codelineno-48-12" href="#__codelineno-48-12"></a># Spaces &amp; memberships (§2.4, Phase F)
 <a id="__codelineno-48-13" name="__codelineno-48-13" href="#__codelineno-48-13"></a>GET|POST /api/v1/spaces                                  # create = instance admin
-<a id="__codelineno-48-14" name="__codelineno-48-14" href="#__codelineno-48-14"></a>GET|PUT  /api/v1/spaces/{id}/aws-profiles              # §10.6; PUT = instance admin
-<a id="__codelineno-48-15" name="__codelineno-48-15" href="#__codelineno-48-15"></a>GET  /api/v1/spaces/{id}/aws-profiles/aws-setup?tier=…   # IAM documents for the tiers given (§10.3)
-<a id="__codelineno-48-16" name="__codelineno-48-16" href="#__codelineno-48-16"></a>GET|PUT  /api/v1/spaces/{id}/members ; DELETE /api/v1/spaces/{id}/members/{user_id}   # space admin
-<a id="__codelineno-48-17" name="__codelineno-48-17" href="#__codelineno-48-17"></a>
-<a id="__codelineno-48-18" name="__codelineno-48-18" href="#__codelineno-48-18"></a># Service accounts &amp; API tokens (§23) — instance admin
-<a id="__codelineno-48-19" name="__codelineno-48-19" href="#__codelineno-48-19"></a>GET|POST /api/v1/service-accounts ; GET|POST /api/v1/service-accounts/{id}/tokens
-<a id="__codelineno-48-20" name="__codelineno-48-20" href="#__codelineno-48-20"></a>DELETE   /api/v1/service-accounts/{id}/tokens/{tid}
-<a id="__codelineno-48-21" name="__codelineno-48-21" href="#__codelineno-48-21"></a>
-<a id="__codelineno-48-22" name="__codelineno-48-22" href="#__codelineno-48-22"></a># Configuration export / import (§22) — space admin
-<a id="__codelineno-48-23" name="__codelineno-48-23" href="#__codelineno-48-23"></a>GET  /api/v1/spaces/{id}/export                          # stackd.config document, never a secret
-<a id="__codelineno-48-24" name="__codelineno-48-24" href="#__codelineno-48-24"></a>POST /api/v1/spaces/{id}/import[?dry_run=true]           # merge by name, never deletes; report
+<a id="__codelineno-48-14" name="__codelineno-48-14" href="#__codelineno-48-14"></a>GET  /api/v1/spaces/{id}/overview                        # any member: { stacks, environments }, the
+<a id="__codelineno-48-15" name="__codelineno-48-15" href="#__codelineno-48-15"></a>                                                         #   state of the space in one read. Each
+<a id="__codelineno-48-16" name="__codelineno-48-16" href="#__codelineno-48-16"></a>                                                         #   environment carries `runs`, newest first,
+<a id="__codelineno-48-17" name="__codelineno-48-17" href="#__codelineno-48-17"></a>                                                         #   as view=summary gives them: every run not
+<a id="__codelineno-48-18" name="__codelineno-48-18" href="#__codelineno-48-18"></a>                                                         #   over, its last outcome (tracked/destroy,
+<a id="__codelineno-48-19" name="__codelineno-48-19" href="#__codelineno-48-19"></a>                                                         #   finished or failed, not scheduled) and its
+<a id="__codelineno-48-20" name="__codelineno-48-20" href="#__codelineno-48-20"></a>                                                         #   last finished tracked run. Which of them
+<a id="__codelineno-48-21" name="__codelineno-48-21" href="#__codelineno-48-21"></a>                                                         #   stands for it: DESIGN §2.3
+<a id="__codelineno-48-22" name="__codelineno-48-22" href="#__codelineno-48-22"></a>GET|PUT  /api/v1/spaces/{id}/aws-profiles              # §10.6; PUT = instance admin
+<a id="__codelineno-48-23" name="__codelineno-48-23" href="#__codelineno-48-23"></a>GET  /api/v1/spaces/{id}/aws-profiles/aws-setup?tier=…   # IAM documents for the tiers given (§10.3)
+<a id="__codelineno-48-24" name="__codelineno-48-24" href="#__codelineno-48-24"></a>GET|PUT  /api/v1/spaces/{id}/members ; DELETE /api/v1/spaces/{id}/members/{user_id}   # space admin
 <a id="__codelineno-48-25" name="__codelineno-48-25" href="#__codelineno-48-25"></a>
-<a id="__codelineno-48-26" name="__codelineno-48-26" href="#__codelineno-48-26"></a># External secret sources (§15) — writes admin
-<a id="__codelineno-48-27" name="__codelineno-48-27" href="#__codelineno-48-27"></a>GET|POST /api/v1/spaces/{id}/secret-sources ; PATCH|DELETE /api/v1/spaces/{id}/secret-sources/{sid}
-<a id="__codelineno-48-28" name="__codelineno-48-28" href="#__codelineno-48-28"></a>
-<a id="__codelineno-48-29" name="__codelineno-48-29" href="#__codelineno-48-29"></a># Stacks &amp; environments
-<a id="__codelineno-48-30" name="__codelineno-48-30" href="#__codelineno-48-30"></a>GET|POST /api/v1/stacks ; GET|PATCH|DELETE /api/v1/stacks/{id}          # DELETE (stack/env): 409 while
-<a id="__codelineno-48-31" name="__codelineno-48-31" href="#__codelineno-48-31"></a>POST /api/v1/stacks/{id}/check-repo                                    #   a run or rollout is active (§3.2)
-<a id="__codelineno-48-32" name="__codelineno-48-32" href="#__codelineno-48-32"></a>GET|POST /api/v1/stacks/{id}/environments ; GET|PATCH|DELETE /api/v1/environments/{id}
-<a id="__codelineno-48-33" name="__codelineno-48-33" href="#__codelineno-48-33"></a>POST /api/v1/environments/{id}/refresh-head        # Git staleness, §9.6
-<a id="__codelineno-48-34" name="__codelineno-48-34" href="#__codelineno-48-34"></a>
-<a id="__codelineno-48-35" name="__codelineno-48-35" href="#__codelineno-48-35"></a># GitHub connections (§18.2) — admin, except the list (any user, their spaces&#39; connections)
-<a id="__codelineno-48-36" name="__codelineno-48-36" href="#__codelineno-48-36"></a>GET  /api/v1/github/apps
-<a id="__codelineno-48-37" name="__codelineno-48-37" href="#__codelineno-48-37"></a>POST /api/v1/github/apps/registration { organization?, space_id?, replace_app_id? }
-<a id="__codelineno-48-38" name="__codelineno-48-38" href="#__codelineno-48-38"></a>                                                   # → { action_url, manifest }; replace_app_id:
-<a id="__codelineno-48-39" name="__codelineno-48-39" href="#__codelineno-48-39"></a>                                                   #   a new App for an existing connection
-<a id="__codelineno-48-40" name="__codelineno-48-40" href="#__codelineno-48-40"></a>POST /api/v1/github/apps { code, state }           # exchange GitHub&#39;s one-time code; 409 if the
-<a id="__codelineno-48-41" name="__codelineno-48-41" href="#__codelineno-48-41"></a>                                                   #   account is already connected, unless
-<a id="__codelineno-48-42" name="__codelineno-48-42" href="#__codelineno-48-42"></a>                                                   #   replacing its App
-<a id="__codelineno-48-43" name="__codelineno-48-43" href="#__codelineno-48-43"></a>POST /api/v1/github/apps/{id}/sync                 # ask GitHub where the App is installed
-<a id="__codelineno-48-44" name="__codelineno-48-44" href="#__codelineno-48-44"></a>PATCH|DELETE /api/v1/github/apps/{id}              # { space_id }; 409 while stacks use it
-<a id="__codelineno-48-45" name="__codelineno-48-45" href="#__codelineno-48-45"></a># Import (§18.7) — writer in the space
-<a id="__codelineno-48-46" name="__codelineno-48-46" href="#__codelineno-48-46"></a>GET  /api/v1/github/apps/{id}/repositories ?space_id=
-<a id="__codelineno-48-47" name="__codelineno-48-47" href="#__codelineno-48-47"></a>POST /api/v1/github/apps/{id}/detect { space_id, repository, branch }        # creates nothing
-<a id="__codelineno-48-48" name="__codelineno-48-48" href="#__codelineno-48-48"></a>POST /api/v1/github/apps/{id}/import { space_id, repository, stacks: [...] } # all or nothing
-<a id="__codelineno-48-49" name="__codelineno-48-49" href="#__codelineno-48-49"></a>POST /api/v1/environments/{id}/out-of-band-change/acknowledge   # can_apply; clears the flag (§19.7)
-<a id="__codelineno-48-50" name="__codelineno-48-50" href="#__codelineno-48-50"></a>POST /api/v1/environments/{id}/discover-inputs     # shallow clone + HCL parse → placeholder
-<a id="__codelineno-48-51" name="__codelineno-48-51" href="#__codelineno-48-51"></a>                                                   #   env variables for required inputs (§20.3)
-<a id="__codelineno-48-52" name="__codelineno-48-52" href="#__codelineno-48-52"></a>GET|POST /api/v1/stacks/{id}/variables ; PATCH|DELETE /api/v1/stacks/{id}/variables/{vid}
-<a id="__codelineno-48-53" name="__codelineno-48-53" href="#__codelineno-48-53"></a>GET|POST /api/v1/environments/{id}/variables ; PATCH|DELETE /api/v1/environments/{id}/variables/{vid}
-<a id="__codelineno-48-54" name="__codelineno-48-54" href="#__codelineno-48-54"></a>
-<a id="__codelineno-48-55" name="__codelineno-48-55" href="#__codelineno-48-55"></a># Variable sets
-<a id="__codelineno-48-56" name="__codelineno-48-56" href="#__codelineno-48-56"></a>GET|POST /api/v1/variable-sets ; GET|PATCH|DELETE /api/v1/variable-sets/{id}
-<a id="__codelineno-48-57" name="__codelineno-48-57" href="#__codelineno-48-57"></a>GET|POST /api/v1/variable-sets/{id}/variables ; PATCH|DELETE /api/v1/variable-sets/{id}/variables/{vid}
-<a id="__codelineno-48-58" name="__codelineno-48-58" href="#__codelineno-48-58"></a>GET|POST /api/v1/variable-sets/{id}/attachments ; DELETE /api/v1/variable-sets/{id}/attachments/{aid}
-<a id="__codelineno-48-59" name="__codelineno-48-59" href="#__codelineno-48-59"></a>GET /api/v1/environments/{id}/resolved-variables    # what the next run injects (§3.4): layered
-<a id="__codelineno-48-60" name="__codelineno-48-60" href="#__codelineno-48-60"></a>                                                    #   entries + dependency entries, shadowed flags
-<a id="__codelineno-48-61" name="__codelineno-48-61" href="#__codelineno-48-61"></a>
-<a id="__codelineno-48-62" name="__codelineno-48-62" href="#__codelineno-48-62"></a># Hooks (platform)
-<a id="__codelineno-48-63" name="__codelineno-48-63" href="#__codelineno-48-63"></a>GET|POST /api/v1/stacks/{id}/hooks ; PATCH|DELETE /api/v1/stacks/{id}/hooks/{hid}
-<a id="__codelineno-48-64" name="__codelineno-48-64" href="#__codelineno-48-64"></a>GET|POST /api/v1/environments/{id}/hooks ; PATCH|DELETE /api/v1/environments/{id}/hooks/{hid}
-<a id="__codelineno-48-65" name="__codelineno-48-65" href="#__codelineno-48-65"></a>
-<a id="__codelineno-48-66" name="__codelineno-48-66" href="#__codelineno-48-66"></a># Notification targets (outbound Slack/webhook)
-<a id="__codelineno-48-67" name="__codelineno-48-67" href="#__codelineno-48-67"></a>GET|POST /api/v1/stacks/{id}/notifications ; PATCH|DELETE /api/v1/stacks/{id}/notifications/{tid}
-<a id="__codelineno-48-68" name="__codelineno-48-68" href="#__codelineno-48-68"></a>POST /api/v1/stacks/{id}/notifications/{tid}/test
-<a id="__codelineno-48-69" name="__codelineno-48-69" href="#__codelineno-48-69"></a>GET|POST /api/v1/environments/{id}/notifications ; PATCH|DELETE /api/v1/environments/{id}/notifications/{tid}
-<a id="__codelineno-48-70" name="__codelineno-48-70" href="#__codelineno-48-70"></a>POST /api/v1/environments/{id}/notifications/{tid}/test
-<a id="__codelineno-48-71" name="__codelineno-48-71" href="#__codelineno-48-71"></a>
-<a id="__codelineno-48-72" name="__codelineno-48-72" href="#__codelineno-48-72"></a># In-app notifications (§17) — the caller&#39;s own feed
-<a id="__codelineno-48-73" name="__codelineno-48-73" href="#__codelineno-48-73"></a>GET /api/v1/notifications ; POST /api/v1/notifications/read { ids? }   # omitted = all, [] = none
-<a id="__codelineno-48-74" name="__codelineno-48-74" href="#__codelineno-48-74"></a>GET /api/v1/notifications/unread-count               # {unread}: unread and not resolved (§17.3)
-<a id="__codelineno-48-75" name="__codelineno-48-75" href="#__codelineno-48-75"></a>DELETE /api/v1/notifications/{nid} ; DELETE /api/v1/notifications     # the latter: clear read ones
-<a id="__codelineno-48-76" name="__codelineno-48-76" href="#__codelineno-48-76"></a>
-<a id="__codelineno-48-77" name="__codelineno-48-77" href="#__codelineno-48-77"></a># Cloud integrations (OIDC)
-<a id="__codelineno-48-78" name="__codelineno-48-78" href="#__codelineno-48-78"></a>GET|PUT|DELETE /api/v1/environments/{id}/cloud-integration   # PUT/DELETE: admin
-<a id="__codelineno-48-79" name="__codelineno-48-79" href="#__codelineno-48-79"></a>POST /api/v1/environments/{id}/cloud-integration/test    # admin; AssumeRole of every plan role
-<a id="__codelineno-48-80" name="__codelineno-48-80" href="#__codelineno-48-80"></a>                                                         #   (default + profiles), 200 {ok, results[]}
-<a id="__codelineno-48-81" name="__codelineno-48-81" href="#__codelineno-48-81"></a>GET  /api/v1/environments/{id}/cloud-integration/aws-setup  # IAM documents (§10.3): providers,
-<a id="__codelineno-48-82" name="__codelineno-48-82" href="#__codelineno-48-82"></a>                                                         #   trust policies, state role templates
-<a id="__codelineno-48-83" name="__codelineno-48-83" href="#__codelineno-48-83"></a>
-<a id="__codelineno-48-84" name="__codelineno-48-84" href="#__codelineno-48-84"></a># Runs
-<a id="__codelineno-48-85" name="__codelineno-48-85" href="#__codelineno-48-85"></a>POST /api/v1/environments/{id}/runs      { type?, with_downstream?, commit_sha?, secret_overrides?,
-<a id="__codelineno-48-86" name="__codelineno-48-86" href="#__codelineno-48-86"></a>                                           targets?, replace? }
-<a id="__codelineno-48-87" name="__codelineno-48-87" href="#__codelineno-48-87"></a>                                         # type: tracked (default) | destroy — 422 otherwise;
-<a id="__codelineno-48-88" name="__codelineno-48-88" href="#__codelineno-48-88"></a>                                         # targets/replace: resource addresses (§3.5), replace
-<a id="__codelineno-48-89" name="__codelineno-48-89" href="#__codelineno-48-89"></a>                                         # tracked only — 422 on an invalid list
-<a id="__codelineno-48-90" name="__codelineno-48-90" href="#__codelineno-48-90"></a>POST /api/v1/environments/{id}/commands  { command, args, commit_sha? }     # §4.3 — 400 outside
-<a id="__codelineno-48-91" name="__codelineno-48-91" href="#__codelineno-48-91"></a>                                         # the allowlists; force-unlock: admin, 409 on managed state
-<a id="__codelineno-48-92" name="__codelineno-48-92" href="#__codelineno-48-92"></a>POST /api/v1/environments/{id}/promote   { from_environment_id }           # §9.7
-<a id="__codelineno-48-93" name="__codelineno-48-93" href="#__codelineno-48-93"></a>GET  /api/v1/environments/{id}/runs ?limit=&amp;before=&amp;view=full|summary
-<a id="__codelineno-48-94" name="__codelineno-48-94" href="#__codelineno-48-94"></a>                                    # newest first (created_at, id); limit 1–500, default 200; a
-<a id="__codelineno-48-95" name="__codelineno-48-95" href="#__codelineno-48-95"></a>                                    # further page: header X-Next-Cursor = the page&#39;s last run id,
-<a id="__codelineno-48-96" name="__codelineno-48-96" href="#__codelineno-48-96"></a>                                    # passed back as before (400 if no run of this env);
-<a id="__codelineno-48-97" name="__codelineno-48-97" href="#__codelineno-48-97"></a>                                    # view=summary omits check_results and variable_provenance;
-<a id="__codelineno-48-98" name="__codelineno-48-98" href="#__codelineno-48-98"></a>                                    # both views carry the run relations (§3.5)
-<a id="__codelineno-48-99" name="__codelineno-48-99" href="#__codelineno-48-99"></a>GET  /api/v1/runs/{id}              # adds run_group (§9.2) and confirmed_via: user | autodeploy |
-<a id="__codelineno-48-100" name="__codelineno-48-100" href="#__codelineno-48-100"></a>                                    # rollout (§21.5); both carry plan_options (§3.5) and the run
-<a id="__codelineno-48-101" name="__codelineno-48-101" href="#__codelineno-48-101"></a>                                    # relations ended_by_user_id, triggered_run_ids,
-<a id="__codelineno-48-102" name="__codelineno-48-102" href="#__codelineno-48-102"></a>                                    # blocked_by_run_id, waiting_run_ids (§3.5)
-<a id="__codelineno-48-103" name="__codelineno-48-103" href="#__codelineno-48-103"></a>POST /api/v1/runs/{id}/confirm | /discard | /cancel   # cancel of an executing run = a stop
-<a id="__codelineno-48-104" name="__codelineno-48-104" href="#__codelineno-48-104"></a>                                    # request to its worker (§4.1); can_apply if it holds apply creds
-<a id="__codelineno-48-105" name="__codelineno-48-105" href="#__codelineno-48-105"></a>POST /api/v1/runs/{id}/vcs/resync                                          # §18.5
-<a id="__codelineno-48-106" name="__codelineno-48-106" href="#__codelineno-48-106"></a>GET  /api/v1/runs/{id}/logs ?phase=&amp;after_seq=&amp;limit=  # hot or archived tier (§5.2); limit:
-<a id="__codelineno-48-107" name="__codelineno-48-107" href="#__codelineno-48-107"></a>                                                        # at most that many chunks, by (phase, seq)
-<a id="__codelineno-48-108" name="__codelineno-48-108" href="#__codelineno-48-108"></a>GET  /api/v1/runs/{id}/logs/download ?phase=all|&lt;phase&gt; # plain text attachment, streamed (§5.2)
-<a id="__codelineno-48-109" name="__codelineno-48-109" href="#__codelineno-48-109"></a>GET  /api/v1/runs/{id}/plan ; GET /api/v1/runs/{id}/checks
-<a id="__codelineno-48-110" name="__codelineno-48-110" href="#__codelineno-48-110"></a>WS   /api/v1/ws                     sub: run:{id}, environment:{id}, user:{own id}, rollout:{id},
-<a id="__codelineno-48-111" name="__codelineno-48-111" href="#__codelineno-48-111"></a>                                         pool:{id} (instance admin: launch_event, §7.6)
-<a id="__codelineno-48-112" name="__codelineno-48-112" href="#__codelineno-48-112"></a>
-<a id="__codelineno-48-113" name="__codelineno-48-113" href="#__codelineno-48-113"></a># Dependencies
-<a id="__codelineno-48-114" name="__codelineno-48-114" href="#__codelineno-48-114"></a>GET|POST /api/v1/environments/{id}/dependencies          # references with mock_value
-<a id="__codelineno-48-115" name="__codelineno-48-115" href="#__codelineno-48-115"></a>POST /api/v1/stacks/{id}/dependencies/link-by-name       { upstream_stack_id, trigger_policy? }
-<a id="__codelineno-48-116" name="__codelineno-48-116" href="#__codelineno-48-116"></a>DELETE /api/v1/dependencies/{id}
-<a id="__codelineno-48-117" name="__codelineno-48-117" href="#__codelineno-48-117"></a>GET /api/v1/environments/{id}/outputs ; GET /api/v1/graph
-<a id="__codelineno-48-118" name="__codelineno-48-118" href="#__codelineno-48-118"></a>
-<a id="__codelineno-48-119" name="__codelineno-48-119" href="#__codelineno-48-119"></a># Environment clones &amp; rollouts (§21)
-<a id="__codelineno-48-120" name="__codelineno-48-120" href="#__codelineno-48-120"></a>POST /api/v1/spaces/{space_id}/environment-clones
-<a id="__codelineno-48-121" name="__codelineno-48-121" href="#__codelineno-48-121"></a>POST /api/v1/rollouts ; GET /api/v1/rollouts ; GET /api/v1/rollouts/{id}
-<a id="__codelineno-48-122" name="__codelineno-48-122" href="#__codelineno-48-122"></a>POST /api/v1/rollouts/{id}/approve | /retry | /cancel
-<a id="__codelineno-48-123" name="__codelineno-48-123" href="#__codelineno-48-123"></a>
-<a id="__codelineno-48-124" name="__codelineno-48-124" href="#__codelineno-48-124"></a># Plan-review comments (§16)
-<a id="__codelineno-48-125" name="__codelineno-48-125" href="#__codelineno-48-125"></a>GET|POST /api/v1/runs/{id}/comments ; PATCH|DELETE /api/v1/runs/{id}/comments/{cid}
-<a id="__codelineno-48-126" name="__codelineno-48-126" href="#__codelineno-48-126"></a>
-<a id="__codelineno-48-127" name="__codelineno-48-127" href="#__codelineno-48-127"></a># Audit (admin)
-<a id="__codelineno-48-128" name="__codelineno-48-128" href="#__codelineno-48-128"></a>GET /api/v1/audit ; GET /api/v1/audit/export     # actor_label/target_label, env filter incl. its runs (§6.4)
-<a id="__codelineno-48-129" name="__codelineno-48-129" href="#__codelineno-48-129"></a>
-<a id="__codelineno-48-130" name="__codelineno-48-130" href="#__codelineno-48-130"></a># Users &amp; permissions
-<a id="__codelineno-48-131" name="__codelineno-48-131" href="#__codelineno-48-131"></a>GET   /api/v1/users              # admin
-<a id="__codelineno-48-132" name="__codelineno-48-132" href="#__codelineno-48-132"></a>PATCH /api/v1/users/{id}         # admin: role, allowed_tiers, can_destroy, disabled (audited)
-<a id="__codelineno-48-133" name="__codelineno-48-133" href="#__codelineno-48-133"></a>GET   /api/v1/users/mentionable  # minimal directory (id/email/display_name) for @mention, any auth
-<a id="__codelineno-48-134" name="__codelineno-48-134" href="#__codelineno-48-134"></a>
-<a id="__codelineno-48-135" name="__codelineno-48-135" href="#__codelineno-48-135"></a># Tiers (catalog, §2.4) — listing open; create/update/delete admin
-<a id="__codelineno-48-136" name="__codelineno-48-136" href="#__codelineno-48-136"></a>GET /api/v1/tiers ; POST /api/v1/tiers ; PATCH|DELETE /api/v1/tiers/{id}   # name: a slug, ≤ 63 chars (§1)
-<a id="__codelineno-48-137" name="__codelineno-48-137" href="#__codelineno-48-137"></a>
-<a id="__codelineno-48-138" name="__codelineno-48-138" href="#__codelineno-48-138"></a># Workers &amp; execution queue
-<a id="__codelineno-48-139" name="__codelineno-48-139" href="#__codelineno-48-139"></a>GET|POST /api/v1/worker-pools ; DELETE /api/v1/worker-pools/{id}       # admin
-<a id="__codelineno-48-140" name="__codelineno-48-140" href="#__codelineno-48-140"></a>PATCH /api/v1/worker-pools/{id}    # admin: launch config (§3.7, §7.6) — key write-only; an
-<a id="__codelineno-48-141" name="__codelineno-48-141" href="#__codelineno-48-141"></a>                                   #   incomplete on_demand config → 422, errors[].loc per field;
-<a id="__codelineno-48-142" name="__codelineno-48-142" href="#__codelineno-48-142"></a>                                   #   labels (§3.7) — the pool&#39;s workers relabelled at once
-<a id="__codelineno-48-143" name="__codelineno-48-143" href="#__codelineno-48-143"></a>POST /api/v1/worker-pools/{id}/token  # admin: rotate the pool token → pool + token (shown once)
-<a id="__codelineno-48-144" name="__codelineno-48-144" href="#__codelineno-48-144"></a>POST /api/v1/worker-pools/{id}/wakeup-probe  # admin: GET {wakeup_url}/probe → {ok, status, error}
-<a id="__codelineno-48-145" name="__codelineno-48-145" href="#__codelineno-48-145"></a>GET /api/v1/worker-pools/{id}/launches?limit=  # admin: recent on-demand launches (§7.6); live
-<a id="__codelineno-48-146" name="__codelineno-48-146" href="#__codelineno-48-146"></a>                                               #   through the `pool:&lt;id&gt;` WS channel (§5.3)
-<a id="__codelineno-48-147" name="__codelineno-48-147" href="#__codelineno-48-147"></a>GET /api/v1/workers
-<a id="__codelineno-48-148" name="__codelineno-48-148" href="#__codelineno-48-148"></a>GET /api/v1/queue          # runs in progress + waiting, with computed blocking reason
-<a id="__codelineno-48-149" name="__codelineno-48-149" href="#__codelineno-48-149"></a>                           # (env_locked|active_run|claim_backoff|apply_affinity_hold|
-<a id="__codelineno-48-150" name="__codelineno-48-150" href="#__codelineno-48-150"></a>                           #  no_compatible_worker|launching|launch_failed) + the run&#39;s
-<a id="__codelineno-48-151" name="__codelineno-48-151" href="#__codelineno-48-151"></a>                           #  claimable_after / claim_attempts (§7.2 claim backoff: `claim_backoff`
-<a id="__codelineno-48-152" name="__codelineno-48-152" href="#__codelineno-48-152"></a>                           #  while claimable_after is ahead) + launch_error (§7.6: `launch_failed`
-<a id="__codelineno-48-153" name="__codelineno-48-153" href="#__codelineno-48-153"></a>                           #  — every on-demand pool that could take it backing off after failed
-<a id="__codelineno-48-154" name="__codelineno-48-154" href="#__codelineno-48-154"></a>                           #  launches — → the latest failed launch&#39;s error; `launching` → its
-<a id="__codelineno-48-155" name="__codelineno-48-155" href="#__codelineno-48-155"></a>                           #  last wake-up failure). no_compatible_worker, launching and
-<a id="__codelineno-48-156" name="__codelineno-48-156" href="#__codelineno-48-156"></a>                           #  launch_failed only consider the pools of the run&#39;s own space (§7.2)
-<a id="__codelineno-48-157" name="__codelineno-48-157" href="#__codelineno-48-157"></a>POST|GET /api/v1/workers/{id}/diagnostics   # admin: read-only debug bundle (via heartbeat, §7.1)
-<a id="__codelineno-48-158" name="__codelineno-48-158" href="#__codelineno-48-158"></a>
-<a id="__codelineno-48-159" name="__codelineno-48-159" href="#__codelineno-48-159"></a># Observability
-<a id="__codelineno-48-160" name="__codelineno-48-160" href="#__codelineno-48-160"></a>GET /healthz               # unauthenticated liveness probe
-<a id="__codelineno-48-161" name="__codelineno-48-161" href="#__codelineno-48-161"></a>GET /metrics               # unauthenticated Prometheus scrape (§20.1)
-<a id="__codelineno-48-162" name="__codelineno-48-162" href="#__codelineno-48-162"></a>GET /api/v1/health         # any auth: status, env (STACKD_ENV), version, DB, workers (online +
-<a id="__codelineno-48-163" name="__codelineno-48-163" href="#__codelineno-48-163"></a>                           #   heartbeat; per worker: id, name, pool_id, pool, pool_labels, labels,
-<a id="__codelineno-48-164" name="__codelineno-48-164" href="#__codelineno-48-164"></a>                           #   status, online, last_heartbeat_at, seconds_since_heartbeat, runner,
-<a id="__codelineno-48-165" name="__codelineno-48-165" href="#__codelineno-48-165"></a>                           #   version, launch_id — set on a one-shot worker, §7.6), active/queued
-<a id="__codelineno-48-166" name="__codelineno-48-166" href="#__codelineno-48-166"></a>                           #   runs, recent errors; `version` is the API&#39;s package version.
-<a id="__codelineno-48-167" name="__codelineno-48-167" href="#__codelineno-48-167"></a>                           #   Database unreachable: `status: degraded` with empty lists, for a
-<a id="__codelineno-48-168" name="__codelineno-48-168" href="#__codelineno-48-168"></a>                           #   caller with a valid access token (signature checked, no DB read);
-<a id="__codelineno-48-169" name="__codelineno-48-169" href="#__codelineno-48-169"></a>                           #   an API token (§23) can&#39;t be checked then → 503
-<a id="__codelineno-48-170" name="__codelineno-48-170" href="#__codelineno-48-170"></a>GET /api/v1/logs           # admin: structured JSON buffer, filters level/logger/event/worker_id/
-<a id="__codelineno-48-171" name="__codelineno-48-171" href="#__codelineno-48-171"></a>                           #   run_id/request_id/q, limit
-<a id="__codelineno-48-172" name="__codelineno-48-172" href="#__codelineno-48-172"></a>
-<a id="__codelineno-48-173" name="__codelineno-48-173" href="#__codelineno-48-173"></a># State
-<a id="__codelineno-48-174" name="__codelineno-48-174" href="#__codelineno-48-174"></a>GET /api/v1/environments/{id}/state/versions
-<a id="__codelineno-48-175" name="__codelineno-48-175" href="#__codelineno-48-175"></a>GET /api/v1/environments/{id}/state/lock                 # the held state lock or null (§11.2):
-<a id="__codelineno-48-176" name="__codelineno-48-176" href="#__codelineno-48-176"></a>                                                         #   lock_id, run_id (holder run), locked_at,
-<a id="__codelineno-48-177" name="__codelineno-48-177" href="#__codelineno-48-177"></a>                                                         #   operation/who/version/created/info from
-<a id="__codelineno-48-178" name="__codelineno-48-178" href="#__codelineno-48-178"></a>                                                         #   tofu&#39;s lock info; membership-gated read
-<a id="__codelineno-48-179" name="__codelineno-48-179" href="#__codelineno-48-179"></a>POST /api/v1/environments/{id}/state/import-session      # admin, audited (§11.4)
-<a id="__codelineno-48-180" name="__codelineno-48-180" href="#__codelineno-48-180"></a>DELETE /api/v1/environments/{id}/state/lock              # force-unlock (admin, audited)
-<a id="__codelineno-48-181" name="__codelineno-48-181" href="#__codelineno-48-181"></a>
-<a id="__codelineno-48-182" name="__codelineno-48-182" href="#__codelineno-48-182"></a># Webhooks
-<a id="__codelineno-48-183" name="__codelineno-48-183" href="#__codelineno-48-183"></a>POST /api/v1/webhooks/github                             # HMAC + X-GitHub-Delivery anti-replay (§13)
-<a id="__codelineno-48-184" name="__codelineno-48-184" href="#__codelineno-48-184"></a>
-<a id="__codelineno-48-185" name="__codelineno-48-185" href="#__codelineno-48-185"></a># Worker API (agents — detail §7)
-<a id="__codelineno-48-186" name="__codelineno-48-186" href="#__codelineno-48-186"></a>POST /worker/v1/register | /heartbeat | /deregister | /jobs/claim
-<a id="__codelineno-48-187" name="__codelineno-48-187" href="#__codelineno-48-187"></a>POST /worker/v1/jobs/{id}/events | /jobs/{id}/logs
-<a id="__codelineno-48-188" name="__codelineno-48-188" href="#__codelineno-48-188"></a>PUT  /worker/v1/jobs/{id}/artifacts/{name}               # plan.tfplan (saved plan) | plan.json |
-<a id="__codelineno-48-189" name="__codelineno-48-189" href="#__codelineno-48-189"></a>                                                         #   outputs.json | errored.tfstate (§7.3)
-<a id="__codelineno-48-190" name="__codelineno-48-190" href="#__codelineno-48-190"></a>GET  /worker/v1/jobs/{id}/artifacts/plan.tfplan          # the apply job&#39;s saved plan (§7.3)
-<a id="__codelineno-48-191" name="__codelineno-48-191" href="#__codelineno-48-191"></a>POST /worker/v1/commands/{id}/result        # result of a downstream command (diagnostics…)
-<a id="__codelineno-48-192" name="__codelineno-48-192" href="#__codelineno-48-192"></a>POST /worker/v1/launches/{id}/token         # launcher, pool token: a single-use stkl_ registration
-<a id="__codelineno-48-193" name="__codelineno-48-193" href="#__codelineno-48-193"></a>                                            #   token for an on-demand launch (§7.6)
-<a id="__codelineno-48-194" name="__codelineno-48-194" href="#__codelineno-48-194"></a>POST /worker/v1/launches/{id}/status        # launcher, pool token: launched | failed (§7.6)
-<a id="__codelineno-48-195" name="__codelineno-48-195" href="#__codelineno-48-195"></a>
-<a id="__codelineno-48-196" name="__codelineno-48-196" href="#__codelineno-48-196"></a># State backend HTTP (Terraform — detail §11)
-<a id="__codelineno-48-197" name="__codelineno-48-197" href="#__codelineno-48-197"></a>GET|POST /state/v1/{env_id} ; LOCK|UNLOCK /state/v1/{env_id}/lock
+<a id="__codelineno-48-26" name="__codelineno-48-26" href="#__codelineno-48-26"></a># Service accounts &amp; API tokens (§23) — instance admin
+<a id="__codelineno-48-27" name="__codelineno-48-27" href="#__codelineno-48-27"></a>GET|POST /api/v1/service-accounts ; GET|POST /api/v1/service-accounts/{id}/tokens
+<a id="__codelineno-48-28" name="__codelineno-48-28" href="#__codelineno-48-28"></a>DELETE   /api/v1/service-accounts/{id}/tokens/{tid}
+<a id="__codelineno-48-29" name="__codelineno-48-29" href="#__codelineno-48-29"></a>
+<a id="__codelineno-48-30" name="__codelineno-48-30" href="#__codelineno-48-30"></a># Configuration export / import (§22) — space admin
+<a id="__codelineno-48-31" name="__codelineno-48-31" href="#__codelineno-48-31"></a>GET  /api/v1/spaces/{id}/export                          # stackd.config document, never a secret
+<a id="__codelineno-48-32" name="__codelineno-48-32" href="#__codelineno-48-32"></a>POST /api/v1/spaces/{id}/import[?dry_run=true]           # merge by name, never deletes; report
+<a id="__codelineno-48-33" name="__codelineno-48-33" href="#__codelineno-48-33"></a>
+<a id="__codelineno-48-34" name="__codelineno-48-34" href="#__codelineno-48-34"></a># External secret sources (§15) — writes admin
+<a id="__codelineno-48-35" name="__codelineno-48-35" href="#__codelineno-48-35"></a>GET|POST /api/v1/spaces/{id}/secret-sources ; PATCH|DELETE /api/v1/spaces/{id}/secret-sources/{sid}
+<a id="__codelineno-48-36" name="__codelineno-48-36" href="#__codelineno-48-36"></a>
+<a id="__codelineno-48-37" name="__codelineno-48-37" href="#__codelineno-48-37"></a># Stacks &amp; environments
+<a id="__codelineno-48-38" name="__codelineno-48-38" href="#__codelineno-48-38"></a>GET|POST /api/v1/stacks ; GET|PATCH|DELETE /api/v1/stacks/{id}          # DELETE (stack/env): 409 while
+<a id="__codelineno-48-39" name="__codelineno-48-39" href="#__codelineno-48-39"></a>POST /api/v1/stacks/{id}/check-repo                                    #   a run or rollout is active (§3.2)
+<a id="__codelineno-48-40" name="__codelineno-48-40" href="#__codelineno-48-40"></a>GET|POST /api/v1/stacks/{id}/environments ; GET|PATCH|DELETE /api/v1/environments/{id}
+<a id="__codelineno-48-41" name="__codelineno-48-41" href="#__codelineno-48-41"></a>GET  /api/v1/environments                          # every environment of the caller&#39;s spaces
+<a id="__codelineno-48-42" name="__codelineno-48-42" href="#__codelineno-48-42"></a>POST /api/v1/environments/{id}/refresh-head        # Git staleness, §9.6
+<a id="__codelineno-48-43" name="__codelineno-48-43" href="#__codelineno-48-43"></a>
+<a id="__codelineno-48-44" name="__codelineno-48-44" href="#__codelineno-48-44"></a># GitHub connections (§18.2) — admin, except the list (any user, their spaces&#39; connections)
+<a id="__codelineno-48-45" name="__codelineno-48-45" href="#__codelineno-48-45"></a>GET  /api/v1/github/apps
+<a id="__codelineno-48-46" name="__codelineno-48-46" href="#__codelineno-48-46"></a>POST /api/v1/github/apps/registration { organization?, space_id?, replace_app_id? }
+<a id="__codelineno-48-47" name="__codelineno-48-47" href="#__codelineno-48-47"></a>                                                   # → { action_url, manifest }; replace_app_id:
+<a id="__codelineno-48-48" name="__codelineno-48-48" href="#__codelineno-48-48"></a>                                                   #   a new App for an existing connection
+<a id="__codelineno-48-49" name="__codelineno-48-49" href="#__codelineno-48-49"></a>POST /api/v1/github/apps { code, state }           # exchange GitHub&#39;s one-time code; 409 if the
+<a id="__codelineno-48-50" name="__codelineno-48-50" href="#__codelineno-48-50"></a>                                                   #   account is already connected, unless
+<a id="__codelineno-48-51" name="__codelineno-48-51" href="#__codelineno-48-51"></a>                                                   #   replacing its App
+<a id="__codelineno-48-52" name="__codelineno-48-52" href="#__codelineno-48-52"></a>POST /api/v1/github/apps/{id}/sync                 # ask GitHub where the App is installed
+<a id="__codelineno-48-53" name="__codelineno-48-53" href="#__codelineno-48-53"></a>PATCH|DELETE /api/v1/github/apps/{id}              # { space_id }; 409 while stacks use it
+<a id="__codelineno-48-54" name="__codelineno-48-54" href="#__codelineno-48-54"></a># Import (§18.7) — writer in the space
+<a id="__codelineno-48-55" name="__codelineno-48-55" href="#__codelineno-48-55"></a>GET  /api/v1/github/apps/{id}/repositories ?space_id=
+<a id="__codelineno-48-56" name="__codelineno-48-56" href="#__codelineno-48-56"></a>POST /api/v1/github/apps/{id}/detect { space_id, repository, branch }        # creates nothing
+<a id="__codelineno-48-57" name="__codelineno-48-57" href="#__codelineno-48-57"></a>POST /api/v1/github/apps/{id}/import { space_id, repository, stacks: [...] } # all or nothing
+<a id="__codelineno-48-58" name="__codelineno-48-58" href="#__codelineno-48-58"></a>POST /api/v1/environments/{id}/out-of-band-change/acknowledge   # can_apply; clears the flag (§19.7)
+<a id="__codelineno-48-59" name="__codelineno-48-59" href="#__codelineno-48-59"></a>POST /api/v1/environments/{id}/discover-inputs     # shallow clone + HCL parse → placeholder
+<a id="__codelineno-48-60" name="__codelineno-48-60" href="#__codelineno-48-60"></a>                                                   #   env variables for required inputs (§20.3)
+<a id="__codelineno-48-61" name="__codelineno-48-61" href="#__codelineno-48-61"></a>GET|POST /api/v1/stacks/{id}/variables ; PATCH|DELETE /api/v1/stacks/{id}/variables/{vid}
+<a id="__codelineno-48-62" name="__codelineno-48-62" href="#__codelineno-48-62"></a>GET|POST /api/v1/environments/{id}/variables ; PATCH|DELETE /api/v1/environments/{id}/variables/{vid}
+<a id="__codelineno-48-63" name="__codelineno-48-63" href="#__codelineno-48-63"></a>
+<a id="__codelineno-48-64" name="__codelineno-48-64" href="#__codelineno-48-64"></a># Variable sets
+<a id="__codelineno-48-65" name="__codelineno-48-65" href="#__codelineno-48-65"></a>GET|POST /api/v1/variable-sets ; GET|PATCH|DELETE /api/v1/variable-sets/{id}
+<a id="__codelineno-48-66" name="__codelineno-48-66" href="#__codelineno-48-66"></a>GET|POST /api/v1/variable-sets/{id}/variables ; PATCH|DELETE /api/v1/variable-sets/{id}/variables/{vid}
+<a id="__codelineno-48-67" name="__codelineno-48-67" href="#__codelineno-48-67"></a>GET|POST /api/v1/variable-sets/{id}/attachments ; DELETE /api/v1/variable-sets/{id}/attachments/{aid}
+<a id="__codelineno-48-68" name="__codelineno-48-68" href="#__codelineno-48-68"></a>GET /api/v1/environments/{id}/resolved-variables    # what the next run injects (§3.4): layered
+<a id="__codelineno-48-69" name="__codelineno-48-69" href="#__codelineno-48-69"></a>                                                    #   entries + dependency entries, shadowed flags
+<a id="__codelineno-48-70" name="__codelineno-48-70" href="#__codelineno-48-70"></a>
+<a id="__codelineno-48-71" name="__codelineno-48-71" href="#__codelineno-48-71"></a># Hooks (platform)
+<a id="__codelineno-48-72" name="__codelineno-48-72" href="#__codelineno-48-72"></a>GET|POST /api/v1/stacks/{id}/hooks ; PATCH|DELETE /api/v1/stacks/{id}/hooks/{hid}
+<a id="__codelineno-48-73" name="__codelineno-48-73" href="#__codelineno-48-73"></a>GET|POST /api/v1/environments/{id}/hooks ; PATCH|DELETE /api/v1/environments/{id}/hooks/{hid}
+<a id="__codelineno-48-74" name="__codelineno-48-74" href="#__codelineno-48-74"></a>
+<a id="__codelineno-48-75" name="__codelineno-48-75" href="#__codelineno-48-75"></a># Notification targets (outbound Slack/webhook)
+<a id="__codelineno-48-76" name="__codelineno-48-76" href="#__codelineno-48-76"></a>GET|POST /api/v1/stacks/{id}/notifications ; PATCH|DELETE /api/v1/stacks/{id}/notifications/{tid}
+<a id="__codelineno-48-77" name="__codelineno-48-77" href="#__codelineno-48-77"></a>POST /api/v1/stacks/{id}/notifications/{tid}/test
+<a id="__codelineno-48-78" name="__codelineno-48-78" href="#__codelineno-48-78"></a>GET|POST /api/v1/environments/{id}/notifications ; PATCH|DELETE /api/v1/environments/{id}/notifications/{tid}
+<a id="__codelineno-48-79" name="__codelineno-48-79" href="#__codelineno-48-79"></a>POST /api/v1/environments/{id}/notifications/{tid}/test
+<a id="__codelineno-48-80" name="__codelineno-48-80" href="#__codelineno-48-80"></a>
+<a id="__codelineno-48-81" name="__codelineno-48-81" href="#__codelineno-48-81"></a># In-app notifications (§17) — the caller&#39;s own feed
+<a id="__codelineno-48-82" name="__codelineno-48-82" href="#__codelineno-48-82"></a>GET /api/v1/notifications ; POST /api/v1/notifications/read { ids? }   # omitted = all, [] = none
+<a id="__codelineno-48-83" name="__codelineno-48-83" href="#__codelineno-48-83"></a>GET /api/v1/notifications/unread-count               # {unread}: unread and not resolved (§17.3)
+<a id="__codelineno-48-84" name="__codelineno-48-84" href="#__codelineno-48-84"></a>DELETE /api/v1/notifications/{nid} ; DELETE /api/v1/notifications     # the latter: clear read ones
+<a id="__codelineno-48-85" name="__codelineno-48-85" href="#__codelineno-48-85"></a>
+<a id="__codelineno-48-86" name="__codelineno-48-86" href="#__codelineno-48-86"></a># Cloud integrations (OIDC)
+<a id="__codelineno-48-87" name="__codelineno-48-87" href="#__codelineno-48-87"></a>GET|PUT|DELETE /api/v1/environments/{id}/cloud-integration   # PUT/DELETE: admin
+<a id="__codelineno-48-88" name="__codelineno-48-88" href="#__codelineno-48-88"></a>POST /api/v1/environments/{id}/cloud-integration/test    # admin; AssumeRole of every plan role
+<a id="__codelineno-48-89" name="__codelineno-48-89" href="#__codelineno-48-89"></a>                                                         #   (default + profiles), 200 {ok, results[]}
+<a id="__codelineno-48-90" name="__codelineno-48-90" href="#__codelineno-48-90"></a>GET  /api/v1/environments/{id}/cloud-integration/aws-setup  # IAM documents (§10.3): providers,
+<a id="__codelineno-48-91" name="__codelineno-48-91" href="#__codelineno-48-91"></a>                                                         #   trust policies, state role templates
+<a id="__codelineno-48-92" name="__codelineno-48-92" href="#__codelineno-48-92"></a>
+<a id="__codelineno-48-93" name="__codelineno-48-93" href="#__codelineno-48-93"></a># Runs
+<a id="__codelineno-48-94" name="__codelineno-48-94" href="#__codelineno-48-94"></a>POST /api/v1/environments/{id}/runs      { type?, with_downstream?, commit_sha?, secret_overrides?,
+<a id="__codelineno-48-95" name="__codelineno-48-95" href="#__codelineno-48-95"></a>                                           targets?, replace? }
+<a id="__codelineno-48-96" name="__codelineno-48-96" href="#__codelineno-48-96"></a>                                         # type: tracked (default) | destroy — 422 otherwise;
+<a id="__codelineno-48-97" name="__codelineno-48-97" href="#__codelineno-48-97"></a>                                         # targets/replace: resource addresses (§3.5), replace
+<a id="__codelineno-48-98" name="__codelineno-48-98" href="#__codelineno-48-98"></a>                                         # tracked only — 422 on an invalid list
+<a id="__codelineno-48-99" name="__codelineno-48-99" href="#__codelineno-48-99"></a>POST /api/v1/environments/{id}/commands  { command, args, commit_sha? }     # §4.3 — 400 outside
+<a id="__codelineno-48-100" name="__codelineno-48-100" href="#__codelineno-48-100"></a>                                         # the allowlists; force-unlock: admin, 409 on managed state
+<a id="__codelineno-48-101" name="__codelineno-48-101" href="#__codelineno-48-101"></a>POST /api/v1/environments/{id}/promote   { from_environment_id }           # §9.7
+<a id="__codelineno-48-102" name="__codelineno-48-102" href="#__codelineno-48-102"></a>GET  /api/v1/environments/{id}/runs ?limit=&amp;before=&amp;view=full|summary
+<a id="__codelineno-48-103" name="__codelineno-48-103" href="#__codelineno-48-103"></a>                                    # newest first (created_at, id); limit 1–500, default 200; a
+<a id="__codelineno-48-104" name="__codelineno-48-104" href="#__codelineno-48-104"></a>                                    # further page: header X-Next-Cursor = the page&#39;s last run id,
+<a id="__codelineno-48-105" name="__codelineno-48-105" href="#__codelineno-48-105"></a>                                    # passed back as before (400 if no run of this env);
+<a id="__codelineno-48-106" name="__codelineno-48-106" href="#__codelineno-48-106"></a>                                    # view=summary omits check_results and variable_provenance;
+<a id="__codelineno-48-107" name="__codelineno-48-107" href="#__codelineno-48-107"></a>                                    # both views carry the run relations (§3.5)
+<a id="__codelineno-48-108" name="__codelineno-48-108" href="#__codelineno-48-108"></a>GET  /api/v1/runs/{id}              # adds run_group (§9.2) and confirmed_via: user | autodeploy |
+<a id="__codelineno-48-109" name="__codelineno-48-109" href="#__codelineno-48-109"></a>                                    # rollout (§21.5); both carry plan_options (§3.5) and the run
+<a id="__codelineno-48-110" name="__codelineno-48-110" href="#__codelineno-48-110"></a>                                    # relations ended_by_user_id, triggered_run_ids,
+<a id="__codelineno-48-111" name="__codelineno-48-111" href="#__codelineno-48-111"></a>                                    # blocked_by_run_id, waiting_run_ids (§3.5)
+<a id="__codelineno-48-112" name="__codelineno-48-112" href="#__codelineno-48-112"></a>POST /api/v1/runs/{id}/confirm | /discard | /cancel   # cancel of an executing run = a stop
+<a id="__codelineno-48-113" name="__codelineno-48-113" href="#__codelineno-48-113"></a>                                    # request to its worker (§4.1); can_apply if it holds apply creds
+<a id="__codelineno-48-114" name="__codelineno-48-114" href="#__codelineno-48-114"></a>POST /api/v1/runs/{id}/vcs/resync                                          # §18.5
+<a id="__codelineno-48-115" name="__codelineno-48-115" href="#__codelineno-48-115"></a>GET  /api/v1/runs/{id}/logs ?phase=&amp;after_seq=&amp;limit=  # hot or archived tier (§5.2); limit:
+<a id="__codelineno-48-116" name="__codelineno-48-116" href="#__codelineno-48-116"></a>                                                        # at most that many chunks, by (phase, seq)
+<a id="__codelineno-48-117" name="__codelineno-48-117" href="#__codelineno-48-117"></a>GET  /api/v1/runs/{id}/logs/download ?phase=all|&lt;phase&gt; # plain text attachment, streamed (§5.2)
+<a id="__codelineno-48-118" name="__codelineno-48-118" href="#__codelineno-48-118"></a>GET  /api/v1/runs/{id}/plan ; GET /api/v1/runs/{id}/checks
+<a id="__codelineno-48-119" name="__codelineno-48-119" href="#__codelineno-48-119"></a>WS   /api/v1/ws                     sub: run:{id}, environment:{id}, user:{own id}, rollout:{id},
+<a id="__codelineno-48-120" name="__codelineno-48-120" href="#__codelineno-48-120"></a>                                         pool:{id} (instance admin: launch_event, §7.6)
+<a id="__codelineno-48-121" name="__codelineno-48-121" href="#__codelineno-48-121"></a>
+<a id="__codelineno-48-122" name="__codelineno-48-122" href="#__codelineno-48-122"></a># Dependencies
+<a id="__codelineno-48-123" name="__codelineno-48-123" href="#__codelineno-48-123"></a>GET|POST /api/v1/environments/{id}/dependencies          # references with mock_value
+<a id="__codelineno-48-124" name="__codelineno-48-124" href="#__codelineno-48-124"></a>POST /api/v1/stacks/{id}/dependencies/link-by-name       { upstream_stack_id, trigger_policy? }
+<a id="__codelineno-48-125" name="__codelineno-48-125" href="#__codelineno-48-125"></a>DELETE /api/v1/dependencies/{id}
+<a id="__codelineno-48-126" name="__codelineno-48-126" href="#__codelineno-48-126"></a>GET /api/v1/environments/{id}/outputs ; GET /api/v1/graph
+<a id="__codelineno-48-127" name="__codelineno-48-127" href="#__codelineno-48-127"></a>
+<a id="__codelineno-48-128" name="__codelineno-48-128" href="#__codelineno-48-128"></a># Environment clones &amp; rollouts (§21)
+<a id="__codelineno-48-129" name="__codelineno-48-129" href="#__codelineno-48-129"></a>POST /api/v1/spaces/{space_id}/environment-clones
+<a id="__codelineno-48-130" name="__codelineno-48-130" href="#__codelineno-48-130"></a>POST /api/v1/rollouts ; GET /api/v1/rollouts ; GET /api/v1/rollouts/{id}
+<a id="__codelineno-48-131" name="__codelineno-48-131" href="#__codelineno-48-131"></a>POST /api/v1/rollouts/{id}/approve | /retry | /cancel
+<a id="__codelineno-48-132" name="__codelineno-48-132" href="#__codelineno-48-132"></a>
+<a id="__codelineno-48-133" name="__codelineno-48-133" href="#__codelineno-48-133"></a># Plan-review comments (§16)
+<a id="__codelineno-48-134" name="__codelineno-48-134" href="#__codelineno-48-134"></a>GET|POST /api/v1/runs/{id}/comments ; PATCH|DELETE /api/v1/runs/{id}/comments/{cid}
+<a id="__codelineno-48-135" name="__codelineno-48-135" href="#__codelineno-48-135"></a>
+<a id="__codelineno-48-136" name="__codelineno-48-136" href="#__codelineno-48-136"></a># Audit (admin)
+<a id="__codelineno-48-137" name="__codelineno-48-137" href="#__codelineno-48-137"></a>GET /api/v1/audit ; GET /api/v1/audit/export     # actor_label/target_label, env filter incl. its runs (§6.4)
+<a id="__codelineno-48-138" name="__codelineno-48-138" href="#__codelineno-48-138"></a>
+<a id="__codelineno-48-139" name="__codelineno-48-139" href="#__codelineno-48-139"></a># Users &amp; permissions
+<a id="__codelineno-48-140" name="__codelineno-48-140" href="#__codelineno-48-140"></a>GET   /api/v1/users              # admin
+<a id="__codelineno-48-141" name="__codelineno-48-141" href="#__codelineno-48-141"></a>PATCH /api/v1/users/{id}         # admin: role, allowed_tiers, can_destroy, disabled (audited)
+<a id="__codelineno-48-142" name="__codelineno-48-142" href="#__codelineno-48-142"></a>GET   /api/v1/users/mentionable  # minimal directory (id/email/display_name) for @mention, any auth
+<a id="__codelineno-48-143" name="__codelineno-48-143" href="#__codelineno-48-143"></a>
+<a id="__codelineno-48-144" name="__codelineno-48-144" href="#__codelineno-48-144"></a># Tiers (catalog, §2.4) — listing open; create/update/delete admin
+<a id="__codelineno-48-145" name="__codelineno-48-145" href="#__codelineno-48-145"></a>GET /api/v1/tiers ; POST /api/v1/tiers ; PATCH|DELETE /api/v1/tiers/{id}   # name: a slug, ≤ 63 chars (§1)
+<a id="__codelineno-48-146" name="__codelineno-48-146" href="#__codelineno-48-146"></a>
+<a id="__codelineno-48-147" name="__codelineno-48-147" href="#__codelineno-48-147"></a># Workers &amp; execution queue
+<a id="__codelineno-48-148" name="__codelineno-48-148" href="#__codelineno-48-148"></a>GET|POST /api/v1/worker-pools ; DELETE /api/v1/worker-pools/{id}       # admin
+<a id="__codelineno-48-149" name="__codelineno-48-149" href="#__codelineno-48-149"></a>PATCH /api/v1/worker-pools/{id}    # admin: launch config (§3.7, §7.6) — key write-only; an
+<a id="__codelineno-48-150" name="__codelineno-48-150" href="#__codelineno-48-150"></a>                                   #   incomplete on_demand config → 422, errors[].loc per field;
+<a id="__codelineno-48-151" name="__codelineno-48-151" href="#__codelineno-48-151"></a>                                   #   labels (§3.7) — the pool&#39;s workers relabelled at once
+<a id="__codelineno-48-152" name="__codelineno-48-152" href="#__codelineno-48-152"></a>POST /api/v1/worker-pools/{id}/token  # admin: rotate the pool token → pool + token (shown once)
+<a id="__codelineno-48-153" name="__codelineno-48-153" href="#__codelineno-48-153"></a>POST /api/v1/worker-pools/{id}/wakeup-probe  # admin: GET {wakeup_url}/probe → {ok, status, error}
+<a id="__codelineno-48-154" name="__codelineno-48-154" href="#__codelineno-48-154"></a>GET /api/v1/worker-pools/{id}/launches?limit=  # admin: recent on-demand launches (§7.6); live
+<a id="__codelineno-48-155" name="__codelineno-48-155" href="#__codelineno-48-155"></a>                                               #   through the `pool:&lt;id&gt;` WS channel (§5.3)
+<a id="__codelineno-48-156" name="__codelineno-48-156" href="#__codelineno-48-156"></a>GET /api/v1/workers
+<a id="__codelineno-48-157" name="__codelineno-48-157" href="#__codelineno-48-157"></a>GET /api/v1/queue          # runs in progress + waiting: type, state, created_at, claimed_at,
+<a id="__codelineno-48-158" name="__codelineno-48-158" href="#__codelineno-48-158"></a>                           #  worker_id, with computed blocking reason
+<a id="__codelineno-48-159" name="__codelineno-48-159" href="#__codelineno-48-159"></a>                           # (env_locked|active_run|claim_backoff|apply_affinity_hold|
+<a id="__codelineno-48-160" name="__codelineno-48-160" href="#__codelineno-48-160"></a>                           #  no_compatible_worker|launching|launch_failed) + the run&#39;s
+<a id="__codelineno-48-161" name="__codelineno-48-161" href="#__codelineno-48-161"></a>                           #  claimable_after / claim_attempts (§7.2 claim backoff: `claim_backoff`
+<a id="__codelineno-48-162" name="__codelineno-48-162" href="#__codelineno-48-162"></a>                           #  while claimable_after is ahead) + launch_error (§7.6: `launch_failed`
+<a id="__codelineno-48-163" name="__codelineno-48-163" href="#__codelineno-48-163"></a>                           #  — every on-demand pool that could take it backing off after failed
+<a id="__codelineno-48-164" name="__codelineno-48-164" href="#__codelineno-48-164"></a>                           #  launches — → the latest failed launch&#39;s error; `launching` → its
+<a id="__codelineno-48-165" name="__codelineno-48-165" href="#__codelineno-48-165"></a>                           #  last wake-up failure). no_compatible_worker, launching and
+<a id="__codelineno-48-166" name="__codelineno-48-166" href="#__codelineno-48-166"></a>                           #  launch_failed only consider the pools of the run&#39;s own space (§7.2)
+<a id="__codelineno-48-167" name="__codelineno-48-167" href="#__codelineno-48-167"></a>POST|GET /api/v1/workers/{id}/diagnostics   # admin: read-only debug bundle (via heartbeat, §7.1)
+<a id="__codelineno-48-168" name="__codelineno-48-168" href="#__codelineno-48-168"></a>
+<a id="__codelineno-48-169" name="__codelineno-48-169" href="#__codelineno-48-169"></a># Observability
+<a id="__codelineno-48-170" name="__codelineno-48-170" href="#__codelineno-48-170"></a>GET /healthz               # unauthenticated liveness probe
+<a id="__codelineno-48-171" name="__codelineno-48-171" href="#__codelineno-48-171"></a>GET /metrics               # unauthenticated Prometheus scrape (§20.1)
+<a id="__codelineno-48-172" name="__codelineno-48-172" href="#__codelineno-48-172"></a>GET /api/v1/health         # any auth: status, env (STACKD_ENV), version, DB, workers (online +
+<a id="__codelineno-48-173" name="__codelineno-48-173" href="#__codelineno-48-173"></a>                           #   heartbeat; per worker: id, name, pool_id, pool, pool_labels, labels,
+<a id="__codelineno-48-174" name="__codelineno-48-174" href="#__codelineno-48-174"></a>                           #   status, online, last_heartbeat_at, seconds_since_heartbeat, runner,
+<a id="__codelineno-48-175" name="__codelineno-48-175" href="#__codelineno-48-175"></a>                           #   version, launch_id — set on a one-shot worker, §7.6), active/queued
+<a id="__codelineno-48-176" name="__codelineno-48-176" href="#__codelineno-48-176"></a>                           #   runs, recent errors; `version` is the API&#39;s package version.
+<a id="__codelineno-48-177" name="__codelineno-48-177" href="#__codelineno-48-177"></a>                           #   Database unreachable: `status: degraded` with empty lists, for a
+<a id="__codelineno-48-178" name="__codelineno-48-178" href="#__codelineno-48-178"></a>                           #   caller with a valid access token (signature checked, no DB read);
+<a id="__codelineno-48-179" name="__codelineno-48-179" href="#__codelineno-48-179"></a>                           #   an API token (§23) can&#39;t be checked then → 503
+<a id="__codelineno-48-180" name="__codelineno-48-180" href="#__codelineno-48-180"></a>GET /api/v1/logs           # admin: structured JSON buffer, filters level/logger/event/worker_id/
+<a id="__codelineno-48-181" name="__codelineno-48-181" href="#__codelineno-48-181"></a>                           #   run_id/request_id/q, limit
+<a id="__codelineno-48-182" name="__codelineno-48-182" href="#__codelineno-48-182"></a>
+<a id="__codelineno-48-183" name="__codelineno-48-183" href="#__codelineno-48-183"></a># State
+<a id="__codelineno-48-184" name="__codelineno-48-184" href="#__codelineno-48-184"></a>GET /api/v1/environments/{id}/state/versions
+<a id="__codelineno-48-185" name="__codelineno-48-185" href="#__codelineno-48-185"></a>GET /api/v1/environments/{id}/state/lock                 # the held state lock or null (§11.2):
+<a id="__codelineno-48-186" name="__codelineno-48-186" href="#__codelineno-48-186"></a>                                                         #   lock_id, run_id (holder run), locked_at,
+<a id="__codelineno-48-187" name="__codelineno-48-187" href="#__codelineno-48-187"></a>                                                         #   operation/who/version/created/info from
+<a id="__codelineno-48-188" name="__codelineno-48-188" href="#__codelineno-48-188"></a>                                                         #   tofu&#39;s lock info; membership-gated read
+<a id="__codelineno-48-189" name="__codelineno-48-189" href="#__codelineno-48-189"></a>POST /api/v1/environments/{id}/state/import-session      # admin, audited (§11.4)
+<a id="__codelineno-48-190" name="__codelineno-48-190" href="#__codelineno-48-190"></a>DELETE /api/v1/environments/{id}/state/lock              # force-unlock (admin, audited)
+<a id="__codelineno-48-191" name="__codelineno-48-191" href="#__codelineno-48-191"></a>
+<a id="__codelineno-48-192" name="__codelineno-48-192" href="#__codelineno-48-192"></a># Webhooks
+<a id="__codelineno-48-193" name="__codelineno-48-193" href="#__codelineno-48-193"></a>POST /api/v1/webhooks/github                             # HMAC + X-GitHub-Delivery anti-replay (§13)
+<a id="__codelineno-48-194" name="__codelineno-48-194" href="#__codelineno-48-194"></a>
+<a id="__codelineno-48-195" name="__codelineno-48-195" href="#__codelineno-48-195"></a># Worker API (agents — detail §7)
+<a id="__codelineno-48-196" name="__codelineno-48-196" href="#__codelineno-48-196"></a>POST /worker/v1/register | /heartbeat | /deregister | /jobs/claim
+<a id="__codelineno-48-197" name="__codelineno-48-197" href="#__codelineno-48-197"></a>POST /worker/v1/jobs/{id}/events | /jobs/{id}/logs
+<a id="__codelineno-48-198" name="__codelineno-48-198" href="#__codelineno-48-198"></a>PUT  /worker/v1/jobs/{id}/artifacts/{name}               # plan.tfplan (saved plan) | plan.json |
+<a id="__codelineno-48-199" name="__codelineno-48-199" href="#__codelineno-48-199"></a>                                                         #   outputs.json | errored.tfstate (§7.3)
+<a id="__codelineno-48-200" name="__codelineno-48-200" href="#__codelineno-48-200"></a>GET  /worker/v1/jobs/{id}/artifacts/plan.tfplan          # the apply job&#39;s saved plan (§7.3)
+<a id="__codelineno-48-201" name="__codelineno-48-201" href="#__codelineno-48-201"></a>POST /worker/v1/commands/{id}/result        # result of a downstream command (diagnostics…)
+<a id="__codelineno-48-202" name="__codelineno-48-202" href="#__codelineno-48-202"></a>POST /worker/v1/launches/{id}/token         # launcher, pool token: a single-use stkl_ registration
+<a id="__codelineno-48-203" name="__codelineno-48-203" href="#__codelineno-48-203"></a>                                            #   token for an on-demand launch (§7.6)
+<a id="__codelineno-48-204" name="__codelineno-48-204" href="#__codelineno-48-204"></a>POST /worker/v1/launches/{id}/status        # launcher, pool token: launched | failed (§7.6)
+<a id="__codelineno-48-205" name="__codelineno-48-205" href="#__codelineno-48-205"></a>
+<a id="__codelineno-48-206" name="__codelineno-48-206" href="#__codelineno-48-206"></a># State backend HTTP (Terraform — detail §11)
+<a id="__codelineno-48-207" name="__codelineno-48-207" href="#__codelineno-48-207"></a>GET|POST /state/v1/{env_id} ; LOCK|UNLOCK /state/v1/{env_id}/lock
 </code></pre></div>
 <p>Specified but <strong>not served yet</strong>: <code>GET /api/v1/run-groups/{id}</code> (§9.4).</p>
 <hr />

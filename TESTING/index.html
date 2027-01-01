@@ -1953,6 +1953,10 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td><code>can_apply</code> (pure): approver + tier set, writer refused, non-contiguous sets, empty set, custom tier, <code>can_destroy</code>; a space membership overrides the instance tiers, role and destroy right.</td>
 </tr>
 <tr>
+<td><code>test_space_overview.py</code> (3)</td>
+<td><code>GET /spaces/{id}/overview</code>: only the runs that decide an environment's state, newest first, with their relations and the environment as its own route returns it; members only, 404 for an unknown space; <code>GET /environments</code> scoped to the caller's spaces; the same number of queries whatever the size of the space.</td>
+</tr>
+<tr>
 <td><code>test_spaces.py</code> (10)</td>
 <td>Per-space RBAC: non-members blocked on env-scoped reads (state versions and lock included), <code>/graph</code> and space listing scoped to memberships, grant then revoke, create = instance admin, members listing = space admin, create in an unknown space → 404; a membership's <code>allowed_tiers</code> validated against the catalog and audited with the grant; a space writer with an instance <code>reader</code> role writes in that space (variables, trigger, cancel, discard) and nowhere else.</td>
 </tr>
@@ -2109,8 +2113,8 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td>Runs whose job no worker executes (SPECS §3.7, §7.1, §7.5): a run its live worker leaves out of 2 heartbeats is failed <code>job_not_running</code> (never on a fresh claim, nor after one beat), a listed run or an agent sending no job ids is spared, a job holding apply credentials waits the apply window; a stop answered <code>running_here: false</code> ends the run (not on a fresh claim); one run that cannot be failed doesn't hold back the others; an API/DB outage is not counted as worker silence (only the last outage is discounted); a command without result is delivered again, 3 times at most, then failed.</td>
 </tr>
 <tr>
-<td><code>test_queue.py</code> (6)</td>
-<td><code>/queue</code> blocking reasons: a <code>confirmed</code> run is held for its plan worker only within the affinity window (never blocked by itself), a run behind it waits on <code>active_run</code>, a locked env reports <code>env_locked</code>, a run in its claim backoff reports <code>claim_backoff</code> with <code>claimable_after</code> / <code>claim_attempts</code> until it has passed; an apply's claim latency counts from its confirmation; a pool serves the runs of its own space only (claim and blocking reason); locking an environment holds its runs, and is audited.</td>
+<td><code>test_queue.py</code> (7)</td>
+<td><code>/queue</code> entries carry their type and times; blocking reasons: a <code>confirmed</code> run is held for its plan worker only within the affinity window (never blocked by itself), a run behind it waits on <code>active_run</code>, a locked env reports <code>env_locked</code>, a run in its claim backoff reports <code>claim_backoff</code> with <code>claimable_after</code> / <code>claim_attempts</code> until it has passed; an apply's claim latency counts from its confirmation; a pool serves the runs of its own space only (claim and blocking reason); locking an environment holds its runs, and is audited.</td>
 </tr>
 <tr>
 <td><code>test_staleness.py</code> (11)</td>
@@ -2655,15 +2659,19 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>Stack creation: a name that is not a slug refused first; after a failed repository check, edit the stack or delete it.</td>
 </tr>
 <tr>
-<td><code>src/features/overview/OverviewPage.test.tsx</code> (7)</td>
-<td>A failed load is shown as such, never as "Never run" or "No stack yet"; the real-input plan behind a mocked run linked; a new decision announced, not on first load; the filter keeps every keystroke and follows the URL.</td>
+<td><code>src/features/overview/OverviewPage.test.tsx</code> (9)</td>
+<td>The space is read in one request; a failed load is shown as such, never as "No stack yet"; a failed refresh keeps the last state and says its age; the real-input plan behind a mocked run linked; a long attention group opened in full, the filters applied to it; a new decision announced, not on first load; the filter keeps every keystroke and follows the URL.</td>
+</tr>
+<tr>
+<td><code>src/features/data/spaceEnvs.test.tsx</code> (4)</td>
+<td>The space's shared read: one request, a subscription per environment; a burst of run events re-reads it once, then at most every 2 s, without losing the last one or keeping a read that predates it; a failed read keeps the last entries.</td>
 </tr>
 <tr>
 <td><code>src/features/queue/BlockerReason.test.tsx</code> (2)</td>
 <td>Queue reasons of on-demand pools: a launch under way with its last wake-up failure, a failed launch with its error.</td>
 </tr>
 <tr>
-<td><code>src/features/runs/RunPage.test.tsx</code> (15)</td>
+<td><code>src/features/runs/RunPage.test.tsx</code> (16)</td>
 <td>The run page: errors told apart from absences (503, network, 404, missing logs or plan); Shift+D, never a bare D, ends a run; a cascade behind a mocked plan; a failed check's output and origin; who discarded the run; the phone's action bar.</td>
 </tr>
 <tr>
