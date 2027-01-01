@@ -1613,6 +1613,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#513-bulk-plans-specs-24" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.13 Bulk plans (SPECS §24)
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2125,6 +2136,17 @@
     <span class="md-ellipsis">
       
         5.12 Connect GitHub and import (SPECS §18.2, §18.7)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#513-bulk-plans-specs-24" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.13 Bulk plans (SPECS §24)
       
     </span>
   </a>
@@ -3291,6 +3313,14 @@ is reserved to the decision. Zero counts are rendered in <code>text-secondary</c
 <td>Rollout page (§5.11; space resolved from the rollout, like the run page)</td>
 </tr>
 <tr>
+<td><code>/s/:space/bulk-plans</code></td>
+<td>The latest bulk plans (§5.13), reached from the dialog and from a report</td>
+</tr>
+<tr>
+<td><code>/bulk-plans/:bulkPlanId</code></td>
+<td>A bulk plan's report (§5.13; space resolved from it)</td>
+</tr>
+<tr>
 <td><code>/s/:space/variable-sets</code>, <code>/s/:space/variable-sets/:set</code></td>
 <td>Variable sets list and one set (§5.10)</td>
 </tr>
@@ -3425,7 +3455,7 @@ disabled from the user menu or Settings → Preferences (WCAG 2.1.4); the settin
 <h3 id="51-sspace-the-overview-home">5.1 <code>/s/:space</code> — the overview (home)<a class="headerlink" href="#51-sspace-the-overview-home" title="Permanent link">&para;</a></h3>
 <p>The answer to "what is running, what waits on me, what is wrong" in one screen.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>Overview  demo                                   [New environment from…]  [Import from GitHub]  [New stack]
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>filter [ app____ ]   state [ Needs attention ▾ ]   tier [ All ▾ ]
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>filter [ app____ ]   state [ Needs attention ▾ ]   tier [ All ▾ ]   [Plan these 7 environments…]
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>┌ Attention  5 ──────────────────────────────────────────────────────────────────────────────────────────────┐
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>│ Needs you 1                                                                                                │
@@ -3455,7 +3485,7 @@ disabled from the user menu or Settings → Preferences (WCAG 2.1.4); the settin
 <li>Row: badge (compact) + <code>stack / env</code> + plan summary + who/age + the reason or next step + Enter target (the run page: Plan tab for decisions, Logs tab — opening at the first error — for failures; for drift, the drift run's Plan tab, else the env page). A <em>needs you</em> row has a 3 px amber left edge and no fill. The reason is never truncated: on a phone it wraps on its own line.</li>
 <li>A <strong>Blocked</strong> mocked plan with a real-input plan queued behind it (never a pull request's plan or a drift check) says so ("A plan with real inputs is waiting behind it — discard this one") and links "Open the waiting plan <code>&lt;id&gt;</code>".</li>
 <li>Empty zone: one line, "Nothing needs attention in demo." — not hidden, so its absence is never ambiguous.</li>
-<li>Between the header and the zone: one banner per rollout awaiting approval, paused or running (§5.11); when a refresh of the space failed, an error banner with <strong>Retry</strong> and the age of the state still shown. A space that never loaded shows the error alone, never "No stack".</li>
+<li>Between the header and the zone: one banner per rollout awaiting approval, paused or running (§5.11), and one per bulk plan under way (§5.13); when a refresh of the space failed, an error banner with <strong>Retry</strong> and the age of the state still shown. A space that never loaded shows the error alone, never "No stack".</li>
 </ul>
 <p><strong>Matrix</strong>:</p>
 <ul>
@@ -3495,7 +3525,7 @@ disabled from the user menu or Settings → Preferences (WCAG 2.1.4); the settin
 <p><strong>Header</strong> (identity, read-only):</p>
 <ul>
 <li>Title: <code>stack / env</code> (link to the env page) + run short ID, and a badge for a run that is not
-  <code>tracked</code> ("PR plan", "− Destroy", "Command").</li>
+  <code>tracked</code> ("PR plan", "Drift check", "Bulk plan", "− Destroy", "Command").</li>
 <li>One meta line: commit SHA (copy), commit message, author, branch; how it was triggered ("triggered by
   bob@…" or "by you", "via webhook", "via drift check", "via dependency → run X of network/prod", a link
   to the parent run); the rollout and level (§5.11); age (relative, absolute ISO on hover).</li>
@@ -3655,7 +3685,7 @@ command are left to the desktop header).</p>
 </ul>
 <h3 id="55-queue-the-execution-queue">5.5 <code>/queue</code> — the execution queue<a class="headerlink" href="#55-queue-the-execution-queue" title="Permanent link">&para;</a></h3>
 <p>The visual answer to "why isn't my run starting?". In the nav, with a count badge when a run has
-waited more than 2 minutes.</p>
+waited more than 2 minutes — a bulk plan's runs (§5.13) excepted: they are meant to wait.</p>
 <ul>
 <li>Three groups: <strong>Executing</strong> (<code>preparing</code>, <code>planning</code>, <code>checking</code>, <code>applying</code>, <code>running</code> — worker name, phase, duration), <strong>Waiting for a worker</strong> (<code>queued</code>, <code>confirmed</code> — age, blocking reason), and a banner "<strong>N runs await a human decision.</strong>" + Open Overview (unconfirmed runs are not in the machine queue). A run that has waited more than 2 minutes says so next to its age ("over 2 min").</li>
 <li>No WebSocket channel carries the queue: the page polls <code>GET /queue</code> every 3 s (the nav badge every 15 s). For an admin it also follows the pools' <code>launch_event</code> signals (<code>pool:&lt;id&gt;</code>), so <code>launching</code> / <code>launch_failed</code> change as soon as a launch does.</li>
@@ -3855,6 +3885,28 @@ with no stack. The page shows one step at a time:</p>
    how many environments are left out for want of a tier. Afterwards: what was created, that no run
    was started, and the next step.</li>
 </ol>
+<h3 id="513-bulk-plans-specs-24">5.13 Bulk plans (SPECS §24)<a class="headerlink" href="#513-bulk-plans-specs-24" title="Permanent link">&para;</a></h3>
+<p><strong>Choosing.</strong> Writers get <strong>Plan these N environments…</strong> beside the overview's filters: N is what the
+filters keep, so filtering <em>is</em> selecting. The dialog lists them all ticked, each can be unticked; one
+that will wait says why ("locked: planned once unlocked"). The list does not change while the dialog is
+open. Its text says what matters: read-only, nothing is applied even with autodeploy, after everyone
+else's runs.</p>
+<p><strong>Report</strong> <code>/bulk-plans/:id</code> — a link to share. Sections in the order of what there is to do, an empty
+one is absent:</p>
+<ol>
+<li><strong>To review</strong>: what destroys first, then what changes, then what is only unsure. Each row gives the
+   counters and, in words, any reason that is not a counter: only outputs change, a mock, a secret's
+   fallback, a check that warned. <strong>Plan to apply</strong> (writer+) starts a normal run and opens it; where
+   autodeploy is on, it first says the new plan applies by itself and asks.</li>
+<li><strong>Failed</strong>, with the error in words; the header's <strong>Plan the N failed again</strong> starts a new bulk plan
+   with only those.</li>
+<li><strong>In progress</strong>: "Planning", or why it waits, in the queue's words (§5.5).</li>
+<li><strong>Unchanged</strong> and <strong>Canceled</strong>, folded, with their count.</li>
+</ol>
+<p>When every environment is unchanged the page says so in one sentence. The header carries the progress
+("41 of 187 environments done"), who asked and when, and <strong>Cancel the rest</strong> while some have not started
+(confirmed: it names how many; those in progress finish). Live through <code>bulk_plan:&lt;id&gt;</code>, at most one
+refetch every 2 s. While one runs, the overview shows a banner with its progress and <strong>Open</strong>.</p>
 <hr />
 <h2 id="6-real-time-patterns">6. Real-time patterns<a class="headerlink" href="#6-real-time-patterns" title="Permanent link">&para;</a></h2>
 <ul>

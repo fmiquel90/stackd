@@ -2706,6 +2706,10 @@ bypasses the apply gate.</p>
   <strong>only creates</strong> resources in an environment never applied before (no mock, no secret fallback,
   no warning, on the pinned commit); anything else stops at <code>unconfirmed</code> for an ordinary
   confirmation. A rollout's runs never cascade.</li>
+<li><strong>Bulk plans.</strong> One read-only plan for each environment the overview's filters keep, and a report:
+  to review, failed, in progress, unchanged. "Unchanged" means proven: an empty plan, with every real
+  input and no warning. They run after everyone else's runs, apply nothing and notify nobody; they
+  read the environment's own branch, so unlike a pull request's plan they get its secrets (SPECS §24).</li>
 <li><strong>Plan review comments.</strong> Threaded comments on a run (<code>/api/v1/runs/{id}/comments</code>), optionally
   anchored to a plan line or a resource address, resolvable. They are advisory: the open threads
   show next to <em>Confirm</em>, they never block it.</li>
@@ -2847,6 +2851,10 @@ bypasses the apply gate.</p>
 <tr>
 <td><strong>Rollout</strong></td>
 <td>plan → apply of a set of environments along their dependencies under one approval</td>
+</tr>
+<tr>
+<td><strong>Bulk plan</strong></td>
+<td>read-only plans of many environments, asked for at once and read on one page</td>
 </tr>
 <tr>
 <td><strong>Plan comment</strong></td>

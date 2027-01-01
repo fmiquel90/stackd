@@ -2376,6 +2376,7 @@ Goal: a self-hostable Terraform orchestration platform with multi-environment st
 <li>[x] (1) cascade gaps of SPECS §9.2: multi-parent gating within a run group, stop on failure, computed group status</li>
 <li>[x] (2) <code>environment-clones</code> (SPECS §21.2) + "New environment from…" dialog</li>
 <li>[x] (3) rollouts: model, approval, gate, <code>advance_rollout()</code>, rollout page (SPECS §21.3–§21.8, DESIGN §5.11)</li>
+<li>[x] <strong>Bulk plans</strong> (SPECS §24, DESIGN §5.13, shipped): a read-only plan of many environments at once, from the overview's filters, and a report sorted by what there is to do.</li>
 <li>[ ] <strong>Environment matrix</strong> (track, not specified): declare <code>{eu-west-1, us-east-1} × {dev, prod}</code> on a stack and generate/synchronize the corresponding environments — multi-region is done by naming convention + variable sets in the MVP; standing one up across stacks is the job of environment rollouts above (one-shot, no synchronization)</li>
 <li>[ ] HTTP run tasks (blocking external webhooks), advanced policies (OPA) if there is a real need</li>
 <li>[ ] OIDC to GCP/Azure (the <code>CloudIntegration</code> interface is already generic)</li>

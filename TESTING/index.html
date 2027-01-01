@@ -2157,6 +2157,10 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td>Environment rollouts (SPECS §21): the graph applied under one approval; the creator, as triggerer, gets <code>run_finished</code>/<code>run_failed</code> for member runs; a plan that changes, forgets or does anything beyond creates, or an env that already has infrastructure, waits for a human; a failure skips its branch and can be retried; an expired approval pauses (also from the scheduler) and a re-approval resumes, audited as such; approval needs apply rights on every member, four-eyes vs the creator where it applies; one active rollout per env, cancel (a confirmed unclaimed run too, a cancel during the gate wins); preview flags mock plans and members no worker can take; members never fall back to autodeploy; a member made protected or moved to another tier after approval is not auto-confirmed, an approver removed from the space loses the gate; the pinned commit per stack; lock order; the cascade leaves active members alone; an active member can't be deleted.</td>
 </tr>
 <tr>
+<td><code>test_bulk_plans.py</code> (5)</td>
+<td>Bulk plans (SPECS §24): every outcome, "unchanged" only when proven; never applied even with autodeploy; claimed after other runs; secrets kept; cancel, audit, no notification; roles, and all or nothing.</td>
+</tr>
+<tr>
 <td><code>test_portability.py</code> (11)</td>
 <td>Configuration export / import (SPECS §22): the export is by name and never carries a secret (sensitive values, repo token, source credential), audited; a round trip into a new space re-creates the configuration (stack <code>trigger_paths</code> included) and reports what it could not (sensitive values, a missing secret source), keeps a new autodeploy env off while secrets are missing, every write audited <code>via: import</code>; re-importing the same document changes nothing and keeps existing secrets, a changed setting is applied (a changed <code>trigger_paths</code> normalized and audited <code>stack.updated</code>); dry run writes nothing; a hand-filled secret is stored encrypted; strict validation (unknown field, duplicate keys, an invalid trigger path, unknown tier, a dependency cycle) aborts with nothing written; permissions (space admin; tiers, cloud integrations and pools reserved to an instance admin; a pool token returned once).</td>
 </tr>
@@ -2667,7 +2671,11 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>Stack creation: a name that is not a slug refused first; after a failed repository check, edit the stack or delete it.</td>
 </tr>
 <tr>
-<td><code>src/features/overview/OverviewPage.test.tsx</code> (9)</td>
+<td><code>src/features/bulkPlans/BulkPlanPage.test.tsx</code> (8)</td>
+<td>A bulk plan's report: the order of what needs a look and the reasons in words, why a plan waits, planning the failed ones again, the warning before a plan that applies by itself, cancel, a reader's view.</td>
+</tr>
+<tr>
+<td><code>src/features/overview/OverviewPage.test.tsx</code> (12)</td>
 <td>The space is read in one request; a failed load is shown as such, never as "No stack yet"; a failed refresh keeps the last state and says its age; the real-input plan behind a mocked run linked; a long attention group opened in full, the filters applied to it; a new decision announced, not on first load; the filter keeps every keystroke and follows the URL.</td>
 </tr>
 <tr>

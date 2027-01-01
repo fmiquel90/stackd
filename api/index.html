@@ -1569,6 +1569,10 @@ exhaustive list):</p>
 <td><code>GET/POST /rollouts</code>, <code>GET /rollouts/{id}</code>, <code>POST /rollouts/{id}/approve</code>/<code>retry</code>/<code>cancel</code></td>
 </tr>
 <tr>
+<td>Bulk plans</td>
+<td><code>GET /bulk-plans?space_id=</code>, <code>POST /bulk-plans</code> (<code>space_id</code>, <code>environment_ids</code>: 1 to 500), <code>GET /bulk-plans/{id}</code> (<code>counts</code> and one entry per run with its <code>outcome</code>), <code>POST /bulk-plans/{id}/cancel</code> (<a href="../guide/runs-and-approvals/#bulk-plans">Bulk plans</a>)</td>
+</tr>
+<tr>
 <td>Comments</td>
 <td><code>GET/POST /runs/{id}/comments</code>, <code>PATCH/DELETE /runs/{id}/comments/{cid}</code> (<a href="../guide/collaborating/#run-comments">Run comments</a>)</td>
 </tr>
@@ -1630,7 +1634,7 @@ exhaustive list):</p>
 </tr>
 <tr>
 <td>WebSocket</td>
-<td><code>GET /api/v1/ws</code> — live run/environment/rollout updates, your own notification feed, and (admin) a pool's on-demand launches (<code>pool:&lt;id&gt;</code> → <code>launch_event</code>)</td>
+<td><code>GET /api/v1/ws</code> — live run/environment/rollout/bulk plan updates, your own notification feed, and (admin) a pool's on-demand launches (<code>pool:&lt;id&gt;</code> → <code>launch_event</code>)</td>
 </tr>
 </tbody>
 </table>
