@@ -39,7 +39,7 @@ from app.models.run import Run
 from app.models.stack import Stack
 from app.models.worker import Worker, WorkerLaunch, WorkerPool
 from app.observability import metrics
-from app.workers.claim import CLAIMABLE_WHERE
+from app.workers.claim import CLAIM_ORDER, CLAIMABLE_WHERE
 from app.workers.launches import (
     create_launch,
     mark_done,
@@ -63,15 +63,16 @@ _ERROR_MAX = 200
 # environment (the claim takes one at a time: one active run per env), in claim order.
 _DEMAND = text(
     f"""
-    SELECT c.run_id FROM (
-      SELECT DISTINCT ON (r.environment_id) r.id AS run_id, r.is_drift, r.created_at
+    SELECT r.run_id FROM (
+      SELECT DISTINCT ON (r.environment_id)
+        r.id AS run_id, r.is_drift, r.bulk_plan_id, r.created_at
       FROM runs r
       JOIN environments e ON e.id = r.environment_id
       JOIN stacks s ON s.id = e.stack_id
       WHERE {CLAIMABLE_WHERE}
-      ORDER BY r.environment_id, r.is_drift, r.created_at
-    ) c
-    ORDER BY c.is_drift, c.created_at
+      ORDER BY r.environment_id, {CLAIM_ORDER}
+    ) r
+    ORDER BY {CLAIM_ORDER}
     """
 )
 

@@ -51,7 +51,7 @@ import { CheckList, CheckOutput, DefinedIn, type HookSettingsLinks } from "./Che
 import { CommentComposer, CommentThread, Discussion, commentLineKey, isRoot, lineKey } from "./comments";
 import { useRunPage } from "./useRunPage";
 import { shortId } from "@/lib/ids";
-import { canApply } from "@/lib/envSummary";
+import { canApply, planOnlyKind } from "@/lib/envSummary";
 
 // The run page (DESIGN §5.2): the decision first, then the evidence — plan, checks, logs, inputs,
 // discussion. Every piece of on-screen state that matters is in the URL (?tab, ?line, ?plan_q).
@@ -83,6 +83,8 @@ function stateWords(r: Run): string {
   const look = lookOf(r.state, outcomeOf(r)).label.toLowerCase();
   return r.used_mocks ? `${look}, mocked` : look;
 }
+
+const PLAN_ONLY_LABEL = { pr: "PR plan", drift: "Drift check", bulk: "Bulk plan" };
 
 export function RunPage() {
   const { runId = "" } = useParams();
@@ -506,7 +508,9 @@ export function RunPage() {
               tone={run.type === "destroy" ? "failed" : "neutral"}
               glyph={run.type === "destroy" ? "−" : undefined}
             >
-              {run.type === "proposed" ? "PR plan" : run.type.charAt(0).toUpperCase() + run.type.slice(1)}
+              {run.type === "proposed"
+                ? PLAN_ONLY_LABEL[planOnlyKind(run)]
+                : run.type.charAt(0).toUpperCase() + run.type.slice(1)}
             </Badge>
           )}
         </h1>
@@ -552,6 +556,14 @@ export function RunPage() {
                 rollout {rollout.data.name}
               </Link>
               {rolloutMember ? ` · level ${rolloutMember.level}` : ""}
+            </span>
+          )}
+          {run.bulk_plan_id && (
+            <span>
+              · part of a{" "}
+              <Link className="link" to={`/bulk-plans/${run.bulk_plan_id}`}>
+                bulk plan
+              </Link>
             </span>
           )}
           {run.state === "queued" ? (

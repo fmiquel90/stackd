@@ -50,7 +50,7 @@ export function byLevel(members: RolloutMember[]): RolloutMember[][] {
 }
 
 /** `+2 ~1 −0` for a member's plan (U+2212, as `formatCounts`), or null before it planned. */
-export function summaryText(m: RolloutMember): string | null {
+export function summaryText(m: Pick<RolloutMember, "plan_summary">): string | null {
   const s = m.plan_summary;
   if (!s) return null;
   const parts = [`+${s.add ?? 0}`, `~${s.change ?? 0}`, `−${s.destroy ?? 0}`];

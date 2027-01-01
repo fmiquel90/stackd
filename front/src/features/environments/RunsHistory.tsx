@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import type { Run } from "@/api/types";
 import { PhaseRail } from "@/identity/PhaseRail";
 import { RunStateBadge } from "@/identity/StateBadge";
+import { planOnlyKind } from "@/lib/envSummary";
 import { buildSegments } from "@/lib/phases";
 import { formatDuration } from "@/lib/time";
 import { Button } from "@/ui/Button";
@@ -11,20 +12,21 @@ import { shortId } from "@/lib/ids";
 
 // The environment's run history (DESIGN §5.8) — v1 had none: only the latest run was reachable.
 
-export type RunKind = "all" | "tracked" | "pr" | "drift" | "destroy" | "command";
+export type RunKind = "all" | "tracked" | "pr" | "bulk" | "drift" | "destroy" | "command";
 
 const KINDS: { value: RunKind; label: string }[] = [
   { value: "all", label: "All runs" },
   { value: "tracked", label: "Tracked" },
   { value: "destroy", label: "Destroy" },
   { value: "pr", label: "PR plans" },
+  { value: "bulk", label: "Bulk plans" },
   { value: "drift", label: "Drift checks" },
   { value: "command", label: "Commands" },
 ];
 
 export function kindOf(r: Run): Exclude<RunKind, "all"> {
   if (r.triggered_by === "schedule") return "drift";
-  if (r.type === "proposed") return "pr";
+  if (r.type === "proposed") return planOnlyKind(r);
   return r.type;
 }
 
@@ -32,6 +34,7 @@ const KIND_LABEL: Record<Exclude<RunKind, "all">, string> = {
   tracked: "Tracked",
   destroy: "Destroy",
   pr: "PR plan",
+  bulk: "Bulk plan",
   drift: "Drift check",
   command: "Command",
 };

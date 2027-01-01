@@ -212,6 +212,18 @@ async def channel_for(sub: str, user: User, session: AsyncSession) -> str | None
         except ProblemException:
             return None
         return f"rollout_{rollout.id}"
+    if sub.startswith("bulk_plan:"):
+        from app.models.bulk_plan import BulkPlan
+        from app.spaces import require_space_access
+
+        batch = await _resolve(session, BulkPlan, sub[len("bulk_plan:") :])
+        if batch is None:
+            return None
+        try:
+            await require_space_access(session, user, batch.space_id)
+        except ProblemException:
+            return None
+        return f"bulk_plan_{batch.id}"
     if sub.startswith("pool:"):
         # A pool's launches are admin data, as its REST routes (§7.6).
         if ROLE_RANK[user.role] < ROLE_RANK[Role.admin]:

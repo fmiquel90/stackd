@@ -150,6 +150,8 @@ async def target_labels(
                 label = envs.get(tid)
             elif kind == "run":
                 label = run_label(tid)
+            elif kind == "bulk_plan":
+                label = f"bulk plan {short_id(tid)}"
             elif kind == "comment" and tid in comment_runs:
                 label = f"comment on {run_label(comment_runs[tid])}"
             elif kind == "dependency" and tid in deps:

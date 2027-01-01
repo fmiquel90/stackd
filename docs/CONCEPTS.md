@@ -688,6 +688,10 @@ bypasses the apply gate.
   **only creates** resources in an environment never applied before (no mock, no secret fallback,
   no warning, on the pinned commit); anything else stops at `unconfirmed` for an ordinary
   confirmation. A rollout's runs never cascade.
+- **Bulk plans.** One read-only plan for each environment the overview's filters keep, and a report:
+  to review, failed, in progress, unchanged. "Unchanged" means proven: an empty plan, with every real
+  input and no warning. They run after everyone else's runs, apply nothing and notify nobody; they
+  read the environment's own branch, so unlike a pull request's plan they get its secrets (SPECS §24).
 - **Plan review comments.** Threaded comments on a run (`/api/v1/runs/{id}/comments`), optionally
   anchored to a plan line or a resource address, resolvable. They are advisory: the open threads
   show next to *Confirm*, they never block it.
@@ -739,6 +743,7 @@ bypasses the apply gate.
 | **Out-of-band change** | an unmanaged state's serial/lineage differs from the last Stackd observed: written outside Stackd; flagged until a full apply or an acknowledgement |
 | **Environment clone** | one-shot creation of an environment in several stacks, modelled on an existing one |
 | **Rollout** | plan → apply of a set of environments along their dependencies under one approval |
+| **Bulk plan** | read-only plans of many environments, asked for at once and read on one page |
 | **Plan comment** | threaded, optionally anchored review comment on a run; advisory |
 | **Inbox** | per-user in-app notifications (approval requests, run outcomes, mentions, drift, out-of-band changes, rollouts) |
 | **Secret source** | external secrets manager a variable references; fetched at claim, never stored |

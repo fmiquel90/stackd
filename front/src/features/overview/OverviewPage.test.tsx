@@ -23,6 +23,8 @@ const stack = (id: string, name: string) =>
 
 const api = vi.hoisted(() => ({
   overview: vi.fn(),
+  bulkList: vi.fn(async (): Promise<unknown[]> => []),
+  bulkCreate: vi.fn(async () => ({ id: "bp1" })),
 }));
 
 vi.mock("@/auth/session", () => ({
@@ -42,6 +44,8 @@ vi.mock("@/api/resources", () => ({
   rollouts: { list: vi.fn(async () => []), create: vi.fn() },
   graphApi: { get: vi.fn(async () => ({ nodes: [], edges: [] })) },
   environmentClones: {},
+  bulkPlans: { list: api.bulkList, create: api.bulkCreate },
+  queue: { list: vi.fn(async () => []) },
 }));
 
 const { OverviewPage } = await import("./OverviewPage");
@@ -227,5 +231,46 @@ describe("OverviewPage — filter", () => {
     expect(box).toHaveValue("nothing-matches");
     fireEvent.click(await screen.findByRole("button", { name: "Clear the filters" }));
     await waitFor(() => expect(box).toHaveValue(""));
+  });
+});
+
+describe("OverviewPage — bulk plan", () => {
+  it("plans the environments the filters keep, minus those unselected", async () => {
+    setup("/s/demo?q=demo-network");
+    await screen.findByRole("grid");
+    fireEvent.click(screen.getByRole("button", { name: "Plan these 2 environments…" }));
+    const dialog = screen.getByRole("dialog", { name: "Plan several environments" });
+    expect(dialog).toHaveTextContent("nothing is applied, even with autodeploy");
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /demo-network \/ prod/ }));
+    expect(dialog).toHaveTextContent("1 of 2 environments selected");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Plan 1 environment" }));
+    await waitFor(() => expect(api.bulkCreate.mock.calls).toEqual([["sp1", ["s-net-dev"]]]));
+  });
+
+  it("says which environments will wait, and starts nothing when none is selected", async () => {
+    const pending = makeRun({ environment_id: "s-net-dev", state: "unconfirmed" });
+    const envs = ENVS.map((e) => (e.id === "s-net-prod" ? { ...e, locked: true } : e));
+    api.overview.mockResolvedValue(overview({ "s-net-dev": [pending] }, envs));
+    setup("/s/demo?q=demo-network");
+    await screen.findByRole("grid");
+    fireEvent.click(screen.getByRole("button", { name: "Plan these 2 environments…" }));
+    const list = screen.getByRole("list", { name: "Environments to plan" });
+    expect(list).toHaveTextContent("planned once its pending plan is decided");
+    expect(list).toHaveTextContent("locked: planned once unlocked");
+    fireEvent.click(screen.getByRole("button", { name: "Select none" }));
+    expect(screen.getByRole("button", { name: "Plan 0 environments" })).toBeDisabled();
+  });
+
+  it("shows a bulk plan under way, not one that is over", async () => {
+    const counts = { waiting: 0, running: 0, review: 2, failed: 0, unchanged: 5, canceled: 0 };
+    const bulk = { space_id: "sp1", created_by: { id: "u", email: "bob@dev.local" }, created_at: "" };
+    api.bulkList.mockResolvedValueOnce([
+      { ...bulk, id: "on", counts: { ...counts, waiting: 3 } },
+      { ...bulk, id: "over", counts },
+    ]);
+    setup();
+    expect(await screen.findByText("Bulk plan by bob@dev.local")).toBeInTheDocument();
+    expect(screen.getByText(/7 of 10 environments done: 2 to review · 5 unchanged\./)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open" })).toHaveAttribute("href", "/bulk-plans/on");
   });
 });

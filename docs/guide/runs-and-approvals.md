@@ -228,6 +228,33 @@ curl -s -X POST localhost:8000/api/v1/rollouts -H "$AUTH" -H 'content-type: appl
 
 See [SPECS §21](../SPECS.md).
 
+## Bulk plans
+
+After a change that touches many stacks — a shared module, a provider version — a **bulk plan** tells you
+what would change, without opening each environment.
+
+1. On the overview, filter: by text, state or tier. **Plan these N environments…** plans what the
+   filters show.
+2. Untick the ones you do not want, then **Plan N environments**. You need the `writer` role.
+3. Read the report. It fills in as plans end, and its address can be shared with the space's members.
+
+| Section | What it holds | What to do |
+|---|---|---|
+| **To review** | plans with changes, destructions first; also empty plans made with a [mock](dependencies-and-mocks.md), a secret's fallback, or a check that warned | open the plan, then **Plan to apply** |
+| **Failed** | plans that stopped on an error | fix it, then **Plan the failed again** |
+| **In progress** | plans running, or waiting and why | wait, or **Cancel the rest** |
+| **Unchanged** | nothing to do | — |
+
+- **Nothing is ever applied** by a bulk plan, even with autodeploy. **Plan to apply** starts a normal
+  run, which plans again and follows the usual confirmation. Where autodeploy is on, that run applies by
+  itself: the button says so first.
+- Bulk plans **run after everyone else's runs**, so a large one does not hold up your colleagues. Each
+  environment still runs one thing at a time: a pending plan or a lock makes its bulk plan wait.
+- They send no notification.
+
+Over the API: `POST /api/v1/bulk-plans` with `space_id` and `environment_ids` (500 at most), then
+`GET /api/v1/bulk-plans/{id}`.
+
 ## Run logs
 
 The run page streams the log live, by phase. Once a run has ended, its logs are archived to the
@@ -281,7 +308,7 @@ request picks the module sources: keep that credential read-only, see
     OIDC plan role) for pull requests to plan. The pull request's code can still read the state
     (secrets a resource keeps there included) and use the plan role: keep that role read-only and
     away from secret stores. There is no opt-in giving proposed runs the secrets: they are always
-    withheld. A [drift check](drift.md) is a proposed run too, of the last applied commit: it keeps the secrets.
+    withheld. A [drift check](drift.md) is a proposed run too, of the last applied commit: it keeps the secrets, and so does a [bulk plan](#bulk-plans)'s run.
 
 ## Triggering over the API
 

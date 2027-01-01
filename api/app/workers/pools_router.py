@@ -448,6 +448,7 @@ async def queue(user: CurrentUser, session: DbSession) -> list[QueueEntry]:
                 run_id=r.id,
                 environment_id=r.environment_id,
                 type=r.type,
+                bulk_plan_id=r.bulk_plan_id,
                 state=r.state.value,
                 created_at=r.created_at,
                 claimed_at=r.claimed_at,

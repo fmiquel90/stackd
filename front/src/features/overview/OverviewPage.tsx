@@ -38,6 +38,7 @@ import { Matrix, type Selection } from "./Matrix";
 import { NewStackDialog } from "./NewStackDialog";
 import { QueryError } from "@/ui/ProblemBanner";
 import { NewEnvironmentDialog } from "@/features/rollouts/NewEnvironmentDialog";
+import { BulkPlanDialog, BulkPlansUnderWay } from "@/features/bulkPlans/BulkPlanDialog";
 import { shortId } from "@/lib/ids";
 
 // The overview (DESIGN §5.1): filters, attention zone, then the stack × environment matrix. Filters,
@@ -138,12 +139,12 @@ export function OverviewPage() {
   // above and the zone's total stay on the whole space: a filter never makes a decision disappear unsaid.
   const textMatches = (e: EnvEntry) =>
     !q || e.stack.name.toLowerCase().includes(q) || e.env.name.toLowerCase().includes(q);
-  const shownAttention = attention.filter(
-    ({ entry: e }) =>
-      (!tierFilter || e.env.tier === tierFilter) &&
-      textMatches(e) &&
-      (stateFilter === "all" || matchesState(e, stateFilter, envHref(e.stack.name, e.env.name))),
-  );
+  const shown = (e: EnvEntry) =>
+    (!tierFilter || e.env.tier === tierFilter) &&
+    textMatches(e) &&
+    (stateFilter === "all" || matchesState(e, stateFilter, envHref(e.stack.name, e.env.name)));
+  const shownAttention = attention.filter(({ entry }) => shown(entry));
+  const shownEntries = data.entries.filter(shown);
 
   const visibleEntries = data.entries.filter((e) => !tierFilter || e.env.tier === tierFilter);
   const columns = tierColumns(visibleEntries, catalog.data);
@@ -173,7 +174,7 @@ export function OverviewPage() {
   if (!space) return <OverviewSkeleton />;
 
   const tierNames = (catalog.data ?? []).map((t) => t.name);
-  const canWrite = me && me.role !== "reader";
+  const canWrite = space.my_role !== "reader";
   const otherSpacesWithStacks = spaces.filter((s) => s.id !== space.id);
 
   return (
@@ -262,6 +263,8 @@ export function OverviewPage() {
           </Banner>
         ))}
 
+      <BulkPlansUnderWay spaceId={space.id} />
+
       {data.error && !data.loaded ? (
         <QueryError
           error={data.error}
@@ -345,6 +348,9 @@ export function OverviewPage() {
                 ))}
               </NativeSelect>
             </label>
+            {canWrite && shownEntries.length > 0 && (
+              <BulkPlanDialog spaceId={space.id} spaceBase={spaceBase} entries={shownEntries} />
+            )}
           </div>
 
           <AttentionZone
@@ -389,7 +395,7 @@ export function OverviewPage() {
                   entry={selectedEntry}
                   envHref={envHref(selectedEntry.stack.name, selectedEntry.env.name)}
                   emailOf={emailOf}
-                  canWrite={!!canWrite}
+                  canWrite={canWrite}
                   cascadeOn={cascadeOn}
                   onToggleCascade={() => set({ cascade: cascadeOn ? null : "1" })}
                   downstream={[...downstream.values()]}

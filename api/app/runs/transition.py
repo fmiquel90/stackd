@@ -195,7 +195,8 @@ async def transition(
 
     # Transactional outbox: enqueue an outbound notification in the SAME txn (no I/O here);
     # the scheduler drains it after commit, so a rolled-back transition never notifies.
-    if to_state in NOTIFY_STATES:
+    # Not for a bulk plan (§24): hundreds of runs, whose page is the one place to read them.
+    if to_state in NOTIFY_STATES and locked.bulk_plan_id is None:
         session.add(NotificationOutbox(run_id=run.id, to_state=to_state.value))
 
     # VCS post-back outbox (§18): only for PR-originated runs; drained by the scheduler post-commit.
@@ -205,7 +206,8 @@ async def transition(
     # In-app notification center (§17): fan out to approvers / the triggerer, same txn.
     from app.inbox.service import enqueue_for_transition
 
-    await enqueue_for_transition(session, run, to_state)
+    if locked.bulk_plan_id is None:
+        await enqueue_for_transition(session, run, to_state)
 
     # Environment rollouts (§21): a member follows its run, and the rollout advances — same txn.
     if locked.rollout_id is not None:
@@ -224,6 +226,12 @@ async def transition(
             chan=f"env_{run.environment_id}", payload=signal
         )
     )
+    if locked.bulk_plan_id is not None:
+        await session.execute(
+            text("SELECT pg_notify(:chan, :payload)").bindparams(
+                chan=f"bulk_plan_{locked.bulk_plan_id}", payload=signal
+            )
+        )
 
     await session.flush()
     _log.log(

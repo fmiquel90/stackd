@@ -31,7 +31,11 @@ export const NAV: NavItem[] = [
     label: "Overview",
     icon: Boxes,
     to: (sp) => sp(),
-    match: (p) => /^\/s\/[^/]+\/?$/.test(p) || inSpace(p, "/stacks") || p.startsWith("/runs/"),
+    match: (p) =>
+      /^\/s\/[^/]+\/?$/.test(p) ||
+      inSpace(p, "/stacks") ||
+      inSpace(p, "/bulk-plans") ||
+      /^\/(runs|bulk-plans)\//.test(p),
     mobile: true,
   },
   { label: "Graph", icon: GitGraph, to: (sp) => sp("/graph"), match: (p) => inSpace(p, "/graph") },

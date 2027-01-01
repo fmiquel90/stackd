@@ -31,13 +31,13 @@ BACKEND_FIELDS = frozenset({"managed_state", "backend_config", "backend_config_f
 def observes_state(run: Run, env: Environment) -> bool:
     """True when the run's job reads and reports the state's serial/lineage (`observe_state`,
     §7.2): unmanaged state, and reviewed code that already holds the credentials reading it — a
-    tracked/destroy plan or apply, a drift plan, a mutating command. Never a pull request's
+    tracked/destroy plan or apply, a drift or bulk plan, a mutating command. Never a pull request's
     proposed run (its code may point the backend elsewhere), never a read-only command. Managed
     state needs none: every write goes through the API's backend (§11.2)."""
     if env.managed_state:
         return False
     if run.type == RunType.proposed:
-        return run.is_drift
+        return not run.plans_unreviewed_code
     if run.type == RunType.command:
         return is_mutating((run.command or {}).get("name", ""))
     return True

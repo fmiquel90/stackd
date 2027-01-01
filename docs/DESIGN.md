@@ -426,6 +426,8 @@ is reserved to the decision. Zero counts are rendered in `text-secondary` withou
 | `/s/:space/graph` | Graph |
 | `/s/:space/rollouts` | Rollouts list (§5.11) — the side nav's **Rollouts** entry (§4) |
 | `/rollouts/:rolloutId` | Rollout page (§5.11; space resolved from the rollout, like the run page) |
+| `/s/:space/bulk-plans` | The latest bulk plans (§5.13), reached from the dialog and from a report |
+| `/bulk-plans/:bulkPlanId` | A bulk plan's report (§5.13; space resolved from it) |
 | `/s/:space/variable-sets`, `/s/:space/variable-sets/:set` | Variable sets list and one set (§5.10) |
 | `/s/:space/import` | Import from GitHub (§5.12) |
 | `/github/callback`, `/github/installed` | where GitHub returns the browser (§5.12) |
@@ -492,7 +494,7 @@ The answer to "what is running, what waits on me, what is wrong" in one screen.
 
 ```
 Overview  demo                                   [New environment from…]  [Import from GitHub]  [New stack]
-filter [ app____ ]   state [ Needs attention ▾ ]   tier [ All ▾ ]
+filter [ app____ ]   state [ Needs attention ▾ ]   tier [ All ▾ ]   [Plan these 7 environments…]
 
 ┌ Attention  5 ──────────────────────────────────────────────────────────────────────────────────────────────┐
 │ Needs you 1                                                                                                │
@@ -523,7 +525,7 @@ filter [ app____ ]   state [ Needs attention ▾ ]   tier [ All ▾ ]
 - Row: badge (compact) + `stack / env` + plan summary + who/age + the reason or next step + Enter target (the run page: Plan tab for decisions, Logs tab — opening at the first error — for failures; for drift, the drift run's Plan tab, else the env page). A *needs you* row has a 3 px amber left edge and no fill. The reason is never truncated: on a phone it wraps on its own line.
 - A **Blocked** mocked plan with a real-input plan queued behind it (never a pull request's plan or a drift check) says so ("A plan with real inputs is waiting behind it — discard this one") and links "Open the waiting plan `<id>`".
 - Empty zone: one line, "Nothing needs attention in demo." — not hidden, so its absence is never ambiguous.
-- Between the header and the zone: one banner per rollout awaiting approval, paused or running (§5.11); when a refresh of the space failed, an error banner with **Retry** and the age of the state still shown. A space that never loaded shows the error alone, never "No stack".
+- Between the header and the zone: one banner per rollout awaiting approval, paused or running (§5.11), and one per bulk plan under way (§5.13); when a refresh of the space failed, an error banner with **Retry** and the age of the state still shown. A space that never loaded shows the error alone, never "No stack".
 
 **Matrix**:
 
@@ -566,7 +568,7 @@ filter [ app____ ]   state [ Needs attention ▾ ]   tier [ All ▾ ]
 **Header** (identity, read-only):
 
 - Title: `stack / env` (link to the env page) + run short ID, and a badge for a run that is not
-  `tracked` ("PR plan", "− Destroy", "Command").
+  `tracked` ("PR plan", "Drift check", "Bulk plan", "− Destroy", "Command").
 - One meta line: commit SHA (copy), commit message, author, branch; how it was triggered ("triggered by
   bob@…" or "by you", "via webhook", "via drift check", "via dependency → run X of network/prod", a link
   to the parent run); the rollout and level (§5.11); age (relative, absolute ISO on hover).
@@ -702,7 +704,7 @@ command are left to the desktop header).
 ### 5.5 `/queue` — the execution queue
 
 The visual answer to "why isn't my run starting?". In the nav, with a count badge when a run has
-waited more than 2 minutes.
+waited more than 2 minutes — a bulk plan's runs (§5.13) excepted: they are meant to wait.
 
 - Three groups: **Executing** (`preparing`, `planning`, `checking`, `applying`, `running` — worker name, phase, duration), **Waiting for a worker** (`queued`, `confirmed` — age, blocking reason), and a banner "**N runs await a human decision.**" + Open Overview (unconfirmed runs are not in the machine queue). A run that has waited more than 2 minutes says so next to its age ("over 2 min").
 - No WebSocket channel carries the queue: the page polls `GET /queue` every 3 s (the nav badge every 15 s). For an admin it also follows the pools' `launch_event` signals (`pool:<id>`), so `launching` / `launch_failed` change as soon as a launch does.
@@ -864,6 +866,31 @@ with no stack. The page shows one step at a time:
 4. The sticky footer's button counts what it will create ("Create 2 stacks, 4 environments") and says
    how many environments are left out for want of a tier. Afterwards: what was created, that no run
    was started, and the next step.
+
+### 5.13 Bulk plans (SPECS §24)
+
+**Choosing.** Writers get **Plan these N environments…** beside the overview's filters: N is what the
+filters keep, so filtering *is* selecting. The dialog lists them all ticked, each can be unticked; one
+that will wait says why ("locked: planned once unlocked"). The list does not change while the dialog is
+open. Its text says what matters: read-only, nothing is applied even with autodeploy, after everyone
+else's runs.
+
+**Report** `/bulk-plans/:id` — a link to share. Sections in the order of what there is to do, an empty
+one is absent:
+
+1. **To review**: what destroys first, then what changes, then what is only unsure. Each row gives the
+   counters and, in words, any reason that is not a counter: only outputs change, a mock, a secret's
+   fallback, a check that warned. **Plan to apply** (writer+) starts a normal run and opens it; where
+   autodeploy is on, it first says the new plan applies by itself and asks.
+2. **Failed**, with the error in words; the header's **Plan the N failed again** starts a new bulk plan
+   with only those.
+3. **In progress**: "Planning", or why it waits, in the queue's words (§5.5).
+4. **Unchanged** and **Canceled**, folded, with their count.
+
+When every environment is unchanged the page says so in one sentence. The header carries the progress
+("41 of 187 environments done"), who asked and when, and **Cancel the rest** while some have not started
+(confirmed: it names how many; those in progress finish). Live through `bulk_plan:<id>`, at most one
+refetch every 2 s. While one runs, the overview shows a banner with its progress and **Open**.
 
 ---
 

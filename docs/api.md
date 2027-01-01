@@ -85,6 +85,7 @@ exhaustive list):
 | Variables & sets | variables CRUD (stack/env/set), variable sets + attachments (tier/stack/env of the set's space) |
 | Runs | `POST /environments/{id}/runs` (optional `targets`/`replace`: a targeted / replace plan; `with_downstream`: plan with downstream), `/commands` (incl. `force-unlock` on an unmanaged backend, admin), `/promote`; `GET /environments/{id}/runs` (newest first, `limit` ≤ 500 — default 200, next page via the `X-Next-Cursor` header passed back as `before`; `view=summary` drops `check_results`/`variable_provenance`); `GET /runs/{id}` (both carry `ended_by_user_id`, `triggered_run_ids`, `blocked_by_run_id`, `waiting_run_ids`, SPECS §3.5), `POST /runs/{id}/confirm`/`discard`/`cancel`, `GET /runs/{id}/logs` (`phase`, `after_seq`, `limit`; + `/logs/download`)/`plan`/`checks`, `POST /runs/{id}/vcs/resync` |
 | Rollouts | `GET/POST /rollouts`, `GET /rollouts/{id}`, `POST /rollouts/{id}/approve`/`retry`/`cancel` |
+| Bulk plans | `GET /bulk-plans?space_id=`, `POST /bulk-plans` (`space_id`, `environment_ids`: 1 to 500), `GET /bulk-plans/{id}` (`counts` and one entry per run with its `outcome`), `POST /bulk-plans/{id}/cancel` ([Bulk plans](guide/runs-and-approvals.md#bulk-plans)) |
 | Comments | `GET/POST /runs/{id}/comments`, `PATCH/DELETE /runs/{id}/comments/{cid}` ([Run comments](guide/collaborating.md#run-comments)) |
 | Hooks | `GET/POST/PATCH/DELETE /stacks/{id}/hooks` and `/environments/{id}/hooks` |
 | Dependencies | `GET/POST /environments/{id}/dependencies`, `DELETE /dependencies/{id}`, `POST /stacks/{id}/dependencies/link-by-name`, `GET /environments/{id}/outputs`, `GET /graph` |
@@ -100,7 +101,7 @@ exhaustive list):
 | OIDC issuer | outside `/api/v1`: `GET /.well-known/openid-configuration`, `GET /oidc/jwks`; signing keys (admin): `GET /oidc/keys`, `POST /oidc/keys/rotate` |
 | Workers | `GET/POST /worker-pools`, `PATCH/DELETE /worker-pools/{id}` (`labels` editable — the pool's workers relabelled at once; an incomplete on-demand config is a 422 with one `errors[]` entry per missing field), `POST /worker-pools/{id}/token` (rotate the pool token, shown once), `POST /worker-pools/{id}/wakeup-probe`, `GET /worker-pools/{id}/launches` (recent on-demand launches, `limit` ≤ 200; `error` the failure reason, `last_wakeup_error` the last wake-up's failure) (admin), `GET /workers` (`launch_id` set on a one-shot worker), `GET /queue` (blocking reasons, incl. `launching` / `launch_failed` with `launch_error` for on-demand pools), `GET/POST /workers/{id}/diagnostics` (admin) |
 | Observability | `GET /health` (`env` — `production` on a production API —, workers with their `pool_id` and, on a one-shot worker, `launch_id`), `GET /logs` (admin); outside `/api/v1`: `GET /healthz`, `GET /metrics` |
-| WebSocket | `GET /api/v1/ws` — live run/environment/rollout updates, your own notification feed, and (admin) a pool's on-demand launches (`pool:<id>` → `launch_event`) |
+| WebSocket | `GET /api/v1/ws` — live run/environment/rollout/bulk plan updates, your own notification feed, and (admin) a pool's on-demand launches (`pool:<id>` → `launch_event`) |
 
 ## See also
 

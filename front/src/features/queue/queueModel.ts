@@ -116,10 +116,12 @@ export function blockerOf(
   }
 }
 
-/** How many runs wait for a worker for over 2 minutes: the nav badge, which needs no names. */
+/** How many runs wait for a worker for over 2 minutes: the nav badge, which needs no names. A bulk
+ *  plan's runs are meant to wait: they go after everyone else's. */
 export function stuckCount(entries: QueueEntry[], now: Date = new Date()): number {
-  return entries.filter((e) => groupOf(e.state) === "waiting" && waitedSeconds(e, now) >= STUCK_AFTER_S)
-    .length;
+  return entries.filter(
+    (e) => !e.bulk_plan_id && groupOf(e.state) === "waiting" && waitedSeconds(e, now) >= STUCK_AFTER_S,
+  ).length;
 }
 
 /** Seconds a waiting run has waited, from its creation. */

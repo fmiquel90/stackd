@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -74,6 +75,7 @@ async def trigger_run(
     is_drift: bool = False,
     plan_options: dict[str, list[str]] | None = None,
     pull_request: PullRequest | None = None,
+    bulk_plan_id: uuid.UUID | None = None,
     commit: bool = True,
 ) -> Run:
     """Create a run in `queued` (SPECS §4). A plan changes nothing, so any writer+ may trigger;
@@ -83,7 +85,8 @@ async def trigger_run(
     `plan_options` (`targets`/`replace`, validated by TriggerRunIn) make a targeted / replace plan
     (§3.5): only a human's tracked or destroy trigger carries them — never a proposed, drift,
     cascade or rollout run — and such a run never auto-confirms (§4.2).
-    `pull_request` is the one a proposed run plans, and reports to (§18). `commit=False` leaves the
+    `pull_request` is the one a proposed run plans, and reports to (§18); `bulk_plan_id` the bulk
+    plan it belongs to (§24). `commit=False` leaves the
     run in the caller's transaction, for a batch created all or nothing."""
     if plan_options and run_type not in (RunType.tracked, RunType.destroy):
         raise ProblemException(422, "Plan options not allowed", "Only on a tracked or destroy run.")
@@ -119,6 +122,7 @@ async def trigger_run(
         secret_overrides_encrypted=overrides_encrypted,
         is_drift=is_drift,
         plan_options=plan_options or None,
+        bulk_plan_id=bulk_plan_id,
     )
     if pull_request is not None:
         run.pull_request_id = pull_request.id
@@ -144,6 +148,7 @@ async def trigger_run(
             "type": run_type.value,
             "tier": env.tier,
             **({"plan_options": plan_options} if plan_options else {}),
+            **({"bulk_plan_id": str(bulk_plan_id)} if bulk_plan_id else {}),
         },
     )
     if commit:
