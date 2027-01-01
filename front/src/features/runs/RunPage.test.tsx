@@ -213,6 +213,18 @@ describe("RunPage — a cascade behind a mocked plan", () => {
     expect(screen.getByRole("button", { name: "Discard this run" })).toBeInTheDocument();
   });
 
+  it("does not advise discarding a mocked plan for a pull request's plan", () => {
+    const pr = makeRun({ id: "run-pr-000001", type: "proposed", state: "queued" });
+    state.data = data({
+      run: makeRun({ id: "run-main", used_mocks: true, waiting_run_ids: [pr.id] }),
+      waiting: pr,
+    });
+    mount();
+    expect(screen.getByText(/is queued behind this one/)).toBeInTheDocument();
+    expect(screen.queryByText(/real inputs/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Discard this run" })).toBeNull();
+  });
+
   it("explains a placeholder in plain words, naming the upstream", () => {
     state.data = data({
       run: makeRun({

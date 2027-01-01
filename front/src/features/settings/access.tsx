@@ -3,7 +3,7 @@ import { Bot } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { spaces as spacesApi, users, type UserUpdate } from "@/api/resources";
 import type { Role, Space, UserKind } from "@/api/types";
-import { useSession } from "@/auth/session";
+import { useIsAdmin, useSession } from "@/auth/session";
 import { useUnsavedGuard } from "@/app/unsavedGuard";
 import { Button } from "@/ui/Button";
 import { ConfirmPopover } from "@/ui/ConfirmPopover";
@@ -351,11 +351,25 @@ export function SpaceMembers({ tierNames, space }: { tierNames: string[]; space:
     queryKey: key,
     queryFn: () => spacesApi.members(space.id),
   });
-  const userList = useQuery({ queryKey: ["users"], queryFn: users.list });
-  const kindOf = (id: string): UserKind => userList.data?.find((u) => u.id === id)?.kind ?? "human";
+  // The full list (instance defaults, service accounts) is the instance admin's; a space admin picks
+  // from the directory of people every signed-in user may read.
+  const isAdmin = useIsAdmin();
+  const userList = useQuery({ queryKey: ["users"], queryFn: users.list, enabled: isAdmin });
+  const directory = useQuery({
+    queryKey: ["mentionable"],
+    queryFn: users.mentionable,
+    staleTime: 5 * 60_000,
+    enabled: !isAdmin,
+  });
+  const candidates = isAdmin
+    ? (userList.data ?? [])
+    : (directory.data ?? []).map((u) => ({ ...u, kind: "human" as const }));
   const instanceOf = (id: string) => userList.data?.find((u) => u.id === id);
   const rows = (members.data ?? []).map((m) => ({ ...m, id: m.user_id }));
-  const invalidate = () => qc.invalidateQueries({ queryKey: key });
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: key });
+    qc.invalidateQueries({ queryKey: ["spaces"] }); // the viewer's own role may have changed
+  };
   const staged = useStaged(
     rows,
     "Unsaved member changes",
@@ -386,7 +400,7 @@ export function SpaceMembers({ tierNames, space }: { tierNames: string[]; space:
       invalidate();
     },
   });
-  const outsiders = (userList.data ?? [])
+  const outsiders = candidates
     .filter((u) => !rows.some((m) => m.user_id === u.id))
     .sort((a, b) => a.email.localeCompare(b.email));
   const people = outsiders.filter((u) => u.kind !== "service");
@@ -396,7 +410,11 @@ export function SpaceMembers({ tierNames, space }: { tierNames: string[]; space:
     <Section
       id="space-members"
       title={`Members of ${space.name}`}
-      help="A member's grants inside this space replace their instance defaults (Settings → Users): each value says whether it is the instance default or a space override. New members start as readers with no tier: raise them here. A service account reaches a space only once added here — admin of the space for configuration export / import."
+      help={
+        isAdmin
+          ? "A member's grants inside this space replace their instance defaults (Settings → Users): each value says whether it is the instance default or a space override. New members start as readers with no tier: raise them here. A service account reaches a space only once added here — admin of the space for configuration export / import."
+          : "What each member may do in this space. New members start as readers with no tier: raise them here. Ask an instance admin to add a service account."
+      }
     >
       {members.isError && (
         <QueryError
@@ -418,10 +436,10 @@ export function SpaceMembers({ tierNames, space }: { tierNames: string[]; space:
               draft={staged.drafts[m.id] ?? {}}
               tierNames={tierNames}
               onDraft={(d) => staged.setDraft(m.id, d)}
-              kind={kindOf(m.user_id)}
+              kind={m.kind}
               scope="space"
               inherited={instanceOf(m.user_id)}
-              badges={kindOf(m.user_id) === "service" ? <ServiceAccountBadge /> : undefined}
+              badges={m.kind === "service" ? <ServiceAccountBadge /> : undefined}
               actions={
                 <ConfirmPopover
                   trigger={
@@ -451,7 +469,7 @@ export function SpaceMembers({ tierNames, space }: { tierNames: string[]; space:
           <label className="flex flex-col gap-1.5">
             <span className="eyebrow">Add a member</span>
             <NativeSelect value={newUser} onChange={(e) => setNewUser(e.target.value)}>
-              <option value="">Pick a user or a service account…</option>
+              <option value="">{isAdmin ? "Pick a user or a service account…" : "Pick a user…"}</option>
               {people.length > 0 && (
                 <optgroup label="People">
                   {people.map((u) => (

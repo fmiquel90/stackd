@@ -41,8 +41,8 @@ WORKDIR /tmp
 RUN set -eux; \
     jq="jq-linux-${TARGETARCH}"; \
     jqbase="https://github.com/jqlang/jq/releases/download/jq-${JQ_VERSION}"; \
-    curl -fsSL "${jqbase}/${jq}" -o "${jq}"; \
-    curl -fsSL "${jqbase}/sha256sum.txt" -o jq.sha256; \
+    curl -fsSL --retry 5 --retry-all-errors "${jqbase}/${jq}" -o "${jq}"; \
+    curl -fsSL --retry 5 --retry-all-errors "${jqbase}/sha256sum.txt" -o jq.sha256; \
     grep " ${jq}\$" jq.sha256 | sha256sum -c -; \
     install -D -m 0755 "${jq}" /out/jq
 
@@ -56,7 +56,7 @@ RUN set -eux; \
     sums="tofu_${OPENTOFU_VERSION}_SHA256SUMS"; \
     asset="tofu_${OPENTOFU_VERSION}_linux_${TARGETARCH}.zip"; \
     for f in "${asset}" "${sums}" "${sums}.sig" "${sums}.pem"; do \
-      curl -fsSL "${base}/${f}" -o "${f}"; \
+      curl -fsSL --retry 5 --retry-all-errors "${base}/${f}" -o "${f}"; \
     done; \
     series="$(echo "${OPENTOFU_VERSION}" | cut -d. -f1,2)"; \
     cosign verify-blob \
@@ -76,9 +76,9 @@ RUN set -eux; \
     base="https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}"; \
     sums="terraform_${TERRAFORM_VERSION}_SHA256SUMS"; \
     asset="terraform_${TERRAFORM_VERSION}_linux_${TARGETARCH}.zip"; \
-    for f in "${asset}" "${sums}" "${sums}.sig"; do curl -fsSL "${base}/${f}" -o "${f}"; done; \
+    for f in "${asset}" "${sums}" "${sums}.sig"; do curl -fsSL --retry 5 --retry-all-errors "${base}/${f}" -o "${f}"; done; \
     export GNUPGHOME="$(mktemp -d)"; \
-    curl -fsSL https://www.hashicorp.com/.well-known/pgp-key.txt | gpg --batch --import; \
+    curl -fsSL --retry 5 --retry-all-errors https://www.hashicorp.com/.well-known/pgp-key.txt | gpg --batch --import; \
     gpg --batch --list-keys --with-colons | grep -q "^fpr:::::::::${HASHICORP_KEY_FPR}:"; \
     gpg --batch --verify "${sums}.sig" "${sums}"; \
     grep "  ${asset}\$" "${sums}" | sha256sum -c -; \

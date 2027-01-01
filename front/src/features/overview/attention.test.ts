@@ -164,6 +164,22 @@ describe("a mocked plan blocking a real-input plan (UX review #2)", () => {
     expect(item?.waitingRunId).toBeFalsy();
     expect(item?.reason).toMatch(/mocked inputs/);
   });
+  it("does not take a pull request's plan or a drift check for a real-input plan", () => {
+    const pr = makeRun({
+      id: "run-pr",
+      type: "proposed",
+      state: "queued",
+      created_at: "2026-10-10T21:00:00Z",
+    });
+    const real = makeRun({ id: "run-real", state: "queued", created_at: "2026-10-10T22:00:00Z" });
+    const api = { ...mocked, waiting_run_ids: ["run-pr"] };
+    expect(waitingBehind(mocked, [pr, mocked])).toBeNull();
+    expect(waitingBehind(api, [pr, api])).toBeNull();
+    expect(attentionOf(entry(makeEnv(), [pr, api]), "/env")?.reason).toMatch(/mocked inputs/);
+    expect(waitingBehind({ ...mocked, waiting_run_ids: ["run-pr", "run-real"] }, [real, pr])).toBe(
+      "run-real",
+    );
+  });
   it("ignores an older queued run", () => {
     const older = makeRun({ id: "run-old", state: "queued", created_at: "2026-10-10T19:00:00Z" });
     expect(waitingBehind(mocked, [older, mocked])).toBeNull();

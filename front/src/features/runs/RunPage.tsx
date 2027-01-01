@@ -51,6 +51,7 @@ import { CheckList, CheckOutput, DefinedIn, type HookSettingsLinks } from "./Che
 import { CommentComposer, CommentThread, Discussion, commentLineKey, isRoot, lineKey } from "./comments";
 import { useRunPage } from "./useRunPage";
 import { shortId } from "@/lib/ids";
+import { canApply } from "@/lib/envSummary";
 
 // The run page (DESIGN §5.2): the decision first, then the evidence — plan, checks, logs, inputs,
 // discussion. Every piece of on-screen state that matters is in the URL (?tab, ?line, ?plan_q).
@@ -360,6 +361,8 @@ export function RunPage() {
             : undefined) ??
         null)
       : null;
+  // Worth discarding a mocked plan for: a plan to apply, not a pull request's or a drift check.
+  const realPlanBehind = run.used_mocks && !!behind && canApply(behind);
   const canDiscard = rights.discard.visible && rights.discard.reasons.length === 0;
   const discardButton = (label: string) => {
     const btn = (
@@ -754,9 +757,9 @@ export function RunPage() {
         )}
         {behind && (
           <Banner
-            tone={run.used_mocks ? "mock" : "info"}
+            tone={realPlanBehind ? "mock" : "info"}
             title={
-              run.used_mocks ? (
+              realPlanBehind ? (
                 <>
                   A plan with real inputs (
                   <Link to={`/runs/${behind.id}`} className="link">
@@ -773,9 +776,9 @@ export function RunPage() {
                 </>
               )
             }
-            action={run.used_mocks && canDiscard ? discardButton("Discard this run") : undefined}
+            action={realPlanBehind && canDiscard ? discardButton("Discard this run") : undefined}
           >
-            {run.used_mocks
+            {realPlanBehind
               ? "Discard this one to let it run."
               : "It starts once this run is confirmed, discarded or canceled."}
           </Banner>

@@ -30,7 +30,7 @@ RUN set -eux; \
     sums="tofu_${OPENTOFU_VERSION}_SHA256SUMS"; \
     asset="tofu_${OPENTOFU_VERSION}_linux_${TARGETARCH}.zip"; \
     for f in "${asset}" "${sums}" "${sums}.sig" "${sums}.pem"; do \
-      curl -fsSL "${base}/${f}" -o "${f}"; \
+      curl -fsSL --retry 5 --retry-all-errors "${base}/${f}" -o "${f}"; \
     done; \
     # The checksum file is only as trustworthy as its origin: verify it was signed by OpenTofu's
     # release workflow for this minor series (keyless Sigstore, GitHub Actions OIDC issuer)…
@@ -46,8 +46,8 @@ RUN set -eux; \
     # jq: the one check tool the image carries (plan.json in hooks); pinned, checksum-verified.
     jq="jq-linux-${TARGETARCH}"; \
     jqbase="https://github.com/jqlang/jq/releases/download/jq-${JQ_VERSION}"; \
-    curl -fsSL "${jqbase}/${jq}" -o "${jq}"; \
-    curl -fsSL "${jqbase}/sha256sum.txt" -o jq.sha256; \
+    curl -fsSL --retry 5 --retry-all-errors "${jqbase}/${jq}" -o "${jq}"; \
+    curl -fsSL --retry 5 --retry-all-errors "${jqbase}/sha256sum.txt" -o jq.sha256; \
     grep " ${jq}\$" jq.sha256 | sha256sum -c -; \
     install -m 0755 "${jq}" /out/jq
 

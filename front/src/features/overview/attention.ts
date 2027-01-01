@@ -2,6 +2,7 @@ import type { Environment, Run, TierDef } from "@/api/types";
 import type { EnvEntry } from "@/features/data/spaceEnvs";
 import { checkEntries } from "@/lib/phases";
 import { describeRunError } from "@/lib/runErrors";
+import { canApply } from "@/lib/envSummary";
 
 // The attention zone (DESIGN §5.1): what needs a human, grouped, each env in its first matching group.
 
@@ -206,13 +207,16 @@ export function failureReason(run: Run): string {
 }
 
 /**
- * The run queued behind `run` on its env, if any: the API's `waiting_run_ids` when it sends them,
- * else the oldest queued run created after it among the env's runs we already hold.
+ * The plan to apply queued behind `run` on its env, if any: the API's `waiting_run_ids` when it sends
+ * them, else the oldest queued run created after it among the env's runs we already hold. A
+ * plan-only run (a pull request's, a drift check) is no reason to discard the one in front.
  */
 export function waitingBehind(run: Run, runs: Run[]): string | null {
-  if (run.waiting_run_ids?.length) return run.waiting_run_ids[0];
+  const planOnly = new Set(runs.filter((r) => !canApply(r)).map((r) => r.id));
+  const waiting = run.waiting_run_ids?.find((id) => !planOnly.has(id));
+  if (waiting || run.waiting_run_ids?.length) return waiting ?? null;
   const queued = runs
-    .filter((r) => r.id !== run.id && r.state === "queued" && r.created_at > run.created_at)
+    .filter((r) => r.id !== run.id && r.state === "queued" && canApply(r) && r.created_at > run.created_at)
     .sort((a, b) => a.created_at.localeCompare(b.created_at));
   return queued[0]?.id ?? null;
 }

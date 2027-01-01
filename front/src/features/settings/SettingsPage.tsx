@@ -15,6 +15,7 @@ import { GithubConnections } from "./githubConnections";
 import { Section } from "./Section";
 import { ServiceAccounts } from "./serviceAccounts";
 import { SpaceConfiguration } from "./spaceConfig";
+import { Spaces } from "./spaces";
 import { Tiers } from "./tiers";
 
 // Settings (DESIGN §5.10): one section at a time, picked in a side nav grouped by scope — you, the
@@ -23,6 +24,7 @@ import { Tiers } from "./tiers";
 
 type SectionKey =
   | "preferences"
+  | "spaces"
   | "tiers"
   | "users"
   | "service-accounts"
@@ -39,7 +41,7 @@ interface NavGroup {
   spacePicker?: boolean;
 }
 
-function navGroups(isAdmin: boolean): NavGroup[] {
+function navGroups(isAdmin: boolean, isSpaceAdmin: boolean): NavGroup[] {
   return [
     { label: "You", items: [{ key: "preferences", label: "Preferences" }] },
     ...(isAdmin
@@ -47,6 +49,7 @@ function navGroups(isAdmin: boolean): NavGroup[] {
           {
             label: "Instance",
             items: [
+              { key: "spaces", label: "Spaces" },
               { key: "tiers", label: "Tiers" },
               { key: "users", label: "Users" },
               { key: "service-accounts", label: "Service accounts" },
@@ -59,7 +62,7 @@ function navGroups(isAdmin: boolean): NavGroup[] {
       label: "Space",
       spacePicker: true,
       items: [
-        ...(isAdmin ? [{ key: "members", label: "Members" } as const] : []),
+        ...(isSpaceAdmin ? [{ key: "members", label: "Members" } as const] : []),
         { key: "aws-profiles", label: "AWS profiles" },
         { key: "configuration", label: "Configuration" },
       ],
@@ -202,13 +205,13 @@ export function SettingsPage() {
   const isAdmin = useIsAdmin();
   const [params, setParams] = useSearchParams();
   const { list: spaces, current } = useSpaces();
-  const catalog = useQuery({ queryKey: ["tiers"], queryFn: tiers.list, enabled: isAdmin });
+  const catalog = useQuery({ queryKey: ["tiers"], queryFn: tiers.list });
   const tierNames = [...(catalog.data ?? [])].sort((a, b) => a.position - b.position).map((t) => t.name);
 
-  const groups = navGroups(isAdmin);
+  const space = spaces.find((s) => s.name === params.get("space")) ?? current ?? spaces[0];
+  const groups = navGroups(isAdmin, space?.my_role === "admin");
   const keys = groups.flatMap((g) => g.items.map((i) => i.key));
   const active = keys.find((k) => k === params.get("section")) ?? "preferences";
-  const space = spaces.find((s) => s.name === params.get("space")) ?? current ?? spaces[0];
 
   const hrefFor = (key: SectionKey) => {
     const next = new URLSearchParams(params);
@@ -239,6 +242,7 @@ export function SettingsPage() {
         />
         <div className="min-w-0">
           {active === "preferences" && <Preferences />}
+          {active === "spaces" && <Spaces />}
           {active === "tiers" && (
             <Tiers
               catalog={catalog.data ?? []}
@@ -259,7 +263,8 @@ export function SettingsPage() {
           {active === "deployment" && <Deployment />}
           {!isAdmin && active === "preferences" && (
             <p className="mt-8 max-w-[72ch] text-[14px] text-muted">
-              Tiers, users, service accounts and GitHub connections are managed by instance administrators.
+              Spaces, tiers, users, service accounts and GitHub connections are managed by instance
+              administrators.
             </p>
           )}
         </div>
