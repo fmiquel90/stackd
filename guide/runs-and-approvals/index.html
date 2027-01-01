@@ -1922,6 +1922,25 @@ plain text, ANSI colours kept:</p>
 <h2 id="proposed-runs-from-a-pr">Proposed runs (from a PR)<a class="headerlink" href="#proposed-runs-from-a-pr" title="Permanent link">&para;</a></h2>
 <p>A pull request triggers a <strong>proposed</strong> run: plan-only, with a read-only state token — a preview
 that is never applied and saves no plan file. See <a href="../../SPECS/">the Git integration in SPECS</a>.</p>
+<p>Only the stacks the pull request concerns are planned: those with a changed file under their
+<code>project_root</code> or matching their <a href="../stacks-and-environments/#trigger-paths-code-shared-outside-the-project-root">trigger paths</a>,
+on each environment that tracks the pull request's base branch. A new commit stops the plans of the
+previous one and starts its own; closing the pull request stops them too.</p>
+<p>On GitHub, a pull request gets:</p>
+<ul>
+<li><strong>one commit status</strong>, <code>stackd/plan</code>. It turns green once every environment is planned, and red as soon
+  as one plan fails;</li>
+<li><strong>one comment</strong>, updated in place: a table with each environment's changes, or its error, and a link
+  to its run. Environments without change are folded away.</li>
+</ul>
+<div class="admonition tip">
+<p class="admonition-title">Make the plan required to merge</p>
+<p>Add <code>stackd/plan</code> to the required checks of the branch. It is also posted, green, on a pull request
+that concerns no stack. Stacks that reach GitHub with a <strong>deploy key</strong> cannot post it: don't require
+it on a repository that only has those.</p>
+</div>
+<p>If GitHub does not let Stackd read the list of changed files (a token without pull request access, a deploy
+key on a private repository, more than 3000 files), every stack of the repository is planned.</p>
 <p>A pull request's code runs inside tofu (<code>data "external"</code>, provisioners), and nobody has reviewed
 it yet: a proposed run gets <strong>none of the environment's secrets</strong>. No sensitive variable, of
 either kind, and no <a href="../external-secrets/">external secret</a> (not even fetched) reaches its job.

@@ -1595,8 +1595,8 @@ there are no <code>after_plan</code> hooks.</p>
     discarded --&gt; [*]
     canceled --&gt; [*]</code></pre>
 <p><strong>Cancel and stop.</strong> A user (or a rollout's cancel) cancels a <code>queued</code>, <code>unconfirmed</code> or
-<code>confirmed</code> run at once, and discards only an <code>unconfirmed</code> one; a closed pull request cancels its
-proposed runs not claimed yet. Stopping a run a worker is <em>executing</em> — a user's stop, or a closed
+<code>confirmed</code> run at once, and discards only an <code>unconfirmed</code> one; a pull request that closes or
+gets a new commit cancels its proposed runs not claimed yet. Stopping a run a worker is <em>executing</em> — a user's stop, or such a
 pull request's on its proposed runs — is a request, not a transition: the API
 records it, audits <code>run.cancel_requested</code> and queues a <code>cancel_job</code> command for the worker's next
 heartbeat; the worker interrupts the tool (SIGINT, SIGKILL after <code>STACKD_CANCEL_GRACE_SECONDS</code>) and
@@ -1731,7 +1731,7 @@ at error level.</p>
 original hostname, so DNS rebinding can't redirect it to an internal host. It deliberately ignores
 <code>HTTPS_PROXY</code> and other env proxies (a proxy would resolve the name again): an API whose only egress
 is a proxy cannot deliver notifications. The PR status/comment post-back (<code>vcs_outbox</code>) follows the
-same outbox pattern.</p>
+same outbox pattern: a row names a commit to report on, and one post answers for all of its runs.</p>
 <h2 id="variable-resolution">🗂️ Variable resolution<a class="headerlink" href="#variable-resolution" title="Permanent link">&para;</a></h2>
 <p><strong>Variables resolve in layers, with provenance</strong> — the most specific layer wins, and the UI shows
 <em>where</em> each value came from. Only variable sets of the environment's own space apply:</p>

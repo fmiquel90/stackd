@@ -2126,7 +2126,11 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 </tr>
 <tr>
 <td><code>test_vcs.py</code> (8)</td>
-<td>GitHub post-back: owner/repo parsing, PR metadata persisted, PR close cancels proposed runs (not the same PR number in another repo), status + one comment per run, a bad secret fails only its row (retried once due, dead-lettered at error level), a rate limit defers the row past its reset and the stale retry is dropped once superseded, resync.</td>
+<td>GitHub post-back: owner/repo parsing, PR metadata persisted, PR close cancels proposed runs (not the same PR number in another repo), status + comment posted once for all the rows of a commit, with no DB transaction open, a bad secret fails only its PR (retried once due, dead-lettered at error level), a rate limit defers the report past its reset and a later row answers for it, resync.</td>
+</tr>
+<tr>
+<td><code>test_pull_requests.py</code> (20)</td>
+<td>Pull requests on a repository of several stacks (SPECS §18.3, §18.4), against a fake GitHub API: only the concerned stacks are planned (project root, trigger path, rename, second page; a list GitHub cuts, or refuses, plans them all), only the environments on the base branch; a new commit ends the previous one's runs, a late event does not; an outage delays the plans, then ends in an <code>error</code> status, and a PR closed meanwhile is not planned; one status and one comment for all environments, a failure never hidden by a later success, a success without comment when no stack is concerned, a deleted comment posted again, stacks with separate webhook secrets, a reopened PR, the comment's size limit.</td>
 </tr>
 <tr>
 <td><code>test_out_of_band_state.py</code> (8)</td>

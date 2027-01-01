@@ -2284,10 +2284,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#183-webhook-ingestion-webhooksrouterpy" class="md-nav__link">
+  <a href="#183-from-a-pull-request-to-its-plans-appvcspull_requestspy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        18.3 Webhook ingestion (webhooks/router.py)
+        18.3 From a pull request to its plans (app/vcs/pull_requests.py)
       
     </span>
   </a>
@@ -3949,10 +3949,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#183-webhook-ingestion-webhooksrouterpy" class="md-nav__link">
+  <a href="#183-from-a-pull-request-to-its-plans-appvcspull_requestspy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        18.3 Webhook ingestion (webhooks/router.py)
+        18.3 From a pull request to its plans (app/vcs/pull_requests.py)
       
     </span>
   </a>
@@ -4560,7 +4560,7 @@ migration). The WS <code>run:</code>/<code>environment:</code> subscriptions are
 <li>Who uses it: the API's own git calls (<code>check-repo</code>, staleness <code>ls-remote</code> §9.6, input discovery clone §3.4 — a key goes to a <code>0600</code> file in a private temp dir for the duration of the git command, <code>GIT_SSH_COMMAND="ssh -i &lt;file&gt; -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new"</code>), and the job: the clone and <code>init</code>'s module downloads (§7.2, §7.4, §8.3) — never a hook. A deploy key is never sent to the VCS API (§18.2).</li>
 </ul>
 <p><strong>Incoming webhook &amp; shared repo</strong>: one repo can serve several stacks (distinct <code>project_root</code>). Since the GitHub/GitLab webhook is configured <strong>per repo</strong> with a unique secret, <code>webhook_secret_encrypted</code> is shared across these stacks (same value). On receipt (<code>POST /api/v1/webhooks/github</code>, §12), the API resolves the stacks whose <code>repo_url</code> matches the payload, verifies the HMAC against their common secret (a <code>github_app</code> stack: against its App's secret and that one only, §18.2), then filters environments by branch and by the paths that concern the stack (below, §9.6).</p>
-<p><strong>Paths that concern a stack</strong> (<code>project_root</code> + <code>trigger_paths</code>): in a monorepo a stack also depends on code outside its folder — local modules (<code>../../modules/x</code>), shared configuration. <code>trigger_paths</code> lists extra <strong>glob patterns, relative to the repository root</strong>, that concern the stack in addition to <code>project_root</code>. A changed file concerns the stack when its path is under <code>project_root</code> (always true for <code>.</code>) <strong>or</strong> matches one of <code>trigger_paths</code>. That single predicate (<code>app/stacks/paths.py::touches_stack</code>) is the only answer to "does this change touch the stack": the push webhook's run filter and the staleness level 2 (<code>affects_project_root</code>, §9.6) both go through it.</p>
+<p><strong>Paths that concern a stack</strong> (<code>project_root</code> + <code>trigger_paths</code>): in a monorepo a stack also depends on code outside its folder — local modules (<code>../../modules/x</code>), shared configuration. <code>trigger_paths</code> lists extra <strong>glob patterns, relative to the repository root</strong>, that concern the stack in addition to <code>project_root</code>. A changed file concerns the stack when its path is under <code>project_root</code> (always true for <code>.</code>) <strong>or</strong> matches one of <code>trigger_paths</code>. That single predicate (<code>app/stacks/paths.py::touches_stack</code>) is the only answer to "does this change touch the stack": the push and pull request webhooks' run filter (§18.3) and the staleness level 2 (<code>affects_project_root</code>, §9.6) both go through it.</p>
 <ul>
 <li><strong>Paths</strong>: repo-root-relative POSIX paths, as the VCS reports them; matching is case-sensitive. A <strong>rename</strong> contributes both its old and its new path (a file moved out of the stack still concerns it); a deletion contributes its path.</li>
 <li><strong>Glob syntax</strong> (Python's <code>glob.translate</code>, <code>recursive</code>, hidden files included, <code>/</code> separator): <code>*</code> matches any run of characters within one path segment, <code>?</code> one character, <code>[abc]</code> / <code>[!abc]</code> a character class (an unclosed <code>[</code> is literal); <code>**</code> as a <strong>whole segment</strong> matches zero or more segments (<code>modules/**</code>, <code>**/*.tf</code>, <code>a/**/b.hcl</code> also matches <code>a/b.hcl</code>), anywhere else it is a plain <code>*</code>. Dotfiles are ordinary names (<code>*</code> matches <code>.terraform.lock.hcl</code>).</li>
@@ -5053,7 +5053,7 @@ context kid, backend, ARN, previous kid, <code>reactivated</code>, and for a rea
 <a id="__codelineno-24-31" name="__codelineno-24-31" href="#__codelineno-24-31"></a>      │     finished     │──▶ scheduler hooks: capture outputs, cascade, audit
 <a id="__codelineno-24-32" name="__codelineno-24-32" href="#__codelineno-24-32"></a>      └──────────────────┘
 </code></pre></div>
-<p>Terminal: <code>finished</code>, <code>failed</code>, <code>discarded</code>, <code>canceled</code>. <code>canceled</code>: user on <code>queued</code>/<code>confirmed</code>/<code>unconfirmed</code> (not claimed yet, or waiting on a human), the system when a PR closes (its proposed runs not claimed yet; one a worker executes gets the stop request below, §18.3), or a rollout's cancel on its member runs that are <code>queued</code>, <code>unconfirmed</code> or <code>confirmed</code> and not claimed yet (§21.4 step 8 — <code>confirmed → canceled</code> is that edge). <strong>Cancelling a run a worker is executing</strong> is a request, not a transition: <code>POST /runs/{id}/cancel</code> records <code>runs.cancel_requested_at</code>, audits <code>run.cancel_requested</code> and queues a <code>cancel_job</code> command for the worker's next heartbeat (§7.1) — one transaction. The worker interrupts its tool (SIGINT, a graceful stop: tofu finishes the operation in flight, releases the state lock, exits; SIGKILL only after <code>STACKD_CANCEL_GRACE_SECONDS</code>, default 120) and reports <code>job_canceled</code>; only then does <code>transition()</code> end the run. A job that holds <strong>no apply credentials</strong> (preparing, planning, checking, a read-only command) ends <code>canceled</code>; one that does (<code>applying</code>, a mutating command, §4.3) ends <strong><code>failed</code> with <code>error=canceled_during_apply</code></strong> — <code>applying</code> is never <code>canceled</code>, since the infrastructure may be partly changed — and nothing cascades. Stopping a job that holds apply credentials needs <code>can_apply</code> (the gate of starting it); any other needs <code>writer</code>. Idempotent: asking again re-queues the command (the first may have been lost) without a second audit. If the plan finishes before the stop reaches it, the run ends <code>canceled</code> instead of going to <code>unconfirmed</code>/<code>confirmed</code> — a stopped plan is never auto-confirmed. Once an apply has succeeded the worker ignores a later stop (what is left — recording the outputs — must finish). A worker that is offline never reports: <code>worker_lost</code> (§3.7) ends the run. A worker that answers <code>running_here: false</code> for a run still assigned to it does not run its job (a lost claim response): the run is failed <code>job_not_running</code> (§3.7) — at once if its claim is older than <code>stackd_worker_lost_seconds</code> (the apply window for a job holding apply credentials); a later stop request or the heartbeat listing ends it otherwise. Any terminal state drops the run's saved plan (§11.3).</p>
+<p>Terminal: <code>finished</code>, <code>failed</code>, <code>discarded</code>, <code>canceled</code>. <code>canceled</code>: user on <code>queued</code>/<code>confirmed</code>/<code>unconfirmed</code> (not claimed yet, or waiting on a human), the system when a PR closes or gets a new commit (its proposed runs not claimed yet; one a worker executes gets the stop request below, §18.3), or a rollout's cancel on its member runs that are <code>queued</code>, <code>unconfirmed</code> or <code>confirmed</code> and not claimed yet (§21.4 step 8 — <code>confirmed → canceled</code> is that edge). <strong>Cancelling a run a worker is executing</strong> is a request, not a transition: <code>POST /runs/{id}/cancel</code> records <code>runs.cancel_requested_at</code>, audits <code>run.cancel_requested</code> and queues a <code>cancel_job</code> command for the worker's next heartbeat (§7.1) — one transaction. The worker interrupts its tool (SIGINT, a graceful stop: tofu finishes the operation in flight, releases the state lock, exits; SIGKILL only after <code>STACKD_CANCEL_GRACE_SECONDS</code>, default 120) and reports <code>job_canceled</code>; only then does <code>transition()</code> end the run. A job that holds <strong>no apply credentials</strong> (preparing, planning, checking, a read-only command) ends <code>canceled</code>; one that does (<code>applying</code>, a mutating command, §4.3) ends <strong><code>failed</code> with <code>error=canceled_during_apply</code></strong> — <code>applying</code> is never <code>canceled</code>, since the infrastructure may be partly changed — and nothing cascades. Stopping a job that holds apply credentials needs <code>can_apply</code> (the gate of starting it); any other needs <code>writer</code>. Idempotent: asking again re-queues the command (the first may have been lost) without a second audit. If the plan finishes before the stop reaches it, the run ends <code>canceled</code> instead of going to <code>unconfirmed</code>/<code>confirmed</code> — a stopped plan is never auto-confirmed. Once an apply has succeeded the worker ignores a later stop (what is left — recording the outputs — must finish). A worker that is offline never reports: <code>worker_lost</code> (§3.7) ends the run. A worker that answers <code>running_here: false</code> for a run still assigned to it does not run its job (a lost claim response): the run is failed <code>job_not_running</code> (§3.7) — at once if its claim is older than <code>stackd_worker_lost_seconds</code> (the apply window for a job holding apply credentials); a later stop request or the heartbeat listing ends it otherwise. Any terminal state drops the run's saved plan (§11.3).</p>
 <p>Command runs (§4.3) take a shorter path: <code>queued → preparing → running → finished | failed</code> (or, on a stop request, <code>canceled</code> — a read-only command — or <code>failed</code> — a mutating one, as above).</p>
 <h3 id="42-transition-rules">4.2 Transition rules<a class="headerlink" href="#42-transition-rules" title="Permanent link">&para;</a></h3>
 <table>
@@ -5098,12 +5098,12 @@ context kid, backend, ARN, previous kid, <code>reactivated</code>, and for a rea
 <tr>
 <td><code>queued / confirmed / unconfirmed → canceled</code></td>
 <td>user, or system</td>
-<td>a user's cancel (a <code>confirmed</code> run is not claimed yet); the system when a PR closes (its proposed runs not claimed yet, §18.3) or a rollout is canceled (its member runs not claimed yet, §21.4 step 8)</td>
+<td>a user's cancel (a <code>confirmed</code> run is not claimed yet); the system when a PR closes or gets a new commit (its proposed runs not claimed yet, §18.3) or a rollout is canceled (its member runs not claimed yet, §21.4 step 8)</td>
 </tr>
 <tr>
 <td><code>preparing / planning / checking / running → canceled</code></td>
 <td>worker</td>
-<td><code>job_canceled</code> after a stop request (§4.1) — a user's, or the system's for a closed PR's proposed run (§18.3) — the job holding no apply credentials</td>
+<td><code>job_canceled</code> after a stop request (§4.1) — a user's, or the system's for a proposed run of a closed or updated PR (§18.3) — the job holding no apply credentials</td>
 </tr>
 <tr>
 <td><code>applying → failed</code> (<code>canceled_during_apply</code>)</td>
@@ -5303,8 +5303,8 @@ application code. A chunk ingested after its run was archived is not re-archived
 <a id="__codelineno-27-46" name="__codelineno-27-46" href="#__codelineno-27-46"></a>                                  #   autodeploy), or under a rollout&#39;s approval (context via =
 <a id="__codelineno-27-47" name="__codelineno-27-47" href="#__codelineno-27-47"></a>                                  #   rollout, rollout_id, approved_by, approved_by_email, §21.5)
 <a id="__codelineno-27-48" name="__codelineno-27-48" href="#__codelineno-27-48"></a>run.cancel_requested              # a user asked the worker to stop an executing run (§4.1) — once per run;
-<a id="__codelineno-27-49" name="__codelineno-27-49" href="#__codelineno-27-49"></a>                                  #   or the system, for a closed PR&#39;s proposed run (reason pr_closed, §18.3)
-<a id="__codelineno-27-50" name="__codelineno-27-50" href="#__codelineno-27-50"></a>run.discarded / run.canceled      # canceled: also the worker, on `job_canceled` (context reason cancel_requested); a user, or the system when a PR closes (reason pr_closed);
+<a id="__codelineno-27-49" name="__codelineno-27-49" href="#__codelineno-27-49"></a>                                  #   or the system, for a PR&#39;s proposed run (reason pr_closed / pr_updated, §18.3)
+<a id="__codelineno-27-50" name="__codelineno-27-50" href="#__codelineno-27-50"></a>run.discarded / run.canceled      # canceled: also the worker, on `job_canceled` (context reason cancel_requested); a user, or the system when a PR closes or gets a new commit (reason pr_closed / pr_updated, §18.3);
 <a id="__codelineno-27-51" name="__codelineno-27-51" href="#__codelineno-27-51"></a>                                  #   a rollout&#39;s cancel: the canceller, context via = rollout (§21.8)
 <a id="__codelineno-27-52" name="__codelineno-27-52" href="#__codelineno-27-52"></a>run.plan_finished                 # plan-only terminal: empty diff, or a proposed/drift run
 <a id="__codelineno-27-53" name="__codelineno-27-53" href="#__codelineno-27-53"></a>run.applied ⭐ / run.command_executed
@@ -5856,8 +5856,8 @@ is left alone. Best effort: a failure is logged, the agent starts anyway (event
 name and hour: the agent keeps retrying, slowly — every 5 min — after a 403, logging the refusal); a <code>/jobs/claim</code> from a worker whose recorded runner is not allowed by the same rule (<code>isolated</code> iff the worker has a <code>launch_id</code>) — registered before the API switched to production — gets the same 403. A refused registration with a launch token does not consume it (§7.6); the one-shot agent exits non-zero on the 403 (§7.1). The runner is shown on the Workers page. It is <em>declared</em>: it guards against a misconfigured worker, not against a compromised one holding a pool token — the pool token's custody stays the boundary. A production API also refuses to <strong>start</strong> on dev-grade settings: a master key that does not decode to 32 bytes, a <code>STACKD_JWT_SECRET</code> under 32 characters, a non-https <code>STACKD_PUBLIC_URL</code>, an empty <code>STACKD_ALLOWED_DOMAINS</code> (§2.1), a <code>local</code> OIDC signer without <code>STACKD_ALLOW_LOCAL_SIGNER=true</code> (§3.11) (next to the existing <code>STACKD_DEV_AUTH</code> guard).</p>
 <h3 id="75-periodic-tasks-internal-scheduler-multi-replica">7.5 Periodic tasks (internal scheduler, multi-replica)<a class="headerlink" href="#75-periodic-tasks-internal-scheduler-multi-replica" title="Permanent link">&para;</a></h3>
 <p>The scheduler module (PLAN §2.1) carries background tasks that must run <strong>exactly once</strong> even with several API replicas:</p>
-<p>The loop ticks every 10 s. The every-tick tasks run in turn, each with its own session, error handling and time budget (worker_lost 30 s, drift 60 s, OIDC keys 30 s, rollout expiry 60 s, log archiving 120 s): a task that raises or overruns is cancelled, logged (<code>scheduler.task_failed</code>, at error level, with the traceback) and counted (<code>stackd_scheduler_task_failures_total{task}</code>), and only that run of it is lost — never the other tasks of the tick. Tasks making outbound or long calls never run inside the tick, so they cannot delay <code>worker_lost</code> detection: the two outbox dispatchers loop on their own (a full batch is followed straight by the next, otherwise they wait a tick; 300 s budget per drain), and so do the on-demand launches (below), the git staleness poll and the daily retention purge are started as tasks of their own when due (budget: their period; one still running when the next is due skips that one). Stopping the API cancels the loop, which cancels and awaits these tasks; shutdown then waits (≤ 10 s) for the in-flight saved-plan deletions (§11.3) and disposes the DB engine.</p>
-<p><strong>Outbox delivery (notifications, VCS post-back).</strong> Each drain claims up to 20 <strong>due</strong> rows (<code>sent_at IS NULL</code>, <code>attempts &lt; stackd_outbox_max_attempts</code>, <code>next_attempt_at &lt;= now</code>, partial index on <code>(next_attempt_at, created_at) WHERE sent_at IS NULL</code>) with <code>FOR UPDATE SKIP LOCKED</code>, bumps <code>attempts</code> and pushes <code>next_attempt_at</code> by the backoff — base 10 s doubling per attempt, capped at 900 s, ±20 % jitter (<code>stackd_outbox_backoff_base_seconds</code>, <code>stackd_outbox_backoff_max_seconds</code>) — and commits; it then reads what the batch needs and commits again, so <strong>no DB transaction is open during the HTTP calls</strong>. A failure carrying <code>Retry-After</code> (seconds or HTTP date — Slack's 429, GitHub's secondary rate limit) or GitHub's primary-limit headers (<code>x-ratelimit-remaining: 0</code> + <code>x-ratelimit-reset</code>) defers the row until then when later than the backoff (capped at 1 h). 12 attempts by default (<code>stackd_outbox_max_attempts</code>) span over an hour; after the last one the row stays unsent (excluded from the claim), logged at error level (<code>notification.dead_lettered</code> / <code>vcs.dead_lettered</code>) and counted (<code>stackd_outbox_dead_letters_total{outbox}</code>). Deliveries are bounded: a notification target gets 30 s in all (DNS + every vetted address + response), at most 8 in flight, one run's rows in order; a VCS row gets 30 s, one stack's rows are posted one at a time (GitHub asks for serial requests per token), at most 4 stacks at once.</p>
+<p>The loop ticks every 10 s. The every-tick tasks run in turn, each with its own session, error handling and time budget (worker_lost 30 s, drift 60 s, OIDC keys 30 s, rollout expiry 60 s, log archiving 120 s): a task that raises or overruns is cancelled, logged (<code>scheduler.task_failed</code>, at error level, with the traceback) and counted (<code>stackd_scheduler_task_failures_total{task}</code>), and only that run of it is lost — never the other tasks of the tick. Tasks making outbound or long calls never run inside the tick, so they cannot delay <code>worker_lost</code> detection: the two outbox dispatchers and the pull requests to plan (§18.3) loop on their own (a full batch is followed straight by the next, otherwise they wait a tick; 300 s budget per drain, 1500 s for the pull requests), and so do the on-demand launches (below), the git staleness poll and the daily retention purge are started as tasks of their own when due (budget: their period; one still running when the next is due skips that one). Stopping the API cancels the loop, which cancels and awaits these tasks; shutdown then waits (≤ 10 s) for the in-flight saved-plan deletions (§11.3) and disposes the DB engine.</p>
+<p><strong>Outbox delivery (notifications, VCS post-back).</strong> Each drain claims up to 20 <strong>due</strong> rows (<code>sent_at IS NULL</code>, <code>attempts &lt; stackd_outbox_max_attempts</code>, <code>next_attempt_at &lt;= now</code>, partial index on <code>(next_attempt_at, created_at) WHERE sent_at IS NULL</code>) with <code>FOR UPDATE SKIP LOCKED</code>, bumps <code>attempts</code> and pushes <code>next_attempt_at</code> by the backoff — base 10 s doubling per attempt, capped at 900 s, ±20 % jitter (<code>stackd_outbox_backoff_base_seconds</code>, <code>stackd_outbox_backoff_max_seconds</code>) — and commits; it then reads what the batch needs and commits again, so <strong>no DB transaction is open during the HTTP calls</strong>. A failure carrying <code>Retry-After</code> (seconds or HTTP date — Slack's 429, GitHub's secondary rate limit) or GitHub's primary-limit headers (<code>x-ratelimit-remaining: 0</code> + <code>x-ratelimit-reset</code>) defers the row until then when later than the backoff (capped at 1 h). 12 attempts by default (<code>stackd_outbox_max_attempts</code>) span over an hour; after the last one the row stays unsent (excluded from the claim), logged at error level (<code>notification.dead_lettered</code> / <code>vcs.dead_lettered</code>) and counted (<code>stackd_outbox_dead_letters_total{outbox}</code>). Deliveries are bounded: a notification target gets 30 s in all (DNS + every vetted address + response), at most 8 in flight, one run's rows in order; a VCS report gets 30 s, one repository's are posted one at a time (GitHub asks for serial requests per token), at most 4 repositories at once.</p>
 <table>
 <thead>
 <tr>
@@ -5881,6 +5881,11 @@ name and hour: the agent keeps retrying, slowly — every 5 min — after a 403,
 <td>VCS post-back outbox</td>
 <td>own loop, every tick when idle</td>
 <td>drain <code>vcs_outbox</code> (§18.4), same retry schedule</td>
+</tr>
+<tr>
+<td>Pull requests to plan</td>
+<td>own loop, every tick when idle</td>
+<td>plan the PRs whose files GitHub did not give the webhook (§18.3), same retry schedule</td>
 </tr>
 <tr>
 <td>Drift detection</td>
@@ -7252,18 +7257,26 @@ clears the caller's already-read ones (unread ones are kept).</p>
 </ol>
 <h2 id="18-vcs-feedback-loop-pr-comment-commit-status-post-mvp">18. VCS feedback loop — PR comment + commit status (post-MVP)<a class="headerlink" href="#18-vcs-feedback-loop-pr-comment-commit-status-post-mvp" title="Permanent link">&para;</a></h2>
 <blockquote>
-<p>Status: <strong>shipped</strong> (Phase A). Closes the review loop: a PR shows the plan result <em>in GitHub</em> — a
-commit <strong>status</strong> + one PR comment edited in place. <strong>Auth: a GitHub App</strong> connected in a few clicks
-(§18.2), or the stack's own token. A VCS post-back is a side-effect of <code>transition()</code>, never a source of truth: a VCS
-outage leaves the run correct. The Checks API is deferred to Phase I.</p>
+<p>Status: <strong>shipped</strong> (Phase A). Closes the review loop: a PR shows its plans <em>in GitHub</em> — <strong>one</strong>
+commit status and <strong>one</strong> PR comment, whatever the number of stacks and environments it concerns.
+<strong>Auth: a GitHub App</strong> connected in a few clicks (§18.2), or the stack's own token. A VCS post-back
+is never a source of truth: a VCS outage leaves the runs correct. The Checks API is deferred to Phase I.</p>
 </blockquote>
 <h3 id="181-model">18.1 Model<a class="headerlink" href="#181-model" title="Permanent link">&para;</a></h3>
-<p><code>runs</code> (add): <code>pr_number int?</code> (the PR that spawned a <code>proposed</code> run), <code>vcs_provider text?</code>
-(<code>'github'</code> — enum-by-string, gitlab/bitbucket later), <code>vcs_comment_id bigint?</code> (the posted PR
-comment, for idempotent edit), <code>vcs_head_sha text?</code> (PR head commit the status reports against).
-<code>vcs_outbox</code> (transactional outbox, same shape as the notification outbox §7.5): <code>id</code>, <code>run_id</code>,
-<code>to_state</code>, <code>attempts</code>, <code>next_attempt_at</code> (retry schedule, §7.5), <code>created_at</code>, <code>sent_at?</code>, partial
-index on <code>(next_attempt_at, created_at) WHERE sent_at IS NULL</code>. (<code>notification_outbox</code> has the same
+<p><code>pull_requests</code> (migration 0057) — what spans the runs of a PR. Keyed by the repository, not by a
+space: GitHub shows one commit and one conversation, whatever Stackd splits the repository into.
+<code>id</code>, <code>owner</code>, <code>repo</code> (lower case), <code>number</code>, unique together; <code>base_ref</code>, <code>head_sha</code>; <code>event_at?</code>
+(<code>updated_at</code> of the last event taken, to recognize a late one); <code>stack_ids uuid[]</code> (the stacks whose
+credential authenticated an event); <code>pending_stack_ids uuid[]</code> (those of them still to plan for
+<code>head_sha</code>, §18.3), <code>plan_attempts</code>, <code>next_plan_at</code>, <code>plan_error?</code>; <code>comment_id bigint?</code> (the PR's
+comment, edited in place); <code>created_at</code>, <code>updated_at</code>.</p>
+<p><code>runs</code> (add): <code>pull_request_id uuid?</code> (the PR a <code>proposed</code> run reports to), <code>pr_number int?</code>,
+<code>vcs_provider text?</code> (<code>'github'</code> — enum-by-string, gitlab/bitbucket later), <code>vcs_head_sha text?</code> (the
+PR head it plans).</p>
+<p><code>vcs_outbox</code> (transactional outbox, same shape as the notification outbox §7.5): <code>id</code>, either
+<code>run_id</code> + <code>to_state</code> (a run moved) or <code>pull_request_id</code> (the PR was planned, or could not be),
+<code>attempts</code>, <code>next_attempt_at</code> (retry schedule, §7.5), <code>created_at</code>, <code>sent_at?</code>, partial index on
+<code>(next_attempt_at, created_at) WHERE sent_at IS NULL</code>. (<code>notification_outbox</code> has the same
 columns plus <code>delivered_target_ids uuid[]</code>.)</p>
 <h3 id="182-auth-github-app-or-a-token">18.2 Auth — GitHub App, or a token<a class="headerlink" href="#182-auth-github-app-or-a-token" title="Permanent link">&para;</a></h3>
 <p><strong>GitHub App</strong> (<code>repo_auth_kind=github_app</code>) — the recommended way. Nobody creates, copies or rotates
@@ -7341,45 +7354,120 @@ Reuse the stack's <code>repo_secret</code> (already used to clone) — unless it
 <strong><code>pull_requests:write</code> + commit <code>statuses:write</code></strong> (classic <code>repo</code>, or a fine-grained PAT with
 those + <code>contents:read</code>). Posts appear as the token's
 user. A <code>repo_secret</code> without write scope → post-back fails soft (run unaffected, logged).</p>
-<h3 id="183-webhook-ingestion-webhooksrouterpy">18.3 Webhook ingestion (<code>webhooks/router.py</code>)<a class="headerlink" href="#183-webhook-ingestion-webhooksrouterpy" title="Permanent link">&para;</a></h3>
-<p>On <code>pull_request</code> (<code>opened</code>/<code>synchronize</code>/<code>reopened</code>): create the <code>proposed</code> run as today <strong>and</strong>
-persist <code>pr_number</code>, <code>vcs_provider='github'</code>, <code>vcs_head_sha = pr.head.sha</code>. On <code>closed</code>: best-effort
-end of the still-in-flight proposed runs for that PR on the stacks the delivery authenticated —
-a PR number is only unique within its repository — (reason <code>pr_closed</code>): a <code>queued</code> one is
-<code>transition()</code>ed to <code>canceled</code>; one a worker is executing gets the stop request of §4.1 (system actor,
-<code>run.cancel_requested</code>, a <code>cancel_job</code> for its worker) and ends <code>canceled</code> when the worker reports.</p>
+<h3 id="183-from-a-pull-request-to-its-plans-appvcspull_requestspy">18.3 From a pull request to its plans (<code>app/vcs/pull_requests.py</code>)<a class="headerlink" href="#183-from-a-pull-request-to-its-plans-appvcspull_requestspy" title="Permanent link">&para;</a></h3>
+<p>On <code>pull_request</code> (<code>opened</code>/<code>synchronize</code>/<code>reopened</code>), for the stacks the delivery authenticated:</p>
+<ol>
+<li><strong>Record</strong> the head and the stacks to plan on <code>pull_requests</code>, in the transaction that records the
+   delivery id. From there on a GitHub outage or a restart only delays the plans. An event strictly
+   older than the last one taken (<code>pull_request.updated_at</code>) is ignored: GitHub does not deliver in order.
+   Stacks with different webhook secrets each authenticate a delivery of their own; for the same head
+   they add up.</li>
+<li><strong>End the PR's proposed runs still in flight</strong> on those stacks (reason <code>pr_updated</code>): nobody waits for
+   the previous commit's plans, and they hold the workers.</li>
+<li><strong>Read the files the PR changes</strong> (<code>GET /repos/{o}/{r}/pulls/{n}/files</code>, against its base, a rename
+   counting under both names) and keep the stacks they concern — <code>touches_stack</code> (§3.1), as for a push.</li>
+<li><strong>Create one <code>proposed</code> run per environment</strong> of those stacks that tracks the PR's base branch, all in
+   one transaction, with <code>pull_request_id</code>, <code>pr_number</code>, <code>vcs_provider='github'</code>, <code>vcs_head_sha</code>.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>The file list</th>
+<th>Then</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>can't be had now (network, 5xx, rate limit, more than 5 s)</td>
+<td>the scheduler plans the PR later, with the retry schedule of §7.5; after the last attempt <code>plan_error</code> is set and the status says <code>error</code></td>
+</tr>
+<tr>
+<td>is refused to every stack's credential, or there is none (deploy key) and the repository is private</td>
+<td>every stack is planned: too many plans rather than a missing one. Logged <code>vcs.files_refused</code> when refused</td>
+</tr>
+<tr>
+<td>is cut by GitHub (3000 files)</td>
+<td>every stack is planned</td>
+</tr>
+</tbody>
+</table>
+<p>On <code>closed</code>: nothing is left to plan, and the runs in flight are ended like in step 2, with the reason
+<code>pr_closed</code>. Ending is best-effort and scoped to the stacks the delivery authenticated — a PR number is
+only unique within its repository: a run not claimed yet is <code>transition()</code>ed to <code>canceled</code>; one a worker
+is executing gets the stop request of §4.1 (system actor, <code>run.cancel_requested</code>, a <code>cancel_job</code> for its
+worker) and ends <code>canceled</code> when the worker reports.</p>
 <h3 id="184-post-back-appvcs-transactional-outbox">18.4 Post-back (<code>app/vcs/</code> — transactional outbox)<a class="headerlink" href="#184-post-back-appvcs-transactional-outbox" title="Permanent link">&para;</a></h3>
-<p>Enqueued on the run <code>transition()</code> in the SAME txn (<strong>no network I/O there</strong> — a rolled-back
-transition never posts); drained by the scheduler dispatcher (<code>dispatch_vcs</code>, advisory-locked, in its own loop,
-at-least-once, retried with exponential backoff honouring GitHub's rate-limit headers up to the
-attempts cap, §7.5). A <strong>retried</strong> row is dropped (marked sent, nothing posted) once a newer row
-exists for its run: that one carries a later state, and posting the stale status after it would roll
-the commit status back (a <code>pending</code> landing after the <code>success</code>). Only runs with <code>vcs_provider</code> set post back. A <code>proposed</code> run is
-<strong>plan-only and terminal at <code>finished</code></strong> (never <code>unconfirmed</code>). Enqueued on <code>planning</code>, <code>finished</code>,
-<code>failed</code>, <code>canceled</code>, <code>discarded</code> (intermediate states elided to avoid status churn).</p>
+<p>Enqueued on the run <code>transition()</code>, and when a PR is planned, in the SAME txn (<strong>no network I/O
+there</strong> — a rolled-back transition never posts); drained by the scheduler dispatcher (<code>dispatch_vcs</code>,
+advisory-locked, in its own loop, at-least-once, retried with exponential backoff honouring GitHub's
+rate-limit headers up to the attempts cap, §7.5). A <code>proposed</code> run is <strong>plan-only and terminal at
+<code>finished</code></strong> (never <code>unconfirmed</code>). Enqueued on <code>planning</code>, <code>finished</code>, <code>failed</code>, <code>canceled</code>, <code>discarded</code>
+(intermediate states elided to avoid status churn).</p>
+<p>A row only says <em>report on this commit of this PR</em>: the report is worked out when it is posted, from
+the latest run of each environment for that commit. So every unsent row of the same commit is answered
+by one post, however many runs moved, and a late retry cannot roll the status back.</p>
 <ul>
-<li><strong>Commit status</strong> (Status API — works with both credentials) on <code>vcs_head_sha</code>: <code>planning → pending</code>;
-  <code>finished → success</code>; <code>failed → failure</code>; <code>canceled|discarded → error</code>.
-  <code>POST /repos/{o}/{r}/statuses/{sha}</code> with <code>{state, target_url=&lt;ui&gt;/runs/{id}, context="stackd/plan",
-  description="+a ~c -d"}</code>. (The richer <strong>Checks API</strong> is App-only → deferred.)</li>
-<li><strong>PR comment</strong>: one comment per run, <strong>edited in place</strong> (<code>vcs_comment_id</code>): the <code>+a ~c -d</code>
-  summary, a mocks-block-apply note, deep link to <code>/runs/{id}</code>. Created on first post
-  (<code>POST .../issues/{pr}/comments</code>), updated on later transitions (<code>PATCH .../issues/comments/{id}</code>);
-  the returned id is persisted back on the run for idempotent edits.</li>
-<li>A VCS failure <strong>never</strong> fails the run (logged, retried up to the attempts cap, then logged at
-  error level as <code>vcs.dead_lettered</code>).</li>
+<li><strong>Commit status</strong> (Status API — works with both credentials) on the head, context <code>stackd/plan</code>:
+  the first line that matches.</li>
 </ul>
+<table>
+<thead>
+<tr>
+<th>The commit's runs</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the PR could not be planned (<code>plan_error</code>)</td>
+<td><code>error</code></td>
+</tr>
+<tr>
+<td>the commit is no longer the PR's head, and runs were stopped</td>
+<td><code>error</code>, <code>Superseded by a newer commit</code></td>
+</tr>
+<tr>
+<td>one failed</td>
+<td><code>failure</code>, without waiting for the others</td>
+</tr>
+<tr>
+<td>one is not finished, or stacks are still to plan</td>
+<td><code>pending</code></td>
+</tr>
+<tr>
+<td>one was canceled or discarded</td>
+<td><code>error</code></td>
+</tr>
+<tr>
+<td>all finished, or <strong>no stack is concerned</strong></td>
+<td><code>success</code></td>
+</tr>
+</tbody>
+</table>
+<p>It is posted even when no stack is concerned, so that <code>stackd/plan</code> can be a <strong>required check</strong>. The
+  description counts the environments per outcome (<code>+a ~c -d</code> when there is one); the link opens the
+  most pressing run. (The richer <strong>Checks API</strong> is App-only → deferred.)
+- <strong>PR comment</strong>: one per PR, edited in place (<code>pull_requests.comment_id</code>), created again if someone
+  deleted it. It always shows the current head: a table with one row per environment, failures first,
+  those without change folded away, each with its counters, its error (200 characters), a note when it used
+  mocks, and a link to the run. Kept under GitHub's size limit: past it, the last rows are counted only. A PR that
+  concerns no stack gets no comment; one already there is brought up to date.
+- <strong>Credential</strong>: those of the PR's stacks, a GitHub App first, until GitHub accepts one. With none to
+  post with (deploy keys), nothing is posted.
+- A VCS failure <strong>never</strong> fails a run (logged, retried up to the attempts cap, then logged at
+  error level as <code>vcs.dead_lettered</code>).</p>
 <h3 id="185-api">18.5 API<a class="headerlink" href="#185-api" title="Permanent link">&para;</a></h3>
 <ul>
-<li><code>POST /api/v1/webhooks/github</code> — unchanged contract, now also persists PR metadata; also takes the
+<li><code>POST /api/v1/webhooks/github</code> — unchanged contract, also plans pull requests (§18.3: <code>triggered</code> is 0
+  when the scheduler will plan it later); also takes the
   App's <code>installation</code> event (§18.2).</li>
-<li><code>POST /api/v1/runs/{id}/vcs/resync</code> (writer) — re-enqueue the post-back for the run's current
-  state (manual recovery).</li>
+<li><code>POST /api/v1/runs/{id}/vcs/resync</code> (writer) — re-enqueue the report of the run's commit
+  (manual recovery).</li>
 </ul>
 <h3 id="186-invariants-preserved">18.6 Invariants preserved<a class="headerlink" href="#186-invariants-preserved" title="Permanent link">&para;</a></h3>
 <ol>
-<li>Post-back is a side-effect of <code>transition()</code>, never a source of truth; a VCS outage leaves the
-   run correct (mirrors §17.4).</li>
+<li>Post-back is a side-effect, never a source of truth; a VCS outage leaves the
+   runs correct (mirrors §17.4).</li>
 <li>Same-txn enqueue (invariant §6.3 spirit): a rolled-back transition enqueues nothing.</li>
 <li>Sensitive plan values stay masked in the comment (reuse the artifact masking, §13).</li>
 </ol>
