@@ -9,7 +9,14 @@ RUN set -eux; \
     base="https://github.com/opentofu/opentofu/releases/download/v${OPENTOFU_VERSION}"; \
     asset="tofu_${OPENTOFU_VERSION}_linux_${TARGETARCH}.zip"; \
     cd /tmp; \
-    wget -q "${base}/${asset}" "${base}/tofu_${OPENTOFU_VERSION}_SHA256SUMS"; \
+    # GitHub refuses a download now and then (403, 5xx), and busybox wget does not retry.
+    for f in "${asset}" "tofu_${OPENTOFU_VERSION}_SHA256SUMS"; do \
+      for wait in 2 5 10 20 fail; do \
+        wget -q -O "${f}" "${base}/${f}" && break; \
+        [ "${wait}" != fail ] || exit 1; \
+        sleep "${wait}"; \
+      done; \
+    done; \
     grep "  ${asset}\$" "tofu_${OPENTOFU_VERSION}_SHA256SUMS" | sha256sum -c -; \
     unzip -q "${asset}" tofu -d /usr/local/bin; \
     rm -f /tmp/*

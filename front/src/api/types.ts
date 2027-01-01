@@ -55,10 +55,13 @@ export interface Space {
   name: string;
   description: string | null;
   created_at: string;
+  /** The caller's effective role in the space: their membership's, `admin` for an instance admin. */
+  my_role: Role;
 }
 
 export interface SpaceMember {
   user_id: string;
+  kind: UserKind;
   email: string;
   display_name: string | null;
   role: Role;

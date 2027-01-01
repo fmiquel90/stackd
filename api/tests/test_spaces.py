@@ -273,3 +273,35 @@ async def test_a_space_writer_writes_there_whatever_their_instance_role(
         json={"name": "carol-stray", "repo_url": "file:///x", "tool_version": "1.12.0"},
     )
     assert stray.status_code == 403
+
+
+async def test_a_space_lists_the_callers_effective_role(client: httpx.AsyncClient) -> None:
+    """`my_role` is the membership's role, whatever the instance one; an instance admin is admin
+    everywhere. A space admin manages the members without any instance right."""
+    admin = await login(client, "admin")
+    bob = await login(client, "bob")  # instance writer
+    await login(client, "alice")
+    created = (await client.post("/api/v1/spaces", headers=admin, json={"name": "roles"})).json()
+    space_id = created["id"]
+    assert created["my_role"] == "admin"
+
+    async def role(h: dict[str, str]) -> str | None:
+        rows = (await client.get("/api/v1/spaces", headers=h)).json()
+        return next((s["my_role"] for s in rows if s["id"] == space_id), None)
+
+    assert (await role(admin), await role(bob)) == ("admin", None)
+    members = f"/api/v1/spaces/{space_id}/members"
+    bob_id = await _user_id(client, admin, "bob@dev.local")
+    for granted in ("reader", "admin"):
+        r = await client.put(members, headers=admin, json={"user_id": bob_id, "role": granted})
+        assert r.status_code == 200, r.text
+        assert await role(bob) == granted
+
+    # Space admin, instance writer: the directory to pick from is /users/mentionable.
+    assert (await client.get("/api/v1/users", headers=bob)).status_code == 403
+    people = (await client.get("/api/v1/users/mentionable", headers=bob)).json()
+    alice_id = next(u["id"] for u in people if u["email"] == "alice@dev.local")
+    r = await client.put(members, headers=bob, json={"user_id": alice_id, "role": "reader"})
+    assert (r.status_code, r.json()["kind"]) == (200, "human")
+    listed = (await client.get(members, headers=bob)).json()
+    assert {m["email"]: m["kind"] for m in listed}["alice@dev.local"] == "human"

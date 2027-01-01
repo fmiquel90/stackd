@@ -11,7 +11,13 @@ import { TooltipProvider } from "@/ui/overlays";
 // The overview never renders an absence for an error (UX review #1), keeps every keystroke of its
 // filter (§2.2), and announces live changes of the attention zone (§2.6).
 
-const SPACE: Space = { id: "sp1", name: "demo", description: null, created_at: "2026-01-01T00:00:00Z" };
+const SPACE: Space = {
+  id: "sp1",
+  name: "demo",
+  description: null,
+  created_at: "2026-01-01T00:00:00Z",
+  my_role: "admin",
+};
 const stack = (id: string, name: string) =>
   ({ id, name, space_id: "sp1", repo_url: "file:///r", tool: "opentofu", tool_version: "1.12" }) as Stack;
 

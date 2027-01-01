@@ -38,6 +38,9 @@ function isRealOutcome(run: Run): boolean {
 /** Plan-only: a PR plan or a drift check. It occupies the env for a while but says nothing of it. */
 const isPlanOnly = (run: Run) => run.type === "proposed";
 
+/** Whether the run's plan may end in an apply: not a pull request's plan, a drift check or a command. */
+export const canApply = (run: Run) => run.type === "tracked" || run.type === "destroy";
+
 const byNewest = (a: Run, b: Run) => b.created_at.localeCompare(a.created_at);
 
 export function summarizeEnv(env: Environment, runs: Run[]): EnvSummary {

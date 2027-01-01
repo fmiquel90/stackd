@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { comments, environments, graphApi, queue, runs, stacks, tiers, users } from "@/api/resources";
 import { useLiveSignals } from "@/api/stream";
-import type { LogChunk, RunState } from "@/api/types";
+import type { LogChunk, Run, RunState } from "@/api/types";
 import { useAnnounce } from "@/app/announcer";
 import { useSession } from "@/auth/session";
 import { downstreamOf } from "@/lib/cascade";
@@ -12,6 +12,7 @@ import { parsePlan } from "@/lib/planParse";
 import { useLogModel } from "@/identity/LogViewer";
 import type { CascadeItem } from "@/identity/TypeToConfirm";
 import { shortId } from "@/lib/ids";
+import { canApply } from "@/lib/envSummary";
 
 // Everything the run page shows (DESIGN §5.2). Queries are the source of truth; WS signals invalidate
 // them — except logs, which are appended incrementally with `after_seq` (DESIGN §6, SPECS §5.3).
@@ -60,12 +61,12 @@ export function useRunPage(runId: string) {
     queryFn: () => runs.get(blockerId!),
     enabled: !!blockerId,
   });
-  const waitingId = run.data?.state === "unconfirmed" ? (run.data.waiting_run_ids?.[0] ?? null) : null;
-  const waiting = useQuery({
-    queryKey: ["run", waitingId],
-    queryFn: () => runs.get(waitingId!),
-    enabled: !!waitingId,
-  });
+  const waitingIds = run.data?.state === "unconfirmed" ? (run.data.waiting_run_ids ?? []) : [];
+  const waitingRuns = useQueries({
+    queries: waitingIds.map((id) => ({ queryKey: ["run", id], queryFn: () => runs.get(id) })),
+  }).flatMap((q) => q.data ?? []);
+  // A plan that may be applied matters more than a pull request's or a drift check queued before it.
+  const waiting = (waitingRuns.find(canApply) ?? waitingRuns[0] ?? null) as Run | null;
   // A dependency-triggered run: the upstream run whose apply caused it.
   const parentId = run.data?.parent_run_id ?? null;
   const parent = useQuery({
@@ -215,7 +216,7 @@ export function useRunPage(runId: string) {
     queueEntry,
     queueLoaded: queueList.isSuccess,
     blocker: blocker.data ?? null,
-    waiting: waiting.data ?? null,
+    waiting,
     parent: parent.data ?? null,
     mockUpstreams,
     people: people.data ?? [],

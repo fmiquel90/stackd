@@ -43,7 +43,13 @@ const ACCOUNT: ServiceAccount = {
   active_tokens: 0,
 };
 
-const SPACE: Space = { id: "sp1", name: "payments", description: null, created_at: "2026-01-01T00:00:00Z" };
+const SPACE: Space = {
+  id: "sp1",
+  name: "payments",
+  description: null,
+  created_at: "2026-01-01T00:00:00Z",
+  my_role: "admin",
+};
 
 function setup(ui: ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

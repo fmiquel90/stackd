@@ -6,7 +6,13 @@ import { ApiError } from "@/api/client";
 import type { DetectedStack, GithubConnection, Role, Space } from "@/api/types";
 import { TooltipProvider } from "@/ui/overlays";
 
-const SPACE: Space = { id: "sp1", name: "demo", description: null, created_at: "2026-01-01T00:00:00Z" };
+const SPACE: Space = {
+  id: "sp1",
+  name: "demo",
+  description: null,
+  created_at: "2026-01-01T00:00:00Z",
+  my_role: "admin",
+};
 const CONNECTION: GithubConnection = {
   id: "g1",
   owner: "acme",

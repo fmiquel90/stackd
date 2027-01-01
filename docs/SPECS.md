@@ -2250,7 +2250,9 @@ GET  /api/v1/oidc/keys ; POST /api/v1/oidc/keys/rotate { kms_key_arn? }   # admi
                                                    #   (§3.11), rotation audited oidc_key.rotated
 
 # Spaces & memberships (§2.4, Phase F)
-GET|POST /api/v1/spaces                                  # create = instance admin
+GET|POST /api/v1/spaces                                  # create = instance admin; each space carries
+                                                         #   `my_role`, the caller's effective role in
+                                                         #   it (§2.4; `admin` for an instance admin)
 GET  /api/v1/spaces/{id}/overview                        # any member: { stacks, environments }, the
                                                          #   state of the space in one read. Each
                                                          #   environment carries `runs`, newest first,
@@ -2261,7 +2263,8 @@ GET  /api/v1/spaces/{id}/overview                        # any member: { stacks,
                                                          #   stands for it: DESIGN §2.3
 GET|PUT  /api/v1/spaces/{id}/aws-profiles              # §10.6; PUT = instance admin
 GET  /api/v1/spaces/{id}/aws-profiles/aws-setup?tier=…   # IAM documents for the tiers given (§10.3)
-GET|PUT  /api/v1/spaces/{id}/members ; DELETE /api/v1/spaces/{id}/members/{user_id}   # space admin
+GET|PUT  /api/v1/spaces/{id}/members ; DELETE /api/v1/spaces/{id}/members/{user_id}   # space admin;
+                                                         #   `kind` tells a service account
 
 # Service accounts & API tokens (§23) — instance admin
 GET|POST /api/v1/service-accounts ; GET|POST /api/v1/service-accounts/{id}/tokens

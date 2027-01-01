@@ -109,7 +109,7 @@ Two crossings are possible, both on purpose:
 
 ### Create a space
 
-There is no screen for this yet: use the API, as an instance admin.
+As an instance admin, open **Settings → Spaces** and click **New space**. Or use the API:
 
 ```bash
 SPACE=$(curl -s -X POST localhost:8000/api/v1/spaces -H "$AUTH" -H 'content-type: application/json' \
@@ -122,11 +122,11 @@ deleted today.
 
 ### Add members
 
-As an instance admin, open **Settings → Space → Members**, choose the space, pick a person or a service
-account under **Add a member** and click **Add to payments**. They start as `reader` with no tier: set
-their role, tiers and May destroy, then save.
+As an admin of the space, open **Settings → Space → Members**, choose the space, pick a person under
+**Add a member** and click **Add to payments**. They start as `reader` with no tier: set their role,
+tiers and May destroy, then save. Only an instance admin can pick a service account there.
 
-An admin of the space who is not an instance admin uses the API. The same call adds a member or updates one:
+With the API, the same call adds a member or updates one:
 
 ```bash
 curl -s -X PUT localhost:8000/api/v1/spaces/$SPACE/members -H "$AUTH" \

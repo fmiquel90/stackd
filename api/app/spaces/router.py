@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,14 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.audit import record_audit
 from app.auth.deps import CurrentUser, require_role
 from app.db import get_session
-from app.enums import AuditActorKind, Role
+from app.enums import AuditActorKind, Role, UserKind
 from app.errors import ProblemException
 from app.models.space import Space
 from app.models.space_membership import SpaceMembership
 from app.models.tier import Tier
 from app.models.user import User
 from app.spaces.service import (
-    accessible_space_ids,
     get_membership,
     membership_from_defaults,
     require_space_access,
@@ -32,12 +31,13 @@ InstanceAdmin = Depends(require_role(Role.admin))
 
 
 class SpaceOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     id: uuid.UUID
     name: str
     description: str | None
     created_at: datetime
+    # The caller's effective role in the space (§2.4): their membership's, `admin` for an instance
+    # admin. What they may do there — never read from `GET /auth/me`, the instance default.
+    my_role: Role
 
 
 class SpaceCreate(BaseModel):
@@ -47,6 +47,7 @@ class SpaceCreate(BaseModel):
 
 class MemberOut(BaseModel):
     user_id: uuid.UUID
+    kind: UserKind
     email: str
     display_name: str | None
     role: Role
@@ -61,18 +62,33 @@ class MemberUpsert(BaseModel):
     can_destroy: bool = False
 
 
+def _space_out(space: Space, role: Role) -> SpaceOut:
+    return SpaceOut(
+        id=space.id,
+        name=space.name,
+        description=space.description,
+        created_at=space.created_at,
+        my_role=role,
+    )
+
+
 @router.get("", response_model=list[SpaceOut])
-async def list_spaces(user: CurrentUser, session: DbSession) -> list[Space]:
+async def list_spaces(user: CurrentUser, session: DbSession) -> list[SpaceOut]:
     """Spaces the caller can reach (member of, or all for an instance admin)."""
-    ids = await accessible_space_ids(session, user)
-    q = select(Space).order_by(Space.name)
-    if ids is not None:
-        q = q.where(Space.id.in_(ids))
-    return list((await session.execute(q)).scalars().all())
+    if user.role == Role.admin:
+        spaces = (await session.execute(select(Space).order_by(Space.name))).scalars()
+        return [_space_out(s, Role.admin) for s in spaces]
+    rows = await session.execute(
+        select(Space, SpaceMembership.role)
+        .join(SpaceMembership, SpaceMembership.space_id == Space.id)
+        .where(SpaceMembership.user_id == user.id)
+        .order_by(Space.name)
+    )
+    return [_space_out(s, role) for s, role in rows]
 
 
 @router.post("", response_model=SpaceOut, status_code=201, dependencies=[InstanceAdmin])
-async def create_space(body: SpaceCreate, user: CurrentUser, session: DbSession) -> Space:
+async def create_space(body: SpaceCreate, user: CurrentUser, session: DbSession) -> SpaceOut:
     space = Space(name=body.name, description=body.description)
     session.add(space)
     try:
@@ -94,7 +110,7 @@ async def create_space(body: SpaceCreate, user: CurrentUser, session: DbSession)
     )
     await session.commit()
     await session.refresh(space)
-    return space
+    return _space_out(space, Role.admin)
 
 
 @router.get("/{space_id}/members", response_model=list[MemberOut])
@@ -113,6 +129,7 @@ async def list_members(
     return [
         MemberOut(
             user_id=m.user_id,
+            kind=u.kind,
             email=u.email,
             display_name=u.display_name,
             role=m.role,
@@ -165,6 +182,7 @@ async def upsert_member(
     await session.commit()
     return MemberOut(
         user_id=body.user_id,
+        kind=target.kind,
         email=target.email,
         display_name=target.display_name,
         role=membership.role,

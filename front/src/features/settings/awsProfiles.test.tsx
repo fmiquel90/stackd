@@ -1,3 +1,4 @@
+import type { Space } from "@/api/types";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -27,7 +28,13 @@ const TFSTATES: CloudProfile = {
   apply_role_arn: "arn:aws:iam::210987654321:role/tfstates-apply",
   region: null,
 };
-const SPACE = { id: "sp1", name: "demo", description: null, created_at: "2026-01-01T00:00:00Z" };
+const SPACE: Space = {
+  id: "sp1",
+  name: "demo",
+  description: null,
+  created_at: "2026-01-01T00:00:00Z",
+  my_role: "admin",
+};
 
 function setup(profiles: Record<string, CloudProfile>, admin = true, cached?: Record<string, CloudProfile>) {
   state.admin = admin;
