@@ -447,7 +447,10 @@ async def queue(user: CurrentUser, session: DbSession) -> list[QueueEntry]:
             QueueEntry(
                 run_id=r.id,
                 environment_id=r.environment_id,
+                type=r.type,
                 state=r.state.value,
+                created_at=r.created_at,
+                claimed_at=r.claimed_at,
                 worker_id=r.worker_id,
                 claimable_after=r.claimable_after,
                 claim_attempts=r.claim_attempts,

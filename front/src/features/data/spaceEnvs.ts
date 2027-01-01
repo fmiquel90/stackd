@@ -1,20 +1,21 @@
 import { useMemo } from "react";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { runs, stacks, tiers } from "@/api/resources";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { spaces, tiers } from "@/api/resources";
 import { useLiveSignals } from "@/api/stream";
 import type { Environment, Run, Stack, TierDef, User } from "@/api/types";
 import { summarizeEnv, type EnvSummary } from "@/lib/envSummary";
 import { runRights, whoMayConfirm, type RunRights } from "@/lib/permissions";
 
 // Every environment of a space with its summary (DESIGN §2.3) — the data behind the overview matrix,
-// the attention zone and the run page's "next decision". Today a fan-out: stacks → environments per
-// stack → runs per env (AUDIT A4 would make it one request). Kept fresh by one WebSocket subscription
-// per env; the poll is only the fallback while the socket is down.
+// the attention zone, the graph, the sidebar's count and the run page's "next decision". One request
+// for the whole space (SPECS §12). Kept fresh by one WebSocket subscription per env; the poll is only
+// the fallback while the socket is down.
 
 export interface EnvEntry {
   stack: Stack;
   env: Environment;
   tier: TierDef | undefined;
+  /** The runs that decide the env's state — active, queued, last outcomes — not its history. */
   runs: Run[];
   summary: EnvSummary;
   /** Rights of the viewer on the env's pending run (null when nothing is pending). */
@@ -27,83 +28,117 @@ export interface SpaceEnvs {
   entries: EnvEntry[];
   stacks: Stack[];
   loading: boolean;
+  /** The last read failed. With entries, they are the last good ones, read at `updatedAt`. */
+  error: Error | null;
+  /** The space was read at least once: no stack then means no stack. */
+  loaded: boolean;
+  updatedAt: number;
+  retry: () => void;
   /** Entries whose pending run the viewer may confirm, oldest first. */
   needsYou: EnvEntry[];
 }
 
 const POLL_MS = 60_000;
+/** At most one re-read of a space per this delay, however many of its runs move at once. */
+const REFRESH_GAP_MS = 2_000;
+
+export const SPACE_OVERVIEW = "space-overview";
+
+/** An environment or a stack changed: refetch every list that shows them. */
+export function refreshEnvironments(qc: QueryClient): void {
+  void qc.invalidateQueries({ queryKey: [SPACE_OVERVIEW] });
+  void qc.invalidateQueries({ queryKey: ["environments"] });
+}
+
+interface Refresh {
+  last: number;
+  timer?: ReturnType<typeof setTimeout>;
+}
+// Per client, shared by every component that shows the space: they all receive the same signals.
+const refreshes = new WeakMap<QueryClient, Map<string, Refresh>>();
+
+/** Refetch the space after a run moved: now, or once the gap since the last refetch has passed. */
+function refreshSoon(qc: QueryClient, spaceId: string): void {
+  const bySpace = refreshes.get(qc) ?? new Map<string, Refresh>();
+  refreshes.set(qc, bySpace);
+  const r = bySpace.get(spaceId) ?? { last: 0 };
+  bySpace.set(spaceId, r);
+  if (r.timer !== undefined) return; // the refetch to come covers this signal too
+  const queryKey = [SPACE_OVERVIEW, spaceId];
+  r.timer = setTimeout(
+    () => {
+      r.timer = undefined;
+      r.last = Date.now();
+      // A read in flight may predate the signal. Restarting it at each signal could starve it: let it
+      // land, then read again.
+      if (qc.isFetching({ queryKey }) > 0) refreshSoon(qc, spaceId);
+      else void qc.invalidateQueries({ queryKey });
+    },
+    Math.max(0, r.last + REFRESH_GAP_MS - Date.now()),
+  );
+}
 
 export function useSpaceEnvs(spaceId: string | null | undefined, me: User | null | undefined): SpaceEnvs {
   const qc = useQueryClient();
-  const stackList = useQuery({ queryKey: ["stacks"], queryFn: stacks.list });
+  const overview = useQuery({
+    queryKey: [SPACE_OVERVIEW, spaceId],
+    queryFn: () => spaces.overview(spaceId!),
+    enabled: !!spaceId,
+    // Polling a space that never loaded would flip the page between its error and a skeleton: the
+    // retry button and the socket's reconnect read it again.
+    refetchInterval: (q) => (q.state.data ? POLL_MS : false),
+  });
   const catalog = useQuery({ queryKey: ["tiers"], queryFn: tiers.list });
-  const spaceStacks = useMemo(
-    () =>
-      (stackList.data ?? [])
-        .filter((s) => s.space_id === spaceId)
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [stackList.data, spaceId],
-  );
-  const envQueries = useQueries({
-    queries: spaceStacks.map((s) => ({
-      queryKey: ["environments", s.id],
-      queryFn: () => stacks.environments(s.id),
-      refetchInterval: POLL_MS,
-    })),
-  });
-  // Plain derivations each render: a space holds tens of envs, and the queries are cached.
-  const envs = spaceStacks.flatMap((s, i) => (envQueries[i]?.data ?? []).map((env) => ({ stack: s, env })));
-  const runQueries = useQueries({
-    queries: envs.map(({ env }) => ({
-      queryKey: ["env-runs", env.id],
-      queryFn: () => runs.list(env.id),
-      refetchInterval: POLL_MS,
-    })),
-  });
+  const { data } = overview;
 
-  // Live: a run event on any env of the space refetches that env's runs. The signal names the run,
-  // not the env: refetch the env that holds the run, or every env for a run we have not seen yet.
   useLiveSignals(
-    envs.map(({ env }) => `environment:${env.id}`),
+    (data?.environments ?? []).map((env) => `environment:${env.id}`),
     (s) => {
       if (s.kind !== "run_event" || typeof s.run_id !== "string") return;
-      const holder = envs.find(({ env }) =>
-        (qc.getQueryData<Run[]>(["env-runs", env.id]) ?? []).some((r) => r.id === s.run_id),
-      );
-      if (holder) {
-        qc.invalidateQueries({ queryKey: ["env-runs", holder.env.id] });
-        qc.invalidateQueries({ queryKey: ["environments", holder.stack.id] });
-      } else qc.invalidateQueries({ queryKey: ["env-runs"] });
-      qc.invalidateQueries({ queryKey: ["run", s.run_id] });
+      if (spaceId) refreshSoon(qc, spaceId);
+      void qc.invalidateQueries({ queryKey: ["run", s.run_id] });
     },
   );
 
-  const entries: EnvEntry[] = envs.map(({ stack, env }, i) => {
-    const list = runQueries[i]?.data ?? [];
-    const summary = summarizeEnv(env, list);
-    const tier = catalog.data?.find((t) => t.name === env.tier);
-    const pending = summary.primary?.state === "unconfirmed" ? summary.primary : null;
-    const rights = pending && me ? runRights(pending, env, tier, me) : null;
-    return {
-      stack,
-      env,
-      tier,
-      runs: list,
-      summary,
-      rights,
-      whoMayConfirm: pending && rights ? whoMayConfirm(pending, env, rights) : null,
-    };
-  });
+  const entries = useMemo<EnvEntry[]>(() => {
+    const stackById = new Map((data?.stacks ?? []).map((s) => [s.id, s]));
+    return (data?.environments ?? []).flatMap((env) => {
+      const stack = stackById.get(env.stack_id);
+      if (!stack) return [];
+      const summary = summarizeEnv(env, env.runs);
+      const tier = catalog.data?.find((t) => t.name === env.tier);
+      const pending = summary.primary?.state === "unconfirmed" ? summary.primary : null;
+      const rights = pending && me ? runRights(pending, env, tier, me) : null;
+      return {
+        stack,
+        env,
+        tier,
+        runs: env.runs,
+        summary,
+        rights,
+        whoMayConfirm: pending && rights ? whoMayConfirm(pending, env, rights) : null,
+      };
+    });
+  }, [data, catalog.data, me]);
 
-  const needsYou = entries
-    .filter((e) => e.rights?.needsYou)
-    .sort((a, b) => a.summary.primary!.created_at.localeCompare(b.summary.primary!.created_at));
+  const needsYou = useMemo(
+    () =>
+      entries
+        .filter((e) => e.rights?.needsYou)
+        .sort((a, b) => a.summary.primary!.created_at.localeCompare(b.summary.primary!.created_at)),
+    [entries],
+  );
 
   return {
     entries,
-    stacks: spaceStacks,
-    loading:
-      stackList.isLoading || envQueries.some((q) => q.isLoading) || runQueries.some((q) => q.isLoading),
+    stacks: data?.stacks ?? NO_STACKS,
+    loading: overview.isLoading,
+    error: overview.error,
+    loaded: data !== undefined,
+    updatedAt: overview.dataUpdatedAt,
+    retry: () => void overview.refetch(),
     needsYou,
   };
 }
+
+const NO_STACKS: Stack[] = [];

@@ -1,13 +1,14 @@
 import { useState } from "react";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { CircleX, Hourglass, Rocket, type LucideIcon } from "lucide-react";
-import { observability, queue, runs, stacks } from "@/api/resources";
-import type { Environment, HealthWorker, QueueEntry, Run, Stack } from "@/api/types";
+import { observability, queue, stacks } from "@/api/resources";
+import type { Environment, HealthWorker, QueueEntry, Stack } from "@/api/types";
+import { useAllEnvironments } from "@/features/data/environments";
 import { shortId } from "@/lib/ids";
 import { formatDuration } from "@/lib/time";
 
-// The execution queue (DESIGN §5.5): `/queue` returns ids only, so names come from the stack and
-// environment lists, worker names from `/health`, and ages from one `runs.get` per row.
+// The execution queue (DESIGN §5.5): `/queue` gives each run's type, state and times; names come from
+// the stack and environment lists, worker names from `/health`. Never a request per row.
 
 export const EXECUTING = ["preparing", "planning", "checking", "applying", "running"] as const;
 export const WAITING = ["queued", "confirmed"] as const;
@@ -26,7 +27,6 @@ export function groupOf(state: string): Group | null {
 export interface QueueRow {
   entry: QueueEntry;
   group: Group;
-  run: Run | undefined;
   stack: Stack | undefined;
   env: Environment | undefined;
   worker: HealthWorker | undefined;
@@ -116,10 +116,15 @@ export function blockerOf(
   }
 }
 
-/** Seconds a waiting run has waited (from its creation), null while its run is not loaded. */
-export function waitedSeconds(row: QueueRow, now: Date = new Date()): number | null {
-  if (!row.run) return null;
-  return Math.max(0, (now.getTime() - new Date(row.run.created_at).getTime()) / 1000);
+/** How many runs wait for a worker for over 2 minutes: the nav badge, which needs no names. */
+export function stuckCount(entries: QueueEntry[], now: Date = new Date()): number {
+  return entries.filter((e) => groupOf(e.state) === "waiting" && waitedSeconds(e, now) >= STUCK_AFTER_S)
+    .length;
+}
+
+/** Seconds a waiting run has waited, from its creation. */
+export function waitedSeconds(entry: Pick<QueueEntry, "created_at">, now: Date = new Date()): number {
+  return Math.max(0, (now.getTime() - new Date(entry.created_at).getTime()) / 1000);
 }
 
 export function matches(row: QueueRow, q: string): boolean {
@@ -142,8 +147,8 @@ export function matches(row: QueueRow, q: string): boolean {
     .every((t) => hay.includes(t));
 }
 
-export function useQueueRows(pollMs = 3_000) {
-  const list = useQuery({ queryKey: ["queue"], queryFn: queue.list, refetchInterval: pollMs });
+export function useQueueRows() {
+  const list = useQuery({ queryKey: ["queue"], queryFn: queue.list, refetchInterval: 3_000 });
   // A failed poll with nothing loaded yet resets the query to "pending" at the next poll, which
   // would flip the page between the error and a skeleton every 3 s: the error is kept until a poll
   // succeeds.
@@ -154,33 +159,17 @@ export function useQueueRows(pollMs = 3_000) {
   const stackList = useQuery({ queryKey: ["stacks"], queryFn: stacks.list });
   const health = useQuery({ queryKey: ["health"], queryFn: observability.health, refetchInterval: 15_000 });
   const entries = (list.data ?? []).filter((e) => groupOf(e.state) !== null);
-  const stackIds = [...new Set((stackList.data ?? []).map((s) => s.id))];
-  const envQueries = useQueries({
-    queries: stackIds.map((id) => ({
-      queryKey: ["environments", id],
-      queryFn: () => stacks.environments(id),
-    })),
-  });
-  // Runs that will not show in a table (the human group is a count only) are not fetched.
-  const runQueries = useQueries({
-    queries: entries
-      .filter((e) => groupOf(e.state) !== "human")
-      .map((e) => ({ queryKey: ["run", e.run_id], queryFn: () => runs.get(e.run_id), staleTime: 10_000 })),
-  });
-  const envs = envQueries.flatMap((q) => q.data ?? []);
-  const runById = new Map(runQueries.flatMap((q) => (q.data ? [[q.data.id, q.data] as const] : [])));
+  const envList = useAllEnvironments();
+  const envs = envList.data ?? [];
   const workers = health.data?.workers.items ?? [];
   const rows: QueueRow[] = entries.map((entry) => {
     const env = envs.find((e) => e.id === entry.environment_id);
-    const run = runById.get(entry.run_id);
-    const workerId = entry.worker_id ?? run?.worker_id ?? null;
     return {
       entry,
       group: groupOf(entry.state)!,
-      run,
       env,
       stack: env ? stackList.data?.find((s) => s.id === env.stack_id) : undefined,
-      worker: workerId ? workers.find((w) => w.id === workerId) : undefined,
+      worker: entry.worker_id ? workers.find((w) => w.id === entry.worker_id) : undefined,
     };
   });
   const error = (list.error as Error | null) ?? stickyError;

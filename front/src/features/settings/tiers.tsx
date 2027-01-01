@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Ellipsis, TriangleAlert } from "lucide-react";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { stacks, tiers } from "@/api/resources";
 import type { TierDef } from "@/api/types";
+import { useAllEnvironments } from "@/features/data/environments";
 import { Button } from "@/ui/Button";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/overlays";
 import { Checkbox, Field, Input, Pill, Skeleton } from "@/ui/primitives";
@@ -151,14 +152,9 @@ export function Tiers({
 }) {
   const qc = useQueryClient();
   const stackList = useQuery({ queryKey: ["stacks"], queryFn: stacks.list });
-  const envQueries = useQueries({
-    queries: (stackList.data ?? []).map((st) => ({
-      queryKey: ["environments", st.id],
-      queryFn: () => stacks.environments(st.id),
-    })),
-  });
-  const envsLoaded = !!stackList.data && envQueries.every((q) => q.data);
-  const envs = envQueries.flatMap((q) => q.data ?? []);
+  const envList = useAllEnvironments();
+  const envsLoaded = !!stackList.data && !!envList.data;
+  const envs = envList.data ?? [];
   const ordered = [...catalog].sort((a, b) => a.position - b.position);
   // Swap display positions with the neighbour; tiers have no rank (CLAUDE §7), only an order on screen.
   const move = useMutation({

@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.enums import LaunchState, Tool, WorkerStatus
+from app.enums import LaunchState, RunType, Tool, WorkerStatus
 from app.models.worker import Worker, WorkerPool
 from app.runs.logs_archive import valid_phase
 from app.workers.wakeup import API_KEY_RE, check_wakeup_url
@@ -289,7 +289,10 @@ class WorkerOut(BaseModel):
 class QueueEntry(BaseModel):
     run_id: uuid.UUID
     environment_id: uuid.UUID
+    type: RunType
     state: str
+    created_at: datetime
+    claimed_at: datetime | None  # when a worker took its current job; None while it never had one
     worker_id: uuid.UUID | None
     # active_run|env_locked|claim_backoff|apply_affinity_hold|no_compatible_worker|launching|
     # launch_failed (§12)

@@ -5,6 +5,7 @@ import { Bell, X } from "lucide-react";
 import { inbox, runs, stacks } from "@/api/resources";
 import { useEntityStream } from "@/api/stream";
 import type { Run, UserNotification } from "@/api/types";
+import { useAllEnvironments } from "@/features/data/environments";
 import { relative } from "@/lib/time";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
@@ -75,13 +76,8 @@ export function NotificationBell({ userId }: { userId: string }) {
   const unread = unreadCount(items, runOf);
 
   const stackList = useQuery({ queryKey: ["stacks"], queryFn: stacks.list, enabled: open });
-  const envQueries = useQueries({
-    queries: (open ? (stackList.data ?? []) : []).map((s) => ({
-      queryKey: ["environments", s.id],
-      queryFn: () => stacks.environments(s.id),
-    })),
-  });
-  const envs = envQueries.flatMap((q) => q.data ?? []);
+  const envList = useAllEnvironments(open);
+  const envs = envList.data ?? [];
   const whereOf = (n: UserNotification, run: Run | undefined): string | null => {
     const envId =
       (typeof n.context?.environment_id === "string" && n.context.environment_id) || run?.environment_id;

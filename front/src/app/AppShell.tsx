@@ -22,7 +22,7 @@ import {
   Sun,
 } from "lucide-react";
 import { ApiError } from "@/api/client";
-import { observability, stacks } from "@/api/resources";
+import { observability, queue, stacks } from "@/api/resources";
 import { useConnectionStatus } from "@/api/stream";
 import type { User } from "@/api/types";
 import { useLogout } from "@/auth/session";
@@ -55,7 +55,7 @@ import { KeyboardProvider, useHotkeys, useKeyboardSettings } from "./keyboard";
 import { NAV } from "./nav";
 import { SpaceProvider, useEntitySpace, useSpaces } from "./SpaceContext";
 import { needsYouLabel, useNeedsYouCount } from "./needsYou";
-import { STUCK_AFTER_S, useQueueRows, waitedSeconds } from "@/features/queue/queueModel";
+import { stuckCount } from "@/features/queue/queueModel";
 import { useTheme } from "./theme";
 import { confirmLeave } from "./unsavedGuard";
 import { docsUrl } from "@/lib/docs";
@@ -142,13 +142,13 @@ function NeedsYouCount({ user }: { user: User }) {
   const n = needs.count;
   return (
     <span
-      title={needs.incomplete ? "Some environments could not be loaded: there may be more." : undefined}
+      title={needs.incomplete ? "The environments could not be refreshed: there may be more." : undefined}
       className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-badge bg-st-decision px-1.5 text-[12px] font-medium tabular-nums text-onfill"
     >
       <span aria-hidden>{label}</span>
       <span className="sr-only">
         {n} decision{n === 1 ? "" : "s"} need you
-        {needs.incomplete ? " — some environments could not be loaded, there may be more" : ""}
+        {needs.incomplete ? " — the environments could not be refreshed, there may be more" : ""}
       </span>
     </span>
   );
@@ -156,9 +156,8 @@ function NeedsYouCount({ user }: { user: User }) {
 
 /** Runs waiting for a worker for over 2 minutes (DESIGN §5.5) — neutral: a wait is not a failure. */
 function StuckCount() {
-  const { rows } = useQueueRows(15_000);
-  const now = new Date();
-  const n = rows.filter((r) => r.group === "waiting" && (waitedSeconds(r, now) ?? 0) >= STUCK_AFTER_S).length;
+  const { data } = useQuery({ queryKey: ["queue"], queryFn: queue.list, refetchInterval: 15_000 });
+  const n = stuckCount(data ?? []);
   if (!n) return null;
   return (
     <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-badge bg-raised px-1.5 text-[12px] font-medium tabular-nums text-primary">

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { runs, type StackPatch, stacks } from "@/api/resources";
+import { refreshEnvironments } from "@/features/data/spaceEnvs";
 import type { RepoAuthKind, Run, Stack, Tool } from "@/api/types";
 import { FieldHelp } from "@/features/stacks/FieldHelp";
 import { repoUrlError, slugError } from "@/features/stacks/validation";
@@ -115,6 +116,7 @@ function DeleteStackPanel({ stackId, name }: { stackId: string; name: string }) 
         onConfirm={() =>
           stacks.remove(stackId).then(() => {
             qc.invalidateQueries({ queryKey: ["stacks"] });
+            refreshEnvironments(qc);
             navigate(spacePath());
           })
         }
@@ -183,6 +185,7 @@ function StackGeneralForm({ stack }: { stack: Stack }) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["stack", stackId] });
       qc.invalidateQueries({ queryKey: ["stacks"] });
+      refreshEnvironments(qc);
     },
   });
   const check = useMutation({ mutationFn: () => stacks.checkRepo(stackId) });

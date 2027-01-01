@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useMutation, useQuery, useQueryClient, type UseMutationResult } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type UseMutationResult,
+} from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Check, Copy, MessageSquarePlus } from "lucide-react";
 import { ApiError } from "@/api/client";
@@ -8,7 +14,7 @@ import type { CommentAnchor, Run, RunComment } from "@/api/types";
 import { useSpaces } from "@/app/SpaceContext";
 import { useHotkeys } from "@/app/keyboard";
 import { PlanOptionsChips } from "@/components/PlanOptions";
-import { useSpaceEnvs, type EnvEntry } from "@/features/data/spaceEnvs";
+import { refreshEnvironments, useSpaceEnvs, type EnvEntry } from "@/features/data/spaceEnvs";
 import { LogViewer } from "@/identity/LogViewer";
 import { PhaseRail } from "@/identity/PhaseRail";
 import { PlanDiff } from "@/identity/PlanDiff";
@@ -93,6 +99,14 @@ export function RunPage() {
   });
   const rolloutMember = rollout.data?.members.find((m) => m.run_id === runId);
   const space = useSpaceEnvs(d.stack?.space_id, d.me);
+  // The runs this one triggered, by id: the space holds those that still decide their environment's
+  // state; an older one is read on its own, so that its link names its environment.
+  const spaceRuns = new Map(space.entries.flatMap((e) => e.runs.map((r) => [r.id, r] as const)));
+  const olderTriggered = useQueries({
+    queries: (space.loaded ? (d.run?.triggered_run_ids ?? []) : [])
+      .filter((id) => !spaceRuns.has(id))
+      .map((id) => ({ queryKey: ["run", id], queryFn: () => runs.get(id), staleTime: 60_000 })),
+  });
   const { list: spaces } = useSpaces();
   const [resourceDraft, setResourceDraft] = useState<string | null>(null);
   const [lineDraft, setLineDraft] = useState<{
@@ -134,6 +148,7 @@ export function RunPage() {
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["run", runId] });
     if (env) qc.invalidateQueries({ queryKey: ["env-runs", env.id] });
+    refreshEnvironments(qc);
   };
   const confirm = useMutation({ mutationFn: () => runs.confirm(runId), onSuccess: refresh });
   const discard = useMutation({ mutationFn: () => runs.discard(runId), onSuccess: refresh });
@@ -381,7 +396,7 @@ export function RunPage() {
     run.triggered_run_ids ??
     space.entries.flatMap((e) => e.runs.filter((r) => r.parent_run_id === run.id).map((r) => r.id));
   const triggered = triggeredIds.map((id) => {
-    const r = space.entries.flatMap((e) => e.runs).find((x) => x.id === id);
+    const r = spaceRuns.get(id) ?? olderTriggered.find((q) => q.data?.id === id)?.data;
     return { id, label: r ? runLabel(r) : `run ${shortId(id)}`, href: `/runs/${id}` };
   });
   const parent = d.parent;

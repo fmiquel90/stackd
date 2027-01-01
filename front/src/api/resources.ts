@@ -26,6 +26,7 @@ import type {
   PlanOptions,
   Run,
   Space,
+  SpaceOverview,
   SpaceMember,
   Stack,
   Tier,
@@ -116,6 +117,8 @@ export interface NewSpaceMember {
 export const spaces = {
   list: () => api<Space[]>("/spaces"),
   create: (body: { name: string; description?: string }) => api<Space>("/spaces", { body }),
+  /** Every stack and environment of the space, with the runs that decide each state (SPECS §12). */
+  overview: (id: string) => api<SpaceOverview>(`/spaces/${id}/overview`),
   members: (id: string) => api<SpaceMember[]>(`/spaces/${id}/members`),
   setMember: (id: string, body: NewSpaceMember) =>
     api<SpaceMember>(`/spaces/${id}/members`, { method: "PUT", body }),
@@ -231,6 +234,8 @@ export interface EnvironmentPatch {
 }
 
 export const environments = {
+  /** Every environment the viewer can reach, across spaces. */
+  list: () => api<Environment[]>("/environments"),
   get: (id: string) => api<Environment>(`/environments/${id}`),
   resolvedVariables: (id: string) => api<ResolvedVariable[]>(`/environments/${id}/resolved-variables`),
   update: (id: string, body: EnvironmentPatch) =>

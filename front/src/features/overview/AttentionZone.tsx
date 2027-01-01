@@ -23,7 +23,6 @@ export function AttentionZone({
   onToggleGroup,
   spaceName,
   emailOf,
-  incomplete = false,
 }: {
   /** The rows matching the page's filters. */
   items: AttentionItem[];
@@ -34,8 +33,6 @@ export function AttentionZone({
   onToggleGroup: (group: AttentionGroup) => void;
   spaceName: string;
   emailOf: (id: string | null | undefined) => string | null;
-  /** Some environments could not be loaded: the list may miss decisions (the page says which). */
-  incomplete?: boolean;
 }) {
   const list = useRef<HTMLUListElement>(null);
   const move = (e: KeyboardEvent<HTMLUListElement>) => {
@@ -59,21 +56,13 @@ export function AttentionZone({
         Attention{" "}
         <span className="text-[13px] font-normal text-muted tabular-nums">
           {items.length < total ? `${items.length} of ${total}` : items.length}
-          {incomplete && (
-            <>
-              <span aria-hidden>+?</span>
-              <span className="sr-only"> or more: some environments could not be loaded</span>
-            </>
-          )}
         </span>
       </h2>
       {items.length === 0 ? (
         <p className="px-3 py-3 text-muted">
           {total > 0
             ? "Nothing that needs attention matches these filters."
-            : incomplete
-              ? "Nothing needs attention among the environments that loaded — the others are unknown."
-              : `Nothing needs attention in ${spaceName}.`}
+            : `Nothing needs attention in ${spaceName}.`}
         </p>
       ) : (
         // j/k are list navigation for keyboard users; arrow keys work too (DESIGN §4.3).

@@ -6,6 +6,7 @@ import type { Environment, Stack, TierDef, VariableSet } from "@/api/types";
 import { useSpaces } from "@/app/SpaceContext";
 import { LabelsEditor } from "@/components/ui";
 import { VariablesEditor } from "@/components/VariablesEditor";
+import { useAllEnvironments } from "@/features/data/environments";
 import { Button } from "@/ui/Button";
 import { ConfirmPopover } from "@/ui/ConfirmPopover";
 import { Dialog, DialogContent, DialogTrigger } from "@/ui/overlays";
@@ -216,15 +217,10 @@ interface Names {
 function useNames(): Names {
   const stackList = useQuery({ queryKey: ["stacks"], queryFn: stacks.list });
   const tierList = useQuery({ queryKey: ["tiers"], queryFn: tiers.list });
-  const envQueries = useQueries({
-    queries: (stackList.data ?? []).map((s) => ({
-      queryKey: ["environments", s.id],
-      queryFn: () => stacks.environments(s.id),
-    })),
-  });
+  const envList = useAllEnvironments();
   return {
     stacks: stackList.data ?? [],
-    envs: envQueries.flatMap((q) => q.data ?? []),
+    envs: envList.data ?? [],
     tiers: tierList.data ?? [],
   };
 }

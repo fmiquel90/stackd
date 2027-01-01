@@ -1,9 +1,10 @@
-import { useInfiniteQuery, useMutation, useQueries, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { audit, observability, stacks, users } from "@/api/resources";
 import type { AuditEvent } from "@/api/types";
 import { useSpaces } from "@/app/SpaceContext";
 import { useIsAdmin } from "@/auth/session";
+import { useAllEnvironments } from "@/features/data/environments";
 import { isoLocal, relative } from "@/lib/time";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
@@ -89,15 +90,10 @@ function AuditJournal() {
   const userList = useQuery({ queryKey: ["users"], queryFn: users.list });
   const stackList = useQuery({ queryKey: ["stacks"], queryFn: stacks.list });
   const health = useQuery({ queryKey: ["health"], queryFn: observability.health });
-  const envQueries = useQueries({
-    queries: (stackList.data ?? []).map((s) => ({
-      queryKey: ["environments", s.id],
-      queryFn: () => stacks.environments(s.id),
-    })),
-  });
+  const envList = useAllEnvironments();
   const lookup: Lookup = {
     stacks: stackList.data ?? [],
-    envs: envQueries.flatMap((q) => q.data ?? []),
+    envs: envList.data ?? [],
     spaces,
     workers: health.data?.workers.items ?? [],
     users: userList.data ?? [],

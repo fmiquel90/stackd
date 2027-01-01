@@ -14,7 +14,7 @@ import {
 import dagre from "dagre";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "@/api/client";
-import { dependenciesApi, graphApi, runs, stacks, type Dependency, type GraphEdge } from "@/api/resources";
+import { dependenciesApi, graphApi, runs, type Dependency, type GraphEdge } from "@/api/resources";
 import { useSpaces } from "@/app/SpaceContext";
 import { useSession } from "@/auth/session";
 import { useSpaceEnvs, type EnvEntry } from "@/features/data/spaceEnvs";
@@ -165,8 +165,6 @@ export function GraphPage() {
   const [params, setParams] = useSearchParams();
   const data = useSpaceEnvs(space?.id, me);
   const graph = useQuery({ queryKey: ["graph"], queryFn: graphApi.get });
-  // Shared with useSpaceEnvs (same key): read here only for its error.
-  const stackList = useQuery({ queryKey: ["stacks"], queryFn: stacks.list });
   // A phone gets the list by default: the canvas is unreadable below 768 px (DESIGN §4).
   const phone = useMediaQuery(MOBILE);
 
@@ -212,9 +210,7 @@ export function GraphPage() {
   // Laid out every render: dagre on a few dozen nodes is negligible, and memo keys would be fragile.
   const { nodes, edges } = layout(visible, infos, selectedId);
 
-  const failed =
-    (graph.isError && !graph.data && graph.error) ||
-    (stackList.isError && !stackList.data && stackList.error);
+  const failed = (graph.isError && !graph.data && graph.error) || (!data.loaded && data.error);
   if (failed)
     return (
       <div className="flex flex-col gap-4">
@@ -224,7 +220,7 @@ export function GraphPage() {
           title="The dependency graph could not be loaded"
           onRetry={() => {
             void graph.refetch();
-            void stackList.refetch();
+            data.retry();
           }}
         />
       </div>

@@ -2251,6 +2251,14 @@ GET  /api/v1/oidc/keys ; POST /api/v1/oidc/keys/rotate { kms_key_arn? }   # admi
 
 # Spaces & memberships (§2.4, Phase F)
 GET|POST /api/v1/spaces                                  # create = instance admin
+GET  /api/v1/spaces/{id}/overview                        # any member: { stacks, environments }, the
+                                                         #   state of the space in one read. Each
+                                                         #   environment carries `runs`, newest first,
+                                                         #   as view=summary gives them: every run not
+                                                         #   over, its last outcome (tracked/destroy,
+                                                         #   finished or failed, not scheduled) and its
+                                                         #   last finished tracked run. Which of them
+                                                         #   stands for it: DESIGN §2.3
 GET|PUT  /api/v1/spaces/{id}/aws-profiles              # §10.6; PUT = instance admin
 GET  /api/v1/spaces/{id}/aws-profiles/aws-setup?tier=…   # IAM documents for the tiers given (§10.3)
 GET|PUT  /api/v1/spaces/{id}/members ; DELETE /api/v1/spaces/{id}/members/{user_id}   # space admin
@@ -2270,6 +2278,7 @@ GET|POST /api/v1/spaces/{id}/secret-sources ; PATCH|DELETE /api/v1/spaces/{id}/s
 GET|POST /api/v1/stacks ; GET|PATCH|DELETE /api/v1/stacks/{id}          # DELETE (stack/env): 409 while
 POST /api/v1/stacks/{id}/check-repo                                    #   a run or rollout is active (§3.2)
 GET|POST /api/v1/stacks/{id}/environments ; GET|PATCH|DELETE /api/v1/environments/{id}
+GET  /api/v1/environments                          # every environment of the caller's spaces
 POST /api/v1/environments/{id}/refresh-head        # Git staleness, §9.6
 
 # GitHub connections (§18.2) — admin, except the list (any user, their spaces' connections)
@@ -2385,7 +2394,8 @@ POST /api/v1/worker-pools/{id}/wakeup-probe  # admin: GET {wakeup_url}/probe →
 GET /api/v1/worker-pools/{id}/launches?limit=  # admin: recent on-demand launches (§7.6); live
                                                #   through the `pool:<id>` WS channel (§5.3)
 GET /api/v1/workers
-GET /api/v1/queue          # runs in progress + waiting, with computed blocking reason
+GET /api/v1/queue          # runs in progress + waiting: type, state, created_at, claimed_at,
+                           #  worker_id, with computed blocking reason
                            # (env_locked|active_run|claim_backoff|apply_affinity_hold|
                            #  no_compatible_worker|launching|launch_failed) + the run's
                            #  claimable_after / claim_attempts (§7.2 claim backoff: `claim_backoff`

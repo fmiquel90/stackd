@@ -36,7 +36,6 @@ import {
 } from "./attention";
 import { Matrix, type Selection } from "./Matrix";
 import { NewStackDialog } from "./NewStackDialog";
-import { useQueryHealth } from "./queryHealth";
 import { QueryError } from "@/ui/ProblemBanner";
 import { NewEnvironmentDialog } from "@/features/rollouts/NewEnvironmentDialog";
 import { shortId } from "@/lib/ids";
@@ -121,10 +120,7 @@ export function OverviewPage() {
   const stateFilter = (params.get("state") ?? "all") as StateFilter;
   const tierFilter = params.get("tier") ?? "";
 
-  const health = useQueryHealth(data.stacks, data.entries);
-  const unloaded = data.entries.filter((e) => health.failedEnvs.has(e.env.id)).length;
   const attention = data.entries
-    .filter((e) => !health.failedEnvs.has(e.env.id))
     .map((e) => attentionOf(e, envHref(e.stack.name, e.env.name)))
     .filter((x) => x !== null);
   useAnnounceAttention(attention, !data.loading && !!space, space?.id);
@@ -271,13 +267,13 @@ export function OverviewPage() {
           </Banner>
         ))}
 
-      {health.stacksError ? (
+      {data.error && !data.loaded ? (
         <QueryError
-          error={health.stacksError}
+          error={data.error}
           title={`The stacks of ${space.name} could not be loaded`}
-          onRetry={health.retry}
+          onRetry={data.retry}
         />
-      ) : data.loading && !data.entries.length ? (
+      ) : !data.loaded ? (
         <OverviewSkeleton />
       ) : data.stacks.length === 0 ? (
         <EmptyState
@@ -303,16 +299,16 @@ export function OverviewPage() {
         </EmptyState>
       ) : (
         <>
-          {(unloaded > 0 || health.failedStacks.size > 0) && (
+          {data.error && (
             <QueryError
-              error={health.firstError}
-              title={unloadedTitle(unloaded, health.failedStacks.size)}
-              onRetry={health.retry}
+              error={data.error}
+              title={`${space.name} could not be refreshed`}
+              onRetry={data.retry}
             >
               {" "}
-              {unloaded === 1 && health.failedStacks.size === 0
-                ? "Its cell says “Couldn't load”; a decision on it is not listed below."
-                : "Their cells say “Couldn't load”; decisions on them are not listed below."}
+              What follows may be out of date (last loaded:{" "}
+              <RelativeTime value={new Date(data.updatedAt).toISOString()} />
+              ).
             </QueryError>
           )}
           <div className="flex flex-wrap items-center gap-2" role="search" aria-label="Filter the overview">
@@ -363,7 +359,6 @@ export function OverviewPage() {
             onToggleGroup={toggleGroup}
             spaceName={space.name}
             emailOf={emailOf}
-            incomplete={unloaded > 0 || health.failedStacks.size > 0}
           />
 
           {rows.length === 0 ? (
@@ -390,22 +385,13 @@ export function OverviewPage() {
                   onToggleCascade={() => set({ cascade: cascadeOn ? null : "1" })}
                   fourEyesColumns={fourEyesColumns}
                   cascadeOn={cascadeOn}
-                  failedEnvs={health.failedEnvs}
-                  failedStacks={health.failedStacks}
                   restoreFocus={restoreFocus}
                 />
               </div>
-              <MobileList
-                rows={rows}
-                entries={visibleEntries}
-                envHref={envHref}
-                failedEnvs={health.failedEnvs}
-                failedStacks={health.failedStacks}
-              />
+              <MobileList rows={rows} entries={visibleEntries} envHref={envHref} />
               {selectedEntry && (
                 <SelectionDetails
                   entry={selectedEntry}
-                  unknown={health.failedEnvs.has(selectedEntry.env.id)}
                   envHref={envHref(selectedEntry.stack.name, selectedEntry.env.name)}
                   emailOf={emailOf}
                   canWrite={!!canWrite}
@@ -445,7 +431,6 @@ function ImportLink({ to, primary }: { to: string; primary?: boolean }) {
 
 function SelectionDetails({
   entry,
-  unknown,
   envHref,
   emailOf,
   canWrite,
@@ -456,7 +441,6 @@ function SelectionDetails({
   onPlanned,
 }: {
   entry: EnvEntry;
-  unknown: boolean;
   envHref: string;
   emailOf: (id: string | null | undefined) => string | null;
   canWrite: boolean;
@@ -467,7 +451,7 @@ function SelectionDetails({
   onPlanned: (runId: string) => void;
 }) {
   const { env, stack, summary } = entry;
-  const run = unknown ? null : summary.primary;
+  const run = summary.primary;
   const plan = useMutation({ mutationFn: () => runs.trigger(env.id), onSuccess: (r) => onPlanned(r.id) });
   const who = run?.triggered_by === "manual" ? emailOf(run.trigger_user_id) : run?.triggered_by;
   // `s` opens the downstream preview here, below the matrix: bring it into view (it is often below
@@ -548,10 +532,6 @@ function SelectionDetails({
                 <RelativeTime value={run.finished_at ?? run.created_at} />
               </span>
             </>
-          ) : unknown ? (
-            <span className="font-medium text-st-failed">
-              <span aria-hidden>? </span>couldn't load its runs
-            </span>
           ) : (
             <span className="text-muted">never run</span>
           )}
@@ -594,25 +574,16 @@ function MobileList({
   rows,
   entries,
   envHref,
-  failedEnvs,
-  failedStacks,
 }: {
   rows: { id: string; name: string }[];
   entries: EnvEntry[];
   envHref: (s: string, e: string) => string;
-  failedEnvs: Set<string>;
-  failedStacks: Set<string>;
 }) {
   return (
     <ul className="flex flex-col gap-3 md:hidden">
       {rows.map((s) => (
         <li key={s.id} className="rounded-base border border-line bg-surface">
           <div className="border-b border-line px-4 py-2.5 text-[15px] font-semibold">{s.name}</div>
-          {failedStacks.has(s.id) && (
-            <p className="px-4 py-2.5 text-[14px] font-medium text-st-failed">
-              <span aria-hidden>? </span>Its environments could not be loaded.
-            </p>
-          )}
           <ul>
             {entries
               .filter((e) => e.stack.id === s.id)
@@ -623,12 +594,7 @@ function MobileList({
                     className="flex min-h-12 items-center gap-3 px-4 py-1.5 hover:bg-raised"
                   >
                     <span className="w-20 shrink-0 truncate text-[14px] font-medium">{e.env.name}</span>
-                    <EnvCell
-                      summary={e.summary}
-                      needsYou={!!e.rights?.needsYou}
-                      unknown={failedEnvs.has(e.env.id)}
-                      className="min-w-0 flex-1"
-                    />
+                    <EnvCell summary={e.summary} needsYou={!!e.rights?.needsYou} className="min-w-0 flex-1" />
                   </Link>
                 </li>
               ))}
@@ -637,13 +603,6 @@ function MobileList({
       ))}
     </ul>
   );
-}
-
-function unloadedTitle(envs: number, stacks: number): string {
-  const parts = [];
-  if (envs) parts.push(`${envs} ${envs === 1 ? "environment" : "environments"}`);
-  if (stacks) parts.push(`the environments of ${stacks} ${stacks === 1 ? "stack" : "stacks"}`);
-  return `${parts.join(" and ")} could not be loaded`.replace(/^./, (c) => c.toUpperCase());
 }
 
 /**

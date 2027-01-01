@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Copy } from "lucide-react";
 import { ApiError } from "@/api/client";
@@ -12,6 +12,8 @@ import {
   type CloneWarning,
 } from "@/api/resources";
 import type { TierDef } from "@/api/types";
+import { useAllEnvironments } from "@/features/data/environments";
+import { refreshEnvironments } from "@/features/data/spaceEnvs";
 import { Button } from "@/ui/Button";
 import { Dialog, DialogContent, DialogTrigger } from "@/ui/overlays";
 import { Banner, Checkbox, Field, Input, NativeSelect } from "@/ui/primitives";
@@ -65,17 +67,15 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-/** Every environment of the space (stacks → environments), for callers without the overview data. */
+/** Every environment of the space, for callers without the overview data. */
 export function useCloneEntries(spaceId: string): CloneEntry[] {
   const stackList = useQuery({ queryKey: ["stacks"], queryFn: stacks.list });
-  const spaceStacks = (stackList.data ?? []).filter((s) => s.space_id === spaceId);
-  const envQueries = useQueries({
-    queries: spaceStacks.map((s) => ({
-      queryKey: ["environments", s.id],
-      queryFn: () => stacks.environments(s.id),
-    })),
+  const envList = useAllEnvironments();
+  const inSpace = new Map((stackList.data ?? []).filter((s) => s.space_id === spaceId).map((s) => [s.id, s]));
+  return (envList.data ?? []).flatMap((env) => {
+    const stack = inSpace.get(env.stack_id);
+    return stack ? [{ stack, env }] : [];
   });
-  return spaceStacks.flatMap((s, i) => (envQueries[i]?.data ?? []).map((env) => ({ stack: s, env })));
 }
 
 const OFF_REASON: Record<string, string> = {
@@ -296,7 +296,7 @@ export function NewEnvironmentDialog({
     mutationFn: () => environmentClones.create(spaceId, { ...body, dry_run: false }),
     onSuccess: (r) => {
       setDone(r);
-      qc.invalidateQueries({ queryKey: ["environments"] });
+      refreshEnvironments(qc);
       qc.invalidateQueries({ queryKey: ["graph"] });
     },
   });

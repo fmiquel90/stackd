@@ -8,6 +8,7 @@ import { FieldHelp } from "./FieldHelp";
 import { PageLoading } from "./PageLoading";
 import { slugError, tierFromName } from "./validation";
 import { runs, stacks, tiers, type NewEnvironment } from "@/api/resources";
+import { refreshEnvironments } from "@/features/data/spaceEnvs";
 import { useLiveSignals } from "@/api/stream";
 import { useSpaces } from "@/app/SpaceContext";
 import { useSession } from "@/auth/session";
@@ -286,7 +287,7 @@ function NewEnvironmentDialog({ stackId, base }: { stackId: string; base: string
   const create = useMutation({
     mutationFn: () => stacks.createEnvironment(stackId, { ...form, tier, branch }),
     onSuccess: (e) => {
-      qc.invalidateQueries({ queryKey: ["environments", stackId] });
+      refreshEnvironments(qc);
       close();
       navigate(`${base}/envs/${encodeURIComponent(e.name)}`);
     },

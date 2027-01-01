@@ -10,7 +10,10 @@ function reason(entry: Partial<QueueEntry>) {
     entry: {
       run_id: "r1",
       environment_id: "e1",
+      type: "tracked",
       state: "queued",
+      created_at: "2026-10-10T20:00:00Z",
+      claimed_at: null,
       worker_id: null,
       blocking_reason: null,
       claimable_after: null,
@@ -18,7 +21,6 @@ function reason(entry: Partial<QueueEntry>) {
       ...entry,
     },
     group: "waiting",
-    run: undefined,
     stack: undefined,
     env: undefined,
     worker: undefined,
