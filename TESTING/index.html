@@ -1957,8 +1957,8 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td><code>GET /spaces/{id}/overview</code>: only the runs that decide an environment's state, newest first, with their relations and the environment as its own route returns it; members only, 404 for an unknown space; <code>GET /environments</code> scoped to the caller's spaces; the same number of queries whatever the size of the space.</td>
 </tr>
 <tr>
-<td><code>test_spaces.py</code> (10)</td>
-<td>Per-space RBAC: non-members blocked on env-scoped reads (state versions and lock included), <code>/graph</code> and space listing scoped to memberships, grant then revoke, create = instance admin, members listing = space admin, create in an unknown space → 404; a membership's <code>allowed_tiers</code> validated against the catalog and audited with the grant; a space writer with an instance <code>reader</code> role writes in that space (variables, trigger, cancel, discard) and nowhere else.</td>
+<td><code>test_spaces.py</code> (11)</td>
+<td>Per-space RBAC: <code>my_role</code> and a space admin managing members without an instance right; non-members blocked on env-scoped reads (state versions and lock included), <code>/graph</code> and space listing scoped to memberships, grant then revoke, create = instance admin, members listing = space admin, create in an unknown space → 404; a membership's <code>allowed_tiers</code> validated against the catalog and audited with the grant; a space writer with an instance <code>reader</code> role writes in that space (variables, trigger, cancel, discard) and nowhere else.</td>
 </tr>
 <tr>
 <td><code>test_tiers.py</code> (7)</td>
@@ -2523,7 +2523,7 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>Audit rows: targets and links, context summary without credential-like keys, consequential rows flagged, action groups, URL filters.</td>
 </tr>
 <tr>
-<td><code>src/features/overview/attention.test.ts</code> (14)</td>
+<td><code>src/features/overview/attention.test.ts</code> (15)</td>
 <td>Overview attention buckets (needs you / waiting / mocked / failures, drift and state changed outside Stackd, stale plans) and matrix columns, lines and filters.</td>
 </tr>
 <tr>
@@ -2623,6 +2623,10 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>The page title: most specific name first, a needs-you count only when there is one (a floor when incomplete), each route named from its URL, a run's status worded like its badge.</td>
 </tr>
 <tr>
+<td><code>src/app/SpaceContext.test.tsx</code> (5)</td>
+<td>The active space stays in the URL: <code>?space=</code> written on the instance pages whatever link led there, kept after a run page, kept on reload; nothing with a single space.</td>
+</tr>
+<tr>
 <td><code>src/app/connectivity.test.tsx</code> (7)</td>
 <td>A lost session tags the URL with its reason, cleared once signed in again; the browser's offline / online events; unsaved edits ask before an in-app link, a navigation by code or a reload, nothing asked when none is pending.</td>
 </tr>
@@ -2675,7 +2679,7 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>Queue reasons of on-demand pools: a launch under way with its last wake-up failure, a failed launch with its error.</td>
 </tr>
 <tr>
-<td><code>src/features/runs/RunPage.test.tsx</code> (16)</td>
+<td><code>src/features/runs/RunPage.test.tsx</code> (17)</td>
 <td>The run page: errors told apart from absences (503, network, 404, missing logs or plan); Shift+D, never a bare D, ends a run; a cascade behind a mocked plan; a failed check's output and origin; who discarded the run; the phone's action bar.</td>
 </tr>
 <tr>
@@ -2683,8 +2687,8 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>The AWS profiles of a space (DESIGN §5.10): the whole set saved, the form following the stored set until an edit, then a save that would undo someone else's change blocked, a warning before one goes away, read-only with its reason for others, the IAM documents fetched for the ticked tiers only.</td>
 </tr>
 <tr>
-<td><code>src/features/settings/SettingsPage.test.tsx</code> (4)</td>
-<td>Settings open on Preferences, follow the section and space of the URL, hide the instance sections from a non-admin, ask before the space picker drops pending edits.</td>
+<td><code>src/features/settings/SettingsPage.test.tsx</code> (6)</td>
+<td>A space admin manages the members without the instance's user list; an instance admin creates a space; Settings open on Preferences, follow the section and space of the URL, hide the instance sections from a non-admin, ask before the space picker drops pending edits.</td>
 </tr>
 <tr>
 <td><code>src/features/settings/githubConnections.test.tsx</code> (2)</td>

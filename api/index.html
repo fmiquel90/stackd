@@ -1546,7 +1546,7 @@ exhaustive list):</p>
 </tr>
 <tr>
 <td>Spaces</td>
-<td><code>GET/POST /spaces</code>, <code>GET /spaces/{id}/overview</code> (the space in one read: its <code>stacks</code> and <code>environments</code>, each with the <code>runs</code> that decide its state — not its history), <code>GET/PUT /spaces/{id}/members</code>, <code>DELETE /spaces/{id}/members/{user_id}</code>, secret sources under <code>/spaces/{id}/secret-sources</code>, <code>POST /spaces/{id}/environment-clones</code>, configuration <code>GET /spaces/{id}/export</code> / <code>POST /spaces/{id}/import[?dry_run=true]</code> (space admin, <a href="../guide/backup-restore/">Backup &amp; restore</a>)</td>
+<td><code>GET/POST /spaces</code> (each with <code>my_role</code>, your effective role in it), <code>GET /spaces/{id}/overview</code> (the space in one read: its <code>stacks</code> and <code>environments</code>, each with the <code>runs</code> that decide its state — not its history), <code>GET/PUT /spaces/{id}/members</code>, <code>DELETE /spaces/{id}/members/{user_id}</code>, secret sources under <code>/spaces/{id}/secret-sources</code>, <code>POST /spaces/{id}/environment-clones</code>, configuration <code>GET /spaces/{id}/export</code> / <code>POST /spaces/{id}/import[?dry_run=true]</code> (space admin, <a href="../guide/backup-restore/">Backup &amp; restore</a>)</td>
 </tr>
 <tr>
 <td>Stacks</td>

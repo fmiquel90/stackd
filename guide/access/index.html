@@ -1754,7 +1754,7 @@ sets, the secret sources and the worker pools. An instance starts with one space
 <li>a <a href="../connecting-github/">GitHub connection</a> may serve every space, or only one.</li>
 </ul>
 <h3 id="create-a-space">Create a space<a class="headerlink" href="#create-a-space" title="Permanent link">&para;</a></h3>
-<p>There is no screen for this yet: use the API, as an instance admin.</p>
+<p>As an instance admin, open <strong>Settings → Spaces</strong> and click <strong>New space</strong>. Or use the API:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nv">SPACE</span><span class="o">=</span><span class="k">$(</span>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/spaces<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;name&quot;:&quot;payments&quot;,&quot;description&quot;:&quot;Payments team&quot;}&#39;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span>-r<span class="w"> </span>.id<span class="k">)</span>
 </code></pre></div>
@@ -1762,10 +1762,10 @@ sets, the secret sources and the worker pools. An instance starts with one space
 <a href="../workers-and-scaling/#run-a-worker">worker pool</a> before its first run. A space cannot be renamed or
 deleted today.</p>
 <h3 id="add-members">Add members<a class="headerlink" href="#add-members" title="Permanent link">&para;</a></h3>
-<p>As an instance admin, open <strong>Settings → Space → Members</strong>, choose the space, pick a person or a service
-account under <strong>Add a member</strong> and click <strong>Add to payments</strong>. They start as <code>reader</code> with no tier: set
-their role, tiers and May destroy, then save.</p>
-<p>An admin of the space who is not an instance admin uses the API. The same call adds a member or updates one:</p>
+<p>As an admin of the space, open <strong>Settings → Space → Members</strong>, choose the space, pick a person under
+<strong>Add a member</strong> and click <strong>Add to payments</strong>. They start as <code>reader</code> with no tier: set their role,
+tiers and May destroy, then save. Only an instance admin can pick a service account there.</p>
+<p>With the API, the same call adds a member or updates one:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span>localhost:8000/api/v1/spaces/<span class="nv">$SPACE</span>/members<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;user_id&quot;:&quot;&#39;</span><span class="nv">$USER_ID</span><span class="s1">&#39;&quot;,&quot;role&quot;:&quot;approver&quot;,&quot;allowed_tiers&quot;:[&quot;dev&quot;,&quot;staging&quot;],&quot;can_destroy&quot;:false}&#39;</span>
