@@ -62,6 +62,29 @@ async def test_queue_affinity_hold_only_within_the_window(client: httpx.AsyncCli
     assert (await _reasons(client, admin, env_id))[run_id] is None
 
 
+async def test_queue_entries_carry_what_a_row_shows(client: httpx.AsyncClient) -> None:
+    """Type and times come with the entry (§12): a client never reads the queued runs one by one."""
+    admin = await login(client, "admin")
+    wh = await register_worker(client, admin, "pool-queue-fields")
+    env_id = await make_env(client, admin, await make_stack(client, admin, "q-row"), "dev", "dev")
+    run = (
+        await client.post(
+            f"/api/v1/environments/{env_id}/runs", headers=admin, json={"type": "destroy"}
+        )
+    ).json()
+
+    async def entry() -> dict:
+        rows = (await client.get("/api/v1/queue", headers=admin)).json()
+        return next(e for e in rows if e["run_id"] == run["id"])
+
+    waiting = await entry()
+    assert (waiting["type"], waiting["claimed_at"]) == ("destroy", None)
+    assert waiting["created_at"] == run["created_at"]
+    assert (await client.post("/worker/v1/jobs/claim", headers=wh)).status_code == 200
+    claimed = (await client.get(f"/api/v1/runs/{run['id']}", headers=admin)).json()["claimed_at"]
+    assert claimed is not None and (await entry())["claimed_at"] == claimed
+
+
 async def test_queue_reports_env_locked(client: httpx.AsyncClient) -> None:
     admin = await login(client, "admin")
     await register_worker(client, admin, "pool-queue-locked")

@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { stacks, type CheckRepoResult, type NewStack } from "@/api/resources";
+import { refreshEnvironments } from "@/features/data/spaceEnvs";
 import type { Stack, Tool } from "@/api/types";
 import { FieldHelp } from "@/features/stacks/FieldHelp";
 import { repoUrlError, slugError } from "@/features/stacks/validation";
@@ -47,6 +48,7 @@ export function NewStackDialog({ spaceId, spaceName }: { spaceId: string; spaceN
       setCreated(s);
       setEditing(false);
       qc.invalidateQueries({ queryKey: ["stacks"] });
+      refreshEnvironments(qc);
       qc.invalidateQueries({ queryKey: ["stack", s.id] });
       await runCheck(s);
     },
@@ -55,6 +57,7 @@ export function NewStackDialog({ spaceId, spaceName }: { spaceId: string; spaceN
     mutationFn: () => stacks.remove(created!.id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["stacks"] });
+      refreshEnvironments(qc);
       // Back to step 1 with what was typed: fix it and create again.
       setCreated(null);
       setCheck(null);

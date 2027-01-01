@@ -130,6 +130,13 @@ export interface DetectedStack {
   environments: DetectedEnvironment[];
 }
 
+/** `GET /spaces/{id}/overview`: a whole space in one read (SPECS §12). */
+export interface SpaceOverview {
+  stacks: Stack[];
+  /** `runs`, newest first: those not over, the last real outcome, the last finished tracked run. */
+  environments: (Environment & { runs: Run[] })[];
+}
+
 export interface Environment {
   id: string;
   stack_id: string;
@@ -555,7 +562,10 @@ export interface ImportReport {
 export interface QueueEntry {
   run_id: string;
   environment_id: string;
+  type: RunType;
   state: string;
+  created_at: string;
+  claimed_at: string | null;
   worker_id: string | null;
   blocking_reason: string | null;
   /** `launch_failed`: the failed launch's error; `launching`: its last wake-up failure, if any (SPECS §7.6). */

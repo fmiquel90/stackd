@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ChevronDown, RefreshCw } from "lucide-react";
 import { environments, rollouts, runs, stacks, tiers, users } from "@/api/resources";
+import { refreshEnvironments } from "@/features/data/spaceEnvs";
 import type { Environment, PlanOptions, Run, TierDef } from "@/api/types";
 import { useLiveSignals } from "@/api/stream";
 import { useSpaces } from "@/app/SpaceContext";
@@ -104,11 +105,11 @@ export function EnvPage() {
   });
   const refresh = useMutation({
     mutationFn: () => environments.refreshHead(env!.id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["environments", env!.stack_id] }),
+    onSuccess: () => refreshEnvironments(qc),
   });
   const acknowledge = useMutation({
     mutationFn: () => environments.acknowledgeOutOfBand(env!.id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["environments", env!.stack_id] }),
+    onSuccess: () => refreshEnvironments(qc),
   });
 
   // An error is not an absence: only a list that loaded and lacks the name is "not found".

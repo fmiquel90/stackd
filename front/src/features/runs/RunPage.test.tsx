@@ -14,18 +14,20 @@ import type { useRunPage } from "./useRunPage";
 // of a stubbed data hook: useRunPage's fetching is covered by useRunPage.test.tsx.
 
 type Data = ReturnType<typeof useRunPage>;
-const state = vi.hoisted(() => ({ data: null as unknown as Data }));
+const state = vi.hoisted(() => ({ data: null as unknown as Data, entries: [] as unknown[] }));
+const getRun = vi.hoisted(() => vi.fn());
 
 vi.mock("./useRunPage", () => ({ useRunPage: () => state.data }));
 vi.mock("@/features/data/spaceEnvs", () => ({
-  useSpaceEnvs: () => ({ entries: [], stacks: [], loading: false, needsYou: [] }),
+  useSpaceEnvs: () => ({ entries: state.entries, stacks: [], loading: false, loaded: true, needsYou: [] }),
+  refreshEnvironments: vi.fn(),
 }));
 vi.mock("@/app/SpaceContext", () => ({
   useSpaces: () => ({ list: [{ id: "space-1", name: "demo" }] }),
 }));
 vi.mock("@/api/resources", () => ({
   rollouts: { get: vi.fn() },
-  runs: { confirm: vi.fn(), discard: vi.fn(), cancel: vi.fn(), trigger: vi.fn() },
+  runs: { get: getRun, confirm: vi.fn(), discard: vi.fn(), cancel: vi.fn(), trigger: vi.fn() },
   comments: { create: vi.fn(), update: vi.fn(), remove: vi.fn() },
   users: { mentionable: () => Promise.resolve([]) },
 }));
@@ -87,6 +89,32 @@ function mount(path = "/runs/run-main") {
 
 beforeEach(() => {
   state.data = data();
+  state.entries = [];
+});
+
+it("names the environment of every run it triggered, also one the space no longer lists", async () => {
+  const entry = (id: string, runs: Run[]) => ({
+    stack: { id: "s", name: "app" },
+    env: makeEnv({ id, name: id }),
+    runs,
+    summary: { primary: null },
+  });
+  const current = makeRun({ id: "run-current-11111111", environment_id: "dev" });
+  const old = makeRun({ id: "run-old-22222222", environment_id: "prod", state: "finished" });
+  state.entries = [entry("dev", [current]), entry("prod", [])];
+  getRun.mockImplementation(async (id: string) => (id === old.id ? old : Promise.reject(new Error(id))));
+  const run = makeRun({ id: "run-main", state: "finished", confirmed_at: "2026-10-10T20:00:00Z" });
+  state.data = data({ run: { ...run, triggered_run_ids: [current.id, old.id] } });
+  mount();
+  expect((await screen.findAllByRole("link", { name: /app\/prod run/ }))[0]).toHaveAttribute(
+    "href",
+    `/runs/${old.id}`,
+  );
+  expect(screen.getAllByRole("link", { name: /app\/dev run/ })[0]).toHaveAttribute(
+    "href",
+    `/runs/${current.id}`,
+  );
+  expect(getRun.mock.calls).toEqual([[old.id]]);
 });
 
 describe("RunPage — failures are not absences", () => {

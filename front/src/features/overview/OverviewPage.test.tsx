@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { ApiError } from "@/api/client";
-import type { Environment, Run, Space, Stack } from "@/api/types";
+import type { Environment, Run, Space, SpaceOverview, Stack } from "@/api/types";
 import { AnnouncerProvider } from "@/app/announcer";
 import { ALICE, TIERS, makeEnv, makeRun } from "@/lib/__fixtures__/factories";
 import { TooltipProvider } from "@/ui/overlays";
@@ -16,9 +16,7 @@ const stack = (id: string, name: string) =>
   ({ id, name, space_id: "sp1", repo_url: "file:///r", tool: "opentofu", tool_version: "1.12" }) as Stack;
 
 const api = vi.hoisted(() => ({
-  stacks: vi.fn(),
-  envs: vi.fn(),
-  runs: vi.fn(),
+  overview: vi.fn(),
 }));
 
 vi.mock("@/auth/session", () => ({
@@ -30,8 +28,9 @@ vi.mock("@/app/SpaceContext", () => ({
 }));
 vi.mock("@/api/stream", () => ({ useLiveSignals: () => {} }));
 vi.mock("@/api/resources", () => ({
-  stacks: { list: api.stacks, environments: api.envs },
-  runs: { list: api.runs, trigger: vi.fn() },
+  spaces: { overview: api.overview },
+  stacks: {},
+  runs: { trigger: vi.fn() },
   tiers: { list: vi.fn(async () => TIERS) },
   users: { mentionable: vi.fn(async () => []) },
   rollouts: { list: vi.fn(async () => []), create: vi.fn() },
@@ -67,58 +66,51 @@ const APP = stack("s-app", "demo-app");
 const envOf = (s: Stack, name: string, over: Partial<Environment> = {}) =>
   makeEnv({ id: `${s.id}-${name}`, stack_id: s.id, name, tier: name, ...over });
 
+const ENVS = [envOf(APP, "dev"), envOf(NETWORK, "dev"), envOf(NETWORK, "prod")];
+/** What the API answers for the space: its environments, each with the runs given for it. */
+const overview = (runs: Record<string, Run[]> = {}, envs = ENVS): SpaceOverview => ({
+  stacks: [APP, NETWORK].filter((s) => envs.some((e) => e.stack_id === s.id)),
+  environments: envs.map((e) => ({ ...e, runs: runs[e.id] ?? [] })),
+});
+
 beforeEach(() => {
-  api.stacks.mockResolvedValue([NETWORK, APP]);
-  api.envs.mockImplementation(async (sid: string) =>
-    sid === NETWORK.id ? [envOf(NETWORK, "dev"), envOf(NETWORK, "prod")] : [envOf(APP, "dev")],
-  );
-  api.runs.mockImplementation(async () => [] as Run[]);
+  api.overview.mockReset().mockResolvedValue(overview());
 });
 afterEach(() => vi.useRealTimers());
 
 describe("OverviewPage — errors are not absences", () => {
-  it("shows a failed environment as “Couldn't load”, with a banner and a retry, never “Never run”", async () => {
-    api.runs.mockImplementation(async (envId: string) => {
-      if (envId === "s-net-prod") throw new ApiError(503, "Service Unavailable", "upstream down");
-      return [];
-    });
+  it("reads the whole space in one request", async () => {
     setup();
-    const banner = await screen.findByRole("alert");
-    expect(banner).toHaveTextContent("1 environment could not be loaded");
-    expect(within(banner).getByRole("button", { name: "Retry" })).toBeInTheDocument();
-    const cell = screen.getByRole("gridcell", { name: /demo-network \/ prod/ });
-    expect(cell).toHaveTextContent("Couldn't load");
-    expect(cell).not.toHaveTextContent("Never run");
-    expect(cell).toHaveAccessibleName(/state unknown/);
-    // The attention zone says it may be incomplete instead of "nothing needs attention".
-    expect(screen.getByText(/among the environments that loaded/)).toBeInTheDocument();
-
-    // Retry refetches only what failed.
-    api.runs.mockImplementation(async () => []);
-    const calls = api.runs.mock.calls.length;
-    fireEvent.click(within(banner).getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
-    expect(api.runs.mock.calls.length).toBe(calls + 1);
-    expect(screen.getByRole("gridcell", { name: /demo-network \/ prod/ })).toHaveTextContent("Never run");
+    await screen.findByRole("grid");
+    expect(api.overview.mock.calls).toEqual([["sp1"]]);
   });
 
-  it("does not say “No stack yet” when the stacks could not be loaded", async () => {
-    api.stacks.mockRejectedValue(new ApiError(500, "Internal Server Error"));
+  it("does not say “No stack yet” when the space could not be loaded", async () => {
+    api.overview.mockRejectedValue(new ApiError(500, "Internal Server Error"));
     setup();
     expect(await screen.findByText("The stacks of demo could not be loaded")).toBeInTheDocument();
     expect(screen.queryByText(/No stack in demo yet/)).not.toBeInTheDocument();
+    api.overview.mockResolvedValue(overview());
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("grid")).toBeInTheDocument();
   });
 
-  it("marks every cell of a stack whose environments failed to load", async () => {
-    api.envs.mockImplementation(async (sid: string) => {
-      if (sid === APP.id) throw new ApiError(403, "Forbidden");
-      return [envOf(NETWORK, "dev")];
-    });
-    setup();
-    expect(await screen.findByText(/the environments of 1 stack could not be loaded/i)).toBeInTheDocument();
-    expect(
-      screen.getByRole("gridcell", { name: /demo-app \/ dev: environments could not be loaded/ }),
-    ).toHaveTextContent("Couldn't load");
+  it("keeps the last state on screen when a refresh fails, and says so", async () => {
+    const failed = makeRun({ environment_id: "s-app-dev", state: "failed" });
+    api.overview.mockResolvedValue(overview({ "s-app-dev": [failed] }));
+    const qc = setup();
+    await screen.findByRole("grid");
+    api.overview.mockRejectedValue(new ApiError(503, "Service Unavailable", "upstream down"));
+    await act(() => qc.refetchQueries({ queryKey: ["space-overview"] }));
+    const banner = await screen.findByRole("alert");
+    expect(banner).toHaveTextContent("demo could not be refreshed");
+    expect(banner).toHaveTextContent("What follows may be out of date");
+    expect(screen.getByRole("gridcell", { name: /demo-app \/ dev, failed/ })).toBeInTheDocument();
+
+    api.overview.mockResolvedValue(overview());
+    fireEvent.click(within(banner).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(screen.getByRole("gridcell", { name: /demo-app \/ dev/ })).toHaveTextContent("Never run");
   });
 });
 
@@ -137,7 +129,7 @@ describe("OverviewPage — attention", () => {
       triggered_by: "dependency",
       created_at: "2026-10-10T21:00:00Z",
     });
-    api.runs.mockImplementation(async (envId: string) => (envId === "s-app-dev" ? [queued, mocked] : []));
+    api.overview.mockResolvedValue(overview({ "s-app-dev": [queued, mocked] }));
     setup();
     expect(
       await screen.findByText(/A plan with real inputs is waiting behind it — discard this one/),
@@ -150,11 +142,11 @@ describe("OverviewPage — attention", () => {
 
   describe("with more decisions than a group shows", () => {
     beforeEach(() => {
-      api.stacks.mockResolvedValue([NETWORK]);
-      api.envs.mockResolvedValue(
-        Array.from({ length: 7 }, (_, i) => envOf(NETWORK, `e${i}`, { tier: i < 2 ? "dev" : "prod" })),
+      const envs = Array.from({ length: 7 }, (_, i) =>
+        envOf(NETWORK, `e${i}`, { tier: i < 2 ? "dev" : "prod" }),
       );
-      api.runs.mockImplementation(async (id: string) => [makeRun({ environment_id: id })]);
+      const runs = Object.fromEntries(envs.map((e) => [e.id, [makeRun({ environment_id: e.id })]]));
+      api.overview.mockResolvedValue(overview(runs, envs));
     });
     const rows = () => document.querySelectorAll("a[data-row]").length;
 
@@ -196,7 +188,8 @@ describe("OverviewPage — attention", () => {
     });
     expect(live().textContent).toBe("");
 
-    qc.setQueryData(["env-runs", "s-net-prod"], [makeRun({ id: "run-new", environment_id: "s-net-prod" })]);
+    const run = makeRun({ id: "run-new", environment_id: "s-net-prod" });
+    qc.setQueryData(["space-overview", "sp1"], overview({ "s-net-prod": [run] }));
     await waitFor(() => expect(live().textContent).toBe("New decision: demo-network / prod needs you."));
   });
 });
@@ -223,7 +216,6 @@ describe("OverviewPage — filter", () => {
   });
 
   it("follows the URL when the filters are cleared", async () => {
-    api.runs.mockImplementation(async () => []);
     setup("/s/demo?q=nothing-matches");
     const box = await screen.findByPlaceholderText("Filter stacks or environments");
     expect(box).toHaveValue("nothing-matches");

@@ -71,12 +71,11 @@ from `docs/redesign/AUDIT.md` §6 (a snapshot, not maintained); this list is the
 | A1 | the structured plan (`resource_changes`) on `GET /runs/{id}/plan` |
 | A2 | the caller's effective rights on a run or a space |
 | A3 | who may still confirm, by name |
-| A4 | the space's runs, or each env's last run, in one request |
 | A6 | `commits_ahead`: the field exists and the UI shows it, but nothing computes it |
 | A7 | run events, for exact phase timings |
 | A8 | display preferences (theme, shortcuts) on the profile |
 | A9 | an audit journal non-admins can read, scoped to their spaces |
-| A11 | queue entries with their creation time, worker name and the run holding the env |
+| A11 | queue entries with their worker name and the run holding the env |
 | A12 | the dev personas' `allowed_tiers` |
 | A13 | the stack and env names in a run notification |
 | A14 | a paging cursor on the audit |
@@ -410,7 +409,7 @@ is reserved to the decision. Zero counts are rendered in `text-secondary` withou
 └──────────────┴───────────────────────────────────────────────────────────┘
 ```
 
-- **Side nav (208 px, labels always visible — v1 decision kept)**: Overview (solid amber count badge = decisions that need *you*; `2?` with a tooltip when some environments could not be loaded: at least two), Graph, Rollouts (§5.11), Queue (neutral filled count badge = runs waiting > 2 min), Workers (`online/total`, red when none is online, "API down" when the API does not answer), Audit (admin only, §5.6), Variable sets, Settings. At the bottom: the **space switcher** (a Radix dropdown listing the space names, the current one marked; hidden when the user sees a single space) and the user block (email, role, allowed tiers) opening a menu with the theme toggle, keyboard shortcuts, single-key shortcuts on/off, Documentation and sign out. Active item: selection mark (§2.1).
+- **Side nav (208 px, labels always visible — v1 decision kept)**: Overview (solid amber count badge = decisions that need *you*; `2?` with a tooltip when the space could not be refreshed: at least two), Graph, Rollouts (§5.11), Queue (neutral filled count badge = runs waiting > 2 min), Workers (`online/total`, red when none is online, "API down" when the API does not answer), Audit (admin only, §5.6), Variable sets, Settings. At the bottom: the **space switcher** (a Radix dropdown listing the space names, the current one marked; hidden when the user sees a single space) and the user block (email, role, allowed tiers) opening a menu with the theme toggle, keyboard shortcuts, single-key shortcuts on/off, Documentation and sign out. Active item: selection mark (§2.1).
 - **Top bar**: entity breadcrumb, connection indicator (`● Live` / `◌ reconnecting…` / `✕ Offline`), ⌘K button ("Search ⌘K"), notification bell.
 - **Breadcrumb**: built from entities, never from path segments: `space / stack / env / run 9ce3880b`. Each segment but the last is a link; the run segment is the current page (its URL is copied with ⌘K "Copy the link to this page"). Below 768 px only the **last two** segments are shown (`prod / run 9ce3880b`): the page header repeats the rest, and four truncated segments say nothing.
 - **Responsive**: ≥ 1024 px as above. 768–1023 px: the side nav becomes a drawer (a sheet from the right) opened from a menu button in the top bar. < 768 px: a **bottom bar** with three destinations (Overview, Queue, Menu — the Menu opens the same drawer; notifications stay in the top bar at every width) and the run page's action bar docked above it.
@@ -449,7 +448,7 @@ StackD`, so a background tab says a decision is waiting without a notification.
 
 Opened with ⌘K / Ctrl-K from anywhere (`cmdk` on a Radix dialog). Sections, in order **[today]**:
 
-1. **Run** — for a full run UUID, open that run; for a short ID (8 hex characters or more), the matching run among those already loaded, else a line asking to paste the whole run ID.
+1. **Run** — for a full run UUID, open that run; for a short ID (8 hex characters or more), the matching run among those already loaded (the current runs of the spaces opened, and the runs of the pages visited), else a line asking to paste the whole run ID.
 2. **Needs you** — the pending decisions the user can take, each opening its run.
 3. **Go to** — the nav pages (Audit for admins only).
 4. **Stacks** and **Environments** (`demo-network/prod`, with the tier and the compact badge of §2.3 when its runs are loaded, or "never run") across the user's spaces.
@@ -523,19 +522,19 @@ filter [ app____ ]   state [ Needs attention ▾ ]   tier [ All ▾ ]
 - A group shows its first 5 rows, then "Show all n" / "Show fewer" (`?all=needs_you,failed`), so a long zone never pushes the matrix out of reach. Its label carries its full count. Decisions are sorted by longest wait, failures by most recent.
 - Row: badge (compact) + `stack / env` + plan summary + who/age + the reason or next step + Enter target (the run page: Plan tab for decisions, Logs tab — opening at the first error — for failures; for drift, the drift run's Plan tab, else the env page). A *needs you* row has a 3 px amber left edge and no fill. The reason is never truncated: on a phone it wraps on its own line.
 - A **Blocked** mocked plan with a real-input plan queued behind it says so ("A plan with real inputs is waiting behind it — discard this one") and links "Open the waiting plan `<id>`".
-- Empty zone: one line, "Nothing needs attention in demo." — not hidden, so its absence is never ambiguous. When some environments could not be loaded, the count reads `n+?` and the empty line says the others are unknown.
-- Between the header and the zone: one banner per rollout awaiting approval, paused or running (§5.11); an error banner with **Retry** when stacks or environments could not be loaded.
+- Empty zone: one line, "Nothing needs attention in demo." — not hidden, so its absence is never ambiguous.
+- Between the header and the zone: one banner per rollout awaiting approval, paused or running (§5.11); when a refresh of the space failed, an error banner with **Retry** and the age of the state still shown. A space that never loaded shows the error alone, never "No stack".
 
 **Matrix**:
 
 - Rows = stacks of the space, by name (sorting by "worst state" or last activity is **[not built yet]**). Columns = environment **names** present in the space, ordered by tier `position`, then env `position`, then name; a stack without that env shows `—`. A column header shows the env name, plus `four-eyes` when every env in the column is on a `requires_four_eyes` tier.
 - Sticky header row and first column. A wide matrix scrolls horizontally inside its own container, never the page.
-- **`EnvCell`** (one per env, 180 px min): line 1 = the compact state badge; line 2 = short age (`45s`, `12m`, `3h`, `4d`), the plan summary when unconfirmed, then the modifiers (§3.2). "Never run" when the env has no run to show, "? Couldn't load" when its runs could not be read. The cell background never changes; the selected cell has a violet left edge (`ring`).
+- **`EnvCell`** (one per env, 180 px min): line 1 = the compact state badge; line 2 = short age (`45s`, `12m`, `3h`, `4d`), the plan summary when unconfirmed, then the modifiers (§3.2). "Never run" when the env has no run to show; on the stack page, which reads each env's runs, "? Couldn't load" when they could not be read. The cell background never changes; the selected cell has a violet left edge (`ring`).
 - **Selection details**: clicking or focusing a cell selects it (`?sel=stack/env`) and opens a panel under the matrix: `stack / env`, tier, branch, modifiers, deployed commit, branch head, active run or last outcome with who/age, "Confirm needs …" for a pending run, and the actions the user can take (Show downstream, Open run, Open environment, Plan — writer+, when no run is active). A hover popover on the cell is **[not built yet]**.
 - **Cascade preview on demand**: `s` (or "Show downstream" in the selection panel; `?cascade=1`) outlines the selected cell's downstream cells (BFS over `GET /graph` edges) with a dashed selection mark and a `↳ will plan` / `↳ plans if outputs change` line, and the panel lists them ("demo-app/prod (if outputs change)"). `s` again or "Hide downstream" clears.
 - **Filters** in a top bar, reflected in the URL: text (stack or env name), state (All, Needs attention, Needs you, Running, Failed, Drift, Branch ahead), tier. Above the attention zone, and applied to it too, env by env: its count then reads `2 of 7`, so a filter never hides a decision silently. In the matrix, filtering by state hides non-matching rows, not cells.
 - **Keyboard**: the matrix is a `role="grid"` with roving tabindex (`h/j/k/l`, arrows, `Home`/`End`, Enter, `r`, `s`); the filters, then the attention zone (a list), come before it in the tab order.
-- **Data** **[today]**: `stacks.list` → `stacks.environments` per stack → `runs.list` per env (the summary needs the active run and the last tracked outcome), one WebSocket subscribed to every `environment:<id>` channel invalidating `["env-runs", id]` (and the stack's environments), plus a 60 s poll. Skeleton blocks while loading. **[with A4]** one request.
+- **Data**: one request, `GET /spaces/{id}/overview` (SPECS §12): the stacks, the environments, and for each the runs §2.3 needs. The graph, the sidebar's count, ⌘K and the run page share it. One WebSocket subscribed to every `environment:<id>` channel: a run event re-reads the space, at most once every 2 s however many runs move; plus a 60 s poll. Skeleton blocks while loading. Pages that only name environments across spaces (Queue, notifications, ⌘K, Audit, variable sets, tiers) read `GET /environments`, never one list per stack.
 - **Header actions** (writer+): **New environment from…** (§5.11, when the space has environments), **Import from GitHub** (§5.12, when it has stacks) and **New stack**; on phones the secondary ones fold into a "More" menu.
 - **Empty states**: no stack → "No stack in demo yet.", with **Import from GitHub** as the primary action (writer+), "or create one by hand with New stack", a help link, and the user's other spaces as links. No match → "No stack matches these filters." and a button that clears them.
 - **< 768 px**: the filters and the attention zone first, then one block per stack listing its envs as rows (`EnvCell` full width). No horizontal scroll.
@@ -707,10 +706,10 @@ waited more than 2 minutes.
 
 - Three groups: **Executing** (`preparing`, `planning`, `checking`, `applying`, `running` — worker name, phase, duration), **Waiting for a worker** (`queued`, `confirmed` — age, blocking reason), and a banner "**N runs await a human decision.**" + Open Overview (unconfirmed runs are not in the machine queue). A run that has waited more than 2 minutes says so next to its age ("over 2 min").
 - No WebSocket channel carries the queue: the page polls `GET /queue` every 3 s (the nav badge every 15 s). For an admin it also follows the pools' `launch_event` signals (`pool:<id>`), so `launching` / `launch_failed` change as soon as a launch does.
-- Every row resolves names: `stack / env`, run short ID, type, worker name. Ages come from each run's `created_at` (**[today]** one `runs.get` per row; the queue rarely exceeds a few dozen).
+- Every row resolves names: `stack / env`, run short ID, type, worker name. Type and ages come from the entry itself (`type`, `created_at`, `claimed_at`), never a request per row: the nav badge reads the queue on every page.
 - Blocking reasons in words with a link: `another run is active on this environment → run 01a1276c`, `the environment is locked` (§5.8), `no worker matches this run's labels → workers`, `apply affinity reservation (worker vm)` (no countdown), and for a run set aside after a transient job-build failure (SPECS §7.2 claim backoff) an hourglass glyph + `backing off after 2 transient failures preparing its job — next try in 38s`. A run only an on-demand pool can take (SPECS §7.6): a rocket glyph + `starting an on-demand worker` (+ `— last wake-up failed: HTTP 403` in red mono when the API reports one), or a ✕-circle glyph + `the on-demand worker launch failed — <error verbatim>`, both `→ workers`.
 - Filter by stack/env/pool (URL).
-- When the run holding the environment is an unconfirmed plan, the reason says so ("a plan on this environment awaits a human decision → run …"): the wait is on a person, not a machine. A claimable run reads "claimable — waiting for the next worker poll", or "no worker is online → workers" when `/health` reports none (from the API's `blocking_reason`; the names and ages still need A11).
+- When the run holding the environment is an unconfirmed plan, the reason says so ("a plan on this environment awaits a human decision → run …"): the wait is on a person, not a machine. A claimable run reads "claimable — waiting for the next worker poll", or "no worker is online → workers" when `/health` reports none (from the API's `blocking_reason`; the names still need A11).
 - On phones each run is a card with the same labelled fields as the table columns.
 
 ### 5.6 `/audit`

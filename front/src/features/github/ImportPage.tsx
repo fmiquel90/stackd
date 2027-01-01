@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { github, stacks, tiers } from "@/api/resources";
+import { refreshEnvironments } from "@/features/data/spaceEnvs";
 import type { DetectedStack, GithubConnection, Space, TierDef } from "@/api/types";
 import { useSpaces } from "@/app/SpaceContext";
 import { useIsAdmin, useSession } from "@/auth/session";
@@ -270,7 +271,7 @@ function Review({
       github.importStacks(connection.id, { space_id: space.id, repository, stacks: plan.stacks }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["stacks"] });
-      void qc.invalidateQueries({ queryKey: ["environments"] });
+      refreshEnvironments(qc);
     },
   });
 

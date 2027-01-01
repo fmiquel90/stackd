@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import ColumnElement, and_, delete, literal, or_, select, update
+from sqlalchemy import ColumnElement, and_, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import record_audit
@@ -22,12 +22,15 @@ from app.enums import (
     AttachmentTarget,
     AuditActorKind,
     Role,
-    RunState,
-    RunType,
     VariableKind,
 )
 from app.environments.schemas import EnvironmentCreate, EnvironmentOut, EnvironmentUpdate
-from app.environments.service import add_environment, env_audit_ctx, require_tier
+from app.environments.service import (
+    add_environment,
+    env_audit_ctx,
+    environments_out,
+    require_tier,
+)
 from app.environments.var_files import require_inside_checkout
 from app.errors import ProblemException
 from app.models.environment import Environment
@@ -43,7 +46,7 @@ from app.names import check_rename
 from app.oidc.profiles import backend_profile_conflict
 from app.permissions import can_apply
 from app.ratelimit import rate_limit
-from app.spaces import get_membership, guard_env_id, guard_stack_id
+from app.spaces import accessible_space_ids, get_membership, guard_env_id, guard_stack_id
 from app.stacks.access import load_credential
 from app.stacks.git import clone_shallow, enforce_clone_budget, ls_remote_sha
 from app.variables.crud import create_variable, get_variable, update_variable, variables_for
@@ -94,38 +97,8 @@ def _scan_clone(
     return [i for i in parse_inputs(root, dest) if i.required]
 
 
-async def _envs_out(session: AsyncSession, envs: Sequence[Environment]) -> list[EnvironmentOut]:
-    """Serialize envs with their git staleness (§9.6). `last_applied_sha` is the commit of each
-    env's last finished tracked run — a tracked run only finishes after an apply or an empty plan —
-    fetched for the whole batch in one query. A targeted apply (§3.5) is skipped: it deployed only
-    part of its commit, so the env still lags behind it."""
-    last_applied: dict[uuid.UUID, str | None] = {}
-    if envs:
-        # One probe per env of the partial index ix_runs_last_finished_tracked. Its predicate is
-        # rendered as literals: a generic plan of a prepared statement can't match it to bind
-        # parameters.
-        last_sha = (
-            select(Run.commit_sha)
-            .where(
-                Run.environment_id == Environment.id,
-                Run.type == literal(RunType.tracked, Run.type.type, literal_execute=True),
-                Run.state == literal(RunState.finished, Run.state.type, literal_execute=True),
-                or_(Run.plan_options.is_(None), ~Run.plan_options.has_key("targets")),
-            )
-            .order_by(Run.finished_at.desc(), Run.id.desc())
-            .limit(1)
-            .correlate(Environment)
-            .scalar_subquery()
-        )
-        rows = await session.execute(
-            select(Environment.id, last_sha).where(Environment.id.in_([e.id for e in envs]))
-        )
-        last_applied = {env_id: sha for env_id, sha in rows.all()}
-    return [EnvironmentOut.of(e, last_applied_sha=last_applied.get(e.id)) for e in envs]
-
-
 async def _env_out(session: AsyncSession, env: Environment) -> EnvironmentOut:
-    return (await _envs_out(session, [env]))[0]
+    return (await environments_out(session, [env]))[0]
 
 
 async def lock_envs_for_deletion(
@@ -295,6 +268,21 @@ async def drop_target_references(
         )
 
 
+@router.get("/environments", response_model=list[EnvironmentOut])
+async def list_all_environments(user: CurrentUser, session: DbSession) -> list[EnvironmentOut]:
+    """Every environment the caller can reach, across spaces (§12): what a page that names the
+    environments of any run or attachment reads, instead of one list per stack."""
+    q = (
+        select(Environment)
+        .join(Stack, Stack.id == Environment.stack_id)
+        .order_by(Stack.name, Stack.id, Environment.position, Environment.name)
+    )
+    ids = await accessible_space_ids(session, user)  # None = instance admin (all spaces)
+    if ids is not None:
+        q = q.where(Stack.space_id.in_(ids))
+    return await environments_out(session, (await session.execute(q)).scalars().all())
+
+
 @router.get("/stacks/{stack_id}/environments", response_model=list[EnvironmentOut])
 async def list_environments(
     stack_id: uuid.UUID, user: CurrentUser, session: DbSession
@@ -311,7 +299,7 @@ async def list_environments(
         .scalars()
         .all()
     )
-    return await _envs_out(session, rows)
+    return await environments_out(session, rows)
 
 
 @router.post(

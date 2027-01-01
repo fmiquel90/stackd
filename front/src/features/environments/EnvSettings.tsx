@@ -14,6 +14,7 @@ import {
   workers,
   type EnvironmentPatch,
 } from "@/api/resources";
+import { refreshEnvironments } from "@/features/data/spaceEnvs";
 import type { Environment, Run, TierDef, User, Worker } from "@/api/types";
 import { CloudPanel } from "@/components/CloudPanel";
 import { HooksPanel } from "@/components/HooksPanel";
@@ -260,7 +261,7 @@ export function EnvSettings({
         var_files: parseVarFiles(varFiles),
       }),
     onSuccess: (updated) => {
-      qc.invalidateQueries({ queryKey: ["environments", env.stack_id] });
+      refreshEnvironments(qc);
       qc.invalidateQueries({ queryKey: ["environment", env.id] });
       // Labels feed variable-set selectors: what the next run injects may have changed.
       qc.invalidateQueries({ queryKey: ["resolved-variables", env.id] });
@@ -731,7 +732,7 @@ function DangerZone({ env, onDeleted }: { env: Environment; onDeleted: () => voi
   const stateCount = versions.data?.length;
   const remove = () =>
     environments.remove(env.id).then(() => {
-      qc.invalidateQueries({ queryKey: ["environments", env.stack_id] });
+      refreshEnvironments(qc);
       onDeleted();
     });
 

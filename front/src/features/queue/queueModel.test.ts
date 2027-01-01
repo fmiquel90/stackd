@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { HealthWorker, QueueEntry } from "@/api/types";
-import { makeEnv, makeRun } from "@/lib/__fixtures__/factories";
-import { blockerOf, groupOf, matches, waitedSeconds, type QueueRow } from "./queueModel";
+import { makeEnv } from "@/lib/__fixtures__/factories";
+import { blockerOf, groupOf, matches, stuckCount, waitedSeconds, type QueueRow } from "./queueModel";
 
 function row(entry: Partial<QueueEntry>, extra: Partial<QueueRow> = {}): QueueRow {
   const e: QueueEntry = {
     run_id: "01a1276c-0000-7000-8000-000000000001",
     environment_id: "env-prod",
+    type: "tracked",
     state: "queued",
+    created_at: "2026-10-10T20:00:00Z",
+    claimed_at: null,
     worker_id: null,
     blocking_reason: null,
     claimable_after: null,
@@ -17,7 +20,6 @@ function row(entry: Partial<QueueEntry>, extra: Partial<QueueRow> = {}): QueueRo
   return {
     entry: e,
     group: groupOf(e.state)!,
-    run: undefined,
     stack: undefined,
     env: undefined,
     worker: undefined,
@@ -109,10 +111,18 @@ describe("queue model", () => {
     expect(matches(r, "network staging")).toBe(false);
   });
 
-  it("measures the wait from the run's creation", () => {
-    const r = row({}, { run: makeRun({ created_at: "2026-10-10T20:00:00Z" }) });
-    expect(waitedSeconds(r, new Date("2026-10-10T20:03:00Z"))).toBe(180);
-    expect(waitedSeconds(row({}), new Date())).toBeNull();
+  it("measures the wait from the run's creation, and counts the runs stuck behind a worker", () => {
+    const now = new Date("2026-10-10T20:03:00Z");
+    const old = row({}).entry;
+    expect(waitedSeconds(old, now)).toBe(180);
+    const entries = [
+      old,
+      { ...old, state: "confirmed" },
+      { ...old, created_at: "2026-10-10T20:02:00Z" }, // 1 min
+      { ...old, state: "unconfirmed" }, // waits on a person
+      { ...old, state: "planning" }, // on a worker
+    ];
+    expect(stuckCount(entries, now)).toBe(2);
   });
 });
 

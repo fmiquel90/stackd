@@ -1,12 +1,13 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Command } from "cmdk";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { stacks } from "@/api/resources";
-import type { Environment, Run, User } from "@/api/types";
+import type { Run, SpaceOverview, User } from "@/api/types";
 import { useIsAdmin } from "@/auth/session";
-import { useSpaceEnvs } from "@/features/data/spaceEnvs";
+import { useAllEnvironments } from "@/features/data/environments";
+import { SPACE_OVERVIEW, useSpaceEnvs } from "@/features/data/spaceEnvs";
 import { StateBadge } from "@/identity/StateBadge";
 import { summarizeEnv } from "@/lib/envSummary";
 import { outcomeOf } from "@/lib/runOutcome";
@@ -22,7 +23,8 @@ import { shortId } from "@/lib/ids";
 // action itself — actions on a run open the same confirmation as their button (stage 4 wires them).
 // "Needs you" comes first when the viewer has decisions waiting (the same data as the nav badge);
 // a pasted run id — whole, or the short form the UI shows (its last 8 hex characters, or any 8+
-// leading or trailing part) — opens the run when it is among the runs already loaded.
+// leading or trailing part) — opens the run when it is among the runs already loaded: the
+// spaces' current ones, and those of the pages visited. A whole id always opens.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A short run id as shown in the UI (`run a638484c`), or a longer part of the UUID. */
@@ -64,25 +66,27 @@ export function CommandPalette({
   const [query, setQuery] = useState("");
 
   const stackList = useQuery({ queryKey: ["stacks"], queryFn: stacks.list, enabled: open });
-  const envLists = useQueries({
-    queries: (open ? (stackList.data ?? []) : []).map((s) => ({
-      queryKey: ["environments", s.id],
-      queryFn: () => stacks.environments(s.id),
-    })),
-  });
+  const envList = useAllEnvironments(open);
 
   const spaceName = useMemo(() => new Map(spaceList.map((s) => [s.id, s.name])), [spaceList]);
-  const envById = new Map<string, { env: Environment; stackName: string }>();
-  (stackList.data ?? []).forEach((s, i) =>
-    (envLists[i]?.data ?? []).forEach((e) => envById.set(e.id, { env: e, stackName: s.name })),
-  );
+  const stackById = new Map((stackList.data ?? []).map((s) => [s.id, s]));
+  const envs = (envList.data ?? []).flatMap((env) => {
+    const stack = stackById.get(env.stack_id);
+    return stack ? [{ env, stack }] : [];
+  });
+  const envById = new Map(envs.map((e) => [e.env.id, e]));
   const needsYouEnvs = new Set(needsYou.map((n) => n.env.id));
-  const cachedRuns = (env: Environment) => qc.getQueryData<Run[]>(["env-runs", env.id]);
+  // The state of the environments whose space is already loaded (the current one is).
+  const overviews = qc
+    .getQueriesData<SpaceOverview>({ queryKey: [SPACE_OVERVIEW] })
+    .flatMap(([, d]) => d?.environments ?? []);
+  const runsOf = new Map(overviews.map((e) => [e.id, e.runs]));
 
   const trimmed = query.trim();
   const prefix = !UUID.test(trimmed) ? RUN_PREFIX.exec(trimmed)?.[1] : undefined;
   const prefixMatches = prefix
     ? runsMatching(prefix, [
+        ...overviews.flatMap((e) => e.runs),
         ...qc
           .getQueriesData<Run[]>({ queryKey: ["env-runs"] })
           .flatMap(([, d]) => (Array.isArray(d) ? d : [])),
@@ -93,7 +97,7 @@ export function CommandPalette({
     : [];
   const whereOf = (run: Run) => {
     const e = envById.get(run.environment_id);
-    return e ? `${e.stackName}/${e.env.name}` : null;
+    return e ? `${e.stack.name}/${e.env.name}` : null;
   };
   const stackPath = (spaceId: string, name: string) =>
     `/s/${encodeURIComponent(spaceName.get(spaceId) ?? "")}/stacks/${encodeURIComponent(name)}`;
@@ -212,48 +216,45 @@ export function CommandPalette({
                 </Group>
               )}
 
-              {envLists.some((q) => q.data?.length) && (
+              {envs.length > 0 && (
                 <Group heading="Environments">
-                  {(stackList.data ?? []).flatMap((s, i) =>
-                    (envLists[i]?.data ?? []).map((e) => {
-                      // The env's state, when its runs are already loaded (the current space's are).
-                      const runs = cachedRuns(e);
-                      const primary = runs ? summarizeEnv(e, runs).primary : undefined;
-                      const outcome = primary ? outcomeOf(primary) : null;
-                      return (
-                        <Item
-                          key={e.id}
-                          value={`env ${s.name}/${e.name} ${e.tier} ${primary ? `${primary.state} ${outcome ?? ""}` : ""}`}
-                          onSelect={() =>
-                            go(`${stackPath(s.space_id, s.name)}/envs/${encodeURIComponent(e.name)}`)
-                          }
-                        >
-                          <span>
-                            <span className="text-muted">{s.name} /</span>{" "}
-                            <span className="font-medium">{e.name}</span>
-                          </span>
-                          <span className="ml-auto flex items-center gap-3">
-                            {primary && (
-                              <StateBadge
-                                state={primary.state}
-                                outcome={outcome}
-                                compact
-                                decision={
-                                  primary.state === "unconfirmed"
-                                    ? needsYouEnvs.has(e.id)
-                                      ? "needsYou"
-                                      : "waiting"
-                                    : undefined
-                                }
-                              />
-                            )}
-                            {runs && !primary && <span className="text-[13px] text-muted">never run</span>}
-                            <span className="text-[13px] text-muted">tier {e.tier}</span>
-                          </span>
-                        </Item>
-                      );
-                    }),
-                  )}
+                  {envs.map(({ env: e, stack: s }) => {
+                    const runs = runsOf.get(e.id);
+                    const primary = runs ? summarizeEnv(e, runs).primary : undefined;
+                    const outcome = primary ? outcomeOf(primary) : null;
+                    return (
+                      <Item
+                        key={e.id}
+                        value={`env ${s.name}/${e.name} ${e.tier} ${primary ? `${primary.state} ${outcome ?? ""}` : ""}`}
+                        onSelect={() =>
+                          go(`${stackPath(s.space_id, s.name)}/envs/${encodeURIComponent(e.name)}`)
+                        }
+                      >
+                        <span>
+                          <span className="text-muted">{s.name} /</span>{" "}
+                          <span className="font-medium">{e.name}</span>
+                        </span>
+                        <span className="ml-auto flex items-center gap-3">
+                          {primary && (
+                            <StateBadge
+                              state={primary.state}
+                              outcome={outcome}
+                              compact
+                              decision={
+                                primary.state === "unconfirmed"
+                                  ? needsYouEnvs.has(e.id)
+                                    ? "needsYou"
+                                    : "waiting"
+                                  : undefined
+                              }
+                            />
+                          )}
+                          {runs && !primary && <span className="text-[13px] text-muted">never run</span>}
+                          <span className="text-[13px] text-muted">tier {e.tier}</span>
+                        </span>
+                      </Item>
+                    );
+                  })}
                 </Group>
               )}
 

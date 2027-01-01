@@ -4,7 +4,7 @@ import type { RunState } from "@/api/types";
 import { useSpaces } from "@/app/SpaceContext";
 import { useIsAdmin } from "@/auth/session";
 import { useAllPoolLaunchSignals } from "@/features/workers/launchSignals";
-import { RunStateBadge, StateBadge } from "@/identity/StateBadge";
+import { StateBadge } from "@/identity/StateBadge";
 import { age, formatDuration, isoLocal } from "@/lib/time";
 import { QueryError } from "@/ui/ProblemBanner";
 import { Banner, EmptyState, Input, PageHeader, Section, Skeleton, Table, Td, Th } from "@/ui/primitives";
@@ -49,17 +49,13 @@ function RunCell({ row }: { row: QueueRow }) {
       <Link to={`/runs/${row.entry.run_id}`} className="cell-link font-data text-[13px]">
         {shortId(row.entry.run_id)}
       </Link>
-      {row.run && <span className="text-[13px] text-muted">{row.run.type}</span>}
+      <span className="text-[13px] text-muted">{row.entry.type}</span>
     </span>
   );
 }
 
 function State({ row }: { row: QueueRow }) {
-  return row.run ? (
-    <RunStateBadge run={row.run} compact />
-  ) : (
-    <StateBadge state={row.entry.state as RunState} outcome={null} compact />
-  );
+  return <StateBadge state={row.entry.state as RunState} outcome={null} compact />;
 }
 
 /** Why a waiting run has not started: a glyph, the reason in words, an error verbatim, where to look. */
@@ -169,10 +165,10 @@ export function QueuePage() {
     {
       header: "Running for",
       cell: (r) => {
-        const since = r.run?.claimed_at ?? r.run?.created_at;
+        const since = r.entry.claimed_at ?? r.entry.created_at;
         return (
           <span className="text-muted tabular-nums">
-            {since ? formatDuration((now.getTime() - new Date(since).getTime()) / 1000) : "—"}
+            {formatDuration((now.getTime() - new Date(since).getTime()) / 1000)}
           </span>
         );
       },
@@ -186,12 +182,11 @@ export function QueuePage() {
     {
       header: "Waiting for",
       cell: (r) => {
-        const waited = waitedSeconds(r, now);
-        if (waited === null) return <span className="text-muted">—</span>;
+        const waited = waitedSeconds(r.entry, now);
         const long = waited >= STUCK_AFTER_S;
         return (
           <span className={long ? "text-primary tabular-nums" : "text-muted tabular-nums"}>
-            {age(r.run!.created_at, now)}
+            {age(r.entry.created_at, now)}
             {long && <span className="text-muted"> · over 2 min</span>}
           </span>
         );
