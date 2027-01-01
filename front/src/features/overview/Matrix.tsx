@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Stack } from "@/api/types";
 import type { EnvEntry } from "@/features/data/spaceEnvs";
@@ -8,10 +8,12 @@ import { cn } from "@/ui/cn";
 import { formatCounts, planCounts } from "@/lib/runOutcome";
 import { lookOf } from "@/identity/StateBadge";
 import { age } from "@/lib/time";
+import { matrixLines } from "./attention";
 
-// The stack × environment matrix (DESIGN §5.1): an ARIA grid with one roving tab stop. h/j/k/l and
-// arrows move, Enter opens the env, r opens its run, s toggles the downstream preview. Rows are
-// stacks, columns are environment names in tier order; a missing env is "—".
+// The stack × tier matrix (DESIGN §5.1): an ARIA grid with one roving tab stop. Rows are stacks,
+// columns are tiers; a stack with several environments in a tier (one per region) takes as many lines,
+// so every environment stays one cell. h/j/k/l and arrows go to the next environment in that
+// direction, Enter opens it, r opens its run, s toggles the downstream preview.
 
 export interface Selection {
   stack: string;
@@ -20,44 +22,53 @@ export interface Selection {
 
 export function Matrix({
   stacks,
+  entries,
   columns,
-  byKey,
   selected,
   onSelect,
   downstream,
   envHref,
   onToggleCascade,
-  fourEyesColumns,
+  fourEyesTiers,
   cascadeOn = false,
   restoreFocus = false,
 }: {
   stacks: Stack[];
+  entries: EnvEntry[];
+  /** Tier names, in order. */
   columns: string[];
-  byKey: Map<string, EnvEntry>;
   selected: Selection | null;
   onSelect: (s: Selection) => void;
   downstream: Map<string, CascadeStep>;
   envHref: (stack: string, env: string) => string;
   onToggleCascade: () => void;
-  fourEyesColumns: Set<string>;
+  fourEyesTiers: Set<string>;
   cascadeOn?: boolean;
   /** Focus the selected cell once it renders (coming back to the overview with ?sel=). */
   restoreFocus?: boolean;
 }) {
   const navigate = useNavigate();
   const grid = useRef<HTMLTableElement>(null);
-  const now = useMemo(() => new Date(), []); // ages refresh with the data (each refetch re-renders)
+  const now = new Date(); // ages refresh with the data (each refetch re-renders)
+  const lines = matrixLines(stacks, entries, columns);
+  // The environment's name is said where the column's tier does not already say it.
+  const named = new Set(entries.filter((e) => e.env.name !== e.env.tier).map((e) => e.env.tier));
 
-  const pos = selected
-    ? { r: stacks.findIndex((s) => s.name === selected.stack), c: columns.indexOf(selected.env) }
-    : { r: 0, c: 0 };
-  const r0 = Math.max(0, pos.r);
-  const c0 = Math.max(0, pos.c);
+  const find = (ok: (e: EnvEntry) => boolean): [number, number] | null => {
+    for (const [r, line] of lines.entries()) {
+      const c = line.cells.findIndex((e) => e && ok(e));
+      if (c >= 0) return [r, c];
+    }
+    return null;
+  };
+  const at = selected && find((e) => e.stack.name === selected.stack && e.env.name === selected.env);
+  // The tab stop: the selected cell, else the first environment.
+  const [r0, c0] = at ?? find(() => true) ?? [0, 0];
 
   // Browser Back from an env or a run: put focus (and the cell) back where the user left — the
   // selection survived in ?sel=. Once per mount, only when the cell exists.
   const restored = useRef(false);
-  const selFound = !!selected && pos.r >= 0 && pos.c >= 0;
+  const selFound = !!at;
   useEffect(() => {
     if (!restoreFocus || restored.current || !selFound) return;
     restored.current = true;
@@ -67,27 +78,24 @@ export function Matrix({
   }, [restoreFocus, selFound, r0, c0]);
 
   const focusCell = (r: number, c: number) => {
-    const rr = Math.min(stacks.length - 1, Math.max(0, r));
-    const cc = Math.min(columns.length - 1, Math.max(0, c));
-    onSelect({ stack: stacks[rr].name, env: columns[cc] });
-    requestAnimationFrame(() =>
-      grid.current?.querySelector<HTMLElement>(`[data-cell="${rr}:${cc}"]`)?.focus(),
-    );
+    const entry = lines[r]?.cells[c];
+    if (!entry) return;
+    onSelect({ stack: entry.stack.name, env: entry.env.name });
+    requestAnimationFrame(() => grid.current?.querySelector<HTMLElement>(`[data-cell="${r}:${c}"]`)?.focus());
+  };
+
+  /** Up or down: the next environment of the tier. */
+  const moveRow = (r: number, c: number, by: 1 | -1) => {
+    for (let i = r + by; i >= 0 && i < lines.length; i += by) if (lines[i].cells[c]) return focusCell(i, c);
+  };
+  /** Left or right, from column `c` on: the stack's next environment, on this line or the nearest above. */
+  const moveColumn = (r: number, c: number, by: 1 | -1) => {
+    for (let j = c; j >= 0 && j < columns.length; j += by)
+      for (let i = r; i >= r - lines[r].index; i--) if (lines[i].cells[j]) return focusCell(i, j);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTableElement>) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const k = e.key;
-    const moves: Record<string, [number, number]> = {
-      ArrowLeft: [0, -1],
-      h: [0, -1],
-      ArrowRight: [0, 1],
-      l: [0, 1],
-      ArrowUp: [-1, 0],
-      k: [-1, 0],
-      ArrowDown: [1, 0],
-      j: [1, 0],
-    };
     // Position from the focused cell itself: the URL selection updates asynchronously, and fast key
     // repeats must not read a stale one.
     const cell = (e.target as HTMLElement)
@@ -95,49 +103,49 @@ export function Matrix({
       ?.dataset.cell?.split(":")
       .map(Number);
     const [r, c] = cell && cell.length === 2 ? cell : [r0, c0];
-    if (moves[k]) {
-      e.preventDefault();
-      focusCell(r + moves[k][0], c + moves[k][1]);
-      return;
-    }
-    const entry = byKey.get(`${stacks[r]?.name}/${columns[c]}`);
-    if (k === "Enter" && entry) {
-      e.preventDefault();
-      navigate(envHref(entry.stack.name, entry.env.name));
-    } else if (k === "r" && entry?.summary.primary) {
-      e.preventDefault();
-      navigate(`/runs/${entry.summary.primary.id}`);
-    } else if (k === "s") {
-      e.preventDefault();
-      onToggleCascade();
-    } else if (k === "Escape" && cascadeOn) {
-      e.preventDefault();
-      onToggleCascade();
-    } else if (k === "Home") {
-      e.preventDefault();
-      focusCell(r, 0);
-    } else if (k === "End") {
-      e.preventDefault();
-      focusCell(r, columns.length - 1);
-    }
+    const entry = lines[r]?.cells[c];
+    if (!entry) return;
+    const run = entry.summary.primary;
+    const actions: Record<string, (() => void) | undefined> = {
+      ArrowLeft: () => moveColumn(r, c - 1, -1),
+      h: () => moveColumn(r, c - 1, -1),
+      ArrowRight: () => moveColumn(r, c + 1, 1),
+      l: () => moveColumn(r, c + 1, 1),
+      ArrowUp: () => moveRow(r, c, -1),
+      k: () => moveRow(r, c, -1),
+      ArrowDown: () => moveRow(r, c, 1),
+      j: () => moveRow(r, c, 1),
+      Home: () => moveColumn(r, 0, 1),
+      End: () => moveColumn(r, columns.length - 1, -1),
+      Enter: () => navigate(envHref(entry.stack.name, entry.env.name)),
+      r: run ? () => navigate(`/runs/${run.id}`) : undefined,
+      s: onToggleCascade,
+      Escape: cascadeOn ? onToggleCascade : undefined,
+    };
+    const act = actions[e.key];
+    if (!act) return;
+    e.preventDefault();
+    act();
   };
 
   return (
-    <div className="max-w-full overflow-x-auto rounded-base border border-line bg-surface">
+    // Its own scroll box, both ways: the header row and the stack names stay in sight, and the details
+    // of the selected cell stay under it. The scroll padding keeps a focused cell clear of both.
+    <div className="max-h-[70dvh] max-w-full scroll-pt-12 scroll-pl-60 overflow-auto rounded-base border border-line bg-surface xl:scroll-pl-96">
       <table
         ref={grid}
         role="grid"
-        aria-label="Stacks by environment"
-        aria-rowcount={stacks.length + 1}
+        aria-label="Stacks by tier"
+        aria-rowcount={lines.length + 1}
         onKeyDown={onKeyDown}
-        className="w-full border-collapse text-left"
+        className="w-full border-separate border-spacing-0 text-left"
       >
         <thead>
           <tr role="row">
             <th
               role="columnheader"
               scope="col"
-              className="eyebrow sticky left-0 z-10 border-b border-line bg-surface px-4 py-3 font-medium text-muted"
+              className="eyebrow sticky top-0 left-0 z-30 border-b border-line bg-surface px-4 py-3 font-medium text-muted"
             >
               Stack
             </th>
@@ -146,65 +154,75 @@ export function Matrix({
                 key={c}
                 role="columnheader"
                 scope="col"
-                className="eyebrow border-b border-line px-4 py-3 font-medium text-muted"
+                className="eyebrow sticky top-0 z-20 border-b border-line bg-surface px-4 py-3 font-medium text-muted"
               >
                 <span className="text-[14px] text-primary">{c}</span>
-                {fourEyesColumns.has(c) && <span className="ml-2">four-eyes</span>}
+                {fourEyesTiers.has(c) && <span className="ml-2">four-eyes</span>}
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {stacks.map((s, r) => (
-            <tr key={s.id} role="row" className="border-b border-line last:border-b-0">
-              <th
-                role="rowheader"
-                scope="row"
-                className="sticky left-0 z-10 bg-surface px-4 py-2 text-left text-[14px] font-medium"
-              >
-                {s.name}
-              </th>
-              {columns.map((c, ci) => {
-                const entry = byKey.get(`${s.name}/${c}`);
-                const isSel = r === r0 && ci === c0 && !!selected;
-                const step = entry ? downstream.get(entry.env.id) : undefined;
-                return (
-                  <td
-                    key={c}
-                    role="gridcell"
-                    data-cell={`${r}:${ci}`}
-                    tabIndex={r === r0 && ci === c0 ? 0 : -1}
-                    aria-selected={isSel}
-                    aria-label={entry ? cellLabel(entry) : `${s.name} has no ${c} environment`}
-                    onFocus={() => (isSel ? undefined : onSelect({ stack: s.name, env: c }))}
-                    onClick={() => onSelect({ stack: s.name, env: c })}
-                    onDoubleClick={() => entry && navigate(envHref(s.name, c))}
-                    // The global :focus-visible ring, drawn inside the cell so the scroll container does not clip it.
-                    className="cursor-pointer px-2 py-2 align-top focus-visible:-outline-offset-2"
-                  >
-                    {entry ? (
-                      <EnvCell
-                        summary={entry.summary}
-                        needsYou={!!entry.rights?.needsYou}
-                        selected={isSel}
-                        downstream={step?.likelihood}
-                        now={now}
-                      />
-                    ) : (
-                      <span
-                        className={cn(
-                          "block px-2 py-1.5 font-data text-[13px] text-muted",
-                          isSel && "border-l-2 border-ring",
-                        )}
-                      >
-                        —
-                      </span>
+          {lines.map(({ stack: s, index, of, cells }, r) => {
+            const lastStack = r + of - index === lines.length;
+            return (
+              <tr key={`${s.id}:${index}`} role="row">
+                {index === 0 && (
+                  <th
+                    role="rowheader"
+                    scope="row"
+                    rowSpan={of}
+                    className={cn(
+                      "sticky left-0 z-10 max-w-60 border-line bg-surface px-4 py-2.5 text-left align-top text-[14px] font-medium break-words xl:max-w-96",
+                      !lastStack && "border-b",
                     )}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
+                  >
+                    {s.name}
+                  </th>
+                )}
+                {cells.map((entry, ci) => {
+                  // A tier with fewer environments than the stack has lines: its last cell spans the rest.
+                  if (!entry && index > 0) return null;
+                  const last = index === of - 1 || !lines[r + 1].cells[ci];
+                  const isSel = !!at && r === r0 && ci === c0;
+                  const step = entry && downstream.get(entry.env.id);
+                  return (
+                    <td
+                      key={columns[ci]}
+                      role="gridcell"
+                      rowSpan={last ? of - index : 1}
+                      data-cell={entry && `${r}:${ci}`}
+                      tabIndex={entry && (r === r0 && ci === c0 ? 0 : -1)}
+                      aria-selected={entry && isSel}
+                      aria-label={entry ? cellLabel(entry) : `${s.name} has no ${columns[ci]} environment`}
+                      onFocus={() => entry && !isSel && onSelect({ stack: s.name, env: entry.env.name })}
+                      onClick={() => entry && onSelect({ stack: s.name, env: entry.env.name })}
+                      onDoubleClick={() => entry && navigate(envHref(s.name, entry.env.name))}
+                      // The global :focus-visible ring, drawn inside the cell so the scroll container does not clip it.
+                      className={cn(
+                        "border-line px-2 py-1 align-top focus-visible:-outline-offset-2",
+                        entry && "cursor-pointer",
+                        last && !lastStack && "border-b",
+                      )}
+                    >
+                      {entry ? (
+                        <EnvCell
+                          summary={entry.summary}
+                          name={named.has(entry.env.tier) ? entry.env.name : undefined}
+                          needsYou={!!entry.rights?.needsYou}
+                          selected={isSel}
+                          downstream={step?.likelihood}
+                          now={now}
+                        />
+                      ) : (
+                        <span className="block px-2 py-1.5 font-data text-[13px] text-muted">—</span>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

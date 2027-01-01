@@ -18,6 +18,8 @@ export interface EnvCellProps {
   downstream?: "will_plan" | "plans_if_outputs_change";
   /** Extra line (graph node: stack/env title). */
   title?: ReactNode;
+  /** The environment's name, before its age: for a matrix column that holds several names. */
+  name?: string;
   now?: Date;
   /** The env's runs could not be loaded: its state is unknown — never shown as "Never run". */
   unknown?: boolean;
@@ -25,7 +27,7 @@ export interface EnvCellProps {
 }
 
 export const EnvCell = forwardRef<HTMLDivElement, EnvCellProps>(function EnvCell(
-  { summary, needsYou, selected, downstream, title, now, unknown, className },
+  { summary, needsYou, selected, downstream, title, name, now, unknown, className },
   ref,
 ) {
   const run = unknown ? null : summary.primary;
@@ -46,6 +48,7 @@ export const EnvCell = forwardRef<HTMLDivElement, EnvCellProps>(function EnvCell
 
   // Only the matrix and the graph select cells: elsewhere (env header, stack table) the cell sits
   // flush with its column, without the selection gutter.
+  const nameTag = name && <span className="mr-0.5 text-[13px] font-medium">{name}</span>;
   const framed = selected !== undefined || downstream !== undefined;
   return (
     <div
@@ -71,6 +74,7 @@ export const EnvCell = forwardRef<HTMLDivElement, EnvCellProps>(function EnvCell
             />
           </span>
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {nameTag}
             <time
               dateTime={run.finished_at ?? run.created_at}
               className="text-[13px] text-muted tabular-nums"
@@ -92,12 +96,14 @@ export const EnvCell = forwardRef<HTMLDivElement, EnvCellProps>(function EnvCell
             </span>
             Couldn't load
           </span>
+          {nameTag}
           {/* Env-level modifiers (drift, branch ahead, lock) come from the env itself: still true. */}
           <ModifierChips modifiers={summary.modifiers} compact />
         </span>
       ) : (
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="text-[13px] text-muted">Never run</span>
+          {nameTag}
           <ModifierChips modifiers={summary.modifiers} compact />
         </span>
       )}

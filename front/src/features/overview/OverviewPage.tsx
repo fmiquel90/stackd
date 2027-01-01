@@ -28,7 +28,7 @@ import {
 import { AttentionZone } from "./AttentionZone";
 import {
   attentionOf,
-  envColumns,
+  tierColumns,
   matchesState,
   STATE_FILTERS,
   type AttentionGroup,
@@ -146,7 +146,7 @@ export function OverviewPage() {
   );
 
   const visibleEntries = data.entries.filter((e) => !tierFilter || e.env.tier === tierFilter);
-  const columns = envColumns(visibleEntries, catalog.data);
+  const columns = tierColumns(visibleEntries, catalog.data);
   const byKey = new Map(visibleEntries.map((e) => [`${e.stack.name}/${e.env.name}`, e]));
   const rows = data.stacks.filter((s) => {
     const mine = visibleEntries.filter((e) => e.stack.id === s.id);
@@ -156,12 +156,7 @@ export function OverviewPage() {
       stateFilter === "all" || mine.some((e) => matchesState(e, stateFilter, envHref(s.name, e.env.name)));
     return textOk && stateOk;
   });
-  const fourEyesColumns = new Set(
-    columns.filter((c) => {
-      const inCol = visibleEntries.filter((e) => e.env.name === c);
-      return inCol.length > 0 && inCol.every((e) => e.tier?.requires_four_eyes);
-    }),
-  );
+  const fourEyesTiers = new Set((catalog.data ?? []).filter((t) => t.requires_four_eyes).map((t) => t.name));
 
   const sel: Selection | null = (() => {
     const v = params.get("sel");
@@ -377,13 +372,13 @@ export function OverviewPage() {
                 <Matrix
                   stacks={rows}
                   columns={columns}
-                  byKey={byKey}
+                  entries={visibleEntries}
                   selected={sel}
                   onSelect={(s) => set({ sel: `${s.stack}/${s.env}` })}
                   downstream={downstream}
                   envHref={envHref}
                   onToggleCascade={() => set({ cascade: cascadeOn ? null : "1" })}
-                  fourEyesColumns={fourEyesColumns}
+                  fourEyesTiers={fourEyesTiers}
                   cascadeOn={cascadeOn}
                   restoreFocus={restoreFocus}
                 />
@@ -593,7 +588,7 @@ function MobileList({
                     to={envHref(s.name, e.env.name)}
                     className="flex min-h-12 items-center gap-3 px-4 py-1.5 hover:bg-raised"
                   >
-                    <span className="w-20 shrink-0 truncate text-[14px] font-medium">{e.env.name}</span>
+                    <span className="w-32 shrink-0 truncate text-[14px] font-medium">{e.env.name}</span>
                     <EnvCell summary={e.summary} needsYou={!!e.rights?.needsYou} className="min-w-0 flex-1" />
                   </Link>
                 </li>

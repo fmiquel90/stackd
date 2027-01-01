@@ -467,9 +467,9 @@ mirrors: the palette never performs a state-changing action with less friction.
 | `g o` / `g q` / `g g` / `g a` | everywhere | go to Overview / Queue / Graph / Audit |
 | `?` | everywhere | keyboard help |
 | `/` | run page: the plan search on the Plan tab, the log search on the Logs tab (overview, queue and graph filters: **[not bound yet]**) | focus the filter / search |
-| `j` `k` | matrix rows, attention zone | next / previous row |
-| `h` `l` | matrix | previous / next cell in the row |
-| `Home` `End` | matrix | first / last cell of the row |
+| `j` `k` | matrix, attention zone | next / previous row (matrix: env of the same tier) |
+| `h` `l` | matrix | the stack's env in the previous / next tier |
+| `Home` `End` | matrix | the stack's first / last env |
 | `Enter` | attention zone, matrix | open (matrix: the env page) |
 | `r` / `s` | matrix | open the cell's run / toggle the downstream preview |
 | `]` `[` | run page | next / previous run that needs you, on its Plan tab |
@@ -527,13 +527,13 @@ filter [ app____ ]   state [ Needs attention ▾ ]   tier [ All ▾ ]
 
 **Matrix**:
 
-- Rows = stacks of the space, by name (sorting by "worst state" or last activity is **[not built yet]**). Columns = environment **names** present in the space, ordered by tier `position`, then env `position`, then name; a stack without that env shows `—`. A column header shows the env name, plus `four-eyes` when every env in the column is on a `requires_four_eyes` tier.
-- Sticky header row and first column. A wide matrix scrolls horizontally inside its own container, never the page.
-- **`EnvCell`** (one per env, 180 px min): line 1 = the compact state badge; line 2 = short age (`45s`, `12m`, `3h`, `4d`), the plan summary when unconfirmed, then the modifiers (§3.2). "Never run" when the env has no run to show; on the stack page, which reads each env's runs, "? Couldn't load" when they could not be read. The cell background never changes; the selected cell has a violet left edge (`ring`).
+- Rows = stacks of the space, by name (sorting by "worst state" or last activity is **[not built yet]**). Columns = the **tiers** present in the space, by `position`; the header shows the tier, plus `four-eyes` when it requires it. Never one column per env name: names differ from a repo's stack to the next (`prod`, `prod-ew1`, `prod-eu`), and a column each leaves the matrix nearly empty. A stack with several envs in a tier (one per region) takes as many lines, by env `position` then name, so an env is always one cell; a tier the stack has no env in shows `—`. The cell says the env's name unless every env of the column is named after its tier.
+- Sticky header row and first column: the matrix scrolls both ways inside its own box (70 % of the viewport's height at most), never the page sideways. The selection details, right under the box, stay close to the selected cell.
+- **`EnvCell`** (one per env, 180 px min): line 1 = the compact state badge; line 2 = the env's name when the column needs it, short age (`45s`, `12m`, `3h`, `4d`), the plan summary when unconfirmed, then the modifiers (§3.2). "Never run" when the env has no run to show; on the stack page, which reads each env's runs, "? Couldn't load" when they could not be read. The cell background never changes; the selected cell has a violet left edge (`ring`).
 - **Selection details**: clicking or focusing a cell selects it (`?sel=stack/env`) and opens a panel under the matrix: `stack / env`, tier, branch, modifiers, deployed commit, branch head, active run or last outcome with who/age, "Confirm needs …" for a pending run, and the actions the user can take (Show downstream, Open run, Open environment, Plan — writer+, when no run is active). A hover popover on the cell is **[not built yet]**.
 - **Cascade preview on demand**: `s` (or "Show downstream" in the selection panel; `?cascade=1`) outlines the selected cell's downstream cells (BFS over `GET /graph` edges) with a dashed selection mark and a `↳ will plan` / `↳ plans if outputs change` line, and the panel lists them ("demo-app/prod (if outputs change)"). `s` again or "Hide downstream" clears.
 - **Filters** in a top bar, reflected in the URL: text (stack or env name), state (All, Needs attention, Needs you, Running, Failed, Drift, Branch ahead), tier. Above the attention zone, and applied to it too, env by env: its count then reads `2 of 7`, so a filter never hides a decision silently. In the matrix, filtering by state hides non-matching rows, not cells.
-- **Keyboard**: the matrix is a `role="grid"` with roving tabindex (`h/j/k/l`, arrows, `Home`/`End`, Enter, `r`, `s`); the filters, then the attention zone (a list), come before it in the tab order.
+- **Keyboard**: the matrix is a `role="grid"` with roving tabindex (`h/j/k/l`, arrows, `Home`/`End`, Enter, `r`, `s`). Its one tab stop is the selected cell, else the first env; moves go to the next env in that direction, over the `—`; the filters, then the attention zone (a list), come before it in the tab order.
 - **Data**: one request, `GET /spaces/{id}/overview` (SPECS §12): the stacks, the environments, and for each the runs §2.3 needs. The graph, the sidebar's count, ⌘K and the run page share it. One WebSocket subscribed to every `environment:<id>` channel: a run event re-reads the space, at most once every 2 s however many runs move; plus a 60 s poll. Skeleton blocks while loading. Pages that only name environments across spaces (Queue, notifications, ⌘K, Audit, variable sets, tiers) read `GET /environments`, never one list per stack.
 - **Header actions** (writer+): **New environment from…** (§5.11, when the space has environments), **Import from GitHub** (§5.12, when it has stacks) and **New stack**; on phones the secondary ones fold into a "More" menu.
 - **Empty states**: no stack → "No stack in demo yet.", with **Import from GitHub** as the primary action (writer+), "or create one by hand with New stack", a help link, and the user's other spaces as links. No match → "No stack matches these filters." and a button that clears them.

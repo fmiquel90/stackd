@@ -123,18 +123,46 @@ export function attentionOf(entry: EnvEntry, envHref: string): AttentionItem | n
   return null;
 }
 
-/** Column order of the matrix: tier position, then env position, then name (DESIGN §5.1). */
-export function envColumns(entries: EnvEntry[], catalog: TierDef[] | undefined): string[] {
-  const rank = new Map<string, [number, number]>();
-  for (const { env } of entries) {
-    const tierPos = catalog?.find((t) => t.name === env.tier)?.position ?? 999;
-    const prev = rank.get(env.name);
-    const next: [number, number] = [tierPos, env.position];
-    if (!prev || next[0] < prev[0] || (next[0] === prev[0] && next[1] < prev[1])) rank.set(env.name, next);
+/** The matrix's columns: the tiers present, in the catalog's order (DESIGN §5.1). */
+export function tierColumns(entries: EnvEntry[], catalog: TierDef[] | undefined): string[] {
+  const position = (t: string) => catalog?.find((d) => d.name === t)?.position ?? 999;
+  return [...new Set(entries.map((e) => e.env.tier))].sort(
+    (a, b) => position(a) - position(b) || a.localeCompare(b),
+  );
+}
+
+/** One line of the matrix. A stack takes as many as it has environments in its fullest tier. */
+export interface MatrixLine<S> {
+  stack: S;
+  /** The line's index within its stack, and how many the stack takes. */
+  index: number;
+  of: number;
+  /** One per column: the tier's index-th environment, by position then name. */
+  cells: (EnvEntry | undefined)[];
+}
+
+export function matrixLines<S extends { id: string }>(
+  stacks: S[],
+  entries: EnvEntry[],
+  columns: string[],
+): MatrixLine<S>[] {
+  const cellsOf = new Map<string, EnvEntry[]>();
+  for (const e of entries) {
+    const key = `${e.stack.id}/${e.env.tier}`;
+    cellsOf.set(key, [...(cellsOf.get(key) ?? []), e]);
   }
-  return [...rank.entries()]
-    .sort(([an, a], [bn, b]) => a[0] - b[0] || a[1] - b[1] || an.localeCompare(bn))
-    .map(([name]) => name);
+  for (const list of cellsOf.values())
+    list.sort((a, b) => a.env.position - b.env.position || a.env.name.localeCompare(b.env.name));
+  return stacks.flatMap((stack) => {
+    const byTier = columns.map((t) => cellsOf.get(`${stack.id}/${t}`) ?? []);
+    const of = Math.max(1, ...byTier.map((l) => l.length));
+    return Array.from({ length: of }, (_, index) => ({
+      stack,
+      index,
+      of,
+      cells: byTier.map((l) => l[index]),
+    }));
+  });
 }
 
 export type StateFilter = "all" | "attention" | "needs_you" | "running" | "failed" | "drift" | "stale";
