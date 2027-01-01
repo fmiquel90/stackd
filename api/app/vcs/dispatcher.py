@@ -2,85 +2,174 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 import httpx
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import outbox
 from app.config import get_settings
 from app.logging import get_logger
 from app.models.environment import Environment
+from app.models.github_app import GithubApp
+from app.models.pull_request import PullRequest
 from app.models.run import Run
 from app.models.stack import Stack
 from app.models.vcs import VcsOutbox
-from app.notifications.dispatcher import run_url
 from app.observability.metrics import outbox_dead_letters
-from app.stacks.access import credential_of, load_apps
-from app.vcs import github
+from app.stacks.access import load_apps
+from app.vcs import github, report
+from app.vcs.credentials import first_accepted
 
 _log = get_logger("stackd.vcs")
-_POST_CONCURRENCY = 4  # stacks posted back at once (one stack's rows go one at a time)
-_POST_BUDGET = 30.0  # one row's post-back: the commit status, then the PR comment
-
-# run state → GitHub commit-status state (a `proposed` run is plan-only, terminal at `finished`).
-_GH_STATE = {
-    "planning": "pending",
-    "finished": "success",
-    "failed": "failure",
-    "canceled": "error",
-    "discarded": "error",
-}
-
-
-def _summary(run: Run) -> str:
-    ps = run.plan_summary or {}
-    return f"+{ps.get('add', 0)} ~{ps.get('change', 0)} -{ps.get('destroy', 0)}"
-
-
-def _comment_body(run: Run, stack: Stack, env: Environment) -> str:
-    lines = [f"**StackD — `{stack.name}/{env.name}` ({env.tier})**", ""]
-    state = run.state.value
-    if state == "finished":
-        lines.append(f"Plan: `{_summary(run)}`")
-    elif state == "failed":
-        lines.append("Plan **failed**." + (f" `{run.error}`" if run.error else ""))
-    elif state in ("canceled", "discarded"):
-        lines.append(f"Run {state}.")
-    else:
-        lines.append("Planning…")
-    if run.used_mocks:
-        lines.append("\n> ⚠ used mocks — apply is blocked")
-    url = run_url(run.id)
-    if url:
-        lines.append(f"\n[Open run]({url})")
-    return "\n".join(lines)
+_POST_CONCURRENCY = 4  # repositories posted back at once (one repository's reports go in turn)
+_POST_BUDGET = 30.0  # one report's post-back: the commit status, then the PR comment
 
 
 @dataclass
 class _Row:
     id: uuid.UUID
-    run_id: uuid.UUID
-    to_state: str
+    run_id: uuid.UUID | None
+    to_state: str | None
     attempt: int
-    superseded: bool
+
+
+@dataclass
+class _Report:
+    """One commit of a pull request to report on, and the outbox rows that say so."""
+
+    pr: PullRequest
+    head: str
+    row_ids: set[uuid.UUID]
+    plans: list[report.Plan] = field(default_factory=list)
+    stacks: list[Stack] = field(default_factory=list)
     done: bool = False
     retry_after: float | None = None
 
 
+async def _load_reports(session: AsyncSession, rows: Sequence[_Row]) -> list[_Report]:
+    """The reports the claimed rows ask for, with every other unsent row that asks for the same
+    ones: a pull request with 200 runs is posted once per drain, not once per transition. The rows
+    are read before the runs, so a row answered here is always one whose state is in the report."""
+    subject = func.coalesce(VcsOutbox.pull_request_id, Run.pull_request_id)
+    asked = (
+        select(subject)
+        .select_from(VcsOutbox)
+        .outerjoin(Run, Run.id == VcsOutbox.run_id)
+        .where(VcsOutbox.id.in_([r.id for r in rows]))
+    )
+    pr_ids = {pr_id for pr_id in (await session.execute(asked)).scalars() if pr_id}
+    if not pr_ids:
+        return []
+    unsent = (
+        await session.execute(
+            select(VcsOutbox.id, subject, Run.vcs_head_sha)
+            .outerjoin(Run, Run.id == VcsOutbox.run_id)
+            .where(
+                VcsOutbox.sent_at.is_(None),
+                or_(VcsOutbox.pull_request_id.in_(pr_ids), Run.pull_request_id.in_(pr_ids)),
+            )
+        )
+    ).all()
+    prs = {
+        pr.id: pr
+        for pr in (
+            await session.execute(select(PullRequest).where(PullRequest.id.in_(pr_ids)))
+        ).scalars()
+    }
+    reports: dict[tuple[uuid.UUID, str], _Report] = {}
+    for row_id, pr_id, run_head in unsent:
+        pr = prs.get(pr_id)
+        if pr is None:
+            continue
+        head = run_head or pr.head_sha
+        reports.setdefault((pr_id, head), _Report(pr, head, set())).row_ids.add(row_id)
+
+    triples = (
+        await session.execute(
+            select(Run, Environment, Stack)
+            .join(Environment, Environment.id == Run.environment_id)
+            .join(Stack, Stack.id == Environment.stack_id)
+            .where(tuple_(Run.pull_request_id, Run.vcs_head_sha).in_(list(reports)))
+            .order_by(Run.created_at, Run.id)
+        )
+    ).all()
+    latest: dict[tuple[uuid.UUID, str], dict[uuid.UUID, report.Plan]] = {}
+    for run, env, stack in triples:  # a reopened PR is planned again: the last run counts
+        latest.setdefault((run.pull_request_id, run.vcs_head_sha), {})[env.id] = report.Plan(
+            run, env, stack
+        )
+    stack_ids = {stack_id for pr in prs.values() for stack_id in pr.stack_ids}
+    stacks = {
+        s.id: s
+        for s in (await session.execute(select(Stack).where(Stack.id.in_(stack_ids)))).scalars()
+    }
+    for key, item in reports.items():
+        item.plans = list(latest.get(key, {}).values())
+        item.stacks = [stacks[i] for i in item.pr.stack_ids if i in stacks]
+    return list(reports.values())
+
+
+async def _post(
+    item: _Report,
+    apps: dict[str, GithubApp],
+    comment_ids: dict[uuid.UUID, int],
+    http: httpx.AsyncClient,
+) -> None:
+    pr = item.pr
+
+    async def post(token: str, owner: str, repo: str) -> None:
+        state, description, url = report.status(pr, item.head, item.plans)
+        await github.set_status(
+            token,
+            owner,
+            repo,
+            item.head,
+            state=state,
+            target_url=url,
+            context=report.CONTEXT,
+            description=description,
+            http=http,
+        )
+        comment_id = comment_ids.get(pr.id, pr.comment_id)
+        # The comment follows the head. A PR that concerns no stack gets none, unless an earlier
+        # commit did: what it says would then be out of date.
+        if item.head == pr.head_sha and (item.plans or comment_id):
+            comment_ids[pr.id] = await github.upsert_comment(
+                token, owner, repo, pr.number, report.comment(pr, item.plans), comment_id, http=http
+            )
+
+    try:
+        async with asyncio.timeout(_POST_BUDGET):
+            # No credential to post with (none, or deploy keys): the report is dropped.
+            await first_accepted(item.stacks, apps, post)
+        item.done = True
+    except Exception as exc:  # external API — never crash the drain
+        item.retry_after = outbox.retry_after_seconds(exc, datetime.now(UTC))
+        _log.warning(
+            "vcs post-back failed",
+            extra={
+                "event": "vcs.failed",
+                "pull_request_id": str(pr.id),
+                "pr_number": pr.number,
+                "error": str(exc) or type(exc).__name__,  # InvalidTag has no message
+            },
+        )
+
+
 async def dispatch_vcs(session: AsyncSession, now: datetime, *, limit: int = 20) -> int:
     """Drain the due rows of the VCS outbox (same shape as the notification dispatcher, §7.5):
-    claim a batch + bump attempts + push `next_attempt_at` by the backoff (locked, brief), post the
-    commit status + upsert the PR comment with no DB txn held, then mark sent and persist any new
-    comment id. One stack's rows are posted in order, one at a time (GitHub asks for serial
-    requests per token); different stacks' at most `_POST_CONCURRENCY` at once. At-least-once;
-    advisory-locked to stay single.
+    claim a batch + bump attempts + push `next_attempt_at` by the backoff (locked, brief), post one
+    commit status + one comment per pull request (§18.4) with no DB txn held, then mark sent and
+    persist any new comment id. One repository's reports are posted one at a time (GitHub asks for
+    serial requests per token); different repositories' at most `_POST_CONCURRENCY` at once.
+    At-least-once; advisory-locked to stay single.
 
-    A retried row is superseded once a newer row exists for its run: that one carries a later
-    state, and posting the stale status after it would roll the commit status back (a `pending`
-    retry landing after the `success`)."""
+    A report is read from the runs when it is posted, never from the row: a late retry can't roll
+    the status back."""
     max_attempts = get_settings().stackd_outbox_max_attempts
     claimed = (
         (
@@ -101,144 +190,74 @@ async def dispatch_vcs(session: AsyncSession, now: datetime, *, limit: int = 20)
     )
     if not claimed:
         return 0
-
-    latest: dict[uuid.UUID, datetime] = {
-        run_id: created_at
-        for run_id, created_at in (
-            await session.execute(
-                select(VcsOutbox.run_id, func.max(VcsOutbox.created_at))
-                .where(VcsOutbox.run_id.in_({r.run_id for r in claimed}))
-                .group_by(VcsOutbox.run_id)
-            )
-        ).all()
-    }
     rows: list[_Row] = []
     for r in claimed:
-        superseded = r.attempts > 0 and r.created_at < latest[r.run_id]
         r.attempts += 1
         r.next_attempt_at = outbox.next_attempt_at(now, r.attempts)
-        rows.append(_Row(r.id, r.run_id, r.to_state, r.attempts, superseded))
+        rows.append(_Row(r.id, r.run_id, r.to_state, r.attempts))
     await session.commit()
 
-    # One joined fetch for the whole batch (instead of 3 point queries per row); a run missing its
-    # env/stack simply doesn't join and is dropped below.
-    triples = (
-        await session.execute(
-            select(Run, Environment, Stack)
-            .join(Environment, Environment.id == Run.environment_id)
-            .join(Stack, Stack.id == Environment.stack_id)
-            .where(Run.id.in_({r.run_id for r in rows}))
-        )
-    ).all()
-    by_run = {run.id: (run, env, stack) for run, env, stack in triples}
-    apps = await load_apps(session, [stack for _, _, stack in triples])
+    reports = await _load_reports(session, rows)
+    apps = await load_apps(session, {s.id: s for item in reports for s in item.stacks}.values())
     # End the read txn before any HTTP so no pooled connection idles in transaction across the
     # batch. Commit, not rollback (which would expire the rows): with expire_on_commit=False the
     # loaded rows stay usable — plain columns only, no relationship to lazy-load.
     await session.commit()
 
-    # Latest PR comment id per run, refreshed after every upsert: a batch can hold several rows for
-    # one run (a fast plan, a backlog) and each must edit that one comment, not post a new one.
+    # The PRs' comment ids, as they are created: a batch can hold two reports of one PR.
     comment_ids: dict[uuid.UUID, int] = {}
-
-    async def _post(row: _Row, http: httpx.AsyncClient) -> None:
-        if row.superseded or row.run_id not in by_run:
-            row.done = True
-            return
-        run, env, stack = by_run[row.run_id]
-        if run.vcs_provider != "github":
-            row.done = True
-            return
-        try:
-            async with asyncio.timeout(_POST_BUDGET):
-                # Inside the try: one stack's undecryptable secret (key rotation, corrupt blob)
-                # fails that row only — retried / dead-lettered — never the rest of the batch.
-                owner_repo = github.parse_owner_repo(stack.repo_url)
-                token = await credential_of(stack, apps).post_back_token() if owner_repo else None
-                if owner_repo is None or token is None:
-                    row.done = True  # not postable (no creds / not github) — drop
-                    return
-                owner, repo = owner_repo
-                if run.vcs_head_sha:
-                    await github.set_status(
-                        token,
-                        owner,
-                        repo,
-                        run.vcs_head_sha,
-                        state=_GH_STATE.get(row.to_state, "pending"),
-                        target_url=run_url(run.id),
-                        context="stackd/plan",
-                        description=_summary(run) if row.to_state == "finished" else row.to_state,
-                        http=http,
-                    )
-                if run.pr_number:
-                    comment_ids[row.run_id] = await github.upsert_comment(
-                        token,
-                        owner,
-                        repo,
-                        run.pr_number,
-                        _comment_body(run, stack, env),
-                        comment_ids.get(row.run_id, run.vcs_comment_id),
-                        http=http,
-                    )
-                row.done = True
-        except Exception as exc:  # external API — never crash the drain
-            row.retry_after = outbox.retry_after_seconds(exc, datetime.now(UTC))
-            _log.warning(
-                "vcs post-back failed",
-                extra={
-                    "event": "vcs.failed",
-                    "run_id": str(row.run_id),
-                    "state": row.to_state,
-                    "attempt": row.attempt,
-                    "error": str(exc) or type(exc).__name__,  # InvalidTag has no message
-                },
-            )
-
-    by_stack: dict[uuid.UUID | None, list[_Row]] = {}
-    for row in rows:
-        stack_id = by_run[row.run_id][2].id if row.run_id in by_run else None
-        by_stack.setdefault(stack_id, []).append(row)
+    by_repo: dict[tuple[str, str], list[_Report]] = {}
+    for item in reports:
+        by_repo.setdefault((item.pr.owner, item.pr.repo), []).append(item)
     bound = asyncio.Semaphore(_POST_CONCURRENCY)
 
-    async def _post_stack(stack_rows: list[_Row], http: httpx.AsyncClient) -> None:
+    async def _post_repo(items: list[_Report], http: httpx.AsyncClient) -> None:
         async with bound:
-            for row in stack_rows:
-                await _post(row, http)
+            for item in items:
+                await _post(item, apps, comment_ids, http)
 
     # One pooled client for the whole batch — post-backs reuse its pooled TLS connections.
     async with github.client() as http:
-        await asyncio.gather(*(_post_stack(stack_rows, http) for stack_rows in by_stack.values()))
+        await asyncio.gather(*(_post_repo(items, http) for items in by_repo.values()))
 
-    for row in rows:
-        if row.done:
-            continue
-        if row.attempt >= max_attempts:
-            outbox_dead_letters.labels(outbox="vcs").inc()
-            _log.error(
-                "vcs post-back abandoned after its last attempt",
-                extra={
-                    "event": "vcs.dead_lettered",
-                    "outbox_id": str(row.id),
-                    "run_id": str(row.run_id),
-                    "state": row.to_state,
-                    "attempts": row.attempt,
-                },
-            )
-        elif row.retry_after is not None:
+    asked_by = {row_id: item for item in reports for row_id in item.row_ids}
+    # A run of no pull request known here (deleted, or from before migration 0057): dropped.
+    done = [row.id for row in rows if row.id not in asked_by]
+    for item in reports:
+        if item.done:
+            done.extend(item.row_ids)
+        else:  # the rows not claimed this time wait with the others, or they'd retry at once
+            attempt = max((r.attempt for r in rows if r.id in item.row_ids), default=1)
             await session.execute(
                 update(VcsOutbox)
-                .where(VcsOutbox.id == row.id)
+                .where(VcsOutbox.id.in_(item.row_ids))
                 .values(
                     next_attempt_at=outbox.next_attempt_at(
-                        datetime.now(UTC), row.attempt, row.retry_after
+                        datetime.now(UTC), attempt, item.retry_after
                     )
                 )
             )
-    done = [row.id for row in rows if row.done]
+    for row in rows:
+        failed = asked_by.get(row.id)
+        if failed is None or failed.done or row.attempt < max_attempts:
+            continue
+        outbox_dead_letters.labels(outbox="vcs").inc()
+        _log.error(
+            "vcs post-back abandoned after its last attempt",
+            extra={
+                "event": "vcs.dead_lettered",
+                "outbox_id": str(row.id),
+                "pull_request_id": str(failed.pr.id),
+                "run_id": str(row.run_id) if row.run_id else None,
+                "state": row.to_state,
+                "attempts": row.attempt,
+            },
+        )
     if done:
         await session.execute(update(VcsOutbox).where(VcsOutbox.id.in_(done)).values(sent_at=now))
-    for run_id, comment_id in comment_ids.items():
-        await session.execute(update(Run).where(Run.id == run_id).values(vcs_comment_id=comment_id))
+    for pr_id, comment_id in comment_ids.items():
+        await session.execute(
+            update(PullRequest).where(PullRequest.id == pr_id).values(comment_id=comment_id)
+        )
     await session.commit()
     return len(rows)

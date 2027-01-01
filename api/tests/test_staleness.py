@@ -434,7 +434,7 @@ async def test_slow_head_poll_never_blocks_the_other_tasks(monkeypatch: pytest.M
     assert len([k for k, _ in calls if k == tasks._LOCK_WORKER_LOST]) == 13
     assert len([k for k, _ in calls if k == tasks._LOCK_DRIFT]) == 13
     await asyncio.wait_for(cancelled.wait(), timeout=1)
-    assert sorted(outbox_loops) == ["launch", "notifications", "vcs"]
+    assert sorted(outbox_loops) == ["launch", "notifications", "pull_requests", "vcs"]
 
 
 async def test_poll_bounds_its_concurrent_git_calls(

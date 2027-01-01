@@ -105,6 +105,8 @@ class FakeGithub:
                 for n in self.granted
             ]
             return httpx.Response(200, json={"total_count": len(repos), "repositories": repos})
+        if path.endswith("/files"):
+            return httpx.Response(200, json=[{"filename": "main.tf"}])
         self.posted.append((request.method, path, auth))
         return httpx.Response(201, json={"id": 9})
 
@@ -496,11 +498,10 @@ async def test_the_apps_secret_signs_for_its_stacks(
     assert (await _deliver(client, "pull_request", pr, HOOK_SECRET)).json()["triggered"] == 1
     runs = (await client.get(f"/api/v1/environments/{env_id}/runs", headers=admin)).json()
     proposed = next(r for r in runs if r["type"] == "proposed")
-    await client.post(f"/api/v1/runs/{proposed['id']}/vcs/resync", headers=admin)
-    github.token_requests.clear()
+    assert proposed["commit_sha"] == "c" * 40
     async with SessionLocal() as s:
-        assert await dispatch_vcs(s, datetime.now(UTC)) >= 1
-    # What posts can't read the code, and what clones can't post.
+        assert await dispatch_vcs(s, datetime.now(UTC)) == 1
+    # One token reads the PR's files and posts; it can't read the code, and what clones can't post.
     assert github.token_requests == [
         {
             "permissions": {"statuses": "write", "pull_requests": "write"},

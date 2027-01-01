@@ -28,6 +28,7 @@ from app.runs.logs_archive import archive_run_logs, purge_hot_logs
 from app.stacks.access import RepoCredential, credential_of, load_apps
 from app.stacks.git import ls_remote_sha
 from app.vcs.dispatcher import dispatch_vcs
+from app.vcs.pull_requests import plan_due
 from app.webhooks.replay import purge_webhook_deliveries
 from app.workers.launch_scheduler import launch_workers, send_wakeups
 from app.workers.reaping import UNLISTED_HEARTBEATS_TO_REAP, fail_lost_job, reclaimable
@@ -44,6 +45,7 @@ _LOCK_ROLLOUTS = 74008
 _LOCK_LOG_ARCHIVE = 74009
 _LOCK_RETENTION = 74010
 _LOCK_LAUNCH = 74011
+_LOCK_PULL_REQUESTS = 74012
 _RETENTION_PERIOD = timedelta(days=1)
 _TICK_SECONDS = 10  # the scheduler loop's period
 _HEAD_POLL_CONCURRENCY = 8  # `git ls-remote` calls a head poll runs at once (§9.6)
@@ -61,6 +63,7 @@ _TASK_BUDGETS = {
     # The dispatchers bound each delivery themselves (30 s, a few in parallel): this is a backstop.
     "notifications": 300.0,
     "vcs": 300.0,
+    "pull_requests": 1500.0,  # up to 20 file lists, each bounded to 60 s
 }
 _AUDIT_PURGE_BATCH = 5000  # audit rows deleted per transaction (§6.1)
 _log = get_logger("stackd.scheduler")
@@ -486,7 +489,8 @@ async def scheduler_loop() -> None:
     """The periodic tasks (§7.5), each advisory-locked + idempotent, isolated from one another
     (`_run_task`). The cheap ones run every 10 s tick, in turn. Those making outbound or long calls
     run in tasks of their own so they never delay a tick (worker_lost detection above all): the
-    two outbox dispatchers and the on-demand launches (§7.6) loop on their own, and the git
+    two outbox dispatchers, the pull requests a webhook could not plan (§18.3) and the on-demand
+    launches (§7.6) loop on their own, and the git
     staleness poll (§9.6) and the daily retention purge are started when due — one still running
     when the next is due skips that one. Cancelling the loop cancels and awaits them all."""
     next_head_poll: datetime | None = None
@@ -496,6 +500,7 @@ async def scheduler_loop() -> None:
     loops = [
         asyncio.create_task(_outbox_loop("notifications", _LOCK_NOTIFY, dispatch_pending)),
         asyncio.create_task(_outbox_loop("vcs", _LOCK_VCS, dispatch_vcs)),
+        asyncio.create_task(_outbox_loop("pull_requests", _LOCK_PULL_REQUESTS, plan_due)),
         asyncio.create_task(_launch_loop()),
     ]
     try:

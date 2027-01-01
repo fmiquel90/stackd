@@ -93,8 +93,8 @@ stateDiagram-v2
 ```
 
 **Cancel and stop.** A user (or a rollout's cancel) cancels a `queued`, `unconfirmed` or
-`confirmed` run at once, and discards only an `unconfirmed` one; a closed pull request cancels its
-proposed runs not claimed yet. Stopping a run a worker is *executing* — a user's stop, or a closed
+`confirmed` run at once, and discards only an `unconfirmed` one; a pull request that closes or
+gets a new commit cancels its proposed runs not claimed yet. Stopping a run a worker is *executing* — a user's stop, or such a
 pull request's on its proposed runs — is a request, not a transition: the API
 records it, audits `run.cancel_requested` and queues a `cancel_job` command for the worker's next
 heartbeat; the worker interrupts the tool (SIGINT, SIGKILL after `STACKD_CANCEL_GRACE_SECONDS`) and
@@ -253,7 +253,7 @@ The POST dials the address the SSRF check vetted, with Host, SNI and certificate
 original hostname, so DNS rebinding can't redirect it to an internal host. It deliberately ignores
 `HTTPS_PROXY` and other env proxies (a proxy would resolve the name again): an API whose only egress
 is a proxy cannot deliver notifications. The PR status/comment post-back (`vcs_outbox`) follows the
-same outbox pattern.
+same outbox pattern: a row names a commit to report on, and one post answers for all of its runs.
 
 ## 🗂️ Variable resolution
 

@@ -79,6 +79,7 @@ async def test_pull_request_creates_proposed_run(client: httpx.AsyncClient) -> N
     _stack, env_id = await _stack_with_webhook(client, admin, "wh-pr")
     payload = {
         "action": "opened",
+        "number": 31,
         "repository": {"clone_url": REPO},
         "pull_request": {"base": {"ref": "main"}, "head": {"sha": "prsha999"}},
     }

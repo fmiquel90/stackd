@@ -4,7 +4,6 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
-    BigInteger,
     Boolean,
     Enum,
     ForeignKey,
@@ -39,11 +38,14 @@ class Run(Base):
     commit_message: Mapped[str | None] = mapped_column(String, default=None)
     commit_author: Mapped[str | None] = mapped_column(String, default=None)
 
-    # VCS feedback (§18/Phase A): set on a `proposed` run spawned by a PR. The post-back (commit
-    # status + one edited PR comment) is driven off `transition()` via the vcs_outbox.
+    # VCS feedback (§18/Phase A): set on a `proposed` run spawned by a PR. The post-back (one commit
+    # status and one comment for all of the PR's runs) is driven off `transition()` via the
+    # vcs_outbox.
+    pull_request_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("pull_requests.id", ondelete="SET NULL"), default=None
+    )
     pr_number: Mapped[int | None] = mapped_column(Integer, default=None)
     vcs_provider: Mapped[str | None] = mapped_column(String, default=None)  # 'github'
-    vcs_comment_id: Mapped[int | None] = mapped_column(BigInteger, default=None)
     vcs_head_sha: Mapped[str | None] = mapped_column(String, default=None)
 
     triggered_by: Mapped[TriggeredBy] = mapped_column(Enum(TriggeredBy, name="triggered_by"))
