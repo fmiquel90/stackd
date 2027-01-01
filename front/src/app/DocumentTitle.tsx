@@ -15,6 +15,7 @@ const BRAND = "StackD";
 export const PAGE_TITLES: Record<string, string> = {
   graph: "Graph",
   rollouts: "Rollouts",
+  "bulk-plans": "Bulk plans",
   "variable-sets": "Variable sets",
   queue: "Queue",
   workers: "Workers",
@@ -61,6 +62,7 @@ export function routeTitle(pathname: string): { subject?: string; context?: stri
     if (section === "variable-sets" && name) return { subject: name, context: "Variable sets" };
     return { subject: PAGE_TITLES[section] ?? section, context: space };
   }
+  if (parts[0] === "bulk-plans" && parts[1]) return { subject: "Bulk plan", context: shortId(parts[1]) };
   if (parts[0] === "rollouts" && parts[1]) return { subject: "Rollout", context: shortId(parts[1]) };
   if (parts[0]) return { subject: PAGE_TITLES[parts[0]] ?? parts[0] };
   return {};

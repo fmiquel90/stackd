@@ -2,6 +2,7 @@ import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Environment, Run } from "@/api/types";
+import { planOnlyKind } from "@/lib/envSummary";
 import type { DocTopic } from "@/lib/docs";
 import type { RunRights } from "@/lib/permissions";
 import { formatCounts, isTerminal, outcomeOf, planCounts } from "@/lib/runOutcome";
@@ -84,6 +85,8 @@ export interface SentenceContext {
   env?: Pick<Environment, "allow_mock_apply" | "allow_fallback_apply">;
 }
 
+const PLAN_ONLY = { pr: "pull request", drift: "drift check", bulk: "bulk plan" };
+
 export function stateSentence(
   run: Run,
   rights: RunRights,
@@ -103,7 +106,7 @@ export function stateSentence(
     case "destroyed":
       return `Destroyed ${counts?.destroy ?? 0} resource(s) — confirmed by ${confirmer ?? "a user"}.`;
     case "planned":
-      return "Plan-only run (pull request) — nothing is applied.";
+      return `Plan-only run (${PLAN_ONLY[planOnlyKind(run)]}) — nothing is applied.`;
     case "executed":
       return `Command ${run.command?.name ?? ""} executed.`;
     case "failed_during_apply":

@@ -64,6 +64,10 @@ class Run(Base):
     rollout_id: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("env_rollouts.id", ondelete="SET NULL"), default=None
     )
+    # The bulk plan this run belongs to (§24), if any: a `proposed` run that never applies.
+    bulk_plan_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("bulk_plans.id", ondelete="SET NULL"), default=None
+    )
     worker_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True), default=None)
 
     # For RunType.command: {"name": "<subcommand>", "args": [...]} (SPECS §4.3).
@@ -113,6 +117,13 @@ class Run(Base):
         """A `-target` plan (§3.5): its apply is partial — it neither clears drift (§19.4) nor
         is a promotion source (§9.7). A replace-only plan is not partial."""
         return bool((self.plan_options or {}).get("targets"))
+
+    @property
+    def plans_unreviewed_code(self) -> bool:
+        """A pull request's plan (§18): its code may come from anyone. The other `proposed` runs
+        plan code the environment already trusts — a drift check its last applied commit (§19.2), a
+        bulk plan the head of its own branch, as any plan a writer triggers (§24)."""
+        return self.type == RunType.proposed and not self.is_drift and self.bulk_plan_id is None
 
 
 class RunEvent(Base):

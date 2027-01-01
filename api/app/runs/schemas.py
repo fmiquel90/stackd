@@ -110,6 +110,7 @@ class RunSummaryOut(BaseModel):
     parent_run_id: uuid.UUID | None = None
     run_group_id: uuid.UUID | None = None
     rollout_id: uuid.UUID | None = None  # §21: the environment rollout the run belongs to
+    bulk_plan_id: uuid.UUID | None = None  # §24: the bulk plan the run belongs to
     plan_summary: dict | None
     used_mocks: bool
     used_secret_fallback: bool

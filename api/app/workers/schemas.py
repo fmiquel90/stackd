@@ -290,6 +290,7 @@ class QueueEntry(BaseModel):
     run_id: uuid.UUID
     environment_id: uuid.UUID
     type: RunType
+    bulk_plan_id: uuid.UUID | None = None  # §24: queued behind everyone else's runs
     state: str
     created_at: datetime
     claimed_at: datetime | None  # when a worker took its current job; None while it never had one

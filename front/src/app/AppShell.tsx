@@ -68,6 +68,12 @@ const OverviewPage = lazy(() =>
 const StackRoute = lazy(() => import("@/features/stacks/StackPage").then((m) => ({ default: m.StackRoute })));
 const EnvPage = lazy(() => import("@/features/environments/EnvPage").then((m) => ({ default: m.EnvPage })));
 const RunPage = lazy(() => import("@/features/runs/RunPage").then((m) => ({ default: m.RunPage })));
+const BulkPlanPage = lazy(() =>
+  import("@/features/bulkPlans/BulkPlanPage").then((m) => ({ default: m.BulkPlanPage })),
+);
+const BulkPlansPage = lazy(() =>
+  import("@/features/bulkPlans/BulkPlanPage").then((m) => ({ default: m.BulkPlansPage })),
+);
 const RolloutPage = lazy(() =>
   import("@/features/rollouts/RolloutPage").then((m) => ({ default: m.RolloutPage })),
 );
@@ -685,6 +691,15 @@ function AppRoutes() {
       <Route path="/github/callback" element={<GithubCallbackPage />} />
       <Route path="/github/installed" element={<GithubInstalledPage />} />
       <Route path="/rollouts/:rolloutId" element={<RolloutPage />} />
+      <Route
+        path="/s/:space/bulk-plans"
+        element={
+          <SpaceGate>
+            <BulkPlansPage />
+          </SpaceGate>
+        }
+      />
+      <Route path="/bulk-plans/:bulkPlanId" element={<BulkPlanPage />} />
       <Route
         path="/s/:space/variable-sets"
         element={

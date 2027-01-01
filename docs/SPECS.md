@@ -359,6 +359,7 @@ triggered_by enum(manual|webhook|dependency|api|schedule|rollout), trigger_user_
 confirmed_by_user_id nullable,       -- who approved the apply (core of the audit)
 parent_run_id nullable, run_group_id nullable, worker_id nullable,
 rollout_id nullable,                 -- §21: the environment rollout this run belongs to
+bulk_plan_id nullable,               -- §24: the bulk plan this run belongs to (a `proposed` run)
 plan_summary jsonb,                  -- {add, change, destroy, import, forget, …}: tofu's
                                      --   `change_summary` counters (§7.3) — `remove` reported as
                                      --   `destroy`; `import`; `forget` (OpenTofu's counter, or
@@ -783,7 +784,7 @@ POST /worker/v1/jobs/{id}/logs
 
 ### 5.3 Live distribution
 
-Single multiplexed WebSocket `/api/v1/ws` (the access token goes in the first message, `{"type": "auth", "token": …}`, not in the URL): `{"sub": "run:<id>"}` → light signals `{"kind": "log", run_id, phase, max_seq}` and `{"kind": "run_event", run_id, to_state}` — never the content — each tagged with the subscription it came on (`{"sub": "run:<id>", "kind": …}`), so the client routes it to that channel's listeners. The other channels: `environment:<id>` (its runs' `run_event`), `user:<id>` (the caller's own `notification` feed, §17), `rollout:<id>` (`rollout_event`, §21.7) and `pool:<id>` (`{"kind": "launch_event", launch_id, pool_id, state}` on every change of one of the pool's on-demand launches — created, moved, a wake-up's outcome recorded, §7.6 — granted to an instance admin only, as the pool routes); `{"unsub": "run:<id>"}` releases a subscription (unknown → no-op; signals still queued for it are dropped). On a `log` signal the front fetches the new chunks with REST `GET …/logs?phase=&after_seq=`; on a `run_event` it invalidates its queries. Reconnection → the front invalidates its queries and the same REST GET `after_seq` fills each phase's gap, then the stream (DESIGN §6).
+Single multiplexed WebSocket `/api/v1/ws` (the access token goes in the first message, `{"type": "auth", "token": …}`, not in the URL): `{"sub": "run:<id>"}` → light signals `{"kind": "log", run_id, phase, max_seq}` and `{"kind": "run_event", run_id, to_state}` — never the content — each tagged with the subscription it came on (`{"sub": "run:<id>", "kind": …}`), so the client routes it to that channel's listeners. The other channels: `environment:<id>` (its runs' `run_event`), `user:<id>` (the caller's own `notification` feed, §17), `rollout:<id>` (`rollout_event`, §21.7), `bulk_plan:<id>` (its runs' `run_event`, §24) and `pool:<id>` (`{"kind": "launch_event", launch_id, pool_id, state}` on every change of one of the pool's on-demand launches — created, moved, a wake-up's outcome recorded, §7.6 — granted to an instance admin only, as the pool routes); `{"unsub": "run:<id>"}` releases a subscription (unknown → no-op; signals still queued for it are dropped). On a `log` signal the front fetches the new chunks with REST `GET …/logs?phase=&after_seq=`; on a `run_event` it invalidates its queries. Reconnection → the front invalidates its queries and the same REST GET `after_seq` fills each phase's gap, then the stream (DESIGN §6).
 
 **Auth in the first message, never in the URL.** The server accepts the connection, then the client's first message must be `{"type": "auth", "token": "<access token>"}` (a fresh one on every reconnect); anything else, an invalid or expired token, or a disabled user closes the socket with code **4401**. The front answers a 4401 with a token refresh (§2.5), then reconnects; a refused refresh ends the session. A `?token=` query parameter is ignored: a URL leaks to proxy/LB logs, browser history and `Referer`. Subscriptions are checked per channel against the caller's spaces.
 
@@ -928,6 +929,7 @@ secret.fallback_used / secret.fallback_overridden                    # §15
 environment.cloned                                                   # §21.2
 rollout.created / rollout.approved / rollout.paused / rollout.resumed    # §21.8
 rollout.retried / rollout.canceled / rollout.succeeded / rollout.failed  # §21.8
+bulk_plan.created / bulk_plan.canceled                               # §24 (+ one event per run)
 comment.created / comment.updated / comment.resolved / comment.reopened / comment.deleted
                                   # plan-review comments (§16.3) — target the comment; context
                                   #   run_id (+ parent_id, anchor_kind) — NEVER the body
@@ -1072,10 +1074,10 @@ POST /worker/v1/jobs/claim?wait=25        # wait capped at stackd_claim_max_wait
                                            # sets→stack→env (§3.4)
     "sensitive_env": { ... },              # sensitive environment-kind variables — never logged,
                                            # never given to repo hooks (§8.3); always empty for a
-                                           # proposed run, which gets no secret at all (§13)
+                                           # pull request's run, which gets no secret at all (§13)
     "tfvars_json": { ... },                # terraform variables (JSON), with the dependency
                                            # inputs / mocks (§9.3) merged in — none sensitive for
-                                           # a proposed run (§13)
+                                           # a pull request's run (§13)
     "hcl_tfvars": { "tags": "{ team = \"core\" }" },  # hcl-typed variables, written verbatim (§3.4)
     "mask_values": [ "..." ],              # literal secrets the agent masks in ALL logs (§5.1):
                                            # sensitive values, state/OIDC tokens, the repo token
@@ -1144,7 +1146,7 @@ WITH next AS (
     AND (r.state = 'queued' OR ...) -- apply affinity, below
     AND NOT EXISTS (...)            -- no other active run on the env
   ORDER BY (r.state = 'confirmed' AND r.worker_id = :wid) DESC,   -- affinity: the apply
-           r.is_drift,                                             -- prefers the worker of
+           r.is_drift, (r.bulk_plan_id IS NOT NULL),               -- prefers the worker of
            r.created_at                                            -- the plan; drift last (§19)
   FOR NO KEY UPDATE OF e SKIP LOCKED LIMIT 1
 )
@@ -2360,6 +2362,7 @@ GET  /api/v1/runs/{id}/logs ?phase=&after_seq=&limit=  # hot or archived tier (�
 GET  /api/v1/runs/{id}/logs/download ?phase=all|<phase> # plain text attachment, streamed (§5.2)
 GET  /api/v1/runs/{id}/plan ; GET /api/v1/runs/{id}/checks
 WS   /api/v1/ws                     sub: run:{id}, environment:{id}, user:{own id}, rollout:{id},
+                                         bulk_plan:{id},
                                          pool:{id} (instance admin: launch_event, §7.6)
 
 # Dependencies
@@ -2372,6 +2375,11 @@ GET /api/v1/environments/{id}/outputs ; GET /api/v1/graph
 POST /api/v1/spaces/{space_id}/environment-clones
 POST /api/v1/rollouts ; GET /api/v1/rollouts ; GET /api/v1/rollouts/{id}
 POST /api/v1/rollouts/{id}/approve | /retry | /cancel
+
+# Bulk plans (§24)
+POST /api/v1/bulk-plans                          { space_id, environment_ids }   # writer
+GET  /api/v1/bulk-plans ?space_id= ; GET /api/v1/bulk-plans/{id}
+POST /api/v1/bulk-plans/{id}/cancel                                             # writer
 
 # Plan-review comments (§16)
 GET|POST /api/v1/runs/{id}/comments ; PATCH|DELETE /api/v1/runs/{id}/comments/{cid}
@@ -2472,7 +2480,7 @@ Specified but **not served yet**: `GET /api/v1/run-groups/{id}` (§9.4).
 | Outbound notifications | https only; the host must resolve to public addresses only; the POST dials the vetted IP (Host/SNI/certificate stay on the hostname), ignores env proxies (`HTTPS_PROXY`…) by design, never follows redirects |
 | Apply permissions | tier per env × `allowed_tiers` set per user (§2.4, configurable catalog, non-linear); distinct `can_destroy`; double lock with the OIDC trust policy on the tier name |
 | Protected envs | autodeploy forbidden and 4-eyes (also automatic on a tier flagged `requires_four_eyes`, e.g. `prod`), never bypassed (cascade included); the *right* to apply comes from the tier, not from `protected`. A rollout's approval (§21.5) counts as the human decision only for creates-only plans in an environment never applied, approved under four-eyes, and only while the environment's tier, `protected` and four-eyes are what the approver saw |
-| Proposed runs | plan-only, state RO, mocks allowed; **secrets not injected**: repo code runs inside tofu (§7.4), and a pull request's has not been reviewed. The claim drops every sensitive variable, of either kind, and every external secret reference (§15, not even fetched) — so nothing of them is in `sensitive_env`, the tfvars, `mask_values` or the run's `variable_provenance`. One the plan needs gets no value, never a stand-in: tofu uses the variable's default in the repo, or fails with `No value for required variable`. Kept, as a plan needs them: the **plan role**'s OIDC credentials (read-only by design, §10.3 — scope it so), the `ro` state token (the state itself is readable: it can hold secrets of its own), the repo credential, for the clone and `init`'s module downloads (no hook gets it, §8.3) — the pull request chooses the module sources `init` fetches, so it can read whatever that credential can: keep it read-only and scoped to the repositories the stack needs (a deploy key is per repository). A drift run (§19), a proposed run of the env's last applied commit, keeps the secrets. **Decided: no opt-in.** A per-environment opt-in giving proposed runs the secrets was specified and is rejected: it would hand them to unreviewed code |
+| Proposed runs | plan-only, state RO, mocks allowed; **secrets not injected**: repo code runs inside tofu (§7.4), and a pull request's has not been reviewed. The claim drops every sensitive variable, of either kind, and every external secret reference (§15, not even fetched) — so nothing of them is in `sensitive_env`, the tfvars, `mask_values` or the run's `variable_provenance`. One the plan needs gets no value, never a stand-in: tofu uses the variable's default in the repo, or fails with `No value for required variable`. Kept, as a plan needs them: the **plan role**'s OIDC credentials (read-only by design, §10.3 — scope it so), the `ro` state token (the state itself is readable: it can hold secrets of its own), the repo credential, for the clone and `init`'s module downloads (no hook gets it, §8.3) — the pull request chooses the module sources `init` fetches, so it can read whatever that credential can: keep it read-only and scoped to the repositories the stack needs (a deploy key is per repository). A drift run (§19), a proposed run of the env's last applied commit, keeps the secrets, and so does a bulk plan's run (§24), a proposed run of the env's own branch. **Decided: no opt-in.** A per-environment opt-in giving proposed runs the secrets was specified and is rejected: it would hand them to unreviewed code |
 | GitHub App | private key and webhook secret AES-256-GCM, never returned, logged nor exported; tokens minted per use, down-scoped to the repositories and permissions it needs, ≤ 1 h, sent to the configured GitHub host only, masked in the job logs; registration bound to the admin who started it by a signed `state` (≤ 1 h); the `installation_id` GitHub puts in the browser's URL is never read (§18.2) |
 | Webhooks | HMAC SHA-256 (secret per stack, `stacks.webhook_secret_encrypted` §3.1 — the stacks fed by one repo webhook share its value; the App's own for a `github_app` stack, §18.2); anti-replay 5 min on the `X-GitHub-Delivery` id (below) |
 | Sessions | access JWT 15 min in Bearer header; refresh httpOnly `SameSite=Strict` + CSRF double-submit, rotation with reuse detection → family revocation (§2.5) |
@@ -2821,6 +2829,8 @@ run, context `{environment_id, environment, tier, expected_serial, observed_seri
   `rollout_failed`); the cascade (§9.2) notifies them of an upstream applied under a member that
   already planned (`rollout_upstream_changed`). A member run is an ordinary run for the
   `transition()` notifications above (its triggerer is the rollout's creator).
+- **bulk plans** (§24): their runs notify nobody, in-app or outbound — the report is the one place to
+  read them.
 
 ### 17.2 Live delivery — private per-user channel
 
@@ -3136,7 +3146,7 @@ text?` (the baseline when the change was first seen), `out_of_band_observed_seri
 
 **Observation (agent).** The claim sets `observe_state` (§7.2) for the jobs of an unmanaged-state
 env that run **reviewed code** and already hold the credentials that read the state: a
-`tracked`/`destroy` plan, a drift plan (§19.3), an apply, a mutating command (§4.3). Never a pull
+`tracked`/`destroy` plan, a drift plan (§19.3), a bulk plan's run (§24), an apply, a mutating command (§4.3). Never a pull
 request's proposed run — its unreviewed code may point the backend elsewhere (a false alarm, or a
 way to raise one) — nor a read-only command. The agent runs `<tool> state pull` with the job's
 backend settings and credentials, its output **captured in memory only** — never written to disk
@@ -3884,3 +3894,63 @@ the service account as actor.
 
 **Invariants preserved**: the apply gate (CLAUDE §4.4) — a service account never passes it; secrets
 (§4.3) — a token is stored hashed and shown once, never logged or audited; same-transaction audit.
+
+---
+
+## 24. Bulk plans (post-MVP)
+
+> **Status:** shipped. Module `app/bulk_plans/`, migration 0058. Extends §3.5 (`runs.bulk_plan_id`),
+> §7.2 (claim order), §13 (secrets), §17 (no notification).
+
+**Need.** After a change shared by many stacks (a module, a provider version), or before a day of
+applies: know what would change across tens or hundreds of environments, without opening each one.
+
+**Model.** `bulk_plans(id, space_id, created_by_user_id, created_at)` — nothing else: what came out
+is read from the runs, never stored twice. Each chosen environment gets one **`proposed`** run
+(§4.2), `triggered_by=manual`, `bulk_plan_id` set, on the head of the environment's branch.
+
+**Rules.**
+
+- **Read-only.** Being `proposed`, a run ends at `finished` whatever its diff: no saved plan, no
+  confirmation, no autodeploy, `ro` state token, plan role. Applying goes through a normal run of the
+  environment, which plans again.
+- **Who**: `writer` in the space to create and cancel, any member to read. One to 500 environments of
+  that space, all or nothing (`422 Unknown environment` names those that are not in it).
+- **After everyone else's**: the claim (§7.2) and the on-demand launches (§7.6) take other runs
+  first, then bulk plans, then drift checks. The one active run per environment (§3.5) and
+  `environment.locked` hold as for any run: such a run waits. Waiting bulk runs do not count as stuck
+  in the queue's badge (DESIGN §5.5).
+- **Secrets are injected** (§13). Withholding them protects from a pull request's unreviewed code; a
+  bulk plan reads the environment's own branch, as any plan a writer can already trigger. Without
+  them most plans would fail or report false changes.
+- **No notification** per run (§17), in-app or outbound.
+
+**Outcomes.** One per run, computed in SQL — the one definition behind the counts and the detail:
+
+| Outcome | When |
+|---|---|
+| `waiting` | `queued` |
+| `running` | claimed, not over |
+| `review` | `finished`, and not provably unchanged (next line) |
+| `unchanged` | `finished` with **no change**, every input real (no mock, no secret fallback) and no check that warned |
+| `failed` | `failed` |
+| `canceled` | `canceled` or `discarded` |
+
+Whether the plan had changes is the worker's `has_changes` (`plan -detailed-exitcode`), kept in the
+payload of the `finished` `run_event`. `plan_summary` cannot say it: a plan that changes only outputs
+counts no resource.
+
+**API.** `POST /api/v1/bulk-plans` `{space_id, environment_ids}` → 201 and the detail;
+`GET /api/v1/bulk-plans?space_id=` → the latest 20 with `counts`; `GET /api/v1/bulk-plans/{id}` →
+`counts` and `runs` (`run_id`, `environment_id`, `stack_name`, `env_name`, `tier`, `autodeploy` —
+whether a normal plan there applies by itself —, `state`, `outcome`, `has_changes`, `plan_summary`,
+`used_mocks`, `used_secret_fallback`, `warned_checks`, `error`, `commit_sha`, `finished_at`);
+`POST /api/v1/bulk-plans/{id}/cancel` cancels the runs no worker took yet, lets the others finish, and
+is idempotent. Planning the failed ones again is a new bulk plan.
+
+**Live.** WS `bulk_plan:<id>` relays its runs' `run_event` signals (members of the space).
+
+**Audit.** `bulk_plan.created` (`environments`: how many) and `bulk_plan.canceled` (`canceled_runs`),
+with each run's own `run.triggered` (carrying `bulk_plan_id`) and `run.canceled` — same transaction.
+
+**Out of scope.** Applying in bulk: that is a rollout (§21).

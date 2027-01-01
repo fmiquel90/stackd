@@ -301,6 +301,8 @@ export interface Run {
   confirmed_via?: "user" | "autodeploy" | "rollout" | null;
   /** The environment rollout the run belongs to (SPECS §21). */
   rollout_id?: string | null;
+  /** The bulk plan the run belongs to (SPECS §24): a read-only plan of the env's branch. */
+  bulk_plan_id?: string | null;
   worker_id: string | null;
   plan_summary: { add?: number; change?: number; destroy?: number } | null;
   // `results`: every hook check result (ok/warn/fail) with its stage; `checks`: the warn/fail ones.
@@ -566,6 +568,8 @@ export interface QueueEntry {
   run_id: string;
   environment_id: string;
   type: RunType;
+  /** Part of a bulk plan (SPECS §24): it runs after everyone else's. */
+  bulk_plan_id?: string | null;
   state: string;
   created_at: string;
   claimed_at: string | null;

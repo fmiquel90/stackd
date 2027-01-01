@@ -88,6 +88,9 @@ CLAIMABLE_WHERE = f"""
       )
 """
 
+# Background work goes last: a bulk plan (§24) may queue hundreds of runs at once.
+CLAIM_ORDER = "r.is_drift, (r.bulk_plan_id IS NOT NULL), r.created_at"
+
 # Candidate selection (SPECS §7.2). FOR NO KEY UPDATE OF e SKIP LOCKED serializes claims per
 # environment — NO KEY so that inserting a row referencing the env (a new run: its FK check takes
 # FOR KEY SHARE) does not wait for the claim's commit; the one_active_run_per_env unique index
@@ -99,8 +102,9 @@ _SELECT_CANDIDATE = text(
     JOIN environments e ON e.id = r.environment_id
     JOIN stacks s ON s.id = e.stack_id
     WHERE {CLAIMABLE_WHERE}
-    -- Affinity first, then user runs ahead of background drift plans (§19), then FIFO.
-    ORDER BY (r.state = 'confirmed' AND r.worker_id = :wid) DESC, r.is_drift, r.created_at
+    -- Affinity first, then what someone waits for, then bulk plans (§24), then drift plans (§19);
+    -- FIFO within each.
+    ORDER BY (r.state = 'confirmed' AND r.worker_id = :wid) DESC, {CLAIM_ORDER}
     FOR NO KEY UPDATE OF e SKIP LOCKED
     LIMIT 1
     """
@@ -231,12 +235,10 @@ def _state_scope(run: Run, cred_phase: JobPhase) -> StateScope:
 
 
 def withholds_secrets(run: Run) -> bool:
-    """True when the run's job gets none of the environment's secrets (§13): a proposed run. Its
-    code is a pull request's, which nobody has reviewed, and repo code runs inside tofu (`data
-    "external"`, provisioners) with everything tofu gets. A drift run is a proposed run too, but it
-    plans the environment's last applied commit (§19.2) — code that already ran with those secrets
-    — so it keeps them. No per-environment opt-in: always withheld (§13, decided)."""
-    return run.type == RunType.proposed and not run.is_drift
+    """True when the run's job gets none of the environment's secrets (§13): a pull request's plan.
+    Nobody has reviewed its code, and repo code runs inside tofu (`data "external"`, provisioners)
+    with everything tofu gets. No per-environment opt-in: always withheld (§13, decided)."""
+    return run.plans_unreviewed_code
 
 
 def _is_secret(rv: ResolvedVariable) -> bool:
@@ -254,7 +256,7 @@ def _is_hcl_tfvar(rv: ResolvedVariable) -> bool:
 
 async def build_job_payload(session: AsyncSession, run: Run) -> dict:
     """Construct the claim payload (SPECS §7.2). Resolves variables with secrets revealed; the
-    agent masks them in logs. Snapshots provenance onto the run. A proposed run gets no secret
+    agent masks them in logs. Snapshots provenance onto the run. A pull request's run gets no secret
     (§13, `withholds_secrets`)."""
     env = await session.get(Environment, run.environment_id)
     assert env is not None

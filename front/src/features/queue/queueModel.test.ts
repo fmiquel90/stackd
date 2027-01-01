@@ -123,6 +123,13 @@ describe("queue model", () => {
       { ...old, state: "planning" }, // on a worker
     ];
     expect(stuckCount(entries, now)).toBe(2);
+    // A bulk plan's runs are meant to wait behind the others.
+    expect(
+      stuckCount(
+        entries.map((e) => ({ ...e, bulk_plan_id: "b1" })),
+        now,
+      ),
+    ).toBe(0);
   });
 });
 

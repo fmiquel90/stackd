@@ -25,6 +25,7 @@ import type {
   Role,
   PlanOptions,
   Run,
+  RunState,
   Space,
   SpaceOverview,
   SpaceMember,
@@ -904,4 +905,48 @@ export const rollouts = {
   approve: (id: string) => api<Rollout>(`/rollouts/${id}/approve`, { method: "POST" }),
   retry: (id: string) => api<Rollout>(`/rollouts/${id}/retry`, { method: "POST" }),
   cancel: (id: string) => api<Rollout>(`/rollouts/${id}/cancel`, { method: "POST" }),
+};
+
+// Bulk plans (SPECS §24): read-only plans of many environments, and what came out of them.
+export type BulkOutcome = "waiting" | "running" | "review" | "failed" | "unchanged" | "canceled";
+
+export interface BulkPlanRun {
+  run_id: string;
+  environment_id: string;
+  stack_name: string;
+  env_name: string;
+  tier: string;
+  /** A normal plan of this environment applies by itself (SPECS §4.2). */
+  autodeploy: boolean;
+  state: RunState;
+  outcome: BulkOutcome;
+  /** Null until planned. True with every counter at 0: only outputs change. */
+  has_changes: boolean | null;
+  plan_summary: RolloutMember["plan_summary"];
+  used_mocks: boolean;
+  used_secret_fallback: boolean;
+  warned_checks: (string | null)[];
+  error: string | null;
+  commit_sha: string | null;
+  finished_at: string | null;
+}
+
+export interface BulkPlanSummary {
+  id: string;
+  space_id: string;
+  created_by: { id: string; email: string };
+  created_at: string;
+  counts: Record<BulkOutcome, number>;
+}
+
+export interface BulkPlan extends BulkPlanSummary {
+  runs: BulkPlanRun[];
+}
+
+export const bulkPlans = {
+  list: (spaceId: string) => api<BulkPlanSummary[]>(`/bulk-plans?space_id=${spaceId}`),
+  get: (id: string) => api<BulkPlan>(`/bulk-plans/${id}`),
+  create: (spaceId: string, environmentIds: string[]) =>
+    api<BulkPlan>("/bulk-plans", { body: { space_id: spaceId, environment_ids: environmentIds } }),
+  cancel: (id: string) => api<BulkPlan>(`/bulk-plans/${id}/cancel`, { method: "POST" }),
 };

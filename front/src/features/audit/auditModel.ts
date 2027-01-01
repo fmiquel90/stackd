@@ -180,6 +180,8 @@ function resolveTarget(e: AuditEvent, l: Lookup): Target | null {
         ? { label: `worker ${w.name}`, to: `/workers?worker=${encodeURIComponent(w.name)}` }
         : { label: `worker ${short(id)}`, gone: true };
     }
+    case "bulk_plan":
+      return { label: `bulk plan ${short(id)}`, to: `/bulk-plans/${id}` };
     case "worker_pool":
       return { label: `pool ${name ?? short(id)}`, to: "/workers" };
     case "user": {

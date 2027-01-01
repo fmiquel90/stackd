@@ -35,10 +35,16 @@ function isRealOutcome(run: Run): boolean {
   return o !== null && o !== "discarded" && o !== "canceled";
 }
 
-/** Plan-only: a PR plan or a drift check. It occupies the env for a while but says nothing of it. */
+/** What a plan-only run is for: a pull request, a drift check or a bulk plan. */
+export function planOnlyKind(run: Pick<Run, "triggered_by" | "bulk_plan_id">): "pr" | "drift" | "bulk" {
+  if (run.triggered_by === "schedule") return "drift";
+  return run.bulk_plan_id ? "bulk" : "pr";
+}
+
+/** Plan-only: a PR plan, a drift check or a bulk plan. It occupies the env for a while but says nothing of it. */
 const isPlanOnly = (run: Run) => run.type === "proposed";
 
-/** Whether the run's plan may end in an apply: not a pull request's plan, a drift check or a command. */
+/** Whether the run's plan may end in an apply: not a pull request's plan, a drift check, a bulk plan or a command. */
 export const canApply = (run: Run) => run.type === "tracked" || run.type === "destroy";
 
 const byNewest = (a: Run, b: Run) => b.created_at.localeCompare(a.created_at);
@@ -67,7 +73,7 @@ export function summarizeEnv(env: Environment, runs: Run[]): EnvSummary {
       locked: env.locked,
       mocked: Boolean(primary?.used_mocks),
       fallback: Boolean(primary?.used_secret_fallback),
-      pr: sorted.some((r) => isActive(r.state) && isPlanOnly(r) && r.triggered_by !== "schedule"),
+      pr: sorted.some((r) => isActive(r.state) && isPlanOnly(r) && planOnlyKind(r) === "pr"),
     },
   };
 }

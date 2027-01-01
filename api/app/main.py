@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app import __version__
 from app.audit.router import router as audit_router
 from app.auth.router import router as auth_router
+from app.bulk_plans.router import router as bulk_plans_router
 from app.comments.router import router as comments_router
 from app.config import get_settings
 from app.dependencies.router import router as dependencies_router
@@ -206,6 +207,7 @@ def create_app() -> FastAPI:
     app.include_router(ws_router)
     app.include_router(clones_router)
     app.include_router(rollouts_router)
+    app.include_router(bulk_plans_router)
     app.include_router(portability_router)
     app.include_router(service_accounts_router)
 

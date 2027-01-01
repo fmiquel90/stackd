@@ -4,6 +4,7 @@ import { spaces, tiers } from "@/api/resources";
 import { useLiveSignals } from "@/api/stream";
 import type { Environment, Run, Stack, TierDef, User } from "@/api/types";
 import { summarizeEnv, type EnvSummary } from "@/lib/envSummary";
+import { refreshSoon } from "./refreshSoon";
 import { runRights, whoMayConfirm, type RunRights } from "@/lib/permissions";
 
 // Every environment of a space with its summary (DESIGN §2.3) — the data behind the overview matrix,
@@ -39,8 +40,6 @@ export interface SpaceEnvs {
 }
 
 const POLL_MS = 60_000;
-/** At most one re-read of a space per this delay, however many of its runs move at once. */
-const REFRESH_GAP_MS = 2_000;
 
 export const SPACE_OVERVIEW = "space-overview";
 
@@ -48,34 +47,6 @@ export const SPACE_OVERVIEW = "space-overview";
 export function refreshEnvironments(qc: QueryClient): void {
   void qc.invalidateQueries({ queryKey: [SPACE_OVERVIEW] });
   void qc.invalidateQueries({ queryKey: ["environments"] });
-}
-
-interface Refresh {
-  last: number;
-  timer?: ReturnType<typeof setTimeout>;
-}
-// Per client, shared by every component that shows the space: they all receive the same signals.
-const refreshes = new WeakMap<QueryClient, Map<string, Refresh>>();
-
-/** Refetch the space after a run moved: now, or once the gap since the last refetch has passed. */
-function refreshSoon(qc: QueryClient, spaceId: string): void {
-  const bySpace = refreshes.get(qc) ?? new Map<string, Refresh>();
-  refreshes.set(qc, bySpace);
-  const r = bySpace.get(spaceId) ?? { last: 0 };
-  bySpace.set(spaceId, r);
-  if (r.timer !== undefined) return; // the refetch to come covers this signal too
-  const queryKey = [SPACE_OVERVIEW, spaceId];
-  r.timer = setTimeout(
-    () => {
-      r.timer = undefined;
-      r.last = Date.now();
-      // A read in flight may predate the signal. Restarting it at each signal could starve it: let it
-      // land, then read again.
-      if (qc.isFetching({ queryKey }) > 0) refreshSoon(qc, spaceId);
-      else void qc.invalidateQueries({ queryKey });
-    },
-    Math.max(0, r.last + REFRESH_GAP_MS - Date.now()),
-  );
 }
 
 export function useSpaceEnvs(spaceId: string | null | undefined, me: User | null | undefined): SpaceEnvs {
@@ -95,7 +66,7 @@ export function useSpaceEnvs(spaceId: string | null | undefined, me: User | null
     (data?.environments ?? []).map((env) => `environment:${env.id}`),
     (s) => {
       if (s.kind !== "run_event" || typeof s.run_id !== "string") return;
-      if (spaceId) refreshSoon(qc, spaceId);
+      if (spaceId) refreshSoon(qc, [SPACE_OVERVIEW, spaceId]);
       void qc.invalidateQueries({ queryKey: ["run", s.run_id] });
     },
   );

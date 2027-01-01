@@ -732,6 +732,7 @@ async def _decide_after_plan(session: AsyncSession, worker: Worker, run: Run, re
             actor=RunEventActor.worker,
             actor_id=worker.id,
             fields=fields,
+            payload={"has_changes": bool(result.get("has_changes", False))},  # read by §24
             audit_action="run.plan_finished",
             audit_context={"has_changes": result.get("has_changes", False)},
         )

@@ -261,6 +261,7 @@ The platform becomes an **OIDC issuer** (the same mechanism as GitHub Actions OI
   - [x] (1) cascade gaps of SPECS §9.2: multi-parent gating within a run group, stop on failure, computed group status
   - [x] (2) `environment-clones` (SPECS §21.2) + "New environment from…" dialog
   - [x] (3) rollouts: model, approval, gate, `advance_rollout()`, rollout page (SPECS §21.3–§21.8, DESIGN §5.11)
+- [x] **Bulk plans** (SPECS §24, DESIGN §5.13, shipped): a read-only plan of many environments at once, from the overview's filters, and a report sorted by what there is to do.
 - [ ] **Environment matrix** (track, not specified): declare `{eu-west-1, us-east-1} × {dev, prod}` on a stack and generate/synchronize the corresponding environments — multi-region is done by naming convention + variable sets in the MVP; standing one up across stacks is the job of environment rollouts above (one-shot, no synchronization)
 - [ ] HTTP run tasks (blocking external webhooks), advanced policies (OPA) if there is a real need
 - [ ] OIDC to GCP/Azure (the `CloudIntegration` interface is already generic)
