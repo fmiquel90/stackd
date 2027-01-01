@@ -6,11 +6,12 @@ import { runRights, whoMayConfirm } from "@/lib/permissions";
 import type { EnvEntry } from "@/features/data/spaceEnvs";
 import {
   attentionOf,
-  envColumns,
   failureReason,
   groupAttention,
   isStalePlan,
   matchesState,
+  matrixLines,
+  tierColumns,
   waitingBehind,
 } from "./attention";
 
@@ -112,14 +113,24 @@ describe("attentionOf", () => {
 });
 
 describe("matrix columns and filters", () => {
-  it("orders environment columns by tier position, then env position, then name", () => {
-    const entries = [
-      entry(makeEnv({ id: "p", name: "prod", tier: "prod", position: 2 }), []),
-      entry(makeEnv({ id: "d", name: "dev", tier: "dev", position: 0 }), []),
-      entry(makeEnv({ id: "q", name: "qa", tier: "staging", position: 1 }), []),
-      entry(makeEnv({ id: "s", name: "staging", tier: "staging", position: 1 }), []),
-    ];
-    expect(envColumns(entries, TIERS)).toEqual(["dev", "qa", "staging", "prod"]);
+  it("has one column per tier present, in the catalog's order", () => {
+    const of = (name: string, tier: string) => entry(makeEnv({ id: name, name, tier }), []);
+    const entries = [of("prod-ew1", "prod"), of("default", "dev"), of("prod-uw2", "prod"), of("dev", "dev")];
+    expect(tierColumns(entries, TIERS)).toEqual(["dev", "prod"]);
+    // The catalog is not there yet, or lacks the tier: still a column, after the known ones.
+    expect(tierColumns([...entries, of("lab", "lab")], TIERS)).toEqual(["dev", "prod", "lab"]);
+  });
+  it("gives a stack as many lines as environments in its fullest tier", () => {
+    const of = (name: string, tier: string, position: number) =>
+      entry(makeEnv({ id: name, name, tier, position }), []);
+    const entries = [of("prod-uw2", "prod", 2), of("prod-ew1", "prod", 1), of("dev", "dev", 0)];
+    const empty = { ...STACK, id: "empty", name: "empty" };
+    const lines = matrixLines([STACK, empty], entries, ["dev", "staging", "prod"]);
+    expect(lines.map((l) => [l.stack.id, l.index, l.of, ...l.cells.map((c) => c?.env.name)])).toEqual([
+      ["stack-network", 0, 2, "dev", undefined, "prod-ew1"],
+      ["stack-network", 1, 2, undefined, undefined, "prod-uw2"],
+      ["empty", 0, 1, undefined, undefined, undefined],
+    ]);
   });
   it("filters on state", () => {
     const e = entry(makeEnv(), [makeRun()]);

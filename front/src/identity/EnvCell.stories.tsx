@@ -68,6 +68,15 @@ export const Modifiers = () => (
   </div>
 );
 
+/** In a matrix column that holds several names (one env per region). */
+export const Named = () => (
+  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+    {cell("applied", [run("applied")], undefined, { name: "prod-ew1" })}
+    {cell("unconfirmed", [run("unconfirmed")], undefined, { name: "preproduction-ew1", needsYou: true })}
+    {cell("never run", [], undefined, { name: "prod-uw2" })}
+  </div>
+);
+
 export const SelectionAndCascade = () => (
   <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
     {cell("selected", [run("applied")], undefined, { selected: true })}
