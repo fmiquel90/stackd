@@ -130,6 +130,9 @@ const SHOTS = [
   ],
   ["new-environment-across-stacks", "admin", "/s/demo", { act: button(/New environment/), fixed: true }],
 
+  ["bulk-plan-choose", "alice", "/s/demo", { act: button(/^Plan these/), fixed: true }],
+  ["bulk-plan", "alice", `/bulk-plans/${R.bulk}`],
+
   ["stack-environments", "alice", `${envs}/network`],
   ["stack-add-environment", "admin", `${envs}/network`, { act: button("Add environment"), fixed: true }],
   ["stack-settings-general", "admin", `${envs}/network?tab=settings`],
@@ -251,6 +254,7 @@ const SHOTS = [
     "/settings?section=github",
     { before: fakeGithub, act: button("Replace App…"), fixed: true },
   ],
+  ["settings-spaces", "admin", "/settings?section=spaces"],
   ["settings-members", "admin", "/settings?section=members&space=demo"],
   ["settings-aws-profiles", "admin", "/settings?section=aws-profiles&space=demo"],
   ["settings-configuration", "admin", "/settings?section=configuration&space=demo"],

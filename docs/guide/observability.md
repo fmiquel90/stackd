@@ -52,7 +52,7 @@ When the database can't be reached, the endpoint still answers `200` to a valid 
 
 A worker whose heartbeat
 is older than 60 s shows as offline; see
-[Workers & scaling](workers-and-scaling.md#worker-loss) for the worker-lost
+[Worker loss](worker-lifecycle.md#worker-loss) for the worker-lost
 lifecycle (only runs *executing* on a lost worker are failed).
 
 Two unauthenticated endpoints sit outside `/api/v1` for probes and scrapers:

@@ -37,7 +37,7 @@ The job containers reach Stackd too: `tofu` reads and writes its state through t
   ([with a possible delay](#replacing-a-host-without-cutting-a-job)), and holds a leaving one until
   its workers are done.
 - **Each worker** is the published agent image under systemd, with the
-  [`docker` runner](workers-and-scaling.md#runners). It runs one job at a time.
+  [`docker` runner](worker-settings.md#runners). It runs one job at a time.
 - **No SSH**: open a shell with `aws ssm start-session --target <instance id>`.
 
 ## Set it up
@@ -136,10 +136,10 @@ sequenceDiagram
 - The apply returns as soon as the replacement has started; follow it under **Instance refresh** in
   the EC2 console.
 - A host gets `stop_grace_seconds` (1380) to drain. Raise it with the API's apply budget:
-  [Stopping a worker](workers-and-scaling.md#stopping-a-worker) has the formula.
+  [Stopping a worker](worker-lifecycle.md#stopping-a-worker) has the formula.
 - `tofu destroy` drains the hosts too, network included until they are done, so it can take that long.
 - A host that AWS loses or that crashes can't drain: its runs fail as
-  [`worker_lost`](workers-and-scaling.md#worker-loss). It can't answer that it drained either, so AWS
+  [`worker_lost`](worker-lifecycle.md#worker-loss). It can't answer that it drained either, so AWS
   may hold its termination for up to 2 hours. Whether its replacement waits too is to be observed on a
   first real test.
 
@@ -152,7 +152,7 @@ sequenceDiagram
 | serve several spaces | one module per space, each with its own `name` and `pool_token_parameter_name` | [One pool per space](workers-and-scaling.md#one-pool-per-space) |
 | add a tool version | `runner_images` | [Runner images](installing.md#6-runner-images) |
 | reserve the hosts for production | labels on the pool (`worker_labels` only adds to them) | [Labels](workers-and-scaling.md#dedicate-a-pool-with-labels) |
-| cap a job's memory | `extra_environment = { STACKD_DOCKER_MEMORY = "2g" }` | [Runners](workers-and-scaling.md#runners) |
+| cap a job's memory | `extra_environment = { STACKD_DOCKER_MEMORY = "2g" }` | [Runners](worker-settings.md#runners) |
 | absorb peaks | make the pool on-demand, keep these workers in it | [Permanent plus on-demand](choosing-workers.md#permanent-workers-plus-on-demand-ones) |
 
 ## Rotate the pool token

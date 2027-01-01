@@ -7,7 +7,7 @@ import path from "node:path";
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 export const API = process.env.SHOWCASE_API_URL ?? "http://localhost:8000";
 const REPOS = path.join(ROOT, ".dev/repos");
-const WORKER_VIEW = "/stackd-dev"; // the worker's view of .dev
+const WORKER_VIEW = process.env.SHOWCASE_WORKER_DEV ?? "/stackd-dev"; // the worker's view of .dev
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ---------------- API ---------------- */
@@ -299,6 +299,21 @@ export async function build({ launcherUrl }) {
       await call("admin", "PATCH", `/environments/${e.id}/variables/${v.id}`, { value: "qa" });
     }
   R.rollout = await rollout({ env_name: "qa" });
+
+  // One plan of each kind: what destroys, what changes, a mock, no change, a failed check.
+  const all = await Promise.all(Object.values(S).map((s) => get(`/stacks/${s.id}/environments`)));
+  const wanted = ["network/dev", "network/qa", "app/dev", "app/qa", "app/staging", "dns/dev"];
+  const named = Object.keys(S).flatMap((s, i) => all[i].map((e) => [`${s}/${e.name}`, e.id]));
+  R.bulk = (
+    await call("bob", "POST", "/bulk-plans", {
+      space_id: space.id,
+      environment_ids: named.filter(([name]) => wanted.includes(name)).map(([, id]) => id),
+    })
+  ).id;
+  await until("the bulk plan", async () => {
+    const { counts } = await get(`/bulk-plans/${R.bulk}`);
+    return counts.waiting + counts.running === 0;
+  });
 
   /* --- what only shows in settings: added last, so that no run uses it --- */
   await call("admin", "PATCH", `/environments/${E["network/prod"].id}`, { labels: { monitored: "true" } });

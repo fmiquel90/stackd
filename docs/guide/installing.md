@@ -400,7 +400,7 @@ Stackd upgrades are **migrate, then restart**; the migration runs before the new
    with the apply budget) so Docker does not kill it first; with plain Docker use
    `docker stop -t 1380 <container>` (the default 10 s would kill a running apply). Stop the
    workers **before** the API: a draining worker reports to it. A second `Ctrl-C`/signal stops
-   the running jobs at once. See [Workers & scaling](workers-and-scaling.md#stopping-a-worker).
+   the running jobs at once. See [Stopping a worker](worker-lifecycle.md#stopping-a-worker).
 3. [Back up](backup-restore.md) the database (and keep `stackd.env`).
 4. Point `.env` at the new image references (the release notes list them by digest; without a
    release, [rebuild them](#build-them-yourself)), then:

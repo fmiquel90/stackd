@@ -31,7 +31,7 @@ STACK=$(curl -s -X POST localhost:8000/api/v1/stacks \
 
 ### Trigger paths: code shared outside the project root
 
-In a monorepo a stack usually depends on code outside its folder — local modules reached through `../../modules/x`, shared configuration files. List them in `trigger_paths` (stack **Settings → General**, one per line, or the API): glob patterns relative to the **repository root**. A push that touches one of them concerns the stack exactly like a change under its `project_root`: it triggers a run on every environment of the stack that tracks the branch, and it counts for staleness. (`autodeploy` does not decide whether a run starts, only whether a clean plan is applied without a human.) A pull request is filtered the same way: it [plans](runs-and-approvals.md#proposed-runs-from-a-pr) only the stacks it concerns.
+In a monorepo a stack usually depends on code outside its folder — local modules reached through `../../modules/x`, shared configuration files. List them in `trigger_paths` (stack **Settings → General**, one per line, or the API): glob patterns relative to the **repository root**. A push that touches one of them concerns the stack exactly like a change under its `project_root`: it triggers a run on every environment of the stack that tracks the branch, and it counts for staleness. (`autodeploy` does not decide whether a run starts, only whether a clean plan is applied without a human.) A pull request is filtered the same way: it [plans](pull-requests.md) only the stacks it concerns.
 
 ```bash
 curl -s -X PATCH localhost:8000/api/v1/stacks/$STACK \
@@ -57,7 +57,7 @@ The worker still clones the whole repository; trigger paths only decide which ch
 |---|---|---|
 | `none` | any | — |
 | `github_app` | `https://github.com/org/repo` | — ([connect GitHub](connecting-github.md) once; Stackd makes a one-hour token per job) |
-| `token` | `https://…` | an access token, read-only — plus write access to pull requests and commit statuses for [plans shown on GitHub](runs-and-approvals.md#proposed-runs-from-a-pr) |
+| `token` | `https://…` | an access token, read-only — plus write access to pull requests and commit statuses for [plans shown on GitHub](pull-requests.md) |
 | `deploy_key` | `git@host:org/repo.git` or `ssh://git@host/org/repo.git` | an SSH **private** key without a passphrase |
 
 The same credential serves the **private modules** of that repository: `init` downloads modules with it, so a module source such as `git@github.com:acme/infra.git//modules/vpc?ref=v1.4.0` or `git::https://github.com/acme/infra.git//modules/vpc?ref=v1.4.0` resolves on the worker as it does on your machine — no SSH key or git credentials to bake into the runner image. Only `init` gets the credential: no hook (platform or repo) and no other tofu command does.
@@ -153,7 +153,7 @@ run`** while one of the environments involved has a run in an active state (`pre
 `applying`, or a command `running`); the problem body names the `run_id`. Cancel or discard it, or
 let it finish, then retry. Queued runs are deleted with their environment. They are also refused
 with **`409 Active rollout`** (naming the `rollout_id`) while an environment involved belongs to a
-[rollout](runs-and-approvals.md#rollouts) in progress: cancel the rollout, or let it end, first.
+[rollout](many-environments.md#rollouts) in progress: cancel the rollout, or let it end, first.
 
 The deletion also removes, in the same transaction and each audited with the reason
 (`stack_deleted` or `environment_deleted`), everything that points at the stack or its
@@ -189,23 +189,27 @@ curl -s -X POST localhost:8000/api/v1/spaces/$SPACE/environment-clones \
 - **All or nothing**, in one transaction, every created item audited (`environment.created` with
   `cloned_from`, then one `environment.cloned` summary).
 
-What a new environment takes from its reference: its settings (tier, branch, protections,
-`autodeploy`, `managed_state`, `drift_check_enabled`, `var_files`, labels, position), its non-sensitive
-env-level variables, its external secret references, its variable-set attachments, its platform
-hooks, its notification targets and its dependency edges (re-wired to the new environments when both
-ends are cloned). It never takes `allow_mock_apply`/`allow_fallback_apply` (always `false`), nor
-a reference with `managed_state=false` (`422`: it would share the reference's state). **Sensitive
-values are not copied**: the response lists them in `missing_secrets` (and what else needs a hand —
-a static secret fallback, the cloud integration unless `copy_cloud_integration`, an admin-only
-option — in `to_configure`). While anything is left to fill, the new environment is created with
-`autodeploy` off. The response also lists `not_copied` items (an env value a newly selected label
-set should provide) and `warnings` (an edge still wired to the old region's upstream, a changed
-tier) — review them before applying. `var_files` are copied **as they are**: a clone of `prod` still
-reads `envs/prod.tfvars` until you point it at its own file
+| A new environment | |
+|---|---|
+| **takes** | the settings (tier, branch, protections, `autodeploy`, `managed_state`, `drift_check_enabled`, `var_files`, labels, position), the non-sensitive variables, the external secret references, the variable-set attachments, the platform hooks, the notification targets, and the dependency edges — re-wired to the new environments when both ends are cloned |
+| **never takes** | the sensitive values, nor `allow_mock_apply` / `allow_fallback_apply` (always `false`) |
+
+A reference with `managed_state=false` is refused (`422`): the clone would share its state.
+
+Then read the response, or the review in the UI:
+
+- `missing_secrets`: the sensitive values to fill in;
+- `to_configure`: what else needs a hand — a static secret fallback, the cloud integration unless
+  `copy_cloud_integration`, an admin-only option;
+- `not_copied`: an environment value that a newly selected label set should provide;
+- `warnings`: an edge still wired to the old region's upstream, a changed tier.
+
+While a secret or a setting is left to fill, the new environment has `autodeploy` off. Its `var_files` are copied
+**as they are**: a clone of `prod` still reads `envs/prod.tfvars` until you point it at its own file
 ([Variables](variables.md#the-repos-own-tfvars-files)). See [SPECS §21.2](../SPECS.md).
 
 To then plan and apply the new environments in dependency order under one approval, start a
-[rollout](runs-and-approvals.md#rollouts).
+[rollout](many-environments.md#rollouts).
 
 ## See also
 

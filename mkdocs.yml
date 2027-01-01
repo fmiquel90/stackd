@@ -7,7 +7,13 @@ edit_uri: edit/main/docs/
 
 exclude_docs: |
   redesign/
-  showcase/
+  showcase/*
+  !showcase/screens/
+
+# A link to a heading that does not exist fails the build (--strict).
+validation:
+  links:
+    anchors: warn
 
 extra_css:
   - assets/brand.css
@@ -63,34 +69,42 @@ markdown_extensions:
 
 nav:
   - Home: index.md
-  - Guide:
+  - Get started:
       - Getting started: guide/getting-started.md
-      - Installing in production: guide/installing.md
       - Connecting GitHub: guide/connecting-github.md
+      - Importing an existing stack: guide/importing-existing-state.md
+      - Migrating a large repository: guide/migrating-a-large-repository.md
+      - Concepts: CONCEPTS.md
+  - Daily use:
+      - Runs & approvals: guide/runs-and-approvals.md
+      - Plans on pull requests: guide/pull-requests.md
+      - Planning several environments: guide/many-environments.md
+      - Drift detection: guide/drift.md
+      - Running commands: guide/commands.md
+      - Comments, audit & shortcuts: guide/collaborating.md
+  - Set up a space:
       - Stacks & environments: guide/stacks-and-environments.md
       - Variables & secrets: guide/variables.md
       - External secret sources: guide/external-secrets.md
-      - Runs & approvals: guide/runs-and-approvals.md
-      - Roles, tiers & spaces: guide/access.md
-      - Comments, audit & shortcuts: guide/collaborating.md
-      - Running commands: guide/commands.md
-      - Hooks & .stackd.yml: guide/hooks.md
       - Dependencies & mocks: guide/dependencies-and-mocks.md
-      - Importing an existing stack: guide/importing-existing-state.md
-      - Drift detection: guide/drift.md
-      - Exit & data portability: guide/leaving.md
-      - Backup & restore: guide/backup-restore.md
+      - Hooks & .stackd.yml: guide/hooks.md
       - Cloud credentials (OIDC): guide/cloud-credentials.md
+      - Roles, tiers & spaces: guide/access.md
+      - Notifications: guide/notifications.md
+  - Run the platform:
+      - Installing in production: guide/installing.md
       - Choosing how workers run: guide/choosing-workers.md
       - Workers & scaling: guide/workers-and-scaling.md
+      - Worker settings & runners: guide/worker-settings.md
+      - When a worker stops, or is lost: guide/worker-lifecycle.md
       - Permanent workers (EC2): guide/ec2-workers.md
       - On-demand workers (AWS): guide/on-demand-workers.md
-      - Notifications: guide/notifications.md
       - Observability: guide/observability.md
-  - Concepts: CONCEPTS.md
-  - Architecture: ARCHITECTURE.md
-  - API: api.md
+      - Backup & restore: guide/backup-restore.md
+      - Exit & data portability: guide/leaving.md
   - Reference:
+      - API: api.md
+      - Architecture: ARCHITECTURE.md
       - Specification: SPECS.md
       - Plan & scope: PLAN.md
       - Design: DESIGN.md

@@ -105,7 +105,7 @@ to being root on the host, so **a worker host runs workers and nothing else**. T
 that socket.
 
 Fargate can't start containers from a task, and a MicroVM runs a single job anyway: there, each
-command runs under [its own throwaway user](workers-and-scaling.md#runners) instead.
+command runs under [its own throwaway user](worker-settings.md#runners) instead.
 
 ## How a worker stops
 
@@ -138,11 +138,11 @@ flowchart TB
   still running after that, such as a very long plan, is stopped and its run fails with
   `worker_shutdown`.
   Whatever stops it must wait that long, **23 minutes** with the defaults:
-  [Stopping a worker](workers-and-scaling.md#stopping-a-worker).
+  [Stopping a worker](worker-lifecycle.md#stopping-a-worker).
 - **An on-demand worker ends with its job.** On a MicroVM, the worker also asks AWS to terminate the
   machine; if that never succeeds, AWS does it after 8 hours.
 - **A crash** loses the job: Stackd fails the run once the worker has been silent long enough
-  ([Worker loss](workers-and-scaling.md#worker-loss)).
+  ([Worker loss](worker-lifecycle.md#worker-loss)).
 
 ## Permanent workers plus on-demand ones
 
@@ -174,21 +174,21 @@ To keep the two apart instead, use two pools of the same space and route with
 
 | I want to… | Setting | Details |
 |---|---|---|
-| choose how commands are isolated | `STACKD_RUNNER` | [Runners](workers-and-scaling.md#runners) |
+| choose how commands are isolated | `STACKD_RUNNER` | [Runners](worker-settings.md#runners) |
 | offer OpenTofu, Terraform, several versions | `STACKD_RUNNER_IMAGES` (permanent), `TOOL` at image build (on demand) | [Runner images](installing.md#6-runner-images), [on-demand image](on-demand-workers.md#2-build-and-push-the-worker-image) |
 | run more jobs at once | more workers; `max_launches` on an on-demand pool | [Scale](workers-and-scaling.md#scale) |
-| change how long a stop waits | `STACKD_DRAIN_TIMEOUT_SECONDS`, plus the process manager's own limit | [Stopping a worker](workers-and-scaling.md#stopping-a-worker) |
-| allow longer applies | `STACKD_APPLY_TIMEOUT_SECONDS` on the API | [Time budgets](workers-and-scaling.md#time-budgets) |
+| change how long a stop waits | `STACKD_DRAIN_TIMEOUT_SECONDS`, plus the process manager's own limit | [Stopping a worker](worker-lifecycle.md#stopping-a-worker) |
+| allow longer applies | `STACKD_APPLY_TIMEOUT_SECONDS` on the API | [Time budgets](worker-lifecycle.md#time-budgets) |
 | reserve workers for a team | a pool in the team's space: its workers take that space's runs only | [One pool per space](workers-and-scaling.md#one-pool-per-space) |
 | reserve workers for production, within a space | pool labels, `STACKD_WORKER_LABELS` | [Labels](workers-and-scaling.md#dedicate-a-pool-with-labels) |
-| stop downloading providers each time | `STACKD_PLUGIN_CACHE_DIR` | [Provider plugin cache](workers-and-scaling.md#provider-plugin-cache) |
-| limit a job's memory, CPU, network | `STACKD_DOCKER_MEMORY`, `_CPUS`, `_NETWORK` | [Runners](workers-and-scaling.md#runners) |
-| harden the containers with gVisor | `STACKD_DOCKER_RUNTIME=runsc` | [Runners](workers-and-scaling.md#runners) |
+| stop downloading providers each time | `STACKD_PLUGIN_CACHE_DIR` | [Provider plugin cache](worker-settings.md#provider-plugin-cache) |
+| limit a job's memory, CPU, network | `STACKD_DOCKER_MEMORY`, `_CPUS`, `_NETWORK` | [Runners](worker-settings.md#runners) |
+| harden the containers with gVisor | `STACKD_DOCKER_RUNTIME=runsc` | [Runners](worker-settings.md#runners) |
 | give jobs access to AWS | a cloud integration on the environment, never the host's role | [Cloud credentials](cloud-credentials.md) |
 | start workers only when needed | the pool's launch mode | [On-demand pools](workers-and-scaling.md#on-demand-pools) |
 | see workers, queue and launches | the **Workers** page | [Observability](observability.md) |
 
-Every worker setting, with its default: [Worker settings](workers-and-scaling.md#worker-settings).
+Every worker setting, with its default: [Worker settings](worker-settings.md).
 
 ## See also
 

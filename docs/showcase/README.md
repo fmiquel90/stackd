@@ -1,10 +1,10 @@
 # Showcase captures
 
 Every screen of the interface and its main dialogs (`screens/`, with `screens-overview.png` as the contact sheet), and the
-source of the 30-second intro video (`video-src/`), which is made from some of these captures. They are
-not published on the documentation site.
+source of the 30-second intro video (`video-src/`), which is made from some of these captures. The user
+guide shows a few of them: `grep -r showcase/screens docs`.
 
-Taken on 2026-12-31. The interface is described in [`docs/DESIGN.md`](../DESIGN.md) and the
+Taken on 2027-01-01. The interface is described in [`docs/DESIGN.md`](../DESIGN.md) and the
 [user guide](../guide/): when they disagree with a capture, the capture is out of date.
 
 ## What they show
@@ -34,6 +34,8 @@ deletes the local database.
 2. Run `node docs/showcase/capture/capture.mjs` from the repository root, with `uv` installed. It takes
    about seven minutes.
 3. Look at every image before committing.
+4. A capture added to the list shifts the numbers of the next ones: fix the names in the guide (`mkdocs build
+   --strict` finds them) and in the intro video, below.
 
 The current captures were taken with the API, the worker and the front started on the host rather than in
 the compose containers. With the containers, set `SHOWCASE_LAUNCHER_URL` (below) or the on-demand launch
@@ -47,6 +49,7 @@ of the words, on the scene already built; `--keep` retakes them all.
 | `SHOWCASE_API_URL` | `http://localhost:8000` | the API |
 | `SHOWCASE_FRONT_URL` | `http://localhost:5173` | the front |
 | `SHOWCASE_LAUNCHER_URL` | `http://localhost:8099/launch` | the fake launcher, as the API reaches it. From a container: `http://host.docker.internal:8099/launch`, or the address of the Docker bridge on Linux |
+| `SHOWCASE_WORKER_DEV` | `/stackd-dev` | the repository's `.dev` folder, as the worker sees it. With the worker started on the host: its path |
 | `SHOWCASE_CHROMIUM` | Playwright's own | another Chromium binary |
 
 ## The intro video

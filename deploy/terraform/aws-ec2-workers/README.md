@@ -48,8 +48,8 @@ module "stackd_workers" {
 | `assign_public_ip` | `false` | for a public subnet without a NAT gateway |
 | `security_group_ids` | `[]` | empty: one is created, all egress and no ingress |
 | `worker_labels` | `{}` | labels the workers declare, under their pool's |
-| `extra_environment` | `{}` | other [worker settings](../../../docs/guide/workers-and-scaling.md#worker-settings) |
-| `stop_grace_seconds` | `1380` | time a worker gets to [drain](../../../docs/guide/workers-and-scaling.md#stopping-a-worker) |
+| `extra_environment` | `{}` | other [worker settings](../../../docs/guide/worker-settings.md) |
+| `stop_grace_seconds` | `1380` | time a worker gets to [drain](../../../docs/guide/worker-lifecycle.md#stopping-a-worker) |
 | `pool_token_kms_key_arn` | `null` | the parameter's key, when it isn't `aws/ssm` |
 | `log_retention_days` | `30` | the agents' log group |
 | `name` | `"stackd-workers"` | the group's name, prefix of the rest |

@@ -7,4 +7,5 @@
 !uv.lock
 !docs/
 docs/redesign/
-docs/showcase/
+docs/showcase/*
+!docs/showcase/screens/

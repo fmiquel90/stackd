@@ -43,7 +43,7 @@ sequenceDiagram
 3. The workflow exchanges the pool token for a single-use registration token, starts the task with
    it, and reports the task ARN (`launched`) — or the error (`failed`). It ends within seconds: it
    does not wait for the task, so nothing in it can stop a running apply.
-4. The worker ([one-shot mode](workers-and-scaling.md#one-shot-workers), `isolated` runner)
+4. The worker ([one-shot mode](worker-settings.md#one-shot-workers), `isolated` runner)
    registers with the token, runs one job — the one that woke it up or any other compatible job of
    the pool — deregisters and exits. With no job within 120 s it exits anyway.
 

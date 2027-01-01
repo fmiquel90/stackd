@@ -125,11 +125,35 @@ against server-side request forgery:
 Notifications are not a fire-and-forget side effect. When a run transitions to a notify-worthy state, a row is inserted into the outbox **in the same DB transaction** as the state change — no HTTP in the request path. A background scheduler drains the outbox under an advisory lock (one replica at a time) and POSTs to the matching targets.
 
 !!! note
-    Delivery is **at-least-once**. The outbox is drained under a `pg_try_advisory_lock` with `SKIP LOCKED`, so two API replicas never double-send — but a receiver may still see a retry, so make handlers idempotent. A rolled-back transition never notifies (its outbox row rolls back too). An event whose delivery fails for a target is retried **for the failed targets only** — the ones it already reached don't get it twice — with exponential backoff: 10 s, doubling up to 15 min, ±20 % jitter, or later when the receiver answers with a `Retry-After`. Twelve attempts in total (`STACKD_OUTBOX_MAX_ATTEMPTS`, `STACKD_OUTBOX_BACKOFF_BASE_SECONDS`, `STACKD_OUTBOX_BACKOFF_MAX_SECONDS`) span over an hour, so a receiver outage of that length loses nothing. Each failure is logged (`notification.failed`, with the target and the error); after the last attempt the event is left undelivered, logged at error level (`notification.dead_lettered`, with the failed targets — alert on it) and counted in the `stackd_outbox_dead_letters_total{outbox="notification"}` metric. A flaky Slack never blocks or fails a run, nor delays the other scheduler tasks: the outbox is drained in a loop of its own.
+    Delivery is **at-least-once**: a receiver may see a retry, so make handlers idempotent.
+
+- **Twelve attempts, over more than an hour.** A failed delivery is retried for the failed targets only, after
+  10 s, doubling up to 15 min (±20 % jitter), or later when the receiver answers with a `Retry-After`. Settings:
+  `STACKD_OUTBOX_MAX_ATTEMPTS`, `STACKD_OUTBOX_BACKOFF_BASE_SECONDS`, `STACKD_OUTBOX_BACKOFF_MAX_SECONDS`.
+- **Then it is given up.** Each failure is logged (`notification.failed`, with the target and the error). After
+  the last one the event is logged at error level (`notification.dead_lettered` — alert on it) and counted in
+  the `stackd_outbox_dead_letters_total{outbox="notification"}` metric.
+- **No message for what did not happen.** A transition that is rolled back never notifies.
+- **A slow receiver blocks nothing**, neither a run nor the other background tasks. Two API replicas never send
+  the same event twice.
 
 ## In-app notifications
 
-Separately from these outbound targets, every user has an in-app inbox (the bell in the topbar), filled in the same transaction as its trigger: an `approval_request` to every user who may confirm a plan waiting on `unconfirmed`, `run_finished` / `run_failed` to the human who triggered a run by hand (for a rollout's run, the rollout's creator), `comment_reply` and `mention` on run comments, `drift_detected` to the users who may apply on a drifted environment, `out_of_band_change` to the same users when an unmanaged state was written outside Stackd ([Importing an existing stack](importing-existing-state.md#changes-made-outside-stackd)), and the rollout notifications (`rollout_paused`, `rollout_succeeded`, `rollout_failed`, `rollout_upstream_changed`) to a rollout's creator and approver. It needs no setup; `GET /api/v1/notifications` lists the current user's, `GET /api/v1/notifications/unread-count` counts the unread ones, `POST /api/v1/notifications/read` marks them read (`{"ids": [...]}`, or all without `ids`).
+Every user also has an in-app inbox, the bell in the top bar. It needs no setup.
+
+| Notification | Sent to | When |
+|---|---|---|
+| `approval_request` | every user who may confirm the run, except the one who triggered it | a plan waits on `unconfirmed` |
+| `run_finished`, `run_failed` | the person who triggered the run (for a rollout's run, the rollout's creator) | it ends |
+| `comment_reply`, `mention` | the person answered or mentioned | a [run comment](collaborating.md#run-comments) |
+| `drift_detected` | the users who may apply on the environment | [drift](drift.md) is found |
+| `out_of_band_change` | the same users | the state was [written outside Stackd](importing-existing-state.md#changes-made-outside-stackd) |
+| `rollout_paused`, `rollout_succeeded`, `rollout_failed`, `rollout_upstream_changed` | the rollout's creator and approver | the [rollout](many-environments.md#rollouts) changes state |
+
+The runs of a [bulk plan](many-environments.md#bulk-plans) notify nobody, here or outside.
+
+Over the API: `GET /api/v1/notifications`, `GET /api/v1/notifications/unread-count`, and
+`POST /api/v1/notifications/read` (`{"ids": [...]}`, or all without `ids`).
 
 Each item about a run carries the run's current `run_state`, and `resolved: true` once there is nothing left to act on: a decision request whose run has left `unconfirmed` (confirmed, discarded, canceled…), or an `out_of_band_change` whose environment is no longer flagged. In the bell, resolved items move to *Earlier* and do not count as unread. Opening the bell marks nothing read: opening an item marks that item, and **Mark all read** does the rest.
 
