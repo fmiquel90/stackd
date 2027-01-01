@@ -884,22 +884,44 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#2-attach-a-cloud-integration-to-the-environment" class="md-nav__link">
+  <a href="#2-declare-the-roles" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Attach a cloud integration to the environment
+        2. Declare the roles
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="2. Attach a cloud integration to the environment">
+    <nav class="md-nav" aria-label="2. Declare the roles">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#named-aws-profiles" class="md-nav__link">
+  <a href="#aws-profiles-of-a-space" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Named AWS profiles
+        AWS profiles of a space
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-cloud-integration-per-environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A cloud integration, per environment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#named-profiles-of-an-environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Named profiles of an environment
       
     </span>
   </a>
@@ -1501,22 +1523,44 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#2-attach-a-cloud-integration-to-the-environment" class="md-nav__link">
+  <a href="#2-declare-the-roles" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Attach a cloud integration to the environment
+        2. Declare the roles
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="2. Attach a cloud integration to the environment">
+    <nav class="md-nav" aria-label="2. Declare the roles">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#named-aws-profiles" class="md-nav__link">
+  <a href="#aws-profiles-of-a-space" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Named AWS profiles
+        AWS profiles of a space
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-cloud-integration-per-environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A cloud integration, per environment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#named-profiles-of-an-environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Named profiles of an environment
       
     </span>
   </a>
@@ -1632,7 +1676,8 @@ for a read-only one.</p>
 </div>
 <p>The token expires after <code>session_duration</code>, capped per phase: 30 min for <code>plan</code>, and the
 apply window (the apply budget + grace, 20 min by default) for <code>apply</code> — so apply
-credentials never outlive the job they were minted for.</p>
+credentials never outlive the job they were minted for. An environment that only inherits the
+profiles of its space has no <code>session_duration</code>: its token lasts that cap.</p>
 <p>Besides <code>iss</code> (<code>STACKD_PUBLIC_URL</code>), <code>sub</code>, <code>aud</code> (always <code>sts.amazonaws.com</code>), <code>iat</code> and <code>exp</code>,
 the token carries <code>environment</code>, <code>tier</code>, <code>stack</code>, <code>phase</code>, <code>environment_id</code>, <code>run_id</code> and
 <code>triggered_by</code>.</p>
@@ -1695,8 +1740,8 @@ audited (<code>oidc_key.rotated</code>, <code>oidc_key.retired</code>).</p>
 <p>On the AWS account, create an <strong>IAM OIDC identity provider</strong> trusting the Stackd issuer — its URL
 is <code>STACKD_PUBLIC_URL</code> (the token's <code>iss</code>), its audience (client ID) <code>sts.amazonaws.com</code> — then the
 roles each run will assume. No Terraform module for this ships with Stackd yet, but once the
-integration is attached (step 2) Stackd <strong>generates</strong> the provider ARNs and every trust policy for
-you (step 3).</p>
+profiles or the integration are saved (step 2) Stackd <strong>generates</strong> the provider ARNs and every
+trust policy for you (step 3).</p>
 <p>Use a separate role per phase:</p>
 <ul>
 <li><code>plan_role_arn</code> → a <strong>ReadOnly</strong> role (plus access to the state backend).</li>
@@ -1730,54 +1775,125 @@ token. Keep <code>tier</code> and <code>phase</code> fixed in every condition.</
 <strong>apply</strong> role shared across tiers lets a lower tier's apply token assume it — the tier
 lock is gone for that role. Give each tier its own apply role.</p>
 </div>
-<h2 id="2-attach-a-cloud-integration-to-the-environment">2. Attach a cloud integration to the environment<a class="headerlink" href="#2-attach-a-cloud-integration-to-the-environment" title="Permanent link">&para;</a></h2>
-<p>A <code>cloud-integration</code> is configured <strong>per environment</strong> (so each region can point at a
-different role or even a different AWS account). The resource is CRUD over:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>GET|PUT|DELETE /api/v1/environments/{id}/cloud-integration
+<h2 id="2-declare-the-roles">2. Declare the roles<a class="headerlink" href="#2-declare-the-roles" title="Permanent link">&para;</a></h2>
+<p>There are two places, and most setups need only the first:</p>
+<table>
+<thead>
+<tr>
+<th>Your code…</th>
+<th>Declare</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>names its AWS profiles (<code>profile = "…"</code>)</td>
+<td><a href="#aws-profiles-of-a-space">the profiles of the space</a>, <strong>once</strong></td>
+<td><strong>Settings → AWS profiles</strong></td>
+</tr>
+<tr>
+<td>names no profile</td>
+<td><a href="#a-cloud-integration-per-environment">a cloud integration</a>: one default pair of roles</td>
+<td>each environment's <strong>Settings → Cloud integration (OIDC)</strong></td>
+</tr>
+<tr>
+<td>names profiles, but one environment needs other roles under the same name</td>
+<td>both: the environment's profile replaces the space's</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<h3 id="aws-profiles-of-a-space">AWS profiles of a space<a class="headerlink" href="#aws-profiles-of-a-space" title="Permanent link">&para;</a></h3>
+<p>Terraform written for people who sign in with AWS SSO usually <strong>names its profiles</strong>: a provider
+with <code>profile = "prod-admin"</code>, a backend <code>.config</code> file with <code>profile = "tfstates"</code>, a
+<code>terraform_remote_state</code> whose <code>config</code> carries a <code>profile</code> — often in other AWS accounts. In CI
+such code fails (<code>failed to get shared config profile</code>), unless something defines those names.</p>
+<p>Declare each name once in the space, with the role its plans and its applies assume:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span>localhost:8000/api/v1/spaces/<span class="nv">$SPACE</span>/aws-profiles<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="s1">  &quot;profiles&quot;: {</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="s1">    &quot;prod-admin&quot;: {</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="s1">      &quot;plan_role_arn&quot;:  &quot;arn:aws:iam::111111111111:role/stackd-prod-plan&quot;,</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="s1">      &quot;apply_role_arn&quot;: &quot;arn:aws:iam::111111111111:role/stackd-prod-apply&quot;</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="s1">    },</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="s1">    &quot;tfstates&quot;: {</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="s1">      &quot;plan_role_arn&quot;:  &quot;arn:aws:iam::222222222222:role/stackd-tfstates-plan&quot;,</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="s1">      &quot;apply_role_arn&quot;: &quot;arn:aws:iam::222222222222:role/stackd-tfstates-apply&quot;,</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="s1">      &quot;region&quot;: &quot;eu-west-1&quot;</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="s1">    }</span>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="s1">  }</span>
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="s1">}&#39;</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$PROD</span>/cloud-integration<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="s1">  &quot;provider&quot;: &quot;aws&quot;,</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="s1">  &quot;plan_role_arn&quot;:  &quot;arn:aws:iam::123456789012:role/stackd-prod-plan&quot;,</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="s1">  &quot;apply_role_arn&quot;: &quot;arn:aws:iam::123456789012:role/stackd-prod-apply&quot;,</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="s1">  &quot;region&quot;: &quot;eu-west-1&quot;,</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="s1">  &quot;session_duration&quot;: 3600</span>
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="s1">}&#39;</span>
+<p>That is all: <strong>every environment of the space</strong> gets these profiles, new ones included, and its code
+runs unchanged. There is nothing to pick per environment — a profile the code does not name is
+never assumed. In the UI: <strong>Settings → AWS profiles</strong>, one row per profile. An environment's
+<strong>Settings → Cloud integration (OIDC)</strong> shows the ones it inherits, and tests them.</p>
+<ul>
+<li>Reading them takes access to the space; changing them takes the <strong>instance admin</strong> role, and is
+  audited (<code>space.aws_profiles_updated</code>). A <code>PUT</code> replaces the whole set.</li>
+<li>Send the set you started from as <code>"expected": {…}</code> next to <code>profiles</code> to get a <code>409</code>, rather than
+  undo someone else's change, when it has moved on. The UI does it.</li>
+<li>Code that names <strong>no</strong> profile keeps the static AWS credentials of its variables, if any, else the
+  worker's own. To give it a role, add a cloud integration to the environment.</li>
+<li>With inherited profiles only, a plan may run longer than its 30 min token, but it can no longer
+  assume a role after that. An apply's token lasts the whole apply window.</li>
+<li>The rules of a profile are <a href="#named-profiles-of-an-environment">the same everywhere</a>.</li>
+</ul>
+<div class="admonition warning">
+<p class="admonition-title">Any stack of the space may name any of its profiles</p>
+<p>What keeps a dev run out of a production role is that role's <strong>trust policy</strong>, not Stackd: the
+run's token says <code>run:dev:…</code>, and a role that trusts <code>run:prod:*:apply</code> only refuses it. So pin
+the tier in every trust policy, and give each tier its own profile. If two tiers use the <strong>same
+profile name</strong> (a staging environment whose code says <code>prod-admin</code>), either trust both tiers —
+their applies then share a role — or give those environments their own roles under that name, in
+their cloud integration.</p>
+</div>
+<h3 id="a-cloud-integration-per-environment">A cloud integration, per environment<a class="headerlink" href="#a-cloud-integration-per-environment" title="Permanent link">&para;</a></h3>
+<p>A <code>cloud-integration</code> belongs to <strong>one environment</strong>: it gives the default roles of its runs, and
+its own named profiles. The resource is CRUD over:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>GET|PUT|DELETE /api/v1/environments/{id}/cloud-integration
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$PROD</span>/cloud-integration<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="s1">  &quot;provider&quot;: &quot;aws&quot;,</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="s1">  &quot;plan_role_arn&quot;:  &quot;arn:aws:iam::123456789012:role/stackd-prod-plan&quot;,</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="s1">  &quot;apply_role_arn&quot;: &quot;arn:aws:iam::123456789012:role/stackd-prod-apply&quot;,</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="s1">  &quot;region&quot;: &quot;eu-west-1&quot;,</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="s1">  &quot;session_duration&quot;: 3600</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="s1">}&#39;</span>
 </code></pre></div>
 <p>Writing or deleting it is admin-only and audited (<code>cloud_integration.created</code>, <code>.updated</code>,
 <code>.deleted</code>); <code>session_duration</code> defaults to 3600 s, must be between 900 and 43200 s (the STS bounds), and is capped per phase as above. AWS is the MVP
 target; GCP and Azure come later.</p>
-<h3 id="named-aws-profiles">Named AWS profiles<a class="headerlink" href="#named-aws-profiles" title="Permanent link">&para;</a></h3>
-<p>Terraform written for people who sign in with AWS SSO usually <strong>names its profiles</strong>: a provider
-with <code>profile = "prod-admin"</code>, a backend <code>.config</code> file with <code>profile = "tfstates"</code>, a
-<code>terraform_remote_state</code> whose <code>config</code> carries a <code>profile</code> — often in other AWS accounts. Under a
-single OIDC role such code fails (<code>failed to get shared config profile</code>). Rather than rewrite it,
-map each profile name to a pair of roles on the integration:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$PROD</span>/cloud-integration<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="s1">  &quot;plan_role_arn&quot;:  &quot;arn:aws:iam::111111111111:role/stackd-prod-plan&quot;,</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="s1">  &quot;apply_role_arn&quot;: &quot;arn:aws:iam::111111111111:role/stackd-prod-apply&quot;,</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="s1">  &quot;region&quot;: &quot;eu-west-1&quot;,</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="s1">  &quot;profiles&quot;: {</span>
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="s1">    &quot;prod-admin&quot;: {</span>
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="s1">      &quot;plan_role_arn&quot;:  &quot;arn:aws:iam::111111111111:role/stackd-prod-plan&quot;,</span>
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="s1">      &quot;apply_role_arn&quot;: &quot;arn:aws:iam::111111111111:role/stackd-prod-apply&quot;</span>
-<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="s1">    },</span>
-<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="s1">    &quot;tfstates&quot;: {</span>
-<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="s1">      &quot;plan_role_arn&quot;:  &quot;arn:aws:iam::222222222222:role/stackd-tfstates-plan&quot;,</span>
-<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="s1">      &quot;apply_role_arn&quot;: &quot;arn:aws:iam::222222222222:role/stackd-tfstates-apply&quot;,</span>
-<a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a><span class="s1">      &quot;region&quot;: &quot;eu-west-1&quot;</span>
-<a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a><span class="s1">    }</span>
-<a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a><span class="s1">  }</span>
-<a id="__codelineno-6-17" name="__codelineno-6-17" href="#__codelineno-6-17"></a><span class="s1">}&#39;</span>
+<h3 id="named-profiles-of-an-environment">Named profiles of an environment<a class="headerlink" href="#named-profiles-of-an-environment" title="Permanent link">&para;</a></h3>
+<p>An environment can define profiles of its own, next to the ones of its space. One of the same name
+<strong>replaces</strong> the space's, both roles and the region together:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$PROD</span>/cloud-integration<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="s1">  &quot;plan_role_arn&quot;:  &quot;arn:aws:iam::111111111111:role/stackd-prod-plan&quot;,</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="s1">  &quot;apply_role_arn&quot;: &quot;arn:aws:iam::111111111111:role/stackd-prod-apply&quot;,</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="s1">  &quot;region&quot;: &quot;eu-west-1&quot;,</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="s1">  &quot;profiles&quot;: {</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="s1">    &quot;prod-admin&quot;: {</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="s1">      &quot;plan_role_arn&quot;:  &quot;arn:aws:iam::111111111111:role/stackd-prod-plan&quot;,</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="s1">      &quot;apply_role_arn&quot;: &quot;arn:aws:iam::111111111111:role/stackd-prod-apply&quot;</span>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="s1">    },</span>
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="s1">    &quot;tfstates&quot;: {</span>
+<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="s1">      &quot;plan_role_arn&quot;:  &quot;arn:aws:iam::222222222222:role/stackd-tfstates-plan&quot;,</span>
+<a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a><span class="s1">      &quot;apply_role_arn&quot;: &quot;arn:aws:iam::222222222222:role/stackd-tfstates-apply&quot;,</span>
+<a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a><span class="s1">      &quot;region&quot;: &quot;eu-west-1&quot;</span>
+<a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a><span class="s1">    }</span>
+<a id="__codelineno-7-16" name="__codelineno-7-16" href="#__codelineno-7-16"></a><span class="s1">  }</span>
+<a id="__codelineno-7-17" name="__codelineno-7-17" href="#__codelineno-7-17"></a><span class="s1">}&#39;</span>
 </code></pre></div>
 <p>The same code keeps running by hand: people keep their own <code>~/.aws/config</code> with the same profile
 names, and Stackd's runs resolve them to the roles above. Each job gets the role of its phase for
 every profile — the plan roles for a plan, the apply roles for an apply — all assumed with the
 job's one token.</p>
-<p>Rules (a <code>422</code> otherwise): at most 50 profiles; a name of letters, digits, <code>.</code>, <code>_</code> and <code>-</code>
+<p>The default roles are optional as soon as the integration has a profile: give both, or neither.</p>
+<p>Rules, for a space's profiles too (a <code>422</code> otherwise): at most 50 profiles; a name of letters, digits, <code>.</code>, <code>_</code> and <code>-</code>
 (64 characters at most, starting with a letter or digit); <code>default</code> is reserved (it is the
-integration's own roles); both role ARNs are IAM role ARNs; <code>region</code> is optional. A <code>PUT</code> replaces
+integration's default roles); both role ARNs are IAM role ARNs; <code>region</code> is optional. A <code>PUT</code> replaces
 the whole set. In the UI, the environment's <strong>Settings → Cloud integration (OIDC)</strong> panel edits
 them as rows.</p>
 <p><strong>IAM side.</strong> A profile's role is a role like the others: in <strong>its</strong> account, create the IAM OIDC
@@ -1794,18 +1910,18 @@ the plan role of the backend's profile needs <code>s3:PutObject</code> and <code
 <p>With <strong>unmanaged state</strong> (<code>managed_state: false</code>, the repo keeps its own S3 backend), the state
 bucket often lives in a shared account and needs an identity of its own — not the environment's
 plan and apply roles. Designate one of the named profiles as that identity with <code>state_profile</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$PROD</span>/cloud-integration<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="s1">  &quot;plan_role_arn&quot;:  &quot;arn:aws:iam::111111111111:role/stackd-prod-plan&quot;,</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="s1">  &quot;apply_role_arn&quot;: &quot;arn:aws:iam::111111111111:role/stackd-prod-apply&quot;,</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="s1">  &quot;profiles&quot;: {</span>
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="s1">    &quot;tfstates&quot;: {</span>
-<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="s1">      &quot;plan_role_arn&quot;:  &quot;arn:aws:iam::222222222222:role/stackd-tfstates-plan&quot;,</span>
-<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="s1">      &quot;apply_role_arn&quot;: &quot;arn:aws:iam::222222222222:role/stackd-tfstates-apply&quot;</span>
-<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="s1">    }</span>
-<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="s1">  },</span>
-<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="s1">  &quot;state_profile&quot;: &quot;tfstates&quot;</span>
-<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="s1">}&#39;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$PROD</span>/cloud-integration<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">&#39;content-type: application/json&#39;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="s1">  &quot;plan_role_arn&quot;:  &quot;arn:aws:iam::111111111111:role/stackd-prod-plan&quot;,</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="s1">  &quot;apply_role_arn&quot;: &quot;arn:aws:iam::111111111111:role/stackd-prod-apply&quot;,</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="s1">  &quot;profiles&quot;: {</span>
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="s1">    &quot;tfstates&quot;: {</span>
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="s1">      &quot;plan_role_arn&quot;:  &quot;arn:aws:iam::222222222222:role/stackd-tfstates-plan&quot;,</span>
+<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="s1">      &quot;apply_role_arn&quot;: &quot;arn:aws:iam::222222222222:role/stackd-tfstates-apply&quot;</span>
+<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="s1">    }</span>
+<a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="s1">  },</span>
+<a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="s1">  &quot;state_profile&quot;: &quot;tfstates&quot;</span>
+<a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="s1">}&#39;</span>
 </code></pre></div>
 <p>Every <code>init</code> of the environment then ends with <code>-backend-config=profile=tfstates</code>, after the
 environment's backend config file and inline values: it wins over a <code>profile</code> written in the repo's
@@ -1813,7 +1929,9 @@ backend configuration, and an <code>assume_role</code> there still applies, chai
 A plan reads the state and takes the lock with the profile's <strong>plan</strong> role; an apply (or a mutating
 command) writes it with its <strong>apply</strong> role.</p>
 <ul>
-<li><code>state_profile</code> must be one of <code>profiles</code> (a <code>422</code> otherwise).</li>
+<li><code>state_profile</code> must be one of the integration's own <code>profiles</code> (a <code>422</code> otherwise). For a profile
+  of the <strong>space</strong>, name it where the backend is configured instead: in the repo's backend file, or
+  as <code>profile</code> in the environment's inline backend config.</li>
 <li>It cannot be combined with a <code>profile</code> key in the environment's inline backend config: Stackd
   refuses either change (<code>422</code>) rather than ignore one of them. Drop <code>profile</code> from the backend
   config — the state profile replaces it.</li>
@@ -1831,19 +1949,22 @@ two roles with the usual trust conditions (<code>tier</code> and <code>phase</co
 writes the lock object, encrypted too) on the bucket's key, and <code>kms:Encrypt</code> for the apply role.
 Stackd generates these policies as templates — see the next step.</p>
 <h2 id="3-generate-the-aws-side">3. Generate the AWS side<a class="headerlink" href="#3-generate-the-aws-side" title="Permanent link">&para;</a></h2>
-<p>Stackd knows the issuer, the <code>sub</code> format and every role of the integration, so it generates the
-IAM documents rather than leave you to write them:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$PROD</span>/cloud-integration/aws-setup<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span>
+<p>Stackd knows the issuer, the <code>sub</code> format and every role you declared, so it generates the IAM
+documents rather than leave you to write them — for the profiles of a space, with the tiers you
+want to trust, and for an environment's integration, with its own tier:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>curl<span class="w"> </span>-s<span class="w"> </span><span class="s2">&quot;localhost:8000/api/v1/spaces/</span><span class="nv">$SPACE</span><span class="s2">/aws-profiles/aws-setup?tier=prod&quot;</span><span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>curl<span class="w"> </span>-s<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$PROD</span>/cloud-integration/aws-setup<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span>
 </code></pre></div>
-<p>In the UI: the environment's <strong>Settings → Cloud integration (OIDC) → AWS setup</strong> section, readable
-by every member once an integration is saved. It holds:</p>
+<p>In the UI: the <strong>AWS setup</strong> section of <strong>Settings → AWS profiles</strong> (tick the tiers: nothing tells
+Stackd which ones a profile is meant for) and of the environment's <strong>Settings → Cloud integration
+(OIDC)</strong>, readable by every member once roles are saved. It holds:</p>
 <ul>
 <li>the <strong>issuer</strong> and the <strong>audience</strong> to give the IAM OIDC identity provider;</li>
 <li>one <strong>provider ARN per AWS account</strong> that holds a role — the default roles' account, each named
   profile's, the state bucket's — <code>arn:aws:iam::&lt;account&gt;:oidc-provider/&lt;issuer host and path&gt;</code>
   (<code>arn:aws-us-gov:</code> or <code>arn:aws-cn:</code> when the role ARN says so);</li>
 <li>one <strong>trust policy per role</strong>, ready to paste: the provider of the role's account as
-  <code>Federated</code> principal, <code>aud = sts.amazonaws.com</code>, and <code>sub = run:&lt;the env's tier&gt;:*:plan</code> or
+  <code>Federated</code> principal, <code>aud = sts.amazonaws.com</code>, and <code>sub = run:&lt;tier&gt;:*:plan</code> or
   <code>:apply</code> — the tier and the phase pinned, only the stack a wildcard;</li>
 <li>with a state backend identity, the <strong>permission policy templates</strong> of its plan and apply roles,
   with <code>&lt;STATE_BUCKET&gt;</code>, <code>&lt;KEY_PREFIX&gt;</code>, <code>&lt;KMS_KEY_ARN&gt;</code> and <code>&lt;LOCK_TABLE_ARN&gt;</code> placeholders —
@@ -1853,12 +1974,13 @@ by every member once an integration is saved. It holds:</p>
   optional: add them only if your backend uses them;</li>
 <li><strong>warnings</strong>: a role used both as a plan and an apply role (plan tokens, a pull request's
   included, could then assume a write role), an issuer that is not HTTPS, a state backend identity
-  on an environment whose state Stackd manages.</li>
+  on an environment whose state Stackd manages, several tiers ticked at once (they would share the
+  apply roles).</li>
 </ul>
-<p>The walkthrough, per environment:</p>
+<p>The walkthrough:</p>
 <ol>
-<li><strong>Configure the integration</strong> (step 2): default plan and apply roles, the named profiles, the
-   state backend identity. Save.</li>
+<li><strong>Declare the roles</strong> (step 2): the profiles of the space, and the integration of an environment
+   that needs one. Save.</li>
 <li><strong>Create the OIDC identity providers</strong>: open <strong>AWS setup</strong>, and in <strong>each account listed</strong>
    create an IAM OIDC identity provider with the issuer as its URL and <code>sts.amazonaws.com</code> as its
    audience. Its ARN must be the one listed.</li>
@@ -1868,27 +1990,31 @@ by every member once an integration is saved. It holds:</p>
 </ol>
 <h2 id="4-test-the-plan-roles">4. Test the plan roles<a class="headerlink" href="#4-test-the-plan-roles" title="Permanent link">&para;</a></h2>
 <p>A built-in <strong>AssumeRole test</strong> verifies the trust chain without launching a run:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$PROD</span>/cloud-integration/test<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>localhost:8000/api/v1/environments/<span class="nv">$PROD</span>/cloud-integration/test<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$AUTH</span><span class="s2">&quot;</span>
 </code></pre></div>
 <p>It (admin-only) signs one probe <code>plan</code> token and attempts the <code>AssumeRoleWithWebIdentity</code> on
 <strong>every plan role</strong>: the default one, then each named profile's — the state backend identity's
-included, flagged — each through the STS endpoint of its own region (else the integration's). A
+included, flagged, and the ones inherited from the space (<code>inherited: true</code>) — each through the STS endpoint of its own region (else the integration's). A
 fast way to catch a missing identity provider in one account, a too-narrow <code>sub</code> condition, or an
 unreachable issuer. The answer is always a <code>200</code> with one result per role:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="p">{</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="nt">&quot;ok&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span><span class="nt">&quot;results&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">    </span><span class="p">{</span><span class="nt">&quot;target&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;default&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;state_backend&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
-<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">     </span><span class="nt">&quot;role_arn&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;arn:aws:iam::111111111111:role/stackd-prod-plan&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;region&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;eu-west-1&quot;</span><span class="p">,</span>
-<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="w">     </span><span class="nt">&quot;ok&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;assumed_role&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;arn:aws:sts::111111111111:assumed-role/stackd-prod-plan/stackd-test-…&quot;</span><span class="p">},</span>
-<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="w">    </span><span class="p">{</span><span class="nt">&quot;target&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;tfstates&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;state_backend&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="w">     </span><span class="nt">&quot;role_arn&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;arn:aws:iam::222222222222:role/stackd-tfstates-plan&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;region&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;eu-west-1&quot;</span><span class="p">,</span>
-<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="w">     </span><span class="nt">&quot;ok&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;error&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;An error occurred (AccessDenied) when calling the AssumeRoleWithWebIdentity operation: …&quot;</span><span class="p">}</span>
-<a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a><span class="w">  </span><span class="p">]</span>
-<a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="p">{</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span><span class="nt">&quot;ok&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">  </span><span class="nt">&quot;results&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">    </span><span class="p">{</span><span class="nt">&quot;target&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;default&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;state_backend&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;inherited&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="w">     </span><span class="nt">&quot;role_arn&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;arn:aws:iam::111111111111:role/stackd-prod-plan&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;region&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;eu-west-1&quot;</span><span class="p">,</span>
+<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="w">     </span><span class="nt">&quot;ok&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;assumed_role&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;arn:aws:sts::111111111111:assumed-role/stackd-prod-plan/stackd-test-…&quot;</span><span class="p">},</span>
+<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="w">    </span><span class="p">{</span><span class="nt">&quot;target&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;tfstates&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;state_backend&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;inherited&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="w">     </span><span class="nt">&quot;role_arn&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;arn:aws:iam::222222222222:role/stackd-tfstates-plan&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;region&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;eu-west-1&quot;</span><span class="p">,</span>
+<a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="w">     </span><span class="nt">&quot;ok&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;error&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;An error occurred (AccessDenied) when calling the AssumeRoleWithWebIdentity operation: …&quot;</span><span class="p">}</span>
+<a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a><span class="w">  </span><span class="p">]</span>
+<a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a><span class="p">}</span>
 </code></pre></div>
-<p><code>ok</code> is true only when every plan role was assumed; one refusal never stops the others, and its
+<p><code>ok</code> is true when every plan role <strong>of the environment's own</strong> was assumed; one refusal never stops the others, and its
 <code>error</code> is the STS message as is. The <strong>Test plan roles</strong> button shows the same table.</p>
+<p>A refusal is <strong>expected</strong> for a profile of the space (<code>"inherited": true</code>) whose role does not trust
+this environment's tier: a dev environment is refused the production roles. It does not change <code>ok</code>,
+and only matters if the environment's code names that profile — the trust policy to fix is then in
+<strong>Settings → AWS profiles → AWS setup</strong> of the space.</p>
 <div class="admonition note">
 <p class="admonition-title">Apply roles are never tested</p>
 <p>Testing an apply role would take signing an <strong>apply</strong>-phase token outside an apply job —
@@ -1897,13 +2023,13 @@ precisely what the double lock forbids. The UI lists them as "not testable from 
 policies against the generated ones.</p>
 </div>
 <h2 id="what-the-agent-injects">What the agent injects<a class="headerlink" href="#what-the-agent-injects" title="Permanent link">&para;</a></h2>
-<p>When a <code>cloud_integration</code> is set, the worker exports, <strong>to tofu and to platform hooks only</strong>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>AWS_WEB_IDENTITY_TOKEN_FILE = &lt;path to the token file, outside the checkout&gt;
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>AWS_ROLE_ARN                = &lt;plan_role_arn | apply_role_arn for this phase&gt;
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>AWS_ROLE_SESSION_NAME       = stackd-&lt;run_id&gt;
-<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>AWS_REGION                  = &lt;region, when the integration sets one&gt;
-<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>AWS_CONFIG_FILE             = &lt;path to a generated AWS config file, beside the token file&gt;
-<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a>AWS_SHARED_CREDENTIALS_FILE = /dev/null
+<p>When the environment has default roles, the worker exports, <strong>to tofu and to platform hooks only</strong>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>AWS_WEB_IDENTITY_TOKEN_FILE = &lt;path to the token file, outside the checkout&gt;
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>AWS_ROLE_ARN                = &lt;plan_role_arn | apply_role_arn for this phase&gt;
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>AWS_ROLE_SESSION_NAME       = stackd-&lt;run_id&gt;
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>AWS_REGION                  = &lt;region, when the integration sets one&gt;
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a>AWS_CONFIG_FILE             = &lt;path to a generated AWS config file, beside the token file&gt;
+<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a>AWS_SHARED_CREDENTIALS_FILE = /dev/null
 </code></pre></div>
 <p>The generated config file has a <code>[default]</code> section with the phase's default role, and one
 <code>[profile &lt;name&gt;]</code> section per named profile, each with <code>role_arn</code>, <code>web_identity_token_file</code>
@@ -1911,8 +2037,12 @@ policies against the generated ones.</p>
 is never set: code that names no profile runs as the default role, code that names one gets that
 profile's role. Region precedence is the AWS SDK's: a <code>region</code> in the code, then <code>AWS_REGION</code>
 (the integration's, else a run variable), then the profile's own <code>region</code>.</p>
-<p>The token file and the config file are written right before each tofu command or platform hook
-and deleted right after: neither is ever on disk while a repo hook runs.</p>
+<p>With named profiles and <strong>no default role</strong>, the config file has no <code>[default]</code> section and the first
+four variables are not set: only code that names a profile gets a role. On a worker with the <code>local</code>
+runner, the config file then also holds the host's own profiles, and <code>AWS_SHARED_CREDENTIALS_FILE</code>
+names a copy of its credentials file — both without the names Stackd defines.</p>
+<p>These files are written right before each tofu command or platform hook and deleted right after:
+none is ever on disk while a repo hook runs.</p>
 <p>The AWS SDK inside the providers performs the AssumeRoleWithWebIdentity natively. The
 session name ties every CloudTrail entry back to the run — and thus to the human who
 confirmed the apply.</p>
@@ -1920,9 +2050,14 @@ confirmed the apply.</p>
 not be able to assume the apply role and exfiltrate). Platform hooks always get them. See
 <a href="../hooks/#what-hooks-can-see">Hooks</a>.</p>
 <h2 id="fallback-and-coexistence">Fallback and coexistence<a class="headerlink" href="#fallback-and-coexistence" title="Permanent link">&para;</a></h2>
-<p>With no <code>cloud_integration</code>, Stackd falls back to classic static variables (for example an
-<code>aws-credentials</code> variable set).</p>
-<p>With a <code>cloud_integration</code>, the OIDC role is the job's <strong>only</strong> AWS identity: Stackd drops every
+<p>With no cloud integration and no profile in the space, Stackd falls back to classic static variables
+(for example an <code>aws-credentials</code> variable set).</p>
+<p>With named profiles and <strong>no default role</strong>, both live side by side: code that names a profile
+assumes its role, code that names none uses the static variables. Of those variables, only
+<code>AWS_CONFIG_FILE</code> and <code>AWS_SHARED_CREDENTIALS_FILE</code> are dropped, since Stackd writes that file.
+On a worker with the <code>local</code> runner, the host's own <code>~/.aws</code> keeps working too, except for the
+profile names Stackd defines: those always take the roles declared here.</p>
+<p>With <strong>default roles</strong>, the OIDC role is the job's <strong>only</strong> AWS identity: Stackd drops every
 static AWS credential resolved for the environment (<code>AWS_ACCESS_KEY_ID</code>, <code>AWS_SECRET_ACCESS_KEY</code>,
 <code>AWS_SESSION_TOKEN</code>, <code>AWS_PROFILE</code>, <code>AWS_CONFIG_FILE</code>, the credential files…) before the job
 starts — the AWS SDK would otherwise use them before the OIDC token — and the worker drops its own;

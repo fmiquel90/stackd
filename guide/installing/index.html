@@ -2345,6 +2345,10 @@ pre-upgrade backup is the way back.</p>
   all your workers belong to pools of one space, the runs of the others stay queued after the
   upgrade: <a href="#create-a-pool">create a pool</a> in each of the other spaces that runs something, and start
   workers with its token.</li>
+<li><strong>AWS profiles per space: upgrade the workers with the API.</strong> A space with
+  <a href="../cloud-credentials/#aws-profiles-of-a-space">AWS profiles</a> sends jobs that may have no default
+  role, which an older worker cannot run; so does an integration saved without default roles. Declare
+  the first ones once every worker is upgraded. Nothing else changes.</li>
 <li><strong><code>STACKD_WORKER_IMAGE</code> has no usable default any more.</strong> Set it in the <code>.env</code> of each worker host:
   before, a missing value meant <code>stackd/worker:latest</code>, looked up on Docker Hub.</li>
 </ul>

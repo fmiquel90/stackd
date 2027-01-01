@@ -2061,6 +2061,10 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td>Named AWS profiles (SPECS §10.6): stored, returned sorted and audited by name, replaced whole by a <code>PUT</code>; a bad name (charset, length, <code>default</code>, section injection), a non-role or malformed ARN, a bad region, an unknown field or more than 50 profiles → 422, nothing written; the claim gives each profile the role of the credential phase (plan roles for a plan, apply roles for an apply).</td>
 </tr>
 <tr>
+<td><code>test_oidc_space_profiles.py</code> (24)</td>
+<td>The AWS profiles of a space (SPECS §10.6): stored, replaced whole and audited by name, nothing written when nothing changes; the integration's rules (422); read by members only, written by an instance admin only; inherited at claim by an environment with no integration, never by another space's; the environment's wins by name; default roles both or neither, neither only next to a profile; without a default role the static credentials stay; the IAM documents for the tiers asked for; the test flags inherited profiles, whose refusal does not fail it; their token bounds no plan (§7.4) and covers the whole apply window; a save based on an outdated set refused (409), and a write made while another commits starts from its result; export/import merges by name, skipped for a space admin.</td>
+</tr>
+<tr>
 <td><code>test_oidc_state_profile.py</code> (4)</td>
 <td>The state backend identity (SPECS §10.6): <code>state_profile</code> stored, returned and audited, cleared when omitted; one that is not a key of <code>profiles</code> → 422, nothing written; a <code>profile</code> in the env's inline backend config conflicts both ways (<code>PUT</code> of the integration, <code>PATCH</code> of the env → 422); the claim carries it for an unmanaged backend only.</td>
 </tr>
@@ -2388,8 +2392,8 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>With OIDC credentials, the host's own AWS credentials never reach tofu or a platform hook; without them, the static fallback is untouched (SPECS §10.5).</td>
 </tr>
 <tr>
-<td><code>test_aws_profiles.py</code> (12)</td>
-<td>The generated AWS config file (SPECS §10.6): <code>[default]</code> mirroring the default role and one <code>[profile &lt;name&gt;]</code> per named profile with the job's token file and session name, parsed as INI; written 0600 only while a command runs, never through a planted symlink, absent without OIDC credentials; a name or value that could break out of its line or section fails the job; the platform's <code>AWS_CONFIG_FILE</code> wins over the host's and the run's, <code>AWS_PROFILE</code> is never set, the host credentials file is masked.</td>
+<td><code>test_aws_profiles.py</code> (17)</td>
+<td>The generated AWS config file (SPECS §10.6): <code>[default]</code> mirroring the default role and one <code>[profile &lt;name&gt;]</code> per named profile with the job's token file and session name, parsed as INI; written 0600 only while a command runs, never through a planted symlink, absent without OIDC credentials; a name or value that could break out of its line or section fails the job; the platform's <code>AWS_CONFIG_FILE</code> wins over the host's and the run's, <code>AWS_PROFILE</code> is never set, the host credentials file is masked; without a default role, no <code>[default]</code> section, the run's static credentials stay, and the <code>local</code> runner keeps the host's own files, less the names the job defines (never <code>isolated</code> nor <code>docker</code>).</td>
 </tr>
 <tr>
 <td><code>test_repo_hook_policy.py</code> (2)</td>
@@ -2412,8 +2416,8 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>The plan job parses <code>show -json</code> once; the forget count, the tripwire (reading the clear values) and the masked artifact all come from it.</td>
 </tr>
 <tr>
-<td><code>test_credential_deadline.py</code> (13)</td>
-<td>The job's credential deadline (SPECS §7.4): <code>exp - iat</code> of the state and OIDC tokens, anchored at the claim, the first to expire wins, an unreadable token falls back to the documented window; every step's timeout cut to it less 60 s (hooks included); an apply or a mutating command not started with too little left (through <code>_run_job</code> too), else its budget cut and logged; a plan cut to its 30 min OIDC token; no deadline without short-lived credentials.</td>
+<td><code>test_credential_deadline.py</code> (14)</td>
+<td>The job's credential deadline (SPECS §7.4): <code>exp - iat</code> of the state and OIDC tokens, anchored at the claim, the first to expire wins, an unreadable token falls back to the documented window; every step's timeout cut to it less 60 s (hooks included); an apply or a mutating command not started with too little left (through <code>_run_job</code> too), else its budget cut and logged; a plan cut to its 30 min OIDC token, unless it is only there for the profiles of the space; no deadline without short-lived credentials.</td>
 </tr>
 <tr>
 <td><code>test_errored_state.py</code> (6)</td>
@@ -2555,12 +2559,12 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>Connect GitHub and import (DESIGN §5.12): the manifest posted to GitHub, the code sent once, the installation checked with the API and never read from the URL; nothing ticked at first, only ticked stacks and environments with a tier are created, name clashes, a refused import keeps the review.</td>
 </tr>
 <tr>
-<td><code>src/components/cloudIntegrationModel.test.ts</code> (21)</td>
-<td>The cloud integration form (SPECS §10, §10.6): the API object round-trips (profiles sorted, the state profile followed through a rename, values trimmed); the API's rules mirrored per field — role ARN, region, session duration, profile name (charset, length, <code>default</code>, duplicates), at most 50 profiles; a state profile next to a backend config <code>profile</code> refused; the apply roles listed as untested, the state one flagged; template placeholders filled only when given, JSON-escaped.</td>
+<td><code>src/components/cloudIntegrationModel.test.ts</code> (23)</td>
+<td>The cloud integration form (SPECS §10, §10.6): the API object round-trips (profiles sorted, the state profile followed through a rename, values trimmed); the API's rules mirrored per field — role ARN, region, session duration, profile name (charset, length, <code>default</code>, duplicates), at most 50 profiles; a state profile next to a backend config <code>profile</code> refused; the default roles optional next to a profile, both or neither; the space's profiles an environment does not replace; the apply roles listed as untested, the state one flagged; template placeholders filled only when given, JSON-escaped.</td>
 </tr>
 <tr>
-<td><code>src/components/CloudPanel.test.tsx</code> (17)</td>
-<td>The cloud integration panel (DESIGN §5.8): empty state with "Configure OIDC" for an admin only, read-only with its reason for others, the shadowed-credentials warning; the state profile edited above the other profiles of an unmanaged env, a one-line note for managed state; an invalid field blocks Save with its error under it; Save sends the whole object and shows the API's 422; Test plan roles shows a row per plan role (assumed role or STS error, the state backend marked) and every apply role as not testable, or why the test could not run; removal needs the typed env name; the AWS setup section is fetched on first open for any reader (providers, trust policies, warnings, notes, copy buttons) and its state template inputs only substitute placeholders, never sent.</td>
+<td><code>src/components/CloudPanel.test.tsx</code> (22)</td>
+<td>The cloud integration panel (DESIGN §5.8): empty state with "Configure OIDC" for an admin only, read-only with its reason for others; the profiles inherited from the space, tested (a refusal is no error of the environment) and replaced by name; the shadowed-credentials warning; the state profile edited above the other profiles of an unmanaged env, a one-line note for managed state; an invalid field blocks Save with its error under it; Save sends the whole object and shows the API's 422; Test plan roles shows a row per plan role (assumed role or STS error, the state backend marked) and every apply role as not testable, or why the test could not run; removal needs the typed env name; the AWS setup section is fetched on first open for any reader (providers, trust policies, warnings, notes, copy buttons) and its state template inputs only substitute placeholders, never sent.</td>
 </tr>
 <tr>
 <td><code>src/api/stream.test.tsx</code> (7)</td>
@@ -2607,8 +2611,8 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>The page title: most specific name first, a needs-you count only when there is one (a floor when incomplete), each route named from its URL, a run's status worded like its badge.</td>
 </tr>
 <tr>
-<td><code>src/app/connectivity.test.tsx</code> (6)</td>
-<td>A lost session tags the URL with its reason, cleared once signed in again; the browser's offline / online events; unsaved edits ask before an in-app link or a reload, nothing asked when none is pending.</td>
+<td><code>src/app/connectivity.test.tsx</code> (7)</td>
+<td>A lost session tags the URL with its reason, cleared once signed in again; the browser's offline / online events; unsaved edits ask before an in-app link, a navigation by code or a reload, nothing asked when none is pending.</td>
 </tr>
 <tr>
 <td><code>src/app/notificationModel.test.ts</code> (3)</td>
@@ -2659,8 +2663,12 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>The run page: errors told apart from absences (503, network, 404, missing logs or plan); Shift+D, never a bare D, ends a run; a cascade behind a mocked plan; a failed check's output and origin; who discarded the run; the phone's action bar.</td>
 </tr>
 <tr>
-<td><code>src/features/settings/SettingsPage.test.tsx</code> (3)</td>
-<td>Settings open on Preferences, follow the section and space of the URL, hide the instance sections from a non-admin.</td>
+<td><code>src/features/settings/awsProfiles.test.tsx</code> (7)</td>
+<td>The AWS profiles of a space (DESIGN §5.10): the whole set saved, the form following the stored set until an edit, then a save that would undo someone else's change blocked, a warning before one goes away, read-only with its reason for others, the IAM documents fetched for the ticked tiers only.</td>
+</tr>
+<tr>
+<td><code>src/features/settings/SettingsPage.test.tsx</code> (4)</td>
+<td>Settings open on Preferences, follow the section and space of the URL, hide the instance sections from a non-admin, ask before the space picker drops pending edits.</td>
 </tr>
 <tr>
 <td><code>src/features/settings/githubConnections.test.tsx</code> (2)</td>
