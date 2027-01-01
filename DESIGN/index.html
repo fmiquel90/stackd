@@ -3363,18 +3363,18 @@ mirrors: the palette never performs a state-changing action with less friction.<
 </tr>
 <tr>
 <td><code>j</code> <code>k</code></td>
-<td>matrix rows, attention zone</td>
-<td>next / previous row</td>
+<td>matrix, attention zone</td>
+<td>next / previous row (matrix: env of the same tier)</td>
 </tr>
 <tr>
 <td><code>h</code> <code>l</code></td>
 <td>matrix</td>
-<td>previous / next cell in the row</td>
+<td>the stack's env in the previous / next tier</td>
 </tr>
 <tr>
 <td><code>Home</code> <code>End</code></td>
 <td>matrix</td>
-<td>first / last cell of the row</td>
+<td>the stack's first / last env</td>
 </tr>
 <tr>
 <td><code>Enter</code></td>
@@ -3459,13 +3459,13 @@ disabled from the user menu or Settings → Preferences (WCAG 2.1.4); the settin
 </ul>
 <p><strong>Matrix</strong>:</p>
 <ul>
-<li>Rows = stacks of the space, by name (sorting by "worst state" or last activity is <strong>[not built yet]</strong>). Columns = environment <strong>names</strong> present in the space, ordered by tier <code>position</code>, then env <code>position</code>, then name; a stack without that env shows <code>—</code>. A column header shows the env name, plus <code>four-eyes</code> when every env in the column is on a <code>requires_four_eyes</code> tier.</li>
-<li>Sticky header row and first column. A wide matrix scrolls horizontally inside its own container, never the page.</li>
-<li><strong><code>EnvCell</code></strong> (one per env, 180 px min): line 1 = the compact state badge; line 2 = short age (<code>45s</code>, <code>12m</code>, <code>3h</code>, <code>4d</code>), the plan summary when unconfirmed, then the modifiers (§3.2). "Never run" when the env has no run to show; on the stack page, which reads each env's runs, "? Couldn't load" when they could not be read. The cell background never changes; the selected cell has a violet left edge (<code>ring</code>).</li>
+<li>Rows = stacks of the space, by name (sorting by "worst state" or last activity is <strong>[not built yet]</strong>). Columns = the <strong>tiers</strong> present in the space, by <code>position</code>; the header shows the tier, plus <code>four-eyes</code> when it requires it. Never one column per env name: names differ from a repo's stack to the next (<code>prod</code>, <code>prod-ew1</code>, <code>prod-eu</code>), and a column each leaves the matrix nearly empty. A stack with several envs in a tier (one per region) takes as many lines, by env <code>position</code> then name, so an env is always one cell; a tier the stack has no env in shows <code>—</code>. The cell says the env's name unless every env of the column is named after its tier.</li>
+<li>Sticky header row and first column: the matrix scrolls both ways inside its own box (70 % of the viewport's height at most), never the page sideways. The selection details, right under the box, stay close to the selected cell.</li>
+<li><strong><code>EnvCell</code></strong> (one per env, 180 px min): line 1 = the compact state badge; line 2 = the env's name when the column needs it, short age (<code>45s</code>, <code>12m</code>, <code>3h</code>, <code>4d</code>), the plan summary when unconfirmed, then the modifiers (§3.2). "Never run" when the env has no run to show; on the stack page, which reads each env's runs, "? Couldn't load" when they could not be read. The cell background never changes; the selected cell has a violet left edge (<code>ring</code>).</li>
 <li><strong>Selection details</strong>: clicking or focusing a cell selects it (<code>?sel=stack/env</code>) and opens a panel under the matrix: <code>stack / env</code>, tier, branch, modifiers, deployed commit, branch head, active run or last outcome with who/age, "Confirm needs …" for a pending run, and the actions the user can take (Show downstream, Open run, Open environment, Plan — writer+, when no run is active). A hover popover on the cell is <strong>[not built yet]</strong>.</li>
 <li><strong>Cascade preview on demand</strong>: <code>s</code> (or "Show downstream" in the selection panel; <code>?cascade=1</code>) outlines the selected cell's downstream cells (BFS over <code>GET /graph</code> edges) with a dashed selection mark and a <code>↳ will plan</code> / <code>↳ plans if outputs change</code> line, and the panel lists them ("demo-app/prod (if outputs change)"). <code>s</code> again or "Hide downstream" clears.</li>
 <li><strong>Filters</strong> in a top bar, reflected in the URL: text (stack or env name), state (All, Needs attention, Needs you, Running, Failed, Drift, Branch ahead), tier. Above the attention zone, and applied to it too, env by env: its count then reads <code>2 of 7</code>, so a filter never hides a decision silently. In the matrix, filtering by state hides non-matching rows, not cells.</li>
-<li><strong>Keyboard</strong>: the matrix is a <code>role="grid"</code> with roving tabindex (<code>h/j/k/l</code>, arrows, <code>Home</code>/<code>End</code>, Enter, <code>r</code>, <code>s</code>); the filters, then the attention zone (a list), come before it in the tab order.</li>
+<li><strong>Keyboard</strong>: the matrix is a <code>role="grid"</code> with roving tabindex (<code>h/j/k/l</code>, arrows, <code>Home</code>/<code>End</code>, Enter, <code>r</code>, <code>s</code>). Its one tab stop is the selected cell, else the first env; moves go to the next env in that direction, over the <code>—</code>; the filters, then the attention zone (a list), come before it in the tab order.</li>
 <li><strong>Data</strong>: one request, <code>GET /spaces/{id}/overview</code> (SPECS §12): the stacks, the environments, and for each the runs §2.3 needs. The graph, the sidebar's count, ⌘K and the run page share it. One WebSocket subscribed to every <code>environment:&lt;id&gt;</code> channel: a run event re-reads the space, at most once every 2 s however many runs move; plus a 60 s poll. Skeleton blocks while loading. Pages that only name environments across spaces (Queue, notifications, ⌘K, Audit, variable sets, tiers) read <code>GET /environments</code>, never one list per stack.</li>
 <li><strong>Header actions</strong> (writer+): <strong>New environment from…</strong> (§5.11, when the space has environments), <strong>Import from GitHub</strong> (§5.12, when it has stacks) and <strong>New stack</strong>; on phones the secondary ones fold into a "More" menu.</li>
 <li><strong>Empty states</strong>: no stack → "No stack in demo yet.", with <strong>Import from GitHub</strong> as the primary action (writer+), "or create one by hand with New stack", a help link, and the user's other spaces as links. No match → "No stack matches these filters." and a button that clears them.</li>
