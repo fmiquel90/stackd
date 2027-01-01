@@ -31,6 +31,23 @@ export interface AttentionItem {
   waitingRunId?: string | null;
 }
 
+/** Rows shown per group before "Show all": a long zone must not push the matrix out of reach. */
+export const GROUP_LIMIT = 5;
+
+/**
+ * The zone's groups, in order. Only the first rows of a long group show, so their order matters:
+ * the decision waiting longest first (as the run page's "next decision"), the latest failure first.
+ */
+export function groupAttention(items: AttentionItem[]): { group: AttentionGroup; items: AttentionItem[] }[] {
+  const at = (it: AttentionItem) => it.run?.created_at ?? "";
+  return GROUP_ORDER.map((group) => ({
+    group,
+    items: items
+      .filter((it) => it.group === group)
+      .sort((a, b) => (group === "failed" ? at(b).localeCompare(at(a)) : at(a).localeCompare(at(b)))),
+  })).filter((g) => g.items.length > 0);
+}
+
 export function isStalePlan(run: Run, env: Environment): boolean {
   return (
     run.state === "unconfirmed" &&
@@ -142,7 +159,7 @@ export function matchesState(entry: EnvEntry, f: StateFilter, envHref: string): 
     case "needs_you":
       return !!entry.rights?.needsYou;
     case "running":
-      return summary.active && summary.primary?.state !== "unconfirmed";
+      return (summary.active || summary.modifiers.pr) && summary.primary?.state !== "unconfirmed";
     case "failed":
       return summary.outcome === "failed" || summary.outcome === "failed_during_apply";
     case "drift":

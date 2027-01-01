@@ -203,7 +203,7 @@ export function ModifierChips({
     );
   if (modifiers.pr)
     chips.push(
-      <Badge key="pr" tone="queued" title="The active run is a pull-request plan">
+      <Badge key="pr" tone="queued" title="A pull-request plan is queued or running on this environment">
         PR
       </Badge>,
     );

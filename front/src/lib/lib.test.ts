@@ -162,6 +162,23 @@ describe("envSummary (DESIGN §2.3)", () => {
     expect(s.modifiers.outOfBand).toBe(true);
     expect(severity(s)).toBe(2);
   });
+  it("keeps a failure visible while a drift check or a PR plan is queued or running", () => {
+    const failed = makeRun({ id: "f", state: "failed", created_at: "2026-10-10T19:00:00Z" });
+    const planOnly = { type: "proposed", created_at: "2026-10-10T20:00:00Z" } as const;
+    for (const state of ["queued", "planning"] as const) {
+      const drift = makeRun({ ...planOnly, state, triggered_by: "schedule" });
+      const s = summarizeEnv(env, [drift, failed]);
+      expect([s.primary?.id, s.outcome, s.active, s.modifiers.pr]).toEqual(["f", "failed", false, false]);
+      const pr = summarizeEnv(env, [makeRun({ ...planOnly, state, triggered_by: "webhook" }), failed]);
+      expect([pr.primary?.id, pr.outcome, pr.active, pr.modifiers.pr]).toEqual(["f", "failed", false, true]);
+    }
+  });
+  it("shows a tracked run queued behind a drift check as the active one", () => {
+    const drift = makeRun({ type: "proposed", triggered_by: "schedule", state: "planning" });
+    const queued = makeRun({ id: "q", state: "queued", created_at: "2026-10-10T20:05:00Z" });
+    const s = summarizeEnv(env, [queued, drift]);
+    expect([s.primary?.id, s.active]).toEqual(["q", true]);
+  });
   it("marks an active PR run and stale envs", () => {
     const s = summarizeEnv(makeEnv({ stale: true }), [makeRun({ type: "proposed", state: "planning" })]);
     expect(s.modifiers.pr).toBe(true);

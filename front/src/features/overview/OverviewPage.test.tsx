@@ -148,6 +148,45 @@ describe("OverviewPage — attention", () => {
     );
   });
 
+  describe("with more decisions than a group shows", () => {
+    beforeEach(() => {
+      api.stacks.mockResolvedValue([NETWORK]);
+      api.envs.mockResolvedValue(
+        Array.from({ length: 7 }, (_, i) => envOf(NETWORK, `e${i}`, { tier: i < 2 ? "dev" : "prod" })),
+      );
+      api.runs.mockImplementation(async (id: string) => [makeRun({ environment_id: id })]);
+    });
+    const rows = () => document.querySelectorAll("a[data-row]").length;
+
+    it("shows five, then all of them, and keeps the choice in the URL", async () => {
+      setup();
+      const more = await screen.findByRole("button", { name: "Show all 7: Needs you" });
+      expect(more).toHaveAttribute("aria-expanded", "false");
+      expect(rows()).toBe(5);
+      fireEvent.click(more);
+      const fewer = screen.getByRole("button", { name: "Show fewer: Needs you" });
+      expect(fewer).toHaveAttribute("aria-expanded", "true");
+      expect(rows()).toBe(7);
+      expect(screen.getByTestId("location")).toHaveTextContent("all=needs_you");
+      fireEvent.click(fewer);
+      expect(rows()).toBe(5);
+      expect(screen.getByTestId("location")).toHaveTextContent("");
+    });
+
+    it("puts the filters first, applies them to the zone and says what they leave out", async () => {
+      setup("/s/demo?tier=dev");
+      const title = await screen.findByRole("heading", { name: "Attention 2 of 7" });
+      expect(rows()).toBe(2);
+      const filters = screen.getByRole("search");
+      expect(filters.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      fireEvent.change(screen.getByDisplayValue("All"), { target: { value: "failed" } });
+      expect(
+        await screen.findByText("Nothing that needs attention matches these filters."),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Attention 0 of 7" })).toBeInTheDocument();
+    });
+  });
+
   it("announces a new decision, but not on the first load", async () => {
     const qc = setup();
     await screen.findByRole("grid");

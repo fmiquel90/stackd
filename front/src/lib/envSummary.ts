@@ -13,12 +13,12 @@ export interface EnvModifiers {
   locked: boolean;
   mocked: boolean;
   fallback: boolean;
-  /** The env's active run is a proposed (PR) run. */
+  /** A pull-request plan is queued or running on the env; it never stands for it. */
   pr: boolean;
 }
 
 export interface EnvSummary {
-  /** Active run if any, else the last real tracked/destroy outcome. Null: never ran. */
+  /** Active run that can change the env, else the last real tracked/destroy outcome. Null: none. */
   primary: Run | null;
   active: boolean;
   outcome: Outcome | null;
@@ -35,16 +35,18 @@ function isRealOutcome(run: Run): boolean {
   return o !== null && o !== "discarded" && o !== "canceled";
 }
 
+/** Plan-only: a PR plan or a drift check. It occupies the env for a while but says nothing of it. */
+const isPlanOnly = (run: Run) => run.type === "proposed";
+
 const byNewest = (a: Run, b: Run) => b.created_at.localeCompare(a.created_at);
 
 export function summarizeEnv(env: Environment, runs: Run[]): EnvSummary {
   const sorted = [...runs].sort(byNewest);
   // The run that holds the env (unique per env, SPECS §3.5 — the index excludes `queued`) wins over a
   // queued one: a queued run behind an unconfirmed plan must not hide the pending decision.
-  const activeRun =
-    sorted.find((r) => isActive(r.state) && r.state !== "queued") ??
-    sorted.find((r) => r.state === "queued") ??
-    null;
+  // Plan-only runs are left out: a drift check queued on a failed env must not hide the failure.
+  const live = sorted.filter((r) => isActive(r.state) && !isPlanOnly(r));
+  const activeRun = live.find((r) => r.state !== "queued") ?? live[0] ?? null;
   const primary = activeRun ?? sorted.find(isRealOutcome) ?? null;
   const deployed = sorted.find((r) => r.type === "tracked" && r.state === "finished");
 
@@ -62,7 +64,7 @@ export function summarizeEnv(env: Environment, runs: Run[]): EnvSummary {
       locked: env.locked,
       mocked: Boolean(primary?.used_mocks),
       fallback: Boolean(primary?.used_secret_fallback),
-      pr: activeRun?.type === "proposed",
+      pr: sorted.some((r) => isActive(r.state) && isPlanOnly(r) && r.triggered_by !== "schedule"),
     },
   };
 }
