@@ -8,6 +8,7 @@ import {
   attentionOf,
   envColumns,
   failureReason,
+  groupAttention,
   isStalePlan,
   matchesState,
   waitingBehind,
@@ -79,6 +80,31 @@ describe("attentionOf", () => {
     });
     expect(matchesState(e, "drift", "/env")).toBe(true);
   });
+  it("still lists a failure while a drift check waits for a worker", () => {
+    const failed = makeRun({ state: "failed", created_at: "2026-10-10T19:00:00Z" });
+    const drift = makeRun({ type: "proposed", triggered_by: "schedule", state: "queued" });
+    const e = entry(makeEnv(), [drift, failed]);
+    expect(attentionOf(e, "/env")?.group).toBe("failed");
+    expect(matchesState(e, "failed", "/env")).toBe(true);
+    expect(matchesState(e, "running", "/env")).toBe(false);
+  });
+  it("keeps the group order, the longest wait first and the latest failure first", () => {
+    const at = (id: string, state: Run["state"], h: string) =>
+      attentionOf(
+        entry(makeEnv({ id }), [makeRun({ state, created_at: `2026-10-10T${h}:00:00Z` })]),
+        "/env",
+      )!;
+    const groups = groupAttention([
+      at("f-old", "failed", "08"),
+      at("f-new", "failed", "12"),
+      at("u-new", "unconfirmed", "12"),
+      at("u-old", "unconfirmed", "08"),
+    ]);
+    expect(groups.map((g) => [g.group, g.items.map((i) => i.entry.env.id)])).toEqual([
+      ["needs_you", ["u-old", "u-new"]],
+      ["failed", ["f-new", "f-old"]],
+    ]);
+  });
   it("flags a plan computed on a commit the branch moved past", () => {
     expect(isStalePlan(makeRun({ commit_sha: "aaaaaaa" }), makeEnv({ head_sha: "bbbbbbb1" }))).toBe(true);
     expect(isStalePlan(makeRun({ commit_sha: "aaaaaaa" }), makeEnv({ head_sha: "aaaaaaa123" }))).toBe(false);
@@ -101,6 +127,8 @@ describe("matrix columns and filters", () => {
     expect(matchesState(e, "failed", "/env")).toBe(false);
     expect(matchesState(e, "attention", "/env")).toBe(true);
     expect(matchesState(entry(makeEnv(), [makeRun({ state: "planning" })]), "running", "/env")).toBe(true);
+    const pr = makeRun({ type: "proposed", triggered_by: "webhook", state: "planning" });
+    expect(matchesState(entry(makeEnv(), [pr]), "running", "/env")).toBe(true);
   });
 });
 

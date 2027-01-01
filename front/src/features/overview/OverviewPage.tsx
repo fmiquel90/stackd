@@ -26,7 +26,14 @@ import {
   Skeleton,
 } from "@/ui/primitives";
 import { AttentionZone } from "./AttentionZone";
-import { attentionOf, envColumns, matchesState, STATE_FILTERS, type StateFilter } from "./attention";
+import {
+  attentionOf,
+  envColumns,
+  matchesState,
+  STATE_FILTERS,
+  type AttentionGroup,
+  type StateFilter,
+} from "./attention";
 import { Matrix, type Selection } from "./Matrix";
 import { NewStackDialog } from "./NewStackDialog";
 import { useQueryHealth } from "./queryHealth";
@@ -34,8 +41,9 @@ import { QueryError } from "@/ui/ProblemBanner";
 import { NewEnvironmentDialog } from "@/features/rollouts/NewEnvironmentDialog";
 import { shortId } from "@/lib/ids";
 
-// The overview (DESIGN §5.1): attention zone, then the stack × environment matrix. Filters, the
-// selected cell and the cascade preview live in the URL (?q, ?state, ?tier, ?sel, ?cascade).
+// The overview (DESIGN §5.1): filters, attention zone, then the stack × environment matrix. Filters,
+// the attention groups shown in full, the selected cell and the cascade preview live in the URL (?q,
+// ?state, ?tier, ?all, ?sel, ?cascade).
 
 export function OverviewPage() {
   const { current: space, list: spaces } = useSpaces();
@@ -122,6 +130,24 @@ export function OverviewPage() {
   useAnnounceAttention(attention, !data.loading && !!space, space?.id);
   // Back from an env or a run lands here with ?sel=: give focus back to that cell.
   const restoreFocus = useNavigationType() === "POP";
+
+  const expandedGroups = new Set((params.get("all") ?? "").split(",") as AttentionGroup[]);
+  const toggleGroup = (g: AttentionGroup) => {
+    const next = new Set(expandedGroups);
+    if (!next.delete(g)) next.add(g);
+    set({ all: [...next].filter(Boolean).join(",") });
+  };
+
+  // The filters narrow the attention zone as they narrow the matrix, env by env. The announcements
+  // above and the zone's total stay on the whole space: a filter never makes a decision disappear unsaid.
+  const textMatches = (e: EnvEntry) =>
+    !q || e.stack.name.toLowerCase().includes(q) || e.env.name.toLowerCase().includes(q);
+  const shownAttention = attention.filter(
+    ({ entry: e }) =>
+      (!tierFilter || e.env.tier === tierFilter) &&
+      textMatches(e) &&
+      (stateFilter === "all" || matchesState(e, stateFilter, envHref(e.stack.name, e.env.name))),
+  );
 
   const visibleEntries = data.entries.filter((e) => !tierFilter || e.env.tier === tierFilter);
   const columns = envColumns(visibleEntries, catalog.data);
@@ -289,14 +315,7 @@ export function OverviewPage() {
                 : "Their cells say “Couldn't load”; decisions on them are not listed below."}
             </QueryError>
           )}
-          <AttentionZone
-            items={attention}
-            spaceName={space.name}
-            emailOf={emailOf}
-            incomplete={unloaded > 0 || health.failedStacks.size > 0}
-          />
-
-          <div className="flex flex-wrap items-center gap-2" role="search" aria-label="Filter the matrix">
+          <div className="flex flex-wrap items-center gap-2" role="search" aria-label="Filter the overview">
             <label className="flex flex-col gap-1 max-sm:w-full">
               <span className="sr-only">Filter</span>
               <Input
@@ -336,6 +355,16 @@ export function OverviewPage() {
               </NativeSelect>
             </label>
           </div>
+
+          <AttentionZone
+            items={shownAttention}
+            total={attention.length}
+            expanded={expandedGroups}
+            onToggleGroup={toggleGroup}
+            spaceName={space.name}
+            emailOf={emailOf}
+            incomplete={unloaded > 0 || health.failedStacks.size > 0}
+          />
 
           {rows.length === 0 ? (
             <EmptyState title="No stack matches these filters.">

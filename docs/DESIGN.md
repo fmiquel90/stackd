@@ -178,14 +178,15 @@ unit-tested:
 
 1. **Primary run** = the environment's **active run** if any: the run holding the env (non-terminal,
    unique per env, SPECS §3.5), else a `queued` one — the uniqueness index excludes `queued`, so a run
-   queued behind an unconfirmed plan must never hide that plan. If the primary run is `proposed` it is
-   shown with a `PR` marker, since it occupies the env.
+   queued behind an unconfirmed plan must never hide that plan. Plan-only (`proposed`) runs are left
+   out even while active: a drift check or a PR plan waiting for a worker must not hide a failure.
 2. Otherwise, the **last terminal `tracked` or `destroy` run whose outcome is not DISCARDED or
    CANCELED**. `proposed` runs (PR plans), drift-check runs (`triggered_by=schedule`) and `command`
-   runs **never** stand for the env.
+   runs **never** stand for the env once ended.
 3. **Modifiers**, independent of the primary run, each with its own glyph (§3.6): drift
    (`drift_status`), stale (`stale`, `commits_ahead`), locked (`locked`), mocked (primary run
-   `used_mocks`), fallback (primary run `used_secret_fallback`).
+   `used_mocks`), fallback (primary run `used_secret_fallback`), PR (a pull-request plan is queued or
+   running). An active drift check has no marker: it shows in the queue and in the env's run history.
 4. **Deployed commit** = `commit_sha` of the last `finished` tracked run (applied or no changes),
    shown in the overview's selection panel, on the stack page and on the env page.
 
@@ -314,7 +315,7 @@ Two forms:
 | Drift | `≈ Drift` / `≈? Drift check failed` | `text-primary` | neutral per SPECS §19.5 — a fact to investigate, not a decision |
 | Changed outside | `⇄ Changed outside` (compact `⇄ Outside`) | `text-primary` | unmanaged state written outside Stackd since its last observation (SPECS §19.7) — neutral, like drift |
 | Locked | `⚿ Locked` | `text-primary` | the environment's own lock (§5.8) |
-| PR | `PR` | `state-queued` | the env's active run is a proposed run |
+| PR | `PR` | `state-queued` | a pull-request plan is queued or running on the env (never a drift check) |
 
 Absolute rule: these colours serve **only** state semantics. Never decorative blue, never green on a
 button unrelated to a success, never amber for telemetry or log severity.
@@ -495,15 +496,15 @@ Overview  demo                                   [New environment from…]  [Imp
 filter [ app____ ]   state [ Needs attention ▾ ]   tier [ All ▾ ]
 
 ┌ Attention  5 ──────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Needs you                                                                                                  │
+│ Needs you 1                                                                                                │
 │ ▌(⏸ Needs you)  demo-network / staging  +1 ~1 −1   bob · 12m ago   you can confirm it        ↑ Stale plan  │
-│ Waiting on someone                                                                                         │
+│ Waiting on someone 1                                                                                       │
 │  ⏸ Unconfirmed  demo-network / prod     +4 ~0 −0   bob · 20m ago   needs an approver with tier prod…       │
-│ Blocked                                                                                                    │
+│ Blocked 1                                                                                                  │
 │  ⏸ Unconfirmed  demo-app / prod         +2 ~0 −0   bob · 20m ago   mocked inputs…                  ◆ Mock  │
-│ Failed                                                                                                     │
+│ Failed 1                                                                                                   │
 │  ✕ Failed       demo-dns / dev                     bob · 6m ago    policy: require owner tag               │
-│ Drift                                                                                                      │
+│ Drift 1                                                                                                    │
 │  ✓ Applied      demo-app / staging                 bob · 1h ago    drifted                                 │
 └────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
  Stack            dev                    staging                prod  four-eyes
@@ -519,6 +520,7 @@ filter [ app____ ]   state [ Needs attention ▾ ]   tier [ All ▾ ]
 **Attention zone** (pinned above the matrix, never auto-collapsed while it holds a *needs you* item):
 
 - Groups, in order: **Needs you** (unconfirmed, the user can confirm), **Waiting on someone** (unconfirmed, the user cannot confirm — with the missing condition in words), **Blocked** (unconfirmed, and nobody can confirm: mocked or fallback with apply not allowed on the env), **Failed** (env's primary run failed, during apply or before), **Drift** (`drifted`, check error, or a state changed outside Stackd — SPECS §19.7). A row appears in the first matching group only. A stale plan (unconfirmed run whose commit ≠ env head) is a `↑ Stale plan` tag on its row — every unconfirmed run already falls in one of the first three groups.
+- A group shows its first 5 rows, then "Show all n" / "Show fewer" (`?all=needs_you,failed`), so a long zone never pushes the matrix out of reach. Its label carries its full count. Decisions are sorted by longest wait, failures by most recent.
 - Row: badge (compact) + `stack / env` + plan summary + who/age + the reason or next step + Enter target (the run page: Plan tab for decisions, Logs tab — opening at the first error — for failures; for drift, the drift run's Plan tab, else the env page). A *needs you* row has a 3 px amber left edge and no fill. The reason is never truncated: on a phone it wraps on its own line.
 - A **Blocked** mocked plan with a real-input plan queued behind it says so ("A plan with real inputs is waiting behind it — discard this one") and links "Open the waiting plan `<id>`".
 - Empty zone: one line, "Nothing needs attention in demo." — not hidden, so its absence is never ambiguous. When some environments could not be loaded, the count reads `n+?` and the empty line says the others are unknown.
@@ -531,12 +533,12 @@ filter [ app____ ]   state [ Needs attention ▾ ]   tier [ All ▾ ]
 - **`EnvCell`** (one per env, 180 px min): line 1 = the compact state badge; line 2 = short age (`45s`, `12m`, `3h`, `4d`), the plan summary when unconfirmed, then the modifiers (§3.2). "Never run" when the env has no run to show, "? Couldn't load" when its runs could not be read. The cell background never changes; the selected cell has a violet left edge (`ring`).
 - **Selection details**: clicking or focusing a cell selects it (`?sel=stack/env`) and opens a panel under the matrix: `stack / env`, tier, branch, modifiers, deployed commit, branch head, active run or last outcome with who/age, "Confirm needs …" for a pending run, and the actions the user can take (Show downstream, Open run, Open environment, Plan — writer+, when no run is active). A hover popover on the cell is **[not built yet]**.
 - **Cascade preview on demand**: `s` (or "Show downstream" in the selection panel; `?cascade=1`) outlines the selected cell's downstream cells (BFS over `GET /graph` edges) with a dashed selection mark and a `↳ will plan` / `↳ plans if outputs change` line, and the panel lists them ("demo-app/prod (if outputs change)"). `s` again or "Hide downstream" clears.
-- **Filters** in a top bar, reflected in the URL: text (stack or env name), state (All, Needs attention, Needs you, Running, Failed, Drift, Branch ahead), tier. Filtering by state hides non-matching rows, not cells.
-- **Keyboard**: the matrix is a `role="grid"` with roving tabindex (`h/j/k/l`, arrows, `Home`/`End`, Enter, `r`, `s`); the attention zone is a list before it in the tab order.
+- **Filters** in a top bar, reflected in the URL: text (stack or env name), state (All, Needs attention, Needs you, Running, Failed, Drift, Branch ahead), tier. Above the attention zone, and applied to it too, env by env: its count then reads `2 of 7`, so a filter never hides a decision silently. In the matrix, filtering by state hides non-matching rows, not cells.
+- **Keyboard**: the matrix is a `role="grid"` with roving tabindex (`h/j/k/l`, arrows, `Home`/`End`, Enter, `r`, `s`); the filters, then the attention zone (a list), come before it in the tab order.
 - **Data** **[today]**: `stacks.list` → `stacks.environments` per stack → `runs.list` per env (the summary needs the active run and the last tracked outcome), one WebSocket subscribed to every `environment:<id>` channel invalidating `["env-runs", id]` (and the stack's environments), plus a 60 s poll. Skeleton blocks while loading. **[with A4]** one request.
 - **Header actions** (writer+): **New environment from…** (§5.11, when the space has environments), **Import from GitHub** (§5.12, when it has stacks) and **New stack**; on phones the secondary ones fold into a "More" menu.
 - **Empty states**: no stack → "No stack in demo yet.", with **Import from GitHub** as the primary action (writer+), "or create one by hand with New stack", a help link, and the user's other spaces as links. No match → "No stack matches these filters." and a button that clears them.
-- **< 768 px**: the attention zone first, then one block per stack listing its envs as rows (`EnvCell` full width). No horizontal scroll.
+- **< 768 px**: the filters and the attention zone first, then one block per stack listing its envs as rows (`EnvCell` full width). No horizontal scroll.
 
 ### 5.2 `/runs/{id}` — the most important screen
 
