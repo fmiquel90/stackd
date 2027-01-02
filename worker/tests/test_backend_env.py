@@ -137,6 +137,9 @@ class _FakeWorkspace:
     def write_backend_override(self, *args: Any) -> None:
         pass
 
+    def restore_files(self, files: dict) -> None:
+        assert files == {}
+
     def write_plan(self, cwd: Path, data: bytes) -> Path:
         (cwd / "plan.tfplan").write_bytes(data)
         return cwd / "plan.tfplan"

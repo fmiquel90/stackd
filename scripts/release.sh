@@ -3,6 +3,8 @@
 # Pushing the `vX.Y.Z` tag starts .github/workflows/release.yml (CI + e2e, then the signed images
 # on ghcr.io and the GitHub release). See docs/DEV.md §10.
 #
+# CHANGELOG.md must already have an entry for the version.
+#
 #   scripts/release.sh 1.4.0          # or: task release VERSION=1.4.0
 #   scripts/release.sh 1.5.0-rc.1     # a pre-release: published, never tagged `latest`
 #
@@ -47,15 +49,24 @@ sed -i "/^name = \"stackd-worker\"\$/{n;s/^version = \".*\"\$/version = \"$versi
 sed -i "s/^__version__ = \".*\"\$/__version__ = \"$version\"/" api/app/__init__.py worker/agent/__init__.py
 sed -i "0,/^  \"version\": \".*\",\$/s//  \"version\": \"$version\",/" front/package.json
 scripts/check-version.sh "$version"
+if ! scripts/release-assets.sh --check; then
+  git checkout -q -- api worker front/package.json
+  exit 1
+fi
 
 git add api/pyproject.toml api/uv.lock api/app/__init__.py worker/pyproject.toml worker/uv.lock \
   worker/agent/__init__.py front/package.json
-git commit -q -m "chore(release): $tag"
+# Nothing to commit when the files already carry this version (the first release).
+bumped=true
+if git diff --cached --quiet; then bumped=false; else git commit -q -m "chore(release): $tag"; fi
 
 if [[ "$branch" == "main" ]]; then
   git tag -a "$tag" -m "Stackd $tag"
-  echo "release: committed and tagged $tag. Publish it with:"
+  echo "release: tagged $tag. Publish it with:"
   echo "  git push --atomic origin main $tag"
+elif [[ "$bumped" == false ]]; then
+  echo "release: every file already says $version, nothing to commit. Once this is on main:"
+  echo "  git fetch origin main && git tag -a $tag -m 'Stackd $tag' origin/main && git push origin $tag"
 else
   echo "release: committed the $tag bump on '$branch'. Merge it into main, then:"
   echo "  git fetch origin main && git tag -a $tag -m 'Stackd $tag' origin/main && git push origin $tag"

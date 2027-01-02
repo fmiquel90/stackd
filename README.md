@@ -122,7 +122,9 @@ migrations, the Gitea / LocalStack variants…) is listed in [DEV.md §2](docs/D
 
 This is the dev stack — never expose it. To run Stackd for real, follow
 [Installing in production](https://fmiquel90.github.io/stackd/guide/installing/): production
-images and a reference Docker Compose deployment (`deploy/production/`).
+images and a reference Docker Compose deployment (`deploy/production/`). Each
+[release](https://github.com/fmiquel90/stackd/releases) publishes signed images and this deployment,
+ready to configure; the [changelog](CHANGELOG.md) says what changed.
 
 ## Learn more
 

@@ -5,6 +5,7 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import zipfile
 from collections.abc import Iterator
@@ -33,6 +34,12 @@ HCL_TFVARS = "zzz_stackd.auto.tfvars"
 LOCK_FILE = ".terraform.lock.hcl"
 # A lock file is a few KB per provider: past this, what the plan's zip holds is not one.
 _MAX_LOCK_BYTES = 4 * 1024 * 1024
+# Files the plan created in the checkout (§7.3) travel in the saved plan's zip, under this prefix:
+# tofu and terraform read the entries they know by name and ignore the others.
+_PLAN_FILES_PREFIX = "stackd-files/"
+# What the API accepts as a saved plan (§7.3), and how much is read from disk to fill it.
+MAX_SAVED_PLAN_BYTES = 64 * 1024 * 1024
+_MAX_PLAN_FILES_BYTES = 256 * 1024 * 1024
 # The stack's deploy key (§3.1), in the job's secret area: outside the checkout.
 _SSH_KEY_FILE = "repo_ssh_key"
 # ssh:// / git@ remotes: never prompt, and trust a host key on first contact (TOFU) so a fresh
@@ -160,6 +167,49 @@ def plan_lock_file(plan: bytes) -> bytes | None:
     except (zipfile.BadZipFile, KeyError, NotImplementedError, RuntimeError, OSError):
         return None
     return data if 0 < len(data) <= _MAX_LOCK_BYTES else None
+
+
+class PlanFilesError(Exception):
+    """The files a plan created can't travel with it, or can't be put back; the message says why."""
+
+
+def add_plan_files(plan: bytes, files: dict[str, tuple[int, bytes]]) -> bytes:
+    """The saved plan, carrying `files` (path in the checkout → mode, content)."""
+    if not files:
+        return plan
+    buf = BytesIO(plan)
+    # Checked first: on anything else, appending would write a zip after the plan's bytes.
+    if not zipfile.is_zipfile(buf):
+        raise PlanFilesError("the plan file is encrypted")
+    with zipfile.ZipFile(buf, "a", zipfile.ZIP_DEFLATED) as z:
+        for path, (mode, data) in sorted(files.items()):
+            info = zipfile.ZipInfo(_PLAN_FILES_PREFIX + path)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = (stat.S_IFREG | mode) << 16
+            z.writestr(info, data)
+    if buf.getbuffer().nbytes > MAX_SAVED_PLAN_BYTES:
+        raise PlanFilesError(
+            f"with them the saved plan exceeds {MAX_SAVED_PLAN_BYTES // 1024 // 1024} MiB"
+        )
+    return buf.getvalue()
+
+
+def plan_files(plan: bytes) -> dict[str, tuple[int, bytes]]:
+    """The files `add_plan_files` put in a saved plan; {} when it carries none."""
+    files: dict[str, tuple[int, bytes]] = {}
+    try:
+        with zipfile.ZipFile(BytesIO(plan)) as z:
+            entries = [i for i in z.infolist() if i.filename.startswith(_PLAN_FILES_PREFIX)]
+            if sum(i.file_size for i in entries) > _MAX_PLAN_FILES_BYTES:
+                raise PlanFilesError("too large")
+            for info in entries:
+                path = info.filename.removeprefix(_PLAN_FILES_PREFIX)
+                files[path] = (info.external_attr >> 16 & 0o777, z.read(info))
+    except zipfile.BadZipFile as exc:
+        if files:
+            raise PlanFilesError(str(exc)) from exc
+        return {}  # an encrypted plan carries none
+    return files
 
 
 class Workspace:
@@ -420,6 +470,77 @@ class Workspace:
         """The saved plan's dependency lock file, in place of the checkout's before the apply job's
         `init` (§7.3); written like `write_plan`, never through a symlink."""
         return _write_new(cwd / LOCK_FILE, data, self.owner)
+
+    def _checkout_files(self) -> Iterator[tuple[str, Path, os.stat_result]]:
+        """Every regular file of the checkout (path in it, path on disk, lstat), but git's and the
+        ones `init` owns. A downloaded module's directory is in: a module writes its files there.
+        Never follows a symlink."""
+        root = self.path / "repo"
+        for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+            here = Path(dirpath)
+            in_tf = here.name == ".terraform"
+            dirnames[:] = [d for d in dirnames if d != ".git" and (not in_tf or d == "modules")]
+            if in_tf:
+                continue
+            for name in filenames:
+                if name == "modules.json" and here.parent.name == ".terraform":
+                    continue
+                path = here / name
+                try:
+                    st = path.lstat()
+                except OSError:
+                    continue
+                if stat.S_ISREG(st.st_mode):
+                    yield path.relative_to(root).as_posix(), path, st
+
+    def checkout_marks(self) -> dict[str, tuple[int, int, int]]:
+        """What tells a file of the checkout was written since, for `files_since`. Not the ctime: the
+        `isolated` runner hands the whole tree to another uid for each command."""
+        return {
+            rel: (st.st_ino, st.st_size, st.st_mtime_ns) for rel, _, st in self._checkout_files()
+        }
+
+    def files_since(self, marks: dict[str, tuple[int, int, int]]) -> dict[str, tuple[int, bytes]]:
+        """The checkout's files created or changed since `marks`: path in it → mode, content."""
+        files: dict[str, tuple[int, bytes]] = {}
+        total = 0
+        for rel, path, st in self._checkout_files():
+            if marks.get(rel) == (st.st_ino, st.st_size, st.st_mtime_ns):
+                continue
+            total += st.st_size
+            if total > _MAX_PLAN_FILES_BYTES:
+                raise PlanFilesError(f"they exceed {_MAX_PLAN_FILES_BYTES // 1024 // 1024} MiB")
+            try:
+                fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                with os.fdopen(fd, "rb") as f:
+                    files[rel] = (stat.S_IMODE(st.st_mode) & 0o777, f.read())
+            except OSError as exc:
+                raise PlanFilesError(f"{rel}: {exc.strerror}") from exc
+        return files
+
+    def restore_files(self, files: dict[str, tuple[int, bytes]]) -> None:
+        """Put the files a plan created back at their place in the checkout (§7.3). Never through a
+        symlink: one on the way, which the walk that found the files would not have followed, was
+        put there since."""
+        root = self.path / "repo"
+        for rel, (mode, data) in files.items():
+            parts = rel.split("/")
+            if any(p in ("", ".", "..", ".git") for p in parts):
+                raise PlanFilesError(f"{rel}: not a path of the checkout")
+            try:
+                parent = root
+                for part in parts[:-1]:
+                    parent = parent / part
+                    try:
+                        parent.mkdir(mode=0o700)
+                        if self.owner is not None:
+                            os.chown(parent, *self.owner, follow_symlinks=False)
+                    except FileExistsError:
+                        if not stat.S_ISDIR(parent.lstat().st_mode):
+                            raise PlanFilesError(f"{rel}: {part} is not a directory") from None
+                _write_new(parent / parts[-1], data, self.owner).chmod(mode)
+            except OSError as exc:
+                raise PlanFilesError(f"{rel}: {exc.strerror}") from exc
 
     def write_plan_json(self, cwd: Path, doc: str) -> Path:
         """The plan JSON the after_plan hooks read (§8.3), written like `write_plan`: a symlink a

@@ -99,7 +99,15 @@ Each release publishes the images to GitHub's container registry, for `linux/amd
 `…/opentofu`. The release notes give each reference pinned by digest — use those, not a tag — and
 the `cosign verify` command. The release also attaches `stackd-deploy-X.Y.Z.tar.gz`: this
 directory (`deploy/production/`) as released, its `.env.example` and `worker.env.example` already
-pointing at the release's images. Start from it rather than from a checkout of `main`.
+pointing at the release's images. Start from it rather than from a checkout of `main`:
+
+```bash
+VERSION=X.Y.Z      # from the releases page
+url=https://github.com/fmiquel90/stackd/releases/download/v$VERSION
+curl -fsSLO "$url/stackd-deploy-$VERSION.tar.gz" -O "$url/SHA256SUMS"
+sha256sum -c SHA256SUMS
+tar -xzf "stackd-deploy-$VERSION.tar.gz"
+```
 
 ### Build them yourself
 
@@ -172,10 +180,10 @@ reserved characters.
 
 ## 3. Configure
 
-On the main host, from a checkout (or a copy of `deploy/production/`):
+On the main host, in the extracted bundle (or `deploy/production/` of a checkout):
 
 ```bash
-cd deploy/production
+cd stackd-deploy-X.Y.Z
 ./init-env.sh
 ```
 
@@ -336,7 +344,7 @@ On each worker host (Docker Engine and the Compose plugin, nothing else):
 
 ```bash
 mkdir -p /opt/stackd && cd /opt/stackd
-# copy deploy/production/worker.compose.yml and worker.env.example (as worker.env)
+# copy worker.compose.yml and worker.env.example (as worker.env) from the bundle
 $EDITOR worker.env    # STACKD_API_URL=https://stackd.example.com, the pool token, the runner images
 # the worker's own image: the STACKD_WORKER_IMAGE line of the main host's .env
 echo 'STACKD_WORKER_IMAGE=registry.example.com/stackd/worker@sha256:…' > .env
@@ -402,7 +410,10 @@ Stackd upgrades are **migrate, then restart**; the migration runs before the new
    workers **before** the API: a draining worker reports to it. A second `Ctrl-C`/signal stops
    the running jobs at once. See [Stopping a worker](worker-lifecycle.md#stopping-a-worker).
 3. [Back up](backup-restore.md) the database (and keep `stackd.env`).
-4. Point `.env` at the new image references (the release notes list them by digest; without a
+4. Replace `compose.yml`, `worker.compose.yml` and `Caddyfile` with those of the new bundle, carrying
+   over your own changes. Keep your `.env`, `stackd.env`, `migrate.env` and `worker.env`; the new
+   `*.example` files show any new setting.
+5. Point `.env` at the new image references (the release notes list them by digest; without a
    release, [rebuild them](#build-them-yourself)), then:
 
     ```bash
@@ -415,7 +426,7 @@ Stackd upgrades are **migrate, then restart**; the migration runs before the new
     on a failed migration (each runs in a transaction) the `api` is not replaced and the error is
     in `docker compose logs migrate`. To run the migration alone: `docker compose run --rm migrate`.
 
-5. Upgrade the workers to the same version (new `STACKD_WORKER_IMAGE`, in the `.env` of each worker
+6. Upgrade the workers to the same version (new `STACKD_WORKER_IMAGE`, in the `.env` of each worker
    host too), then start them again.
 
 Never edit an applied migration and never downgrade the database schema in place; restoring the

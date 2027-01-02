@@ -44,7 +44,15 @@ from agent.runner import (
     run_hooks,
     stream_json_command,
 )
-from agent.workspace import HCL_TFVARS, TFVARS_JSON, Workspace, plan_lock_file
+from agent.workspace import (
+    HCL_TFVARS,
+    TFVARS_JSON,
+    PlanFilesError,
+    Workspace,
+    add_plan_files,
+    plan_files,
+    plan_lock_file,
+)
 
 log = get_logger()
 
@@ -1031,6 +1039,7 @@ def handle_plan(
             *_plan_option_flags(job.get("plan_options")),
         ]
         plan_timeout = deadline.timeout(_DEFAULT_TIMEOUT_SECONDS)
+        marks = ws.checkout_marks() if job.get("save_plan") else None
         with _tofu_files(ws, cwd, job):
             code, events = stream_json_command(
                 plan_cmd,
@@ -1050,6 +1059,16 @@ def handle_plan(
             return _job_failed(client, job_id, "plan", checks, error=masker.mask(error))
         has_changes = code == 2
         summary = _summary_from_events(events)
+        # What the plan itself wrote in the checkout (`data "archive_file"`…): the apply job, a fresh
+        # clone, doesn't read those data sources again, so the files travel with the saved plan
+        # (§7.3). Read now, before any after_plan hook can touch them.
+        plan_made: dict[str, tuple[int, bytes]] = {}
+        unsaved = ""
+        if marks is not None and has_changes:
+            try:
+                plan_made = ws.files_since(marks)
+            except PlanFilesError as exc:
+                unsaved = str(exc)
 
         # The -json events streamed above are terse ("Plan to create"); also stream the human-readable
         # diff operators expect (the real `terraform plan` output), read from the saved plan file
@@ -1092,6 +1111,27 @@ def handle_plan(
         # The saved plan, read once now (what was shown above) and removed before any hook runs.
         saved_plan = plan_file.read_bytes() if has_changes and job.get("save_plan") else b""
         plan_file.unlink(missing_ok=True)
+        if saved_plan and plan_made:
+            try:
+                saved_plan = add_plan_files(saved_plan, plan_made)
+                names = ", ".join(sorted(plan_made)[:10]) + (", …" if len(plan_made) > 10 else "")
+                streamer.emit(
+                    "planning",
+                    [f"[stackd] files created by the plan, saved for the apply: {names}"],
+                )
+            except PlanFilesError as exc:
+                unsaved = str(exc)
+        if unsaved:
+            # Not a failure: the apply may not need them. The reviewer must know, though.
+            detail = f"files the plan created are not saved, the apply may miss them: {unsaved}"
+            checks.append(
+                {
+                    "name": "plan_files_not_saved",
+                    "status": "warn",
+                    "detail": masker.mask(detail),
+                    "stage": "plan",
+                }
+            )
 
         if leak:
             if settings.leak_action == "fail":
@@ -1277,6 +1317,12 @@ def handle_apply(
             )
         # Written only now, after the before_apply hooks (a repo hook can't swap it), and removed
         # right after the apply (after_apply repo hooks never see its secrets).
+        # So are the files the plan created: what was reviewed wins over what a hook built.
+        try:
+            ws.restore_files(plan_files(saved_plan))
+        except PlanFilesError as exc:
+            error = masker.mask(f"files created by the plan not restored, not applied: {exc}")
+            return _job_failed(client, job_id, "apply", checks, error=error)
         plan_file = ws.write_plan(cwd, saved_plan)
         errored_before = _errored_state_mark(cwd)
         try:

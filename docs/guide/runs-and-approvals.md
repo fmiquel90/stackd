@@ -83,6 +83,11 @@ Two guarantees tie the apply to the plan a human approved:
   `before_apply` hooks (`saved plan unavailable, not applied`). If the state or an input changed
   since the plan, tofu refuses the stale plan and the run fails with tofu's reason. In both cases,
   **trigger a new plan**. The saved plan is deleted as soon as the run ends, whatever the outcome.
+- **The files the plan creates follow it.** The zip of a `data "archive_file"`, for example, is saved
+  with the plan and put back for the apply. Write such files inside the repository (`path.module`), not
+  in `/tmp`. If they cannot be saved (more than 64 MiB with the plan), the run shows a
+  `plan_files_not_saved` warning: the apply may then fail on a missing file. Files that a **hook**
+  creates are not saved: create them again in a [`before_apply`](hooks.md) hook.
 
 A plan file holds the run's variable values, sensitive ones included: it is encrypted with the
 API's key on top of the bucket's encryption, written `0600` on the apply worker, and removed right

@@ -280,12 +280,14 @@ Every tracked plan goes through S3 (saved encrypted after the plan, downloaded b
 
 **Pull requests** run two workflows, both to be marked *required* in the branch protection of `main`:
 
-- `ci.yml` — lint, tests, typecheck and the production image builds of api/worker/front (TESTING.md), plus `scripts/check-version.sh` (every manifest carries the same version);
+- `ci.yml` — lint, tests, typecheck and the production image builds of api/worker/front (TESTING.md), plus `scripts/check-version.sh` (every manifest carries the same version) and `scripts/release-assets.sh --check` (the release notes and deployment bundle can be built);
 - `e2e.yml` — the live scenario of §7 (the functional contract), ~10 min. A new push to the PR cancels the running one.
 
-**Versioning**: semver, one version for the whole product (api, worker, front, images). It lives in `api/pyproject.toml`, `api/uv.lock`, `api/app/__init__.py` (the OpenAPI `version`), `worker/pyproject.toml`, `worker/uv.lock` and `front/package.json` — never edit them by hand, `task release` bumps them together and `task version-check` checks them. A pre-release is `X.Y.Z-rc.N`.
+**Versioning**: semver, one version for the whole product (api, worker, front, images). It lives in `api/pyproject.toml`, `api/uv.lock`, `api/app/__init__.py` (the OpenAPI `version`), `worker/pyproject.toml`, `worker/uv.lock`, `worker/agent/__init__.py` and `front/package.json` — never edit them by hand, `task release` bumps them together and `task version-check` checks them. A pre-release is `X.Y.Z-rc.N`.
 
-**Cutting a release**:
+**Changelog**: `CHANGELOG.md` has one entry per version, written for operators and users (what they can do, what they must change when upgrading). It opens the release notes, and a release without an entry is refused. An `X.Y.Z-rc.N` uses the entry of `X.Y.Z`. A pull request that changes the configuration or an upgrade step adds its line to the entry of the next version.
+
+**Cutting a release** (the changelog entry must be on `main` first):
 
 ```bash
 git switch main && git pull
@@ -300,6 +302,8 @@ Pushing the tag starts `release.yml`:
 1. **verify** — the tag is `vX.Y.Z[-pre]`, on `main`, and matches every manifest;
 2. **ci** and **e2e** — both workflows again, on the tagged commit; nothing is published if either fails;
 3. **images** — `api`, `front`, `worker` and the OpenTofu runner image, `linux/amd64` + `linux/arm64`, pushed to `ghcr.io/<owner>/stackd/<name>` with SBOM and provenance attestations, then signed with cosign (keyless: the workflow's GitHub OIDC identity). Tags: `X.Y.Z`, plus `X.Y` and `latest` for a final release; the runner image is tagged by its tool version (`1.12.2`, and `1.12.2-stackdX.Y.Z`). The Terraform runner image is **not** published (BUSL, PLAN §5);
-4. **publish** — the GitHub release: generated notes, the image references pinned by digest, the `STACKD_RUNNER_IMAGES` line, the `cosign verify` command, and `stackd-deploy-X.Y.Z.tar.gz` (`deploy/production` with its env examples pointing at those digests) + `SHA256SUMS`.
+4. **publish** — the GitHub release: the changelog entry, the image references pinned by digest, the `STACKD_RUNNER_IMAGES` line, the `cosign verify` command, and `stackd-deploy-X.Y.Z.tar.gz` (`deploy/production` with its env examples pointing at those digests) + `SHA256SUMS`.
 
-A failed release is re-run from the Actions tab once the cause is fixed outside the code (a flaky step, a registry outage). A fix in the code is a new version: never move a published tag. The first publish creates the ghcr.io packages as private — make them public in the package settings if the images are meant to be pulled anonymously.
+A failed release is re-run from the Actions tab once the cause is fixed outside the code (a flaky step, a registry outage). A fix in the code is a new version: never move a published tag. The first publish creates the ghcr.io packages as private — make the four of them public in the package settings, or nobody else can pull them.
+
+**Try a release before announcing it** with a pre-release (`X.Y.Z-rc.1`): it goes through the same workflow, is published as a pre-release and never becomes `latest`. Install it from its bundle by following [Installing in production](guide/installing.md), then release `X.Y.Z`.

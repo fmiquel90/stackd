@@ -8,7 +8,8 @@ name: release
 #   images     api, front, worker and the OpenTofu runner image: linux/amd64 + linux/arm64, pushed
 #              to ghcr.io/<owner>/stackd/<name>, with SBOM + provenance attestations, signed with
 #              cosign (keyless, this workflow's GitHub OIDC identity)
-#   publish    the GitHub release: notes, image references pinned by digest, the deployment bundle
+#   publish    the GitHub release: changelog entry, image references pinned by digest, the deployment
+#              bundle (scripts/release-assets.sh, which CI also checks on every pull request)
 #
 # Nothing is pushed unless verify, ci and e2e all pass. The Terraform runner image is not
 # published: Terraform is BUSL-licensed (PLAN §5) — operators who opt in build it themselves.
@@ -43,6 +44,7 @@ jobs:
             echo "::error::tag $TAG is not vX.Y.Z[-pre]"; exit 1
           fi
           bash scripts/check-version.sh "$version"
+          bash scripts/release-assets.sh --check
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::$TAG does not point at a commit of main"; exit 1
           fi
@@ -177,65 +179,7 @@ jobs:
       - name: Deployment bundle and release notes
         env:
           VERSION: ${{ needs.verify.outputs.version }}
-          REPO: ${{ github.repository }}
-          SERVER: ${{ github.server_url }}
-        run: |
-          ref() { cut -f1 "digests/$1"; }
-          tool="$(cut -f2 digests/opentofu)"
-          mkdir -p dist
-          bundle="stackd-deploy-$VERSION"
-
-          # deploy/production as released, with .env.example pointing at this release's images
-          # (pinned by digest) — `./init-env.sh` copies it to .env as usual.
-          cp -r deploy/production "dist/$bundle"
-          sed -i \
-            -e "s|^STACKD_API_IMAGE=.*|STACKD_API_IMAGE=$(ref api)|" \
-            -e "s|^STACKD_FRONT_IMAGE=.*|STACKD_FRONT_IMAGE=$(ref front)|" \
-            -e "s|^STACKD_WORKER_IMAGE=.*|STACKD_WORKER_IMAGE=$(ref worker)|" \
-            "dist/$bundle/.env.example"
-          grep -q "^STACKD_API_IMAGE=$(ref api)\$" "dist/$bundle/.env.example"
-          sed -i "s|^STACKD_RUNNER_IMAGES=.*|STACKD_RUNNER_IMAGES={\"opentofu:$tool\": \"$(ref opentofu)\"}|" \
-            "dist/$bundle/worker.env.example"
-          grep -q "^STACKD_RUNNER_IMAGES=.*$(ref opentofu)" "dist/$bundle/worker.env.example"
-          tar -C dist -czf "dist/$bundle.tar.gz" "$bundle"
-          (cd dist && sha256sum "$bundle.tar.gz" > SHA256SUMS)
-
-          cat > notes.md <<EOF
-          ## Images
-
-          Multi-arch (\`linux/amd64\`, \`linux/arm64\`), signed with cosign (keyless), with SBOM and
-          provenance attestations. Pin them by digest:
-
-          | Image | Reference |
-          |---|---|
-          | api | \`$(ref api)\` |
-          | front | \`$(ref front)\` |
-          | worker | \`$(ref worker)\` |
-          | OpenTofu $tool runner | \`$(ref opentofu)\` |
-
-          Worker setting (\`worker.env\`):
-
-          \`\`\`
-          STACKD_RUNNER_IMAGES={"opentofu:$tool": "$(ref opentofu)"}
-          \`\`\`
-
-          Verify a signature:
-
-          \`\`\`bash
-          cosign verify $(ref api) \\
-            --certificate-identity-regexp '^$SERVER/$REPO/\.github/workflows/release\.yml@refs/tags/v' \\
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com
-          \`\`\`
-
-          ## Install or upgrade
-
-          \`$bundle.tar.gz\` is \`deploy/production\` of this release, its \`.env.example\` and
-          \`worker.env.example\` already pointing at the images above. Follow
-          [Installing in production]($SERVER/$REPO/blob/v$VERSION/docs/guide/installing.md) — on an
-          upgrade, set the three \`STACKD_*_IMAGE\` of your \`.env\` to these references, then
-          \`docker compose up -d\` (the \`migrate\` service runs before the api).
-
-          EOF
+        run: bash scripts/release-assets.sh "$VERSION" digests
 
       - name: Create the GitHub release
         env:
@@ -247,5 +191,5 @@ jobs:
           flags=()
           [[ "$PRERELEASE" == "true" ]] && flags+=(--prerelease)
           gh release create "$TAG" --verify-tag --title "Stackd $TAG" \
-            --notes-file notes.md --generate-notes "${flags[@]}" \
+            --notes-file notes.md "${flags[@]}" \
             "dist/stackd-deploy-$VERSION.tar.gz" dist/SHA256SUMS
