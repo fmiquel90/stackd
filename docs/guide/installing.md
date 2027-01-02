@@ -378,8 +378,8 @@ and it cannot tell the API's container from a job's:
 | the main host | `2` | with `1`, the API's container gets no role: S3 and KMS calls fail |
 | a worker host | `1` | with `2`, a job can take the host's role |
 
-Amazon Linux 2023 images set it to `2`: change it on the worker hosts, and require IMDSv2
-(`http_tokens = "required"`) on both, since the limit only applies there.
+Amazon Linux 2023 images set it to `2`: change it on the worker hosts. Require IMDSv2
+(`http_tokens = "required"`) on both: the limit holds back its token, and IMDSv1 needs none.
 
 So **never run a worker on a main host that has a role**. A job runs code nobody has reviewed yet, a pull
 request's included. With the API's role, it could call `kms:Sign`, and mint the token of a production
