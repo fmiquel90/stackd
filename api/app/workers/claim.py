@@ -436,6 +436,8 @@ async def build_job_payload(session: AsyncSession, run: Run) -> dict:
             else None
         ),
         "command": run.command,  # set only for RunType.command jobs
+        # §7.4: what such a run's `init` resolves is not kept for the worker's other jobs.
+        "unreviewed_code": run.plans_unreviewed_code,
         "environment": {
             "id": str(env.id),
             "name": env.name,

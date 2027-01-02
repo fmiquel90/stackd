@@ -77,7 +77,9 @@ Without a cache, every job's `init` downloads every provider it uses (hundreds o
 
 - tofu's cache is its `providers/` subdirectory, created on first use. Keep the directory **outside** `STACKD_WORKSPACE_ROOT`, and, when the agent runs in a container, mount it at the **same path** on the host and in the agent's container (the job containers mount it by host path), e.g. `/var/lib/stackd/plugin-cache` (see `deploy/production/worker.compose.yml`).
 - Only `init` writes it — the one command that installs providers and runs no repo code. Every other tofu command and platform hook gets it read-only; repo hooks don't see it (on the `isolated` runner, they can read it).
-- A cached provider is used only when the job's dependency lock file (`.terraform.lock.hcl`) records its checksum; otherwise tofu downloads it from the registry, as without a cache. Commit your lock files to benefit from the cache. `TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE` is never passed to `init`.
+- tofu always checks a cached provider against a checksum before it uses it. `TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE`, which would skip that, is never passed to `init`.
+- **With a committed lock file** (`.terraform.lock.hcl`), the versions and checksums are yours.
+- **Without one**, the worker supplies the versions it resolved in the last 24 hours, with checksums it asked the registry for. So a new provider version can take up to a day to be used, and two workers can use different versions meanwhile. Commit a lock file where that matters. Pull requests use these versions but never add any. A stack that sets `TF_CLI_*` variables or has a `terraform.d` directory downloads its providers as before.
 - Terraform's cache is not safe for concurrent installs: the jobs' `init`s take turns (a lock file next to the cache), so with `STACKD_MAX_CONCURRENT_JOBS` > 1 an `init` may wait for another. Workers on one host may share the directory; workers on different hosts must not (no network filesystem).
 
 !!! warning "Fargate"
