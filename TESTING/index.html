@@ -2748,6 +2748,10 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td><code>STACKD_PLUGIN_CACHE_DIR</code> (SPECS §7.4): <code>init</code> gets <code>TF_PLUGIN_CACHE_DIR</code>, runs under the host-wide lock and without <code>TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE</code>; nothing changes without the setting; a second <code>init</code> waits for the first, a stop request ends the wait; the docker runner gets the cache.</td>
 </tr>
 <tr>
+<td><code>test_known_providers.py</code> (16)</td>
+<td>The plugin cache of a stack without a lock file (SPECS §7.4): the second <code>init</code> installs nothing; a stack never gets the version of another's constraints; a new version is used within a day; nothing is learnt from a pull request, from a package the checkout brings or from one the registry does not give; a committed lock file, <code>terraform.d</code> or <code>TF_CLI_*</code> leave <code>init</code> as it was; a damaged package is installed again</td>
+</tr>
+<tr>
 <td><code>test_plan_json.py</code> (1)</td>
 <td>The plan job parses <code>show -json</code> once; the forget count, the tripwire (reading the clear values) and the masked artifact all come from it.</td>
 </tr>
