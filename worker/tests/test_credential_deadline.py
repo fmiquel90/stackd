@@ -153,6 +153,9 @@ class _Workspace:
     def load_stackd_yml(self, cwd: Path) -> dict:
         return {}
 
+    def restore_files(self, files: dict) -> None:
+        assert files == {}
+
     def write_plan(self, cwd: Path, data: bytes) -> Path:
         path = cwd / "plan.tfplan"
         path.write_bytes(data)
