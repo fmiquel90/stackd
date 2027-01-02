@@ -1473,7 +1473,7 @@ is left alone. Best effort: a failure is logged, the agent starts anyway (event
 - **Timeouts** as on the `local` runner (watchdog → the container is killed → exit 124). stdout and stderr are two streams: each keeps its order, not their interleaving.
 - A worker refuses to start on `STACKD_RUNNER=docker` without `STACKD_RUNNER_IMAGES`.
 
-**Reference host (AWS).** `deploy/terraform/aws-ec2-workers` is an example of a dedicated host for the `docker` runner: EC2 instances in an Auto Scaling group, several agents each, IMDSv2 limited to one hop (a job container cannot read the host's role), and a termination lifecycle hook that holds a leaving host until its agents have drained (§7.1).
+**Reference host (AWS).** `deploy/terraform/aws-ec2-workers` is an example of a dedicated host for the `docker` runner: EC2 instances in an Auto Scaling group, several agents each, IMDSv2 limited to one hop (a job container cannot read the host's role — so never run a worker on a host whose role the API uses, which needs two hops: a job could then sign its own workload tokens, §10), and a termination lifecycle hook that holds a leaving host until its agents have drained (§7.1).
 
 **`isolated` runner (no Docker daemon: ECS Fargate, Lambda MicroVMs).** Each command of a job — every tofu subcommand **and every hook** — runs as a **fresh unprivileged uid**; everything else is the `local` runner's code path: its own process group, the watchdog (exit 124), a stop request (SIGINT to the group, SIGKILL after the grace), the streamed and masked output, the tools declared (the binaries on its PATH) and the env (tofu and platform hooks: the worker's minus `STACKD_*`; repo hooks: the allowlist, §8.3). The git clone stays in the agent, as on `docker`.
 

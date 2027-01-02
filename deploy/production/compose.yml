@@ -12,7 +12,8 @@
 #
 # Profiles (COMPOSE_PROFILES in .env):
 #   bundled-postgres   a PostgreSQL 18 container on this host (default: bring your own)
-#   worker             a worker on this host (after the first pool exists — see the guide)
+#   worker             a worker on this host (after the first pool exists — see the guide). Never on an
+#                      EC2 host whose role the api uses: the jobs could take that role too
 #
 # Networks: `edge` (proxy, front, api) — the only path in from outside; `backend` (api,
 # migrate, postgres) — the proxy, the SPA and the worker never reach the database; `agents`
