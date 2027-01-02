@@ -2604,6 +2604,10 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>The plan job uploads the plan it showed, before the <code>after_plan</code> hooks; destroy runs plan with <code>-destroy</code>; <code>plan_options</code> become one <code>-target=</code>/<code>-replace=</code> argv element each on the plan (tracked and destroy), never on the apply; the apply job applies exactly the saved plan, fails closed without a usable one, reports a stale plan clearly; the plan file is never written through a checked-out symlink; the API's refusal reaches the job error.</td>
 </tr>
 <tr>
+<td><code>test_plan_files.py</code> (12)</td>
+<td>The files a plan creates in the checkout (SPECS §7.3) travel in the saved plan and are back for the apply, a module's included, never the providers or the variable files; no hook can change them; too large or an encrypted plan → a <code>plan_files_not_saved</code> warning, the plan intact; a symlink or a path out of the checkout → nothing is applied; the isolated runner's chown is not a change</td>
+</tr>
+<tr>
 <td><code>test_commit_pin.py</code> (14)</td>
 <td>An unpinned clone takes the env branch head; a pinned SHA off the default tip and a pinned ref are checked out exactly; an unknown commit fails at fetch; a pinned commit is the only one downloaded (one fetch, no clone of the default branch), with the stalled-transfer limits; a server refusing SHA wants (protocol v0) still gets it through the fallback, and a commit it lacks fails with its refusal; a SHA-256 repository, pinned by SHA or by ref; the plan reports its commit, with its subject and author; an apply without a pinned commit fails closed.</td>
 </tr>

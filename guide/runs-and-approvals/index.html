@@ -2075,6 +2075,11 @@ four-eyes tier or a run someone else triggered, where a confirmation asks first 
   <code>before_apply</code> hooks (<code>saved plan unavailable, not applied</code>). If the state or an input changed
   since the plan, tofu refuses the stale plan and the run fails with tofu's reason. In both cases,
   <strong>trigger a new plan</strong>. The saved plan is deleted as soon as the run ends, whatever the outcome.</li>
+<li><strong>The files the plan creates follow it.</strong> The zip of a <code>data "archive_file"</code>, for example, is saved
+  with the plan and put back for the apply. Write such files inside the repository (<code>path.module</code>), not
+  in <code>/tmp</code>. If they cannot be saved (more than 64 MiB with the plan), the run shows a
+  <code>plan_files_not_saved</code> warning: the apply may then fail on a missing file. Files that a <strong>hook</strong>
+  creates are not saved: create them again in a <a href="../hooks/"><code>before_apply</code></a> hook.</li>
 </ul>
 <p>A plan file holds the run's variable values, sensitive ones included: it is encrypted with the
 API's key on top of the bucket's encryption, written <code>0600</code> on the apply worker, and removed right
