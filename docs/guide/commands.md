@@ -137,7 +137,7 @@ needs apply rights.
     A mutating command killed at its budget fails with an "exceeded the …s time budget" error. If
     its worker disappears, the run is only reclaimed (`worker_lost`) after the apply window, by
     which time its tokens have expired — two workers never write the env's state at once. See
-    [Workers & scaling](workers-and-scaling.md#worker-loss) and
+    [Worker loss](worker-lifecycle.md#worker-loss) and
     [Cloud credentials](cloud-credentials.md).
 
 - **Audited**: `run.command_triggered` on trigger and `run.command_executed` on success; a failure

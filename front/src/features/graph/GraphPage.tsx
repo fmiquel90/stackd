@@ -486,7 +486,7 @@ function NodeDrawer({
   );
 }
 
-/** Bulk-wire two stacks by output/input names (SPECS §9) — a secondary action in a dialog. */
+/** Link the same-named environments of two stacks (SPECS §3.8) — a secondary action in a dialog. */
 function LinkStacksDialog({ stackOptions }: { stackOptions: { id: string; name: string }[] }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -508,7 +508,7 @@ function LinkStacksDialog({ stackOptions }: { stackOptions: { id: string; name: 
       </DialogTrigger>
       <DialogContent
         title="Link two stacks by name"
-        description="For every environment name both stacks share, wire each upstream output to the downstream input of the same name."
+        description="Links the environments that have the same name in both stacks. The links pass no output: to pass one, remove the link on the downstream environment's Dependencies tab, then add it there with its output."
       >
         <form
           className="flex flex-col gap-3"
@@ -547,7 +547,7 @@ function LinkStacksDialog({ stackOptions }: { stackOptions: { id: string; name: 
             </NativeSelect>
           </Field>
           {link.data && (
-            <Banner title={`Created ${link.data.created} reference${link.data.created === 1 ? "" : "s"}.`} />
+            <Banner title={`Created ${link.data.created} link${link.data.created === 1 ? "" : "s"}.`} />
           )}
           {link.error && (
             <Banner tone="failed" title="Not linked">

@@ -6,12 +6,19 @@ environment (e.g. `network/dev`) produces outputs; a downstream environment (e.g
 together and run it as a **cascade** — and what mocks let you bootstrap before the
 first apply ever happens.
 
+![The dependency graph of a space](../showcase/screens/55-graph.png)
+
 ## Declare a dependency
 
-A dependency is an edge `upstream env → downstream env` plus a list of
-`output_references`. Each reference maps an upstream `output_name` (a Terraform
-output) to a downstream `input_name` (a variable, without the `TF_VAR_` prefix), with
-an optional `mock_value` (any JSON value: string, number, list, map).
+On the **downstream** environment, the one that receives, open the **Dependencies** tab and fill in
+**Add a dependency**:
+
+1. the **upstream environment**, the one that publishes;
+2. the **output** to read, and the **input** it feeds: a variable, without the `TF_VAR_` prefix;
+3. optionally a [mock](#mocks-the-apply-block), used while the output does not exist;
+4. the **trigger**: [when an upstream apply plans this environment](#cascade).
+
+Over the API, one call can carry several references. A `mock_value` is any JSON value: string, number, list, map.
 
 ```bash
 curl -s -X POST localhost:8000/api/v1/environments/$APP_DEV/dependencies \
@@ -24,25 +31,26 @@ curl -s -X POST localhost:8000/api/v1/environments/$APP_DEV/dependencies \
   }'
 ```
 
-Cycles are rejected at creation (`422`), and so is a second edge between the same two
-environments (`409`). Beyond that, the only structural constraint is
-`upstream <> downstream` — two environments **of the same stack** may depend on each
-other (primary/secondary region pattern). To wire same-named environments across two
-stacks in bulk, use the helper:
+- Two environments have at most one dependency in each direction (`409` otherwise), and a cycle is refused (`422`).
+- Two environments **of the same stack** may depend on each other (a primary and a secondary region).
+- A dependency cannot be edited: delete it, then create it again.
+
+### Link two stacks at once
+
+On the **Graph** page, **Link stacks…** links each environment of one stack to the environment of the same name in
+another. Pairs already linked, and links that would close a cycle, are skipped: running it twice is harmless.
 
 ```bash
 curl -s -X POST localhost:8000/api/v1/stacks/$APP_STACK_ID/dependencies/link-by-name \
   -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
-  -d '{"upstream_stack_id": "'"$NETWORK_STACK_ID"'", "trigger_policy": "on_output_change"}'
+  -d '{"upstream_stack_id": "'"$NETWORK_STACK_ID"'", "trigger_policy": "always"}'
 ```
 
-It links each environment of the stack in the path to the same-named environment of
-`upstream_stack_id`, skipping pairs already linked and any edge that would close a
-cycle, and returns `{"created": N}` — running it twice is harmless. The edges it creates
-carry **no** `output_references`, and there is no endpoint to edit an edge: to give one
-references, delete it and re-create it with `POST …/environments/{id}/dependencies` as
-above. Until then, an `on_output_change` edge has nothing to compare and only triggers a
-downstream that was never applied (see [Cascade](#cascade)).
+These links pass **no output**: they only order and trigger plans. Pick the `always` trigger: with
+`on_output_change` there is nothing to compare, and only a downstream that was never applied is triggered. To
+pass an output, delete the link and create it again with its references.
+
+### Across spaces
 
 The two environments may belong to **different spaces**, if whoever creates the edge is at least
 `writer` in both ([Roles, tiers & spaces](access.md#spaces)).

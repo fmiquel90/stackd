@@ -3,43 +3,67 @@
 A **run** is one execution against one environment. By default it pauses for a human between `plan` and
 `apply` — that approval gate, and who's allowed through it, is the heart of Stackd. Three cases do
 not pause: a clean plan on an [autodeploy](#autodeploy-checks) environment, a create-only plan covered
-by an approved [rollout](#rollouts), and a plan with no change, which has nothing to apply.
+by an approved [rollout](many-environments.md#rollouts), and a plan with no change, which has nothing to apply.
 
 ## The lifecycle
 
 ```
-queued → preparing → planning → [checking] → unconfirmed → confirmed → applying → finished
+queued → preparing → planning → [checking] → unconfirmed
+       → confirmed → applying → finished
 ```
 
-A worker claims a `queued` run and executes its **plan job**: it clones the repo, runs hooks +
-`plan`, and reports back. With a non-empty diff the run stops at **`unconfirmed`** and waits for a
-human. After **confirm**, a worker (not necessarily the same one) claims the **apply job** and
-drives the run to **`finished`**. An empty diff goes straight to `finished`; a
-failure to `failed`. A human (`writer`+) can `discard` an `unconfirmed` run (**Discard**), or
-`cancel` a `queued`, `confirmed` or `unconfirmed` one (**Cancel run**) — both end it at once, nothing
-applied. In the UI, each is one click, except on a `protected` environment, a four-eyes tier or a
-run someone else triggered, where a confirmation asks first (keyboard: <kbd>Shift</kbd>+<kbd>D</kbd> /
-<kbd>Shift</kbd>+<kbd>X</kbd>). A run a worker is **executing** can be **stopped** (**Stop run** / **Stop apply**, the same
-`POST /runs/{id}/cancel`): the stop is recorded and audited (`run.cancel_requested`), the worker is
-asked on its next heartbeat and interrupts the tool as a Ctrl-C would (SIGINT: tofu finishes the
-operation in flight and releases the state lock). A tool still running after the grace period
-(`STACKD_CANCEL_GRACE_SECONDS` on the worker, 120 s by default) is killed. The run only ends once the
-worker reports it stopped. A stopped plan (or read-only [command](commands.md)) ends `canceled` —
-also when the plan finished before the stop reached it: it is never held for approval nor
-auto-confirmed. A stopped **apply** (or mutating command) ends `failed` with
-`canceled_during_apply` — never `canceled`, because infrastructure may be partly changed —, nothing
-cascades from it, and stopping it needs the right to apply, like starting it did (the UI asks for a
-second click). Once tofu's apply has succeeded, a late stop is ignored: the outputs still get
-recorded. Asking again is harmless: it re-sends the request. A worker that went offline never
-reports: the run ends through [worker loss](workers-and-scaling.md#worker-loss).
+| State | What happens | Who moves it on |
+|---|---|---|
+| `queued` | the run waits for a worker, and for its environment to be free | a worker |
+| `preparing`, `planning`, `checking` | the **plan job**: clone the repository, run the [hooks](hooks.md) and `plan` | the worker |
+| `unconfirmed` | the plan has changes: read it | a human, **Confirm** or **Discard** |
+| `confirmed` | the apply waits for a worker, not necessarily the same one | a worker |
+| `applying` | the **apply job**: run the plan that was approved | the worker |
+| `finished` | applied, or nothing to change | — |
+
+A failure at any step ends the run as `failed`.
+
+![A plan waiting for a decision](../showcase/screens/41-run-plan-review.png)
+
+The run page shows the commit the run is on, with its message and author. To discuss a plan before
+confirming it, use its **Discussion** tab ([Comments](collaborating.md#run-comments)).
 
 !!! note
     State only ever changes through one function (`transition()`), which records a `run_event` and
     — for human/terminal actions — an `audit_event` in the **same transaction**. Nothing changes a
     run's state out of band.
 
-The run page shows the commit the run is on, with its message and author. To discuss a plan before
-confirming it, use the run's **Discussion** tab ([Comments](collaborating.md#run-comments)).
+## Discard, cancel or stop a run
+
+| The run is | Use | It ends |
+|---|---|---|
+| `unconfirmed` | **Discard** (`writer`+) | at once, `discarded` |
+| `queued`, `confirmed` or `unconfirmed` | **Cancel run** (`writer`+) | at once, `canceled` |
+| executing a plan or a read-only [command](commands.md) | **Stop run** (`writer`+) | `canceled`, once the worker has stopped it |
+| executing an apply or a mutating command | **Stop apply** (the right to apply) | `failed` with `canceled_during_apply`, once the worker has stopped it |
+
+Discarding and canceling apply nothing. They take one click, except on a `protected` environment, a
+four-eyes tier or a run someone else triggered, where a confirmation asks first (keyboard:
+<kbd>Shift</kbd>+<kbd>D</kbd> / <kbd>Shift</kbd>+<kbd>X</kbd>).
+
+Stopping is a request to the worker (over the API, the same `POST /runs/{id}/cancel`), recorded and audited
+(`run.cancel_requested`):
+
+1. The worker learns of it on its next heartbeat, and interrupts the tool as a Ctrl-C would: tofu
+   finishes the operation in flight and releases the state lock.
+2. A tool still running after the grace period (`STACKD_CANCEL_GRACE_SECONDS` on the worker, 120 s by
+   default) is killed.
+3. The run ends once the worker reports it stopped. A worker that went offline never reports: the run
+   then ends through [worker loss](worker-lifecycle.md#worker-loss).
+
+Good to know:
+
+- **A stopped apply is never `canceled`**, because infrastructure may be partly changed. Nothing cascades
+  from it, and the UI asks for a second click.
+- A plan that finishes before the stop reaches it still ends `canceled`: it is not held for approval nor
+  auto-confirmed.
+- Once tofu's apply has succeeded, a late stop is ignored: the outputs still get recorded.
+- Asking again is harmless: it sends the request again.
 
 ## What gets applied is what was reviewed
 
@@ -94,7 +118,7 @@ environment, or any env with `require_second_pair_of_eyes`, the person who **tri
 cannot be the one who **confirms** it — another authorized approver must. An environment whose tier
 is missing from the catalog requires four-eyes too (fail closed). It only applies to runs a human
 triggered: a webhook or cascade run has no triggerer to oppose, so any authorized approver can
-confirm it. A [rollout](#rollouts)'s runs count its creator as their triggerer.
+confirm it. A [rollout](many-environments.md#rollouts)'s runs count its creator as their triggerer.
 
 ## Friction proportional to risk
 
@@ -107,20 +131,22 @@ is a misclick safeguard only — it never bypasses `can_apply` (still evaluated 
 
 ## Autodeploy & checks
 
-An environment with `autodeploy` auto-confirms when the plan is clean — **but a `warn` check forces
-`unconfirmed`** so a human still sees it, and so does a run that consumed a mock or resolved a
-secret through a fallback (even where the env sets `allow_fallback_apply`, which only lets an approver
-confirm it), and a [targeted or replace plan](#targeted-and-replace-plans). A `destroy` run never
-autodeploys: an approver with the destroy right confirms it. A `protected`
-environment can never autodeploy, and requires four-eyes. A rollout's run never autodeploys: it
-follows the [rollout gate](#rollouts).
+An environment with `autodeploy` confirms a clean plan by itself. It still stops at `unconfirmed`, for a
+human to confirm, when:
 
-Every [hook](hooks.md) result is kept on the run with the stage it ran at, from the plan job and
-then the apply job: `check_results.results` lists them all (`ok`, `warn`, `fail`) — what the run
-page shows, with each one's stage — and `check_results.checks` only the ones that warned or
-failed. A `fail`
-check fails the run at its stage; a failing `before_apply` check means nothing is applied. See
-[Hooks — check results](hooks.md#check-results).
+- a check ended in `warn`;
+- the run consumed a [mock](dependencies-and-mocks.md), or resolved a secret through its fallback — even
+  where `allow_fallback_apply` is on, which only lets an approver confirm it;
+- the plan is [targeted, or replaces a resource](#targeted-and-replace-plans);
+- it is a `destroy` run: an approver with the destroy right confirms it.
+
+Two kinds of runs never autodeploy: those of a `protected` environment, which requires [four-eyes](#four-eyes),
+and those of a rollout, which follow the [rollout gate](many-environments.md#rollouts).
+
+The run page shows the result of every [hook](hooks.md) with the stage it ran at, from the plan job and
+then the apply job. A `fail` check fails the run at its stage; a failing `before_apply` check means
+nothing is applied. Over the API, `check_results.results` lists them all and `check_results.checks` only
+the ones that warned or failed. See [Hooks — check results](hooks.md#check-results).
 
 ## Targeted and replace plans
 
@@ -152,108 +178,13 @@ curl -s -X POST localhost:8000/api/v1/environments/$ENV_ID/runs -H "$AUTH" \
       rollout: a human always confirms it.
     - A **targeted** apply is **partial**: it does **not** clear the environment's
       drift status (`drift_status`, see [Drift detection](drift.md)), and it is **not** used as the commit to
-      [promote](#promotion-trunk-based) — the promotion takes the last full apply. A replace-only
+      [promote](many-environments.md#promotion-trunk-based) — the promotion takes the last full apply. A replace-only
       apply plans the whole configuration and counts as a full apply.
-
-## Plan with downstream
-
-On the environment page, **More → Plan with downstream** plans this environment and, once its apply
-finishes, the environments that depend on it, level by level. Over the API, add
-`with_downstream: true`:
-
-```bash
-curl -s -X POST localhost:8000/api/v1/environments/$ENV_ID/runs -H "$AUTH" \
-  -H 'content-type: application/json' -d '{"with_downstream": true}'
-```
-
-The downstream runs form one group, and each one stops for its own confirmation as usual. An edge's
-trigger policy still decides whether its downstream runs: see
-[Cascade](dependencies-and-mocks.md#cascade).
 
 ## Mock block
 
 A run that consumed a mock upstream output (`used_mocks=true`) **cannot be applied** unless the env
 sets `allow_mock_apply=true` — see [Dependencies & mocks](dependencies-and-mocks.md).
-
-## Promotion (trunk-based)
-
-To roll out the **exact commit** running on one environment to another of the same stack
-(dev → staging → prod), use **promote** — on the target env, **More → Promote from a sibling…**, or:
-
-```bash
-curl -s -X POST localhost:8000/api/v1/environments/$STAGING_ID/promote -H "$AUTH" \
-  -H 'content-type: application/json' -d '{"from_environment_id": "'$DEV_ID'"}'
-```
-
-It pins a new tracked run on the target to the commit of the source's last **apply** — a pull
-request's plan, a drift check, a command, an empty plan or a
-[targeted](#targeted-and-replace-plans) apply does not count — so you deploy *what
-was tested* — not whatever HEAD happens to be. The apply is gated as usual (tier + four-eyes) at
-confirm. This is the same-stack counterpart to the cross-stack [cascade](dependencies-and-mocks.md).
-
-## Rollouts
-
-A **rollout** plans and applies a set of environments of one space — typically the ones a
-[clone](stacks-and-environments.md#cloning-an-environment-across-stacks) just created — in
-dependency order, under **one approval**. Start one from an environment's **More → Roll out every
-“name” environment** (every environment of that name in the space; it creates the rollout at once and
-opens its page), from the clone dialog once it is done, or:
-
-```bash
-curl -s -X POST localhost:8000/api/v1/rollouts -H "$AUTH" -H 'content-type: application/json' \
-  -d '{"space_id": "'$SPACE_ID'", "env_name": "prod-euw3"}'    # or "environment_ids": [...]
-```
-
-- A rollout is created `awaiting_approval` (`writer` in the space): nothing runs until an approver
-  approves it — the **Rollouts** page → **Approve…**, typing its name, or
-  `POST /api/v1/rollouts/{id}/approve`. Approving requires `can_apply` on **every** member and, when
-  any member requires four-eyes, someone other than the rollout's creator.
-- Each member is then planned — an ordinary tracked run — once its upstream members are done. The
-  member runs of one stack that track the same branch plan the same commit: the one the first of them
-  fixed.
-- **The rollout gate.** While the approval lasts (`STACKD_ROLLOUT_APPROVAL_TTL_SECONDS`, 24 h by
-  default), a member's plan is confirmed without asking again — the approver recorded as the
-  confirmer — only if it **only creates** resources, in an environment never applied before (managed
-  state, nothing stored yet), on the pinned commit, with no mock, no secret fallback and no `warn`
-  or `fail` check. Any other plan stops at `unconfirmed` for an ordinary confirmation (`can_apply` +
-  four-eyes), and the rollout shows `paused` meanwhile.
-- The gate closes — the rollout pauses — when the approval expires, the approver loses the right to
-  apply on a member, or a member's tier, `protected` or four-eyes requirement changes: **Approve
-  again…** reopens it.
-- A member run that fails, is discarded or canceled skips the members downstream of it; the rollout
-  ends `failed` once nothing else runs. **Retry the failed environments** (`POST …/retry`) starts the
-  failed and skipped members again. **Cancel rollout** (`POST …/cancel`) cancels the member runs not
-  executing yet; one in progress finishes on its own.
-- An environment belongs to one active rollout at a time (`409 Already rolling out`).
-
-See [SPECS §21](../SPECS.md).
-
-## Bulk plans
-
-After a change that touches many stacks — a shared module, a provider version — a **bulk plan** tells you
-what would change, without opening each environment.
-
-1. On the overview, filter: by text, state or tier. **Plan these N environments…** plans what the
-   filters show.
-2. Untick the ones you do not want, then **Plan N environments**. You need the `writer` role.
-3. Read the report. It fills in as plans end, and its address can be shared with the space's members.
-
-| Section | What it holds | What to do |
-|---|---|---|
-| **To review** | plans with changes, destructions first; also empty plans made with a [mock](dependencies-and-mocks.md), a secret's fallback, or a check that warned | open the plan, then **Plan to apply** |
-| **Failed** | plans that stopped on an error | fix it, then **Plan the failed again** |
-| **In progress** | plans running, or waiting and why | wait, or **Cancel the rest** |
-| **Unchanged** | nothing to do | — |
-
-- **Nothing is ever applied** by a bulk plan, even with autodeploy. **Plan to apply** starts a normal
-  run, which plans again and follows the usual confirmation. Where autodeploy is on, that run applies by
-  itself: the button says so first.
-- Bulk plans **run after everyone else's runs**, so a large one does not hold up your colleagues. Each
-  environment still runs one thing at a time: a pending plan or a lock makes its bulk plan wait.
-- They send no notification.
-
-Over the API: `POST /api/v1/bulk-plans` with `space_id` and `environment_ids` (500 at most), then
-`GET /api/v1/bulk-plans/{id}`.
 
 ## Run logs
 
@@ -268,47 +199,6 @@ curl -s "localhost:8000/api/v1/runs/$RUN_ID/logs/download?phase=all" -H "$AUTH" 
 ```
 
 `phase=all` (the default) or one phase name; `404` when the run has no logs for it.
-
-## Proposed runs (from a PR)
-
-A pull request triggers a **proposed** run: plan-only, with a read-only state token — a preview
-that is never applied and saves no plan file. See [the Git integration in SPECS](../SPECS.md).
-
-Only the stacks the pull request concerns are planned: those with a changed file under their
-`project_root` or matching their [trigger paths](stacks-and-environments.md#trigger-paths-code-shared-outside-the-project-root),
-on each environment that tracks the pull request's base branch. A new commit stops the plans of the
-previous one and starts its own; closing the pull request stops them too.
-
-On GitHub, a pull request gets:
-
-- **one commit status**, `stackd/plan`. It turns green once every environment is planned, and red as soon
-  as one plan fails;
-- **one comment**, updated in place: a table with each environment's changes, or its error, and a link
-  to its run. Environments without change are folded away.
-
-!!! tip "Make the plan required to merge"
-    Add `stackd/plan` to the required checks of the branch. It is also posted, green, on a pull request
-    that concerns no stack. Stacks that reach GitHub with a **deploy key** cannot post it: don't require
-    it on a repository that only has those.
-
-If GitHub does not let Stackd read the list of changed files (a token without pull request access, a deploy
-key on a private repository, more than 3000 files), every stack of the repository is planned.
-
-A pull request's code runs inside tofu (`data "external"`, provisioners), and nobody has reviewed
-it yet: a proposed run gets **none of the environment's secrets**. No sensitive variable, of
-either kind, and no [external secret](external-secrets.md) (not even fetched) reaches its job.
-What a plan needs stays: the cloud credentials of the **plan role**, read-only by design (see
-[Cloud credentials](cloud-credentials.md)), the read-only state token and the repo credential, to clone and to download the modules (the pull
-request picks the module sources: keep that credential read-only, see
-[Private repositories and private modules](stacks-and-environments.md#private-repositories-and-private-modules)).
-
-!!! warning "What a proposed run still reaches"
-    A plan that needs a secret gets no value for it: tofu uses the variable's default, or fails
-    with `No value for required variable`. Plan with credentials that need no static secret (the
-    OIDC plan role) for pull requests to plan. The pull request's code can still read the state
-    (secrets a resource keeps there included) and use the plan role: keep that role read-only and
-    away from secret stores. There is no opt-in giving proposed runs the secrets: they are always
-    withheld. A [drift check](drift.md) is a proposed run too, of the last applied commit: it keeps the secrets, and so does a [bulk plan](#bulk-plans)'s run.
 
 ## Triggering over the API
 
@@ -329,6 +219,7 @@ a tag) pins the plan to that commit, `with_downstream: true` starts a
 
 ## See also
 
+- [Planning several environments](many-environments.md) · [Pull requests](pull-requests.md)
 - [Roles, tiers & spaces](access.md) · [Comments, audit & shortcuts](collaborating.md) · [Drift detection](drift.md)
 - [Variables & secrets](variables.md) · [Hooks & `.stackd.yml`](hooks.md) · [Notifications](notifications.md)
 - [Concepts](../CONCEPTS.md) · [SPECS](../SPECS.md)

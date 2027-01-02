@@ -32,17 +32,20 @@ change to an environment is a **run**: plan, human review, apply. A worker execu
 **jobs** — a plan job, then an apply job once someone confirms. Each environment's **tier** decides
 who may confirm.
 
+![The overview of a space: what waits for you, then every environment by tier](showcase/screens/04-overview-matrix.png)
+
 ## Start here
 
-- 🚀 **[Getting started](guide/getting-started.md)** — bring the stack up and drive your first run.
-- 📦 **[Installing in production](guide/installing.md)** — images, Docker Compose, workers, upgrades.
-- 👥 **[Roles, tiers & spaces](guide/access.md)** — who can see, plan, approve and apply.
-- 🧱 **[Stacks & environments](guide/stacks-and-environments.md)** — the template/instance model.
-- 🛡️ **[Runs & approvals](guide/runs-and-approvals.md)** — tiers, four-eyes, the apply gate.
-- 🪝 **[Hooks & `.stackd.yml`](guide/hooks.md)** — platform and repo hooks.
-- 📥 **[Importing an existing stack](guide/importing-existing-state.md)** — adopt existing remote state.
-- 🔑 **[Cloud credentials (OIDC)](guide/cloud-credentials.md)** — per-job roles, no static keys.
-- 🏗️ **[Architecture](ARCHITECTURE.md)** — how it works inside, with diagrams.
+| You want to | Read |
+|---|---|
+| try Stackd on your machine | [Getting started](guide/getting-started.md) |
+| bring in the stacks of a GitHub repository | [Connecting GitHub](guide/connecting-github.md) |
+| move tens of stacks over, in waves | [Migrating a large repository](guide/migrating-a-large-repository.md) |
+| review and apply changes every day | [Runs & approvals](guide/runs-and-approvals.md) |
+| decide who can see, plan, approve and apply | [Roles, tiers & spaces](guide/access.md) |
+| give runs their cloud access, without static keys | [Cloud credentials (OIDC)](guide/cloud-credentials.md) |
+| run Stackd for your team | [Installing in production](guide/installing.md) |
+| know how it works inside | [Architecture](ARCHITECTURE.md) |
 
 New to the model? The **[Concepts](CONCEPTS.md)** guide starts with a one-page glossary, then
 explains everything with worked examples. For the exhaustive technical truth, see the
