@@ -33,6 +33,10 @@ describe("parseProvenance", () => {
     });
   });
 
+  it("parses a secret not passed to a pull request's plan with its layer", () => {
+    expect(parseProvenance("withheld:env")).toEqual({ kind: "withheld", name: "env" });
+  });
+
   it("parses bare layers", () => {
     expect(parseProvenance("mock")).toEqual({ kind: "mock" });
     expect(parseProvenance("env")).toEqual({ kind: "env" });

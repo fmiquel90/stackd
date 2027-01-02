@@ -55,6 +55,13 @@ class Plan:
         return NO_CHANGE if counts is not None and not any(counts.values()) else CHANGES
 
 
+def _incomplete(plans: Sequence[Plan]) -> str:
+    """What the status adds when environments were planned without some of their secrets (§13)."""
+    count = sum(1 for p in plans if p.run.withheld_secrets)
+    which = f"{count} " if len(plans) > 1 else ""
+    return f" ({which}planned without secrets)" if count else ""
+
+
 def _ordered(plans: Sequence[Plan]) -> list[Plan]:
     return sorted(plans, key=lambda p: (_ORDER.index(p.outcome), p.name))
 
@@ -86,14 +93,15 @@ def status(pr: PullRequest, head: str, plans: Sequence[Plan]) -> tuple[str, str,
     elif pr.plan_error:
         return "error", pr.plan_error, url
     if FAILED in outcomes:
-        return "failure", _tally(plans), url
+        return "failure", _tally(plans) + _incomplete(plans), url
     if RUNNING in outcomes or (pr.pending_stack_ids and head == pr.head_sha):
         return "pending", _tally(plans) or "Reading the changed files", url
     if CANCELED in outcomes:
         return "error", _tally(plans), url
     if not plans:
         return "success", "No stack concerned", url
-    return "success", _counts(plans[0].run) if len(plans) == 1 else _tally(plans), url
+    result = _counts(plans[0].run) if len(plans) == 1 else _tally(plans)
+    return "success", result + _incomplete(plans), url
 
 
 def _cell(text: str) -> str:
@@ -115,10 +123,17 @@ def _row(plan: Plan) -> str:
         result = _cell(_counts(run)) if run.plan_summary is not None else "Planned"
     if run.used_mocks:
         result += " ⚠ used mocks"
+    if missing := len(run.withheld_secrets):
+        result += f" ⚠ without {missing} secret{'s' if missing > 1 else ''}"
     url = run_url(run.id)
     return f"| {_cell(plan.name)} | {_cell(plan.env.tier)} | {result} | [Open run]({url}) |"
 
 
+_INCOMPLETE = (
+    "⚠ A pull request's plan gets no secret. Where one is missing, it can fail, or show changes "
+    "that are not real. The plan made after the merge gets them all: read that one before you "
+    "confirm it."
+)
 _HEADER = "| Environment | Tier | Plan | Run |\n|---|---|---|---|"
 
 
@@ -132,6 +147,8 @@ def comment(pr: PullRequest, plans: Sequence[Plan]) -> str:
         return "\n".join([*lines, pending or "No stack is concerned by the changed files."])
     count = len(plans)
     lines += [f"{count} environment{'s' if count > 1 else ''}: {_tally(plans)}."]
+    if _incomplete(plans):
+        lines += ["", _INCOMPLETE]
 
     size = sum(len(line) + 1 for line in lines)
     shown: list[tuple[Plan, str]] = []

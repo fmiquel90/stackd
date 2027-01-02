@@ -14,11 +14,14 @@ export type Provenance =
   | { kind: "secret_fallback"; name: string }
   | { kind: "secret_override"; name: string }
   // A static cloud credential the OIDC integration replaced: resolved, never passed (SPECS §10.5).
-  | { kind: "shadowed"; name: string };
+  | { kind: "shadowed"; name: string }
+  // A secret a pull request's plan does not get (SPECS §13).
+  | { kind: "withheld"; name: string };
 
 /** Parse the API provenance string. Longer prefixes first (`secret_fallback:` before `secret:`). */
 export function parseProvenance(s: string): Provenance {
   if (s.startsWith("shadowed:")) return { kind: "shadowed", name: s.slice(9) };
+  if (s.startsWith("withheld:")) return { kind: "withheld", name: s.slice(9) };
   if (s.startsWith("set:")) return { kind: "set", name: s.slice(4) };
   if (s.startsWith("dependency:")) return { kind: "dependency", name: s.slice(11) };
   if (s.startsWith("secret_fallback:")) return { kind: "secret_fallback", name: s.slice(16) };
@@ -52,6 +55,8 @@ export function provenanceParts(p: Provenance): [string, string | null] {
       return ["Override", p.name];
     case "shadowed":
       return ["Not passed (OIDC)", p.name];
+    case "withheld":
+      return ["Secret not passed", p.name];
     case "env":
       return ["Environment", null];
     default:
@@ -59,9 +64,11 @@ export function provenanceParts(p: Provenance): [string, string | null] {
   }
 }
 
-/** True for values that are not the real thing (listed first on the Inputs tab). */
+/** True for values that are missing or not the real thing (listed first on the Inputs tab). */
 export function isNotReal(p: Provenance): boolean {
-  return p.kind === "mock" || p.kind === "secret_fallback" || p.kind === "secret_override";
+  return (
+    p.kind === "mock" || p.kind === "secret_fallback" || p.kind === "secret_override" || p.kind === "withheld"
+  );
 }
 
 export function ProvenanceBadge({ provenance }: { provenance: Provenance }) {

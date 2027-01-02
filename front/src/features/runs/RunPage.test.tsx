@@ -244,6 +244,24 @@ describe("RunPage — a cascade behind a mocked plan", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/always win|allow_mock_apply/)).toBeNull();
   });
+
+  it("names the secrets a pull request's plan did not get", () => {
+    state.data = data({
+      run: makeRun({
+        id: "run-main",
+        type: "proposed",
+        state: "finished",
+        variable_provenance: { GITHUB_TOKEN: "withheld:env", TF_VAR_db: "withheld:stack", REGION: "env" },
+      }),
+    });
+    mount();
+    expect(
+      screen.getByText(
+        (_, el) => el?.textContent === "This plan did not get 2 secrets: GITHUB_TOKEN and db.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/show changes that are not real/)).toBeInTheDocument();
+  });
 });
 
 describe("RunPage — a failed check shows its cause", () => {

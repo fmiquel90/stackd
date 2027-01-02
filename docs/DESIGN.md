@@ -643,6 +643,7 @@ permission check (`can_apply` is still evaluated by the API).
 - **Queued** (neutral), when no such run is known: the `blocking_reason` from `GET /queue` in words ("Waiting: the environment is locked.") + "Open the queue".
 - **A run waits behind this one**: on a mocked plan (`mock-tint`), when X may be applied, "A plan with real inputs (run X) is waiting behind this run." + **Discard this run**; otherwise — a pull request's plan and a drift check included — (neutral) "Run X is queued behind this one."
 - **Mocked** (`mock-tint`, `◆`): which input used a placeholder and why ("This plan used a placeholder for `vpc_id` because network/dev had no real value yet."), the state of each upstream env, whether the plan can be applied here, and "How mocks work".
+- **Without secrets** (neutral), on a pull request's plan: the names of the secrets it did not get ("This plan did not get a secret: `GITHUB_TOKEN`."), that it can fail or show changes that are not real, and "Secrets and pull requests".
 - **Fallback** (`decision` tone, `◈`): "A secret came from a fallback, not the real source." + whether `allow_fallback_apply` lets it through, and "How secret fallbacks work".
 
 **Tabs** (URL `?tab=`); the default tab depends on the state: Plan for `unconfirmed` and finished
@@ -658,7 +659,7 @@ tracked runs, Logs (following) for live runs, Logs at the first error for failed
   - Resource rows accept a comment anchored to the resource (`anchor.kind="resource"`, SPECS §16.2); its threads and the composer sit under the row.
 - **Checks** — one row per check (`results`, SPECS §8.3; older runs fall back to `checks`): status badge, stage (`—` when not recorded), name, output (pre-wrapped mono). A plan-stage `warn` adds "manual confirmation required" in amber; an apply-stage `warn` adds "after confirmation — informational", neutral. The tab label carries the counts in words ("2 passed · 1 warning").
 - **Logs** — `LogViewer` (§5.3), 70 vh tall (60 vh on phones); the tab label carries `✕ n` when error lines were found.
-- **Inputs** — each input's name with its `ProvenanceBadge`; values that are not the real thing (mock, fallback, override) listed first, and `◆ n` mocked inputs in the tab label. Values are not kept on the run, so none is shown; sensitive values are never shown anywhere.
+- **Inputs** — each input's name with its `ProvenanceBadge`; values that are not the real thing (mock, fallback, override) or were not passed (withheld) listed first, and `◆ n` mocked inputs in the tab label. Values are not kept on the run, so none is shown; sensitive values are never shown anywhere.
 - **Discussion** — general threads + resource/line-anchored threads (SPECS §16); open-thread count in the tab label ("1 open"), **neutral** (advisory, SPECS §16.4).
 
 **Next decision**: `]` / `[` and the arrows in the bar walk the user's *needs you* list (same source as
@@ -960,7 +961,7 @@ refetch every 2 s. While one runs, the overview shows a banner with its progress
 | `RunActionBar` | `run`, `env`, `rights` (from `permissions.runRights`), `me`, `whoMayConfirm`, `triggerer?`, `confirmer?`, `cascade`, `destroyed`, `replaced`, `pending?`, `error?` + `errorAction?`, `stackName?`, `endedBy?`, `origin?`, `triggered?`, `instanceCaveat?`, `queuedFor?`, `planUnavailable?`, `staleNote?`, `replanHint?`, handlers (`onAskReview?` included), `prevDecision?` / `nextDecision?` | needs you, waiting on someone (each reason), four-eyes self-triggered, destroy without right, mocked, fallback, stale **[not built yet]**, finished applied, failed during apply, loading, API refusal |
 | `PlanDiff` | `lines` (the plan log section; `changes` **[with A1]**), `counts`, `query` + `onQueryChange`, `resourceAction?`, `renderAfterResource?`, `searchId?`, `emptyHint?` | create/update/delete/replace/read/moved, tag-only, long plan (500 resources), unparsed fallback, sensitive values, search |
 | `LogViewer` | `chunks`, `live`, `failedHooks?`, `initialLine?`, `onLineLink?`, `lineAction?`, `renderAfterLine?`, `errorLine?`, `revealKey?`, `revealPage?`, `searchId?`, `loading?` | live following, sections with a failed hook, first error, targeted line, ANSI palette, streaming apply, 20 000 lines, empty; paused with new lines, search, timestamps **[not built yet]** |
-| `ProvenanceBadge` | `provenance` | every kind, mock, fallback, override; `shadowed` **[not built yet]** |
+| `ProvenanceBadge` | `provenance` | every kind, mock, fallback, override, withheld; `shadowed` **[not built yet]** |
 | `TypeToConfirm` | `name`, `verb`, `because[]`, `counts`, `destroyed[]`, `replaced[]`, `cascade[]`, `pending?`, `planUnavailable?`, `staleNote?`, `error?`, `onConfirm`, `onCancel` | four-eyes apply, destroy, long destroy list, stale plan, plan unavailable, refused; mobile sheet **[not built yet]** |
 
 - **Graphs**: react-flow + dagre, loaded only on `/graph` (route-level code splitting and the `graph` chunk are kept from v1). Initial JS budget: ≤ 250 KB gz.

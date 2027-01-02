@@ -184,6 +184,47 @@ async def test_dispatch_posts_status_and_comment(
         assert await dispatcher.dispatch_vcs(s, datetime.now(UTC)) == 0
 
 
+def test_a_plan_without_its_secrets_says_so() -> None:
+    from app.enums import RunState
+    from app.models.environment import Environment
+    from app.models.pull_request import PullRequest
+    from app.models.run import Run
+    from app.models.stack import Stack
+    from app.vcs import report
+
+    def plan(name: str, state: RunState, add: int, provenance: dict[str, str]) -> report.Plan:
+        summary = {"add": add, "change": 0, "destroy": 0} if state == RunState.finished else None
+        run = Run(
+            id=uuid.uuid4(), state=state, plan_summary=summary, variable_provenance=provenance
+        )
+        return report.Plan(run, Environment(name=name, tier="dev"), Stack(name="repo"))
+
+    pr = PullRequest(head_sha="a" * 40, pending_stack_ids=[], stack_ids=[])
+    lacking = {"GITHUB_TOKEN": "withheld:env", "TF_VAR_db": "withheld:stack", "REGION": "env"}
+    partial = plan("github", RunState.finished, 1, lacking)
+    full = plan("network", RunState.finished, 0, {"REGION": "env"})
+
+    assert report.status(pr, pr.head_sha, [partial])[:2] == (
+        "success",
+        "+1 ~0 -0 (planned without secrets)",
+    )
+    assert report.status(pr, pr.head_sha, [partial, full])[:2] == (
+        "success",
+        "1 with changes, 1 without resource changes (1 planned without secrets)",
+    )
+    failed = plan("github", RunState.failed, 0, {"GITHUB_TOKEN": "withheld:env"})
+    assert report.status(pr, pr.head_sha, [failed])[:2] == (
+        "failure",
+        "1 failed (planned without secrets)",
+    )
+
+    text = report.comment(pr, [partial, full])
+    assert "`+1 ~0 -0` ⚠ without 2 secrets |" in text
+    assert text.count("⚠ without") == 1 and "gets no secret" in text
+    assert "GITHUB_TOKEN" not in text  # the pull request may be public: no name there
+    assert "secret" not in report.comment(pr, [full])
+
+
 async def test_dispatch_bad_secret_fails_only_its_row(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
