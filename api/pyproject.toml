@@ -1,6 +1,6 @@
 [project]
 name = "stackd-api"
-version = "0.1.0-rc.1"
+version = "0.1.0"
 description = "Stackd — Terraform orchestration platform API"
 requires-python = ">=3.13"
 dependencies = [
