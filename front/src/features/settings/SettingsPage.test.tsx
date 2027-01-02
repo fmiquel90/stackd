@@ -162,7 +162,7 @@ describe("SettingsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create data" }));
     await waitFor(() => expect(api.create).toHaveBeenCalledWith({ name: "data", description: undefined }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.getByRole("heading", { name: /^Members of/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /^Members of/ })).toBeInTheDocument();
   });
 
   it("asks before the space picker drops pending edits", async () => {
