@@ -2,130 +2,150 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
     <url>
          <loc>https://fmiquel90.github.io/stackd/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/ARCHITECTURE/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/CONCEPTS/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/DESIGN/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/DEV/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/PLAN/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/SPECS/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/TESTING/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/api/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/access/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/backup-restore/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/choosing-workers/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/cloud-credentials/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/collaborating/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/commands/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/connecting-github/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/dependencies-and-mocks/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/drift/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/ec2-workers/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/external-secrets/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/getting-started/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/hooks/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/importing-existing-state/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/installing/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/leaving/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
+    </url>
+    <url>
+         <loc>https://fmiquel90.github.io/stackd/guide/many-environments/</loc>
+         <lastmod>2027-01-02</lastmod>
+    </url>
+    <url>
+         <loc>https://fmiquel90.github.io/stackd/guide/migrating-a-large-repository/</loc>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/notifications/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/observability/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/on-demand-workers/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
+    </url>
+    <url>
+         <loc>https://fmiquel90.github.io/stackd/guide/pull-requests/</loc>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/runs-and-approvals/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/stacks-and-environments/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/variables/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
+    </url>
+    <url>
+         <loc>https://fmiquel90.github.io/stackd/guide/worker-lifecycle/</loc>
+         <lastmod>2027-01-02</lastmod>
+    </url>
+    <url>
+         <loc>https://fmiquel90.github.io/stackd/guide/worker-settings/</loc>
+         <lastmod>2027-01-02</lastmod>
     </url>
     <url>
          <loc>https://fmiquel90.github.io/stackd/guide/workers-and-scaling/</loc>
-         <lastmod>2027-01-01</lastmod>
+         <lastmod>2027-01-02</lastmod>
     </url>
 </urlset>
