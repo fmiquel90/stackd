@@ -82,7 +82,8 @@ API refuses to start in production on dev-grade settings (see [Configure](#3-con
   `STACKD_OIDC_SIGNER=local` + `STACKD_ALLOW_LOCAL_SIGNER=true` — see
   [Cloud credentials](cloud-credentials.md#the-signing-key).
 - **Docker hosts for the workers** — the main host, or dedicated VMs (recommended: access to the
-  Docker socket is root-equivalent, and the jobs run your repositories' code) — and **a container
+  Docker socket is root-equivalent, and the jobs run your repositories' code;
+  [required on EC2](#on-ec2-the-hosts-role) when the API uses the instance role) — and **a container
   registry** for the runner images, and for the platform's images if you build them and use several
   hosts.
 - **To build images** (no release to use, a fork): a checkout of the repository, Docker with
@@ -338,6 +339,10 @@ Put the token and the runner images in `worker.env`, add `worker` to `COMPOSE_PR
 (e.g. `COMPOSE_PROFILES=worker`), then `docker compose up -d`. This worker reaches the API over
 the internal `agents` network (`STACKD_API_URL=http://api:8000` is set by compose).
 
+!!! danger "Not on an EC2 host whose role the API uses"
+    The jobs could take that role too, and sign their own tokens: see
+    [On EC2: the host's role](#on-ec2-the-hosts-role). Put the workers on another host.
+
 ### Workers on other hosts
 
 On each worker host (Docker Engine and the Compose plugin, nothing else):
@@ -361,6 +366,24 @@ container's hostname).
 
 On AWS, the module of [Permanent workers on EC2](ec2-workers.md) sets such hosts up. For workers
 started only when a run needs one, see [Choosing how workers run](choosing-workers.md).
+
+### On EC2: the host's role
+
+With `S3_ACCESS_KEY` empty or the KMS signer, the API gets its AWS rights from the instance's role, which
+it reads from the metadata service. The **hop limit** of that service decides whether containers reach it,
+and it cannot tell the API's container from a job's:
+
+| Host | `http_put_response_hop_limit` | Why |
+|---|---|---|
+| the main host | `2` | with `1`, the API's container gets no role: S3 and KMS calls fail |
+| a worker host | `1` | with `2`, a job can take the host's role |
+
+Amazon Linux 2023 images set it to `2`: change it on the worker hosts. Require IMDSv2
+(`http_tokens = "required"`) on both: the limit holds back its token, and IMDSv1 needs none.
+
+So **never run a worker on a main host that has a role**. A job runs code nobody has reviewed yet, a pull
+request's included. With the API's role, it could call `kms:Sign`, and mint the token of a production
+apply: the trust policies of your AWS roles would accept it.
 
 ### What the docker runner needs
 
@@ -491,6 +514,8 @@ services:
 - [ ] `stackd.env` mode `0600`, backed up outside the host; `STACKD_ENCRYPTION_KEY` never rotated
       in place.
 - [ ] `worker.env` holds no platform secret; workers on dedicated hosts; one pool per space.
+- [ ] On EC2, no worker on a host whose role the API uses, and a metadata hop limit of `1` on the
+      worker hosts ([why](#on-ec2-the-hosts-role)).
 - [ ] `STACKD_ALLOWED_DOMAINS` lists only your Workspace domain(s); you signed in first (admin).
 - [ ] The OIDC signer is KMS, or `STACKD_ALLOW_LOCAL_SIGNER=true` is a deliberate choice.
 - [ ] Only the proxy publishes ports (80/443); Postgres and the API are not reachable from
@@ -533,6 +558,7 @@ this as a design sketch, not a supported install:
 |---|---|
 | `migrate` exits with `STACKD_ENV=production: …` | a setting the production check refuses — the message lists them |
 | `migrate` cannot connect | `DATABASE_URL` (driver `postgresql+asyncpg://`, URL-encoded password); with an external server, the host's firewall |
+| on EC2, the API fails with `Unable to locate credentials` | its container can't reach the instance's role: set the metadata hop limit to `2` on the main host — see [On EC2: the host's role](#on-ec2-the-hosts-role) |
 | the browser reports too many redirects | a load balancer forwards plain HTTP to a proxy that expects HTTPS — see [Behind a load balancer](#behind-a-load-balancer) |
 | the proxy has no certificate | DNS not pointing at the host yet, or port 80/443 closed; `docker compose logs proxy` |
 | Google sign-in fails with `redirect_uri_mismatch` | the OAuth client lacks `https://<domain>/api/v1/auth/google/callback` |
