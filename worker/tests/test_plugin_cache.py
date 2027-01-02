@@ -23,6 +23,9 @@ class _Streamer:
     def emit(self, *args: Any, **kw: Any) -> None:
         pass
 
+    def mask(self, line: str) -> str:
+        return line
+
 
 def _init(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tf_env: dict[str, str]) -> dict:
     """Run `_init` with tofu faked; returns what the fake saw: its env, its runner, and whether the

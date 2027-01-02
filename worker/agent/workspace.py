@@ -471,6 +471,31 @@ class Workspace:
         `init` (§7.3); written like `write_plan`, never through a symlink."""
         return _write_new(cwd / LOCK_FILE, data, self.owner)
 
+    def read_lock_file(self, cwd: Path) -> str:
+        """The checkout's dependency lock file, "" when there is none to read. Never a symlink."""
+        try:
+            fd = os.open(cwd / LOCK_FILE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except OSError:
+            return ""
+        with os.fdopen(fd, "rb") as f:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                return ""
+            return f.read(_MAX_LOCK_BYTES).decode(errors="replace")
+
+    @contextmanager
+    def scratch(self, config: bytes) -> Iterator[Path]:
+        """A directory outside the checkout that holds this configuration only, for one command."""
+        path = self.path / ".scratch"
+        shutil.rmtree(path, ignore_errors=True)
+        path.mkdir(mode=0o700)
+        try:
+            if self.owner is not None:
+                os.chown(path, *self.owner)
+            _write_new(path / "main.tf", config, self.owner)
+            yield path
+        finally:
+            shutil.rmtree(path, ignore_errors=True)
+
     def _checkout_files(self) -> Iterator[tuple[str, Path, os.stat_result]]:
         """Every regular file of the checkout (path in it, path on disk, lstat), but git's and the
         ones `init` owns. A downloaded module's directory is in: a module writes its files there.

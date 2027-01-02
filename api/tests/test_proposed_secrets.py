@@ -105,6 +105,7 @@ async def test_a_proposed_run_gets_no_secret(
     run_id = await make_proposed_run(env_id)
     payload = await _claim(client, wh)
 
+    assert payload["unreviewed_code"] is True
     blob = json.dumps(payload)
     for secret in SECRETS:
         assert secret not in blob, secret  # in no field: env, tfvars, mask_values, …
@@ -138,6 +139,7 @@ async def test_a_tracked_run_still_gets_its_secrets(
     assert run.status_code == 201, run.text
     payload = await _claim(client, wh)
 
+    assert payload["unreviewed_code"] is False
     assert payload["sensitive_env"] == {"API_TOKEN": "env-secret-value"}
     assert payload["tfvars_json"] == {
         "db_password": "tf-secret-value",
@@ -174,6 +176,6 @@ async def test_a_drift_run_keeps_the_secrets(
         )
     payload = await _claim(client, wh)
 
-    assert payload["refresh_only"] is True
+    assert payload["refresh_only"] is True and payload["unreviewed_code"] is False
     assert payload["sensitive_env"] == {"API_TOKEN": "env-secret-value"}
     assert payload["tfvars_json"]["dbpass"] == REFERENCE_VALUE

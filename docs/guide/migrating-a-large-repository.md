@@ -40,8 +40,8 @@ Count:
 
 200 environments at 2 minutes each take about 40 minutes with 10 jobs at once. Two settings matter at this size:
 
-- the [provider plugin cache](worker-settings.md#provider-plugin-cache), with committed
-  `.terraform.lock.hcl` files: without it every job downloads its providers again;
+- the [provider plugin cache](worker-settings.md#provider-plugin-cache): without it
+  every job downloads its providers again;
 - `STACKD_MAX_CONCURRENT_JOBS`, to run several jobs on one host. See
   [Workers & scaling](workers-and-scaling.md#scale).
 

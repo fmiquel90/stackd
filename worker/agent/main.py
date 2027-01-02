@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import logging
 import math
@@ -8,6 +9,7 @@ import math
 import httpx
 import os
 import re
+import shutil
 import signal
 import stat
 import subprocess
@@ -28,6 +30,13 @@ from agent.config import Settings
 from agent.deadline import Deadline
 from agent.drain import APPLY_HOLD_MARGIN_SECONDS, EXIT_CODES, Drain, supervise
 from agent.logging import get_logger, setup as setup_logging
+from agent.known_providers import (
+    KnownProviders,
+    Locked,
+    package_config,
+    parse_lock,
+    render_lock,
+)
 from agent.masking import Masker, mask_plan
 from agent.docker_engine import DockerEngine
 from agent.docker_runner import RUNNER_UID, DockerRunner
@@ -40,12 +49,14 @@ from agent.runner import (
     Runner,
     _DEFAULT_TIMEOUT_SECONDS,
     LogStreamer,
+    OutputTail,
     run_command,
     run_hooks,
     stream_json_command,
 )
 from agent.workspace import (
     HCL_TFVARS,
+    LOCK_FILE,
     TFVARS_JSON,
     PlanFilesError,
     Workspace,
@@ -720,6 +731,74 @@ def _var_file_flags(ws: Workspace, cwd: Path, job: dict[str, Any]) -> list[str]:
     return [f"-var-file={f}" for f in (*files, *own)]
 
 
+class _Quiet(LogStreamer):
+    """For a command whose output is not part of the job's logs."""
+
+    def __init__(self) -> None:
+        pass
+
+    def mask(self, line: str) -> str:
+        return line
+
+    def emit(self, phase: str, lines: list[str], section: str | None = None) -> None:
+        pass
+
+    def flush(self, timeout: float | None = None) -> bool:
+        return True
+
+
+# OpenTofu refuses a cached package that is not the one the registry publishes, for good: an `init`
+# killed while it wrote the package is enough. Terraform installs it again.
+_MAX_REPAIRS = 5
+_DAMAGED = re.compile(
+    r"installing (?:([\w.:-]+)/)?([\w-]+)/([\w-]+) v([\w.+-]+): existing cached package"
+)
+
+
+def _drop_damaged(cache: Path, output: str) -> bool:
+    """Remove the cached packages `init` refused. True when there was one."""
+    text = " ".join(re.sub(r"[│╷╵]", " ", output).split())
+    dropped = False
+    for host, namespace, name, version in _DAMAGED.findall(text):
+        for path in cache.glob(f"{host or '*'}/{namespace}/{name}/{version}"):
+            shutil.rmtree(path, ignore_errors=True)
+            dropped = dropped or not path.exists()
+    return dropped
+
+
+def _run_init(
+    cmd: list[str],
+    cwd: Path,
+    env: dict[str, str],
+    *,
+    cache: Path | None,
+    end: float,
+    phase: str,
+    streamer: LogStreamer,
+    runner: Runner,
+) -> int:
+    """`init`, until `end` (monotonic); again when it refused a damaged package of the cache."""
+    for attempt in range(_MAX_REPAIRS + 1):
+        tail = OutputTail(streamer.mask)
+        rc = run_command(
+            cmd,
+            cwd,
+            env,
+            phase=phase,
+            section=None,
+            streamer=streamer,
+            runner=runner.for_init(),
+            timeout=max(1, math.ceil(end - time.monotonic())),
+            tail=tail,
+        )
+        if rc == 0 or cache is None or attempt == _MAX_REPAIRS:
+            break
+        if not _drop_damaged(cache, tail.text() or ""):
+            break
+        streamer.emit(phase, ["[stackd] a cached provider was damaged: installing it again"])
+    return rc
+
+
 def _init(
     ws: Workspace,
     cwd: Path,
@@ -734,10 +813,19 @@ def _init(
 ) -> int:
     """`init`, the one tofu command that holds the stack's repo credential (§8.3): it downloads the
     modules, private ones hosted next to the repo included. On disk / in the env for it only. It
-    is also the one that installs providers: into the worker's plugin cache, when there is one."""
-    backend = job.get("backend")
+    is also the one that installs providers: into the worker's plugin cache, when there is one.
+    Without a lock file in the checkout, it gets the versions this worker resolved less than a day
+    ago (`agent.known_providers`), and runs again without them should they not be what the
+    configuration would have got."""
     creds = ws.repo_credentials(
         job["environment"]["repo_url"], token=_repo_token(job), ssh_key=_repo_ssh_key(job)
+    )
+    cmd = _init_cmd(
+        tool,
+        job.get("backend"),
+        job.get("backend_config_file"),
+        job.get("backend_config"),
+        (job.get("cloud_credentials") or {}).get("state_profile"),
     )
     cache = _plugin_cache(runner.name)
     env = dict(tf_env)
@@ -747,22 +835,112 @@ def _init(
         # only when the job's own lock file records its checksum (else it installs from the
         # registry, verified) — a package another job put there is never taken on trust (§7.4).
         env.pop("TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE", None)
-    with _plugin_cache_lock(cache), _tofu_files(ws, cwd, job), creds as git_env:
-        return run_command(
-            _init_cmd(
-                tool,
-                backend,
-                job.get("backend_config_file"),
-                job.get("backend_config"),
-                (job.get("cloud_credentials") or {}).get("state_profile"),
-            ),
-            cwd,
-            {**env, **git_env},
-            phase=phase,
-            section=None,
-            streamer=streamer,
-            runner=runner.for_init(),
-            timeout=timeout,
+    with _plugin_cache_lock(cache):
+        end = time.monotonic() + timeout
+        known = None
+        if cache is not None and _resolves_providers(cwd, job):
+            known = KnownProviders(cache.parent / "known-providers.json", time.time())
+        stack = _stack_key(job, tool)
+        seed = known.seed(stack) if known else {}
+        with _tofu_files(ws, cwd, job), creds as git_env:
+
+            def run() -> int:
+                return _run_init(
+                    cmd,
+                    cwd,
+                    {**env, **git_env},
+                    cache=cache,
+                    end=end,
+                    phase=phase,
+                    streamer=streamer,
+                    runner=runner,
+                )
+
+            if known and seed:
+                ws.write_lock_file(cwd, render_lock(seed))
+                note = "no lock file: trying the provider versions resolved less than 24 hours ago"
+                streamer.emit(phase, [f"[stackd] {note}"])
+            rc = run()
+            if known and seed and rc != 124:
+                problem = None
+                if rc != 0:
+                    problem = "init failed with these provider versions"
+                elif not known.confirms(seed, parse_lock(ws.read_lock_file(cwd))):
+                    problem = "a newer provider version may fit this configuration"
+                if problem:
+                    streamer.emit(phase, [f"[stackd] {problem}: init again, without them"])
+                    (cwd / LOCK_FILE).unlink(missing_ok=True)
+                    seed = {}
+                    rc = run()
+        # Nothing is learnt from code nobody reviewed (an API that does not say counts as such).
+        if rc == 0 and cache and known and job.get("unreviewed_code") is False:
+            _remember_providers(
+                ws, cwd, known, seed, stack, tool, cache=cache, end=end, phase=phase, runner=runner
+            )
+        return rc
+
+
+def _resolves_providers(cwd: Path, job: dict[str, Any]) -> bool:
+    """True when `init` asks the registry for its providers' versions: no lock file in the checkout,
+    and nothing that changes where providers come from."""
+    own = {**job.get("env", {}), **job.get("sensitive_env", {})}
+    return not (
+        os.path.lexists(cwd / LOCK_FILE)
+        or os.path.lexists(cwd / "terraform.d")  # a local mirror, read on its own
+        or any(name.startswith("TF_CLI_") or name == "TERRAFORM_CONFIG" for name in own)
+    )
+
+
+def _stack_key(job: dict[str, Any], tool: str) -> str:
+    env_info = job["environment"]
+    parts = (tool, env_info["repo_url"], env_info.get("project_root") or "")
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()
+
+
+def _remember_providers(
+    ws: Workspace,
+    cwd: Path,
+    known: KnownProviders,
+    seed: dict[str, Locked],
+    stack: str,
+    tool: str,
+    *,
+    cache: Path,
+    end: float,
+    phase: str,
+    runner: Runner,
+) -> None:
+    """Keep what this `init` resolved. The checksums never come from the job, whose code could have
+    brought its own package: each package new to this worker is installed once more, from a
+    configuration that names it and nothing else, without the run's variables."""
+    result = parse_lock(ws.read_lock_file(cwd))
+    env = {**_job_environ(runner.name), "TF_PLUGIN_CACHE_DIR": str(cache)}
+    env.pop("TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE", None)
+    try:
+        for address, p in result.items():
+            if address in seed or not p.from_registry:
+                continue
+            if not known.unknown_package(address, p.version):
+                continue
+            with ws.scratch(package_config(address, p.version)) as where:
+                rc = _run_init(
+                    [tool, "init", "-input=false"],
+                    where,
+                    env,
+                    cache=cache,
+                    end=end,
+                    phase=phase,
+                    streamer=_Quiet(),
+                    runner=runner,
+                )
+                got = parse_lock(ws.read_lock_file(where)).get(address) if rc == 0 else None
+            trusted = got is not None and got.version == p.version and got.from_registry
+            known.add_package(address, p.version, got.hashes if got and trusted else ())
+        known.record(stack, seed, result)
+        known.save()
+    except OSError as exc:  # the cache is a help, never a reason to fail the job
+        log.warning(
+            "provider versions not kept", extra={"event": "cache.failed", "error": str(exc)}
         )
 
 
