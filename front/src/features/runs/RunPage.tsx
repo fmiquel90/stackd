@@ -78,6 +78,16 @@ const WORKER_REASONS = new Set(["no_compatible_worker", "apply_affinity_hold", "
 const sha7 = (s: string | null | undefined) => (s ? s.slice(0, 7) : "?");
 const envLabel = (e: EnvEntry) => `${e.stack.name}/${e.env.name}`;
 
+/** "a, b and c": input names as the code spells them, without tofu's `TF_VAR_`. */
+function InputNames({ names }: { names: string[] }) {
+  return names.map((n, i) => (
+    <span key={n}>
+      {i > 0 && (i === names.length - 1 ? " and " : ", ")}
+      <span className="font-data">{n.replace(/^TF_VAR_/, "")}</span>
+    </span>
+  ));
+}
+
 /** "unconfirmed, mocked", "applying" — a run's state in a few words, for banners about another run. */
 function stateWords(r: Run): string {
   const look = lookOf(r.state, outcomeOf(r)).label.toLowerCase();
@@ -259,6 +269,7 @@ export function RunPage() {
     p: parseProvenance(p),
   }));
   const mocked = provenance.filter((x) => x.p.kind === "mock").map((x) => x.name);
+  const withheld = provenance.filter((x) => x.p.kind === "withheld").map((x) => x.name);
   const openThreads = d.threads.filter((c) => isRoot(c) && !c.resolved).length;
   const stale = isStalePlan(run, env);
   const spaceName = spaces.find((s) => s.id === stack?.space_id)?.name;
@@ -427,19 +438,10 @@ export function RunPage() {
     ) : null;
 
   /* ---------- mocks, said once, in plain words ---------- */
-  const mockNames = mocked.map((n) => n.replace(/^TF_VAR_/, ""));
   const ups = d.mockUpstreams;
   const mockTitle = (
     <>
-      This plan used a placeholder for{" "}
-      {mockNames.length
-        ? mockNames.map((n, i) => (
-            <span key={n}>
-              {i > 0 && (i === mockNames.length - 1 ? " and " : ", ")}
-              <span className="font-data">{n}</span>
-            </span>
-          ))
-        : "an input"}
+      This plan used a placeholder for {mocked.length ? <InputNames names={mocked} /> : "an input"}
       {ups.length === 1
         ? ` because ${ups[0].label} had no real value yet.`
         : ups.length > 1
@@ -810,6 +812,20 @@ export function RunPage() {
                 </span>
               )}
             </div>
+          </Banner>
+        )}
+        {withheld.length > 0 && (
+          <Banner
+            title={
+              <>
+                This plan did not get {withheld.length === 1 ? "a secret" : `${withheld.length} secrets`}:{" "}
+                <InputNames names={withheld} />.
+              </>
+            }
+          >
+            A pull request’s plan never gets secrets, as its code is not reviewed yet. It can fail, or show
+            changes that are not real. The plan made after the merge gets them all.{" "}
+            <HelpLink topic="pullRequestSecrets">Secrets and pull requests</HelpLink>
           </Banner>
         )}
         {run.used_secret_fallback && (

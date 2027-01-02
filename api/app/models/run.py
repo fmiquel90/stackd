@@ -125,6 +125,12 @@ class Run(Base):
         bulk plan the head of its own branch, as any plan a writer triggers (§24)."""
         return self.type == RunType.proposed and not self.is_drift and self.bulk_plan_id is None
 
+    @property
+    def withheld_secrets(self) -> list[str]:
+        """Names of the secrets this run's job did not get (§13). Known once it is claimed."""
+        provenance = self.variable_provenance or {}
+        return sorted(n for n, p in provenance.items() if str(p).startswith("withheld:"))
+
 
 class RunEvent(Base):
     """Fine-grained state-machine record (SPECS §3.6). Written by transition() in the same txn."""

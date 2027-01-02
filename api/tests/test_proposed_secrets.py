@@ -119,7 +119,15 @@ async def test_a_proposed_run_gets_no_secret(
     provenance = (await client.get(f"/api/v1/runs/{run_id}", headers=admin)).json()[
         "variable_provenance"
     ]
-    assert provenance == {"REGION": "env", "TF_VAR_size": "env"}
+    # Their names are kept, so that the plan can say what it lacked; never a value.
+    assert provenance == {
+        "REGION": "env",
+        "TF_VAR_size": "env",
+        "API_TOKEN": "withheld:env",
+        "TF_VAR_db_password": "withheld:env",
+        "TF_VAR_db_conf": "withheld:env",
+        "TF_VAR_dbpass": "withheld:env",
+    }
 
 
 async def test_a_tracked_run_still_gets_its_secrets(

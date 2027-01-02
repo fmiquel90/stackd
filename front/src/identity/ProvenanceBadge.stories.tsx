@@ -11,6 +11,7 @@ const ALL: Provenance[] = [
   { kind: "secret", name: "proton" },
   { kind: "secret_fallback", name: "proton" },
   { kind: "secret_override", name: "proton" },
+  { kind: "withheld", name: "env" },
 ];
 
 export const EveryKind = () => (

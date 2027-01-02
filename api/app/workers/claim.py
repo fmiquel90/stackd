@@ -265,12 +265,6 @@ async def build_job_payload(session: AsyncSession, run: Run) -> dict:
 
     withhold = withholds_secrets(run)
     resolved = await resolve_variables(session, env, reveal_sensitive=not withhold)
-    if withhold:
-        # Dropped before anything below sees them: no sensitive variable reaches `sensitive_env`,
-        # the tfvars, `mask_values` or the provenance snapshot, and no external reference is
-        # fetched. One the plan needs gets no value: tofu falls back to the variable's default in
-        # the repo, or fails with "No value for required variable" — never a stand-in value.
-        resolved = [rv for rv in resolved if not _is_secret(rv)]
 
     # §10.5: with a default role, the workload credentials are the job's only cloud
     # credentials. A static AWS credential resolved for the env is dropped before anything below
@@ -280,6 +274,16 @@ async def build_job_payload(session: AsyncSession, run: Run) -> dict:
     shadowed: list[ResolvedVariable] = []
     if identity is not None:
         resolved, shadowed = split_shadowed(resolved, default_role=identity.has_default_role)
+
+    withheld: list[ResolvedVariable] = []
+    if withhold:
+        # Dropped before anything below sees them: no sensitive variable reaches `sensitive_env`,
+        # the tfvars or `mask_values`, and no external reference is fetched. One the plan needs gets
+        # no value: tofu falls back to the variable's default in the repo, or fails with "No value
+        # for required variable" — never a stand-in value. The provenance keeps their names, as
+        # `withheld:<layer>`: what this plan shows may come from a missing secret.
+        withheld = [rv for rv in resolved if _is_secret(rv)]
+        resolved = [rv for rv in resolved if not _is_secret(rv)]
 
     # Resolve external secret references (§15): fetch live values, or apply the configured fallback.
     # Raises SecretUnavailable (caught by the claim endpoint → run failed) when a reference can't
@@ -344,7 +348,8 @@ async def build_job_payload(session: AsyncSession, run: Run) -> dict:
         )
 
     # Provenance snapshot (§3.4): layered resolution, then dependency/mock overrides.
-    provenance = provenance_snapshot(resolved)
+    provenance = {rv.injected_name: f"withheld:{rv.provenance}" for rv in withheld}
+    provenance.update(provenance_snapshot(resolved))
     provenance.update(dep.provenance)
     provenance.update(secret_provenance)  # §15: secret:/secret_fallback:/secret_override:
     provenance.update({rv.injected_name: f"shadowed:{rv.provenance}" for rv in shadowed})
