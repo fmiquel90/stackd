@@ -1784,7 +1784,8 @@ key on a private repository, more than 3000 files), every stack of the repositor
 <li><strong>one commit status</strong>, <code>stackd/plan</code>. It turns green once every environment is planned, and red as soon
   as one plan fails;</li>
 <li><strong>one comment</strong>, updated in place: a table with each environment's changes, or its error, and a link
-  to its run. Environments without change are folded away.</li>
+  to its run. Environments without change are folded away, and those planned
+  <a href="#secrets">without some secrets</a> are marked.</li>
 </ul>
 <div class="admonition tip">
 <p class="admonition-title">Make the plan required to merge</p>
@@ -1824,6 +1825,10 @@ read-only (<a href="../stacks-and-environments/#private-repositories-and-private
 </div>
 <p>A variable that needs a secret gets no value: tofu uses its default, or fails with <code>No value for required
 variable</code>. For pull requests to plan, prefer credentials that need no static secret, such as the OIDC plan role.</p>
+<p>Without its token, a provider such as GitHub or Datadog can fail, or not see what exists and plan to create
+it again. So a plan that lacks secrets says so: in the status and the comment (<code>⚠ without 1 secret</code>), and on
+the run's page, which names them. The status stays green when the plan passes, and red when it fails. Trust
+the plan made <strong>after the merge</strong>, which gets the secrets: it is the one you confirm.</p>
 <p><a href="../drift/">Drift checks</a> and <a href="../many-environments/#bulk-plans">bulk plans</a> run code that is already on the
 environment's branch: they keep the secrets.</p>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>

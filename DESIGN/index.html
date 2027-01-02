@@ -3949,6 +3949,7 @@ permission check (<code>can_apply</code> is still evaluated by the API).</p>
 <li><strong>Queued</strong> (neutral), when no such run is known: the <code>blocking_reason</code> from <code>GET /queue</code> in words ("Waiting: the environment is locked.") + "Open the queue".</li>
 <li><strong>A run waits behind this one</strong>: on a mocked plan (<code>mock-tint</code>), when X may be applied, "A plan with real inputs (run X) is waiting behind this run." + <strong>Discard this run</strong>; otherwise — a pull request's plan and a drift check included — (neutral) "Run X is queued behind this one."</li>
 <li><strong>Mocked</strong> (<code>mock-tint</code>, <code>◆</code>): which input used a placeholder and why ("This plan used a placeholder for <code>vpc_id</code> because network/dev had no real value yet."), the state of each upstream env, whether the plan can be applied here, and "How mocks work".</li>
+<li><strong>Without secrets</strong> (neutral), on a pull request's plan: the names of the secrets it did not get ("This plan did not get a secret: <code>GITHUB_TOKEN</code>."), that it can fail or show changes that are not real, and "Secrets and pull requests".</li>
 <li><strong>Fallback</strong> (<code>decision</code> tone, <code>◈</code>): "A secret came from a fallback, not the real source." + whether <code>allow_fallback_apply</code> lets it through, and "How secret fallbacks work".</li>
 </ul>
 <p><strong>Tabs</strong> (URL <code>?tab=</code>); the default tab depends on the state: Plan for <code>unconfirmed</code> and finished
@@ -3964,7 +3965,7 @@ tracked runs, Logs (following) for live runs, Logs at the first error for failed
 <li>Resource rows accept a comment anchored to the resource (<code>anchor.kind="resource"</code>, SPECS §16.2); its threads and the composer sit under the row.</li>
 <li><strong>Checks</strong> — one row per check (<code>results</code>, SPECS §8.3; older runs fall back to <code>checks</code>): status badge, stage (<code>—</code> when not recorded), name, output (pre-wrapped mono). A plan-stage <code>warn</code> adds "manual confirmation required" in amber; an apply-stage <code>warn</code> adds "after confirmation — informational", neutral. The tab label carries the counts in words ("2 passed · 1 warning").</li>
 <li><strong>Logs</strong> — <code>LogViewer</code> (§5.3), 70 vh tall (60 vh on phones); the tab label carries <code>✕ n</code> when error lines were found.</li>
-<li><strong>Inputs</strong> — each input's name with its <code>ProvenanceBadge</code>; values that are not the real thing (mock, fallback, override) listed first, and <code>◆ n</code> mocked inputs in the tab label. Values are not kept on the run, so none is shown; sensitive values are never shown anywhere.</li>
+<li><strong>Inputs</strong> — each input's name with its <code>ProvenanceBadge</code>; values that are not the real thing (mock, fallback, override) or were not passed (withheld) listed first, and <code>◆ n</code> mocked inputs in the tab label. Values are not kept on the run, so none is shown; sensitive values are never shown anywhere.</li>
 <li><strong>Discussion</strong> — general threads + resource/line-anchored threads (SPECS §16); open-thread count in the tab label ("1 open"), <strong>neutral</strong> (advisory, SPECS §16.4).</li>
 </ul>
 <p><strong>Next decision</strong>: <code>]</code> / <code>[</code> and the arrows in the bar walk the user's <em>needs you</em> list (same source as
@@ -4326,7 +4327,7 @@ refetch every 2 s. While one runs, the overview shows a banner with its progress
 <tr>
 <td><code>ProvenanceBadge</code></td>
 <td><code>provenance</code></td>
-<td>every kind, mock, fallback, override; <code>shadowed</code> <strong>[not built yet]</strong></td>
+<td>every kind, mock, fallback, override, withheld; <code>shadowed</code> <strong>[not built yet]</strong></td>
 </tr>
 <tr>
 <td><code>TypeToConfirm</code></td>

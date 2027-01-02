@@ -7249,7 +7249,7 @@ second backend block fails <code>init</code>. For stacks that should keep their 
 </tr>
 <tr>
 <td>Proposed runs</td>
-<td>plan-only, state RO, mocks allowed; <strong>secrets not injected</strong>: repo code runs inside tofu (§7.4), and a pull request's has not been reviewed. The claim drops every sensitive variable, of either kind, and every external secret reference (§15, not even fetched) — so nothing of them is in <code>sensitive_env</code>, the tfvars, <code>mask_values</code> or the run's <code>variable_provenance</code>. One the plan needs gets no value, never a stand-in: tofu uses the variable's default in the repo, or fails with <code>No value for required variable</code>. Kept, as a plan needs them: the <strong>plan role</strong>'s OIDC credentials (read-only by design, §10.3 — scope it so), the <code>ro</code> state token (the state itself is readable: it can hold secrets of its own), the repo credential, for the clone and <code>init</code>'s module downloads (no hook gets it, §8.3) — the pull request chooses the module sources <code>init</code> fetches, so it can read whatever that credential can: keep it read-only and scoped to the repositories the stack needs (a deploy key is per repository). A drift run (§19), a proposed run of the env's last applied commit, keeps the secrets, and so does a bulk plan's run (§24), a proposed run of the env's own branch. <strong>Decided: no opt-in.</strong> A per-environment opt-in giving proposed runs the secrets was specified and is rejected: it would hand them to unreviewed code</td>
+<td>plan-only, state RO, mocks allowed; <strong>secrets not injected</strong>: repo code runs inside tofu (§7.4), and a pull request's has not been reviewed. The claim drops every sensitive variable, of either kind, and every external secret reference (§15, not even fetched) — so nothing of them is in <code>sensitive_env</code>, the tfvars, or <code>mask_values</code>; the run's <code>variable_provenance</code> keeps their names only, as <code>withheld:&lt;layer&gt;</code>, so that the run page and the pull request (§18.4) say what the plan lacked. One the plan needs gets no value, never a stand-in: tofu uses the variable's default in the repo, or fails with <code>No value for required variable</code>. Kept, as a plan needs them: the <strong>plan role</strong>'s OIDC credentials (read-only by design, §10.3 — scope it so), the <code>ro</code> state token (the state itself is readable: it can hold secrets of its own), the repo credential, for the clone and <code>init</code>'s module downloads (no hook gets it, §8.3) — the pull request chooses the module sources <code>init</code> fetches, so it can read whatever that credential can: keep it read-only and scoped to the repositories the stack needs (a deploy key is per repository). A drift run (§19), a proposed run of the env's last applied commit, keeps the secrets, and so does a bulk plan's run (§24), a proposed run of the env's own branch. <strong>Decided: no opt-in.</strong> A per-environment opt-in giving proposed runs the secrets was specified and is rejected: it would hand them to unreviewed code</td>
 </tr>
 <tr>
 <td>GitHub App</td>
@@ -7812,11 +7812,13 @@ by one post, however many runs moved, and a late retry cannot roll the status ba
 </table>
 <p>It is posted even when no stack is concerned, so that <code>stackd/plan</code> can be a <strong>required check</strong>. The
   description counts the environments per outcome (<code>+a ~c -d</code> when there is one); the link opens the
-  most pressing run. (The richer <strong>Checks API</strong> is App-only → deferred.)
+  most pressing run. It ends with <code>(n planned without secrets)</code> when secrets were withheld (§13): such a
+  plan can fail, or show changes that are not real. Its state is not changed by that: nothing tells
+  whether the missing secret matters, and a required check must not block for good. (The richer <strong>Checks API</strong> is App-only → deferred.)
 - <strong>PR comment</strong>: one per PR, edited in place (<code>pull_requests.comment_id</code>), created again if someone
   deleted it. It always shows the current head: a table with one row per environment, failures first,
   those without change folded away, each with its counters, its error (200 characters), a note when it used
-  mocks, and a link to the run. Kept under GitHub's size limit: past it, the last rows are counted only. A PR that
+  mocks or was planned without secrets (§13; their number only, as the pull request may be public), and a link to the run. Kept under GitHub's size limit: past it, the last rows are counted only. A PR that
   concerns no stack gets no comment; one already there is brought up to date.
 - <strong>Credential</strong>: those of the PR's stacks, a GitHub App first, until GitHub accepts one. With none to
   post with (deploy keys), nothing is posted.

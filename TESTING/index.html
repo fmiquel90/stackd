@@ -2354,7 +2354,7 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 </tr>
 <tr>
 <td><code>test_proposed_secrets.py</code> (3)</td>
-<td>A proposed run's claim carries no secret — no sensitive variable of either kind, no external reference (not fetched), nothing in <code>mask_values</code> or the provenance — and keeps the plan role and the repo token; a tracked run and a drift run still get every secret.</td>
+<td>A proposed run's claim carries no secret — no sensitive variable of either kind, no external reference (not fetched), nothing in <code>mask_values</code> — only their names in the provenance, and keeps the plan role and the repo token; a tracked run and a drift run still get every secret.</td>
 </tr>
 <tr>
 <td><code>test_dependencies.py</code> (26)</td>
@@ -2449,8 +2449,8 @@ all. Counts in parentheses include parametrized cases and drift as tests are add
 <td>Stack <code>trigger_paths</code> (SPECS §3.1): the glob matcher's edge cases (<code>**</code> as a whole segment or inside one, <code>*</code>/<code>?</code> within a segment, character classes, an unclosed <code>[</code>, a folder pattern covering its content, dotfiles, case); <code>touches_stack</code> combining <code>project_root</code> and the globs, a rename's old path counting; validation and normalization (count, length, absolute, <code>..</code>/<code>.</code>/empty segment, backslash, control characters, trailing <code>/</code>, duplicates); the stack API validates, normalizes, clears on <code>null</code> and audits <code>stack.updated</code>; a push touching only a trigger path triggers the stack listing it and not its sibling (whose head still advances), an unrelated push triggers nothing, a rename out of the shared folder still triggers.</td>
 </tr>
 <tr>
-<td><code>test_vcs.py</code> (8)</td>
-<td>GitHub post-back: owner/repo parsing, PR metadata persisted, PR close cancels proposed runs (not the same PR number in another repo), status + comment posted once for all the rows of a commit, with no DB transaction open, a bad secret fails only its PR (retried once due, dead-lettered at error level), a rate limit defers the report past its reset and a later row answers for it, resync.</td>
+<td><code>test_vcs.py</code> (9)</td>
+<td>GitHub post-back: owner/repo parsing, PR metadata persisted, PR close cancels proposed runs (not the same PR number in another repo), status + comment posted once for all the rows of a commit, with no DB transaction open, a bad secret fails only its PR (retried once due, dead-lettered at error level), a rate limit defers the report past its reset and a later row answers for it, resync; a plan that lacked secrets is marked in the status and the comment, without their names.</td>
 </tr>
 <tr>
 <td><code>test_pull_requests.py</code> (20)</td>
@@ -3011,8 +3011,8 @@ The tier gate (an approver without <code>prod</code>) and staleness stay manual 
 <td>Queue reasons of on-demand pools: a launch under way with its last wake-up failure, a failed launch with its error.</td>
 </tr>
 <tr>
-<td><code>src/features/runs/RunPage.test.tsx</code> (17)</td>
-<td>The run page: errors told apart from absences (503, network, 404, missing logs or plan); Shift+D, never a bare D, ends a run; a cascade behind a mocked plan; a failed check's output and origin; who discarded the run; the phone's action bar.</td>
+<td><code>src/features/runs/RunPage.test.tsx</code> (18)</td>
+<td>The run page: the secrets a pull request's plan did not get; errors told apart from absences (503, network, 404, missing logs or plan); Shift+D, never a bare D, ends a run; a cascade behind a mocked plan; a failed check's output and origin; who discarded the run; the phone's action bar.</td>
 </tr>
 <tr>
 <td><code>src/features/settings/awsProfiles.test.tsx</code> (7)</td>
